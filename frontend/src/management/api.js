@@ -301,6 +301,10 @@ export const api = {
   // generated one (Order-0001, ...).
   updatePurchaseOrder: (id, changes) =>
     send(`/api/purchase-orders/${id}`, { method: 'PATCH', body: changes }),
+  // A repeat order: the purchase and its items copied under a new number,
+  // all but serials and certificates. See app/purchase_clone.py.
+  clonePurchaseOrder: (id, payload) =>
+    send(`/api/purchase-orders/${id}/clone`, { method: 'POST', body: payload }),
   createInventoryItem: (payload) =>
     send('/api/inventory', { method: 'POST', body: payload }),
   // What the facts entered so far decide: a note's class, seal, signatures

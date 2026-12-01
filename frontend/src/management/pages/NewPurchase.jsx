@@ -16,7 +16,7 @@ import HelpScope from '../HelpScope'
 import { purchaseNumber } from '../purchase-number'
 import { matchesFilter, sortPurchases } from '../purchase-list'
 import { centsOrZero, fromCents } from '../../shared/cents'
-import { date, money } from '../../shared/format'
+import { date, money, todayLocal } from '../../shared/format'
 import { orNull } from '../../shared/text'
 import { SaveButton, SaveShortcut } from '../SaveButton'
 import SortHeaders from '../SortHeaders'
@@ -521,9 +521,44 @@ export default function NewPurchase() {
     fetchPurchase(purchase.id, setReloadError)
   }
 
+  // Clone this purchase: a repeat order under the number typed beside it.
+  const [cloneNumber, setCloneNumber] = useState('')
+  const [cloning, setCloning] = useState(false)
+  const [cloneError, setCloneError] = useState('')
+
+  async function clonePurchase(e) {
+    e.preventDefault()
+    const number = cloneNumber.trim()
+    if (!number || cloning || !purchase) return
+    setCloning(true)
+    try {
+      const created = await api.clonePurchaseOrder(purchase.id, {
+        order_number: number,
+        ordered_on: todayLocal(),
+      })
+      // Any reload still in flight is for the purchase being left.
+      pickToken.current += 1
+      setPurchase(created)
+      setEditing(null)
+      setLastOpened(null)
+      setReceivingAll(null)
+      setReloadError('')
+      setCloneNumber('')
+      setCloneError('')
+      setOrdersEpoch((n) => n + 1)
+    } catch (err) {
+      // Kept in place with the number as typed: a 409 says it is entered.
+      setCloneError(err.message)
+    } finally {
+      setCloning(false)
+    }
+  }
+
   function startAnother() {
     // Any reload still in flight is for the purchase being left.
     pickToken.current += 1
+    setCloneNumber('')
+    setCloneError('')
     setPurchase(null)
     setReceivingAll(null)
     setPurchaseError('')
@@ -712,7 +747,7 @@ export default function NewPurchase() {
               disabledReason={itemDisabledReason}
             />
 
-            <p className="row">
+            <div className="row purchase-actions">
               {/* A routed link, not a hard-coded shop path: the console mounts
                 under basename "/management" (management/main.jsx), and a plain
                 `href="/receiving?..."` would send the browser to the shop at
@@ -721,7 +756,21 @@ export default function NewPurchase() {
               <button type="button" className="link" onClick={startAnother}>
                 Start another purchase
               </button>
-            </p>
+              <form className="row" onSubmit={clonePurchase} data-help="clone_purchase">
+                <label>
+                  New order number{' '}
+                  <input
+                    value={cloneNumber}
+                    onChange={(e) => setCloneNumber(e.target.value)}
+                    maxLength={128}
+                  />
+                </label>
+                <button type="submit" disabled={!cloneNumber.trim() || cloning}>
+                  {cloning ? 'Cloning...' : 'Clone this purchase'}
+                </button>
+              </form>
+            </div>
+            {cloneError && <p className="error">{cloneError}</p>}
           </div>
         </HelpScope>
       </section>

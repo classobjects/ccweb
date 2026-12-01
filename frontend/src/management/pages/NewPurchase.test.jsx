@@ -16,6 +16,7 @@ vi.mock('../api', () => ({
     getPurchaseOrder: vi.fn(),
     createPurchaseOrder: vi.fn(),
     updatePurchaseOrder: vi.fn(),
+    clonePurchaseOrder: vi.fn(),
     createInventoryItem: vi.fn(),
     getInventoryItem: vi.fn(),
     deleteInventoryItem: vi.fn(),
@@ -523,7 +524,7 @@ describe('NewPurchase: changing a purchase after it is made', () => {
     renderWithProviders(<NewPurchase />, { route: '/?order=22' })
 
     await user.click(await screen.findByRole('button', { name: 'Edit details' }))
-    const number = screen.getByRole('textbox', { name: /order number/i })
+    const number = screen.getByRole('textbox', { name: /^order number/i })
     expect(number).toHaveValue('Order-0001')
     // The web address box holds the stored text, link or not.
     expect(screen.getByRole('textbox', { name: /^web address/i })).toHaveValue('Gift')
@@ -571,13 +572,13 @@ describe('NewPurchase: changing a purchase after it is made', () => {
     renderWithProviders(<NewPurchase />, { route: '/?order=22' })
 
     await user.click(await screen.findByRole('button', { name: 'Edit details' }))
-    const number = screen.getByRole('textbox', { name: /order number/i })
+    const number = screen.getByRole('textbox', { name: /^order number/i })
     await user.clear(number)
     await user.type(number, 'PO-1')
     await user.click(screen.getByRole('button', { name: 'Save details' }))
 
     expect(await screen.findByText(/PO-1 is already recorded/)).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: /order number/i })).toHaveValue('PO-1')
+    expect(screen.getByRole('textbox', { name: /^order number/i })).toHaveValue('PO-1')
   })
 })
 
@@ -1049,6 +1050,60 @@ describe('NewPurchase: items on the purchase', () => {
     expect(screen.queryByRole('heading', { name: /PO-2/ })).not.toBeInTheDocument()
   })
 
+  it('keeps Clone this purchase disabled until a new order number is typed', async () => {
+    const user = await openPurchase()
+    const clone = screen.getByRole('button', { name: 'Clone this purchase' })
+    expect(clone).toBeDisabled()
+
+    await user.type(screen.getByRole('textbox', { name: /new order number/i }), '   ')
+    expect(clone).toBeDisabled()
+
+    await user.type(screen.getByRole('textbox', { name: /new order number/i }), 'PO-3')
+    expect(clone).toBeEnabled()
+  })
+
+  it('clones the purchase under the new number, dated today, and opens it', async () => {
+    api.clonePurchaseOrder.mockResolvedValue({
+      ...FRESH_PURCHASE,
+      id: 23,
+      order_number: 'PO-3',
+    })
+    const user = await openPurchase()
+    const today = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    const ymd = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+
+    await user.type(
+      screen.getByRole('textbox', { name: /new order number/i }),
+      ' PO-3 {Enter}',
+    )
+
+    expect(api.clonePurchaseOrder).toHaveBeenCalledWith(22, {
+      order_number: 'PO-3',
+      ordered_on: ymd,
+    })
+    expect(await screen.findByRole('heading', { name: /PO-3/ })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /new order number/i })).toHaveValue('')
+  })
+
+  it('shows a refused clone in place, keeping the number typed', async () => {
+    api.clonePurchaseOrder.mockRejectedValue(
+      new Error('ebay.com order PO-2 is already recorded'),
+    )
+    const user = await openPurchase()
+
+    await user.type(screen.getByRole('textbox', { name: /new order number/i }), 'PO-2')
+    await user.click(screen.getByRole('button', { name: 'Clone this purchase' }))
+
+    expect(
+      await screen.findByText('ebay.com order PO-2 is already recorded'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /new order number/i })).toHaveValue(
+      'PO-2',
+    )
+    expect(screen.getByRole('heading', { name: /PO-2/ })).toBeInTheDocument()
+  })
+
   it('starts another purchase with the tax boxes as they first open', async () => {
     // A rate and a "not taxed" left over from the last purchase would be
     // stamped on the next one's items.
@@ -1330,7 +1385,7 @@ describe('NewPurchase: Ctrl+S', () => {
     api.updatePurchaseOrder.mockResolvedValue({ ...PURCHASE_22, order_number: 'SD-77' })
     renderWithProviders(<NewPurchase />, { route: '/?order=22' })
     await user.click(await screen.findByRole('button', { name: 'Edit details' }))
-    const number = screen.getByRole('textbox', { name: /order number/i })
+    const number = screen.getByRole('textbox', { name: /^order number/i })
     await user.clear(number)
     await user.type(number, 'SD-77')
 
@@ -1797,7 +1852,7 @@ describe('NewPurchase: an order number already entered', () => {
     const user = userEvent.setup()
     api.getPurchaseOrder.mockResolvedValue(ENTERED)
     renderWithProviders(<NewPurchase />)
-    const number = await screen.findByRole('textbox', { name: /order number/i })
+    const number = await screen.findByRole('textbox', { name: /^order number/i })
     await waitFor(() => expect(api.listPurchaseOrders).toHaveBeenCalled())
 
     await user.type(number, ' po-1')
@@ -1813,7 +1868,7 @@ describe('NewPurchase: an order number already entered', () => {
     const user = userEvent.setup()
     api.getPurchaseOrder.mockResolvedValue(ENTERED)
     renderWithProviders(<NewPurchase />)
-    const number = await screen.findByRole('textbox', { name: /order number/i })
+    const number = await screen.findByRole('textbox', { name: /^order number/i })
     await waitFor(() => expect(api.listPurchaseOrders).toHaveBeenCalled())
 
     await user.type(number, 'PO-1{Enter}')
@@ -1836,7 +1891,7 @@ describe('NewPurchase: an order number already entered', () => {
     ])
     api.getPurchaseOrder.mockResolvedValue({ ...ENTERED, id: 12, vendor: 'ebay.com' })
     renderWithProviders(<NewPurchase />)
-    const number = await screen.findByRole('textbox', { name: /order number/i })
+    const number = await screen.findByRole('textbox', { name: /^order number/i })
     await waitFor(() => expect(api.listPurchaseOrders).toHaveBeenCalled())
 
     await user.type(number, 'PO-1')
@@ -1868,7 +1923,7 @@ describe('NewPurchase: an order number already entered', () => {
     )
     await waitFor(() => expect(api.listPurchaseOrders).toHaveBeenCalled())
 
-    await user.type(screen.getByRole('textbox', { name: /order number/i }), 'PO-1')
+    await user.type(screen.getByRole('textbox', { name: /^order number/i }), 'PO-1')
     await user.tab()
     await waitFor(() => expect(api.getPurchaseOrder).toHaveBeenCalledWith(12))
   })

@@ -13,6 +13,7 @@ import FriedbergLookup from './FriedbergLookup'
 import IdentifySection from './IdentifySection'
 import LocationSelect from '../../LocationSelect'
 import { useRequest } from '../../../shared/useRequest'
+import { todayLocal } from '../../../shared/format'
 import { useImageDrop } from '../../useImageDrop'
 
 //: Outcome value the backend expects, paired with the button's label. The
@@ -24,20 +25,6 @@ const OUTCOMES = [
   ['returned', 'Returned'],
   ['canceled', 'Canceled'],
 ]
-
-//: Today, as the operator's own calendar would show it -- built from local
-//: getters rather than `toISOString()`, which reports UTC's date instead.
-//: An arrival is a fact about the operator's "today," not UTC's: someone
-//: opening a parcel at 11pm in a zone behind UTC is not opening it
-//: "tomorrow" just because UTC has already turned over. The backend's
-//: `refuse_future` (`routers/_resolve.py`) is the other half of this
-//: pairing: its bound is UTC's today plus one day, so this local default is
-//: never itself refused.
-function todayLocal() {
-  const now = new Date()
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
 
 /**
  * Records what arrived: one request per click, covering every selected item.

@@ -338,6 +338,13 @@ td.item-code {
   flex-wrap: wrap;
   gap: 0.2rem 0.75rem;
 }
+/* Receive these, Start another purchase and the clone form under a
+   purchase's items: wrapped onto more lines on a narrow screen rather than
+   widening the page. */
+.purchase-actions,
+.purchase-actions form {
+  flex-wrap: wrap;
+}
 /* An item's photographs, and those waiting to be filed: pictures and their
    controls as cards side by side, not a bulleted column. */
 .photo-list,

@@ -258,7 +258,38 @@ Once a purchase is chosen:
   again when it closes.
 - the New item row;
 - a **Receive these** link to `/management/receiving?order=<id>`;
-- **Start another purchase**.
+- **Start another purchase**;
+- a **New order number** box and **Clone this purchase** (*Cloning a
+  purchase*, below). The button is disabled until the box holds more than
+  spaces; Enter in the box clones. The new purchase then opens in place, and
+  a refusal is shown under the row with the number kept.
+
+**Cloning a purchase** (`POST /api/purchase-orders/{id}/clone`,
+`app/purchase_clone.py`) enters a repeat order from the same seller. It
+copies everything except serials and certificates, in one transaction:
+
+- **The purchase:** the number typed (required; the vendor's duplicate check
+  and its 409 apply), the date the page sends (the browser's today), and the
+  vendor, seller, web address and notes.
+- **Each live item** (`live_item()`: not deleted, not a split parent), as a
+  new item: a new code, `ordered`, `held`, with an opening status row, its
+  storage location set as a move, and no labels, listings, sales or other
+  history. Every other column comes across. The columns left out are named
+  (`_ITEM_OWN`), so a column added later is copied too. A lot piece is not
+  tied to the original's parent.
+- **Its detail row** (coin or note), except a note's `serial_number`,
+  `coolness_index` and `star_run_size`, and any field a rule read from the
+  serial (`item_field_source.derived_by` = `serial_district`), which is left
+  empty.
+- **Its errors, photographs and per-field sources.** Photographs link the
+  same image files, in the same order and roles, through
+  `image_links.attach`.
+- **Its attribute links set or removed by a person.** Links a rule derived
+  are not copied: `refresh_items` derives them again from the copy's facts,
+  so nothing that came from the serial returns.
+- **Not its grading certificates.**
+- **Its description is written again** from the copy, as for a new item: the
+  old one may name the serial.
 
 **New item** (`management/pages/entry/AddItem.jsx`):
 

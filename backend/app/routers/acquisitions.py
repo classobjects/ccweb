@@ -37,9 +37,11 @@ from ..models import (
     Vendor,
     VendorKind,
 )
+from ..purchase_clone import clone_purchase
 from ..purchases import GENERATED, WEB_ADDRESS
 from ..references import code_to_id, require_code
 from ..schemas import (
+    PurchaseOrderClone,
     PurchaseOrderCreate,
     PurchaseOrderDetailOut,
     PurchaseOrderLineOut,
@@ -568,6 +570,36 @@ def update_purchase_order(
         order.notes = payload.notes
     _commit_order(db, order.vendor, order.order_number)
     return get_purchase_order(order.id, db, admin)
+
+
+@purchase_orders_router.post("/{order_id}/clone", status_code=status.HTTP_201_CREATED)
+def clone_purchase_order(
+    order_id: int, payload: PurchaseOrderClone, db: DbSession, admin: AdminUser
+) -> PurchaseOrderDetailOut:
+    """Copy a purchase and its live items under a new order number.
+
+    A repeat order from the same seller: everything but the serials and the
+    grading certificates, each item a new one, `ordered`
+    (`app.purchase_clone`). All in one transaction; a refused number writes
+    nothing.
+    """
+    order = db.scalar(
+        select(PurchaseOrder)
+        .where(PurchaseOrder.id == order_id)
+        .options(selectinload(PurchaseOrder.vendor))
+    )
+    order = found_or_404(order, _ORDER_NOT_FOUND)
+    refuse_future("ordered_on", payload.ordered_on)
+    _refuse_duplicate(db, order.vendor, payload.order_number, None)
+    clone = clone_purchase(
+        db,
+        order,
+        order_number=payload.order_number,
+        ordered_on=payload.ordered_on,
+        user_id=admin.id,
+    )
+    _commit_order(db, order.vendor, payload.order_number)
+    return get_purchase_order(clone.id, db, admin)
 
 
 def _refuse_duplicate(

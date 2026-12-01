@@ -1491,6 +1491,15 @@ empty.
 - **Receive these** opens Receiving for that purchase, to receive line by
   line.
 - **Start another purchase** returns to step one.
+- **Clone this purchase** enters a repeat order from the same seller. Type
+  the new order number in the box beside it, then press the button, which
+  stays disabled until a number is typed. The purchase and every item on it
+  are copied: the same vendor, seller, web address and notes, dated today,
+  and each item with a new code and `ordered`. Serial numbers and grading
+  certificates are left blank, and descriptions are written again. The new
+  purchase then opens. The full list of what is copied is in
+  [specs/entry-panels-design.md](specs/entry-panels-design.md) (*Cloning a
+  purchase*).
 
 **The help band** at the bottom of the console window explains whichever
 field has focus, on this form and every other. When a form shows an error,

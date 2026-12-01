@@ -2800,6 +2800,29 @@ class PurchaseOrderUpdate(BaseModel):
         return _require_http_url(value.strip())
 
 
+class PurchaseOrderClone(BaseModel):
+    """A repeat order: the purchase copied under a number of its own.
+
+    The number is required -- a repeat order has one, and a clone is told
+    apart from its original by it. The date is the caller's today, sent
+    rather than taken from the server's clock, whose day can be a day ahead.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    order_number: str = Field(min_length=1, max_length=128)
+    ordered_on: date | None = None
+
+    @field_validator("order_number")
+    @classmethod
+    def _required(cls, value: str) -> str:
+        """Surrounding space is not part of it, and spaces alone are none."""
+        value = value.strip()
+        if not value:
+            raise ValueError("an order number is required")
+        return value
+
+
 class StorageLocationCreate(BaseModel):
     """A place items are kept, added from an entry form's location picker.
 

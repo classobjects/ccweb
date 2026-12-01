@@ -60,6 +60,19 @@ export function dateTime(value) {
   return new Date(value).toLocaleString()
 }
 
+/**
+ * Today as `YYYY-MM-DD`, as the operator's own calendar shows it -- built from
+ * local getters rather than `toISOString()`, which reports UTC's date. Someone
+ * at work at 11pm in a zone behind UTC is not working "tomorrow". The
+ * backend's `refuse_future` (`routers/_resolve.py`) is the other half: its
+ * bound is UTC's today plus one day, so this is never itself refused.
+ */
+export function todayLocal() {
+  const now = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
 /** A day as a person reads it: `Sep 23, 2026` in en-US. '' when absent. */
 export function date(value) {
   if (!value) return ''
