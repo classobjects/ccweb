@@ -11,18 +11,24 @@ actually has, and the fallback for an item with nothing to compose from.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from app.models import (
     CoinDetail,
     Country,
+    Currency,
     CurrencyDetail,
     Denomination,
+    DenominationKind,
     GradingService,
+    InventoryItem,
+    ItemKind,
     Mint,
     NoteType,
     Series,
     SetForm,
 )
-from app.offer_titles import suggested_title
+from app.offer_titles import name_of, suggested_title
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -70,6 +76,58 @@ def test_the_denomination_names_a_coin_with_no_series(db: Session) -> None:
     )
 
     assert suggested_title(db, item) == "1964 Half Dollar"
+
+
+def _goldback(db: Session, face: str, label: str, series_label: str) -> InventoryItem:
+    """A bullion Goldback of this face value, in a series of this name."""
+    currency = Currency(code="gb_title_test", label="Goldback")
+    db.add(currency)
+    db.flush()
+    denomination = Denomination(
+        code=f"gb_title_test_{face.replace('.', '_')}",
+        label=label,
+        currency_id=currency.id,
+        face_value=Decimal(face),
+        kind=DenominationKind.coin,
+    )
+    series = Series(code="gb_title_series", label=series_label, applies_to="coin")
+    db.add_all([denomination, series])
+    db.flush()
+    return build_item(
+        db,
+        item_kind_id=code_id(db, ItemKind, "bullion"),
+        denomination_id=denomination.id,
+        series_id=series.id,
+        grade_id=None,
+        year_start=None,
+    )
+
+
+def test_a_series_named_for_a_coins_face_unit_takes_its_amount(db: Session) -> None:
+    """A ½ Goldback of the Florida Goldback is a ½ Florida Goldback."""
+    item = _goldback(db, "0.5", "½ Goldback", "Florida Goldback")
+
+    assert name_of(db, item) == "½ Florida Goldback"
+
+
+def test_a_series_that_is_the_face_unit_is_not_said_twice(db: Session) -> None:
+    """A 1 Goldback of the series Goldback is a 1 Goldback."""
+    item = _goldback(db, "1", "1 Goldback", "Goldback")
+
+    assert name_of(db, item) == "1 Goldback"
+
+
+def test_a_worded_face_value_leaves_the_series_alone(db: Session) -> None:
+    """A worded amount, Half Dollar's, is not added: the half keeps its name."""
+    item = build_item(
+        db,
+        series_id=code_id(db, Series, "walking_liberty_half"),
+        denomination_id=code_id(db, Denomination, "usd_coin_0_50"),
+        grade_id=None,
+        year_start=None,
+    )
+
+    assert name_of(db, item) == "Walking Liberty Half Dollar"
 
 
 def test_a_self_graded_coin_does_not_name_the_owner_as_a_service(

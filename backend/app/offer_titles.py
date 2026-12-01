@@ -173,7 +173,29 @@ def _coin_name(db: Session, item: InventoryItem) -> str | None:
     name = _series_label(db, item)
     if name is None and item.denomination is not None:
         name = item.denomination.label
+    elif name is not None and item.denomination is not None:
+        name = _with_face_amount(name, item.denomination.label)
     return _with_bullion_form(item, name)
+
+
+#: A face value's amount when it is a number: "½", "1", "2.5" -- not "Half"
+#: or "$25", which a coin's own name already says ("Walking Liberty Half
+#: Dollar", "American Gold Eagle").
+_AMOUNT = re.compile(r"[0-9¼½¾/.]+")
+
+
+def _with_face_amount(series: str, face: str) -> str:
+    """The series with the face value's amount, where the series is named for its unit.
+
+    "½ Goldback" of the Florida Goldback is a ``½ Florida Goldback``; a
+    series that is only the unit, "Goldback", is the face value itself.
+    """
+    amount, _, unit = face.partition(" ")
+    if not unit or not _AMOUNT.fullmatch(amount):
+        return series
+    if not _plain(series).endswith(_plain(unit)):
+        return series
+    return f"{amount} {series}"
 
 
 #: The last word of a bullion form that is a shape, not a product: a piece of

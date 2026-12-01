@@ -978,8 +978,10 @@ It writes in the owner's style:
 - **Bullion** is named by its form where nothing else names it ("Copper
   Round. Copper, 0.999 ozt fine. Tube of 20."). A round or bar carrying a
   coin's design keeps its form after the series ("Walking Liberty Half Dollar
-  Copper Round"). The listing title and the holder label name it the same
-  way.
+  Copper Round"). A series named for its face value's unit takes the face
+  value's amount, as a note's does ("½ Florida Goldback"); a worded amount
+  ("Half Dollar") is not added. The listing title and the holder label name
+  it the same way.
 - The United States and Unknown are not named.
 
 **An empty description is filled on Save.** Saving the item from the editor,
