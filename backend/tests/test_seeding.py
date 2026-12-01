@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from app.models import Composition, Grade, Metal, ProvenanceSource, Series
+from app.models import BullionForm, Composition, Grade, Metal, ProvenanceSource, Series
 from app.seeding import (
     SEEDABLE,
     SeedError,
@@ -80,6 +80,19 @@ def test_a_composition_row_names_a_coin_and_holds_no_more_metal_than_it_weighs()
         and Decimal(row["fine_weight_ozt"]) > Decimal(row["gross_weight_ozt"])
     ]
     assert heavier == []
+
+
+def test_a_goldback_is_a_gold_form_of_no_one_weight(db: Session) -> None:
+    """Each face value holds its own gold, so the form implies none."""
+    form = db.execute(
+        select(BullionForm).where(BullionForm.code == "goldback")
+    ).scalar_one()
+    gold = db.execute(select(Metal.id).where(Metal.code == "gold")).scalar_one()
+
+    assert form.label == "Goldback"
+    assert form.metal_id == gold
+    assert form.typical_fine_weight_ozt is None
+    assert form.typical_fineness == Decimal("0.9999")
 
 
 def test_a_composition_of_a_design_alone_is_loaded_without_a_denomination(
