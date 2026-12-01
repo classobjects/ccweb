@@ -274,9 +274,16 @@ copies everything except serials and certificates, in one transaction:
 - **Each live item** (`live_item()`: not deleted, not a split parent), as a
   new item: a new code, `ordered`, `held`, with an opening status row, its
   storage location set as a move, and no labels, listings, sales or other
-  history. Every other column comes across. The columns left out are named
+  history. Its tax rate and shipping-tax setting come across, as does every
+  other column, except the listing's web address and the seller's item id:
+  a repeat order is bought from a listing of its own, and the old one's
+  would match it to the wrong order. The columns left out are named
   (`_ITEM_OWN`), so a column added later is copied too. A lot piece is not
   tied to the original's parent.
+- **The page's tax boxes** are then set from the copied items, when they
+  were all taxed alike (each line of `GET /api/purchase-orders/{id}` carries
+  `tax_rate` and `tax_includes_shipping`): a zero rate ticks "No sales tax
+  charged". Items added to the repeat order are taxed as the copies are.
 - **Its detail row** (coin or note), except a note's `serial_number`,
   `coolness_index` and `star_run_size`, and any field a rule read from the
   serial (`item_field_source.derived_by` = `serial_district`), which is left

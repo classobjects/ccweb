@@ -1495,9 +1495,10 @@ empty.
   the new order number in the box beside it, then press the button, which
   stays disabled until a number is typed. The purchase and every item on it
   are copied: the same vendor, seller, web address and notes, dated today,
-  and each item with a new code and `ordered`. Serial numbers and grading
-  certificates are left blank, and descriptions are written again. The new
-  purchase then opens. The full list of what is copied is in
+  and each item with a new code, `ordered`, and the same tax. Serial
+  numbers, grading certificates, the listing's web address and the seller's
+  item id are left blank, and descriptions are written again. The new
+  purchase then opens, its tax boxes set as the copied items were taxed. The full list of what is copied is in
   [specs/entry-panels-design.md](specs/entry-panels-design.md) (*Cloning a
   purchase*).
 

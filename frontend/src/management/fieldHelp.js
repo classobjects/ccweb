@@ -397,7 +397,8 @@ export const FIELD_HELP = {
     text:
       'A repeat order from the same seller: type its order number, then Clone this ' +
       'purchase. The purchase and every item on it are copied, dated today, each item ' +
-      'with a new code and Ordered. Serial numbers and grading certificates are left ' +
+      'with a new code, Ordered, and the same tax. Serial numbers, grading ' +
+      "certificates, the listing's web address and the seller's item id are left " +
       'blank, and descriptions are written again.',
   },
   edit_purchase: {

@@ -66,6 +66,11 @@ _ITEM_OWN = frozenset(
         "label_waiting_text",
         "in_label_batch",
         "description",
+        # A repeat order is bought from a listing of its own: the old one's
+        # address and item id would match it to the wrong order
+        # (`app.ebay_orders`).
+        "listing_url",
+        "sellers_item_id",
         "version",
         "created_at",
         "updated_at",

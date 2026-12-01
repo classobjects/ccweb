@@ -1062,6 +1062,40 @@ describe('NewPurchase: items on the purchase', () => {
     expect(clone).toBeEnabled()
   })
 
+  it('sets a clone’s tax boxes from its items, so items added are taxed alike', async () => {
+    const line = (id, code) => ({
+      id,
+      item_code: code,
+      source_title: 'Silver Eagle',
+      item_kind: 'coin',
+      item_cost: '38.50',
+      shipping_cost: '4.00',
+      sales_tax: '0.00',
+      total_cost: '42.50',
+      tax_rate: '0.0000',
+      tax_includes_shipping: false,
+      status: 'ordered',
+    })
+    api.clonePurchaseOrder.mockResolvedValue({
+      ...FRESH_PURCHASE,
+      id: 23,
+      order_number: 'PO-3',
+      lines: [line(7, 'CC-000007'), line(8, 'CC-000008')],
+    })
+    const user = await openPurchase()
+
+    await user.type(screen.getByRole('textbox', { name: /new order number/i }), 'PO-3')
+    await user.click(screen.getByRole('button', { name: 'Clone this purchase' }))
+
+    await screen.findByRole('heading', { name: /PO-3/ })
+    expect(
+      screen.getByRole('checkbox', { name: /no sales tax charged/i }),
+    ).toBeChecked()
+    expect(
+      screen.getByRole('combobox', { name: /tax on shipping/i }),
+    ).toHaveDisplayValue('Not taxed')
+  })
+
   it('clones the purchase under the new number, dated today, and opens it', async () => {
     api.clonePurchaseOrder.mockResolvedValue({
       ...FRESH_PURCHASE,

@@ -2731,6 +2731,11 @@ class PurchaseOrderLineOut(BaseModel):
     shipping_cost: Decimal
     sales_tax: Decimal
     total_cost: Decimal
+    #: How the line was taxed: its rate (0 is "No sales tax charged") and
+    #: whether shipping was taxed. The Purchases page sets a cloned
+    #: purchase's tax boxes from them, so items added to it are taxed alike.
+    tax_rate: Decimal
+    tax_includes_shipping: bool
     #: An `item_status` code: ordered, received, canceled, returned, missing,
     #: unknown.
     status: str

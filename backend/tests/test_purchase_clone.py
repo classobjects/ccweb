@@ -249,6 +249,41 @@ def test_a_clone_copies_errors_hand_set_attributes_and_photos(
     assert [(link.image_id, link.is_primary) for link in links] == [(image.id, True)]
 
 
+def test_a_clone_keeps_the_tax_and_drops_the_listing(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    # A repeat order is taxed as the first was, but is bought from a listing
+    # of its own: the old one's address and item id would match it to the
+    # wrong eBay order.
+    order = _order(db)
+    _enter(
+        client,
+        admin_headers,
+        purchase_order_id=order.id,
+        item_kind="coin",
+        source_title="2024 Silver Eagle",
+        item_cost="38.50",
+        shipping_cost="4.00",
+        tax_rate="0",
+        tax_includes_shipping=False,
+        listing_url="https://www.ebay.com/itm/123456789012",
+        sellers_item_id="123456789012",
+    )
+
+    body = _clone(client, admin_headers, order.id)
+
+    (copy,) = _items_of(db, body["id"])
+    assert str(copy.tax_rate) == "0.0000"
+    assert copy.tax_includes_shipping is False
+    assert str(copy.sales_tax) == "0.00"
+    assert copy.listing_url is None
+    assert copy.sellers_item_id is None
+    (line,) = body["lines"]
+    assert line["sales_tax"] == "0.00"
+    assert line["tax_rate"] == "0.0000"
+    assert line["tax_includes_shipping"] is False
+
+
 def test_a_purchase_with_no_items_clones_to_an_empty_one(
     client: TestClient, admin_headers: dict[str, str], db: Session
 ) -> None:

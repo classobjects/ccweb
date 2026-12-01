@@ -387,6 +387,8 @@ def get_purchase_order(
                 shipping_cost=item.shipping_cost,
                 sales_tax=item.sales_tax,
                 total_cost=item.total_cost,
+                tax_rate=item.tax_rate,
+                tax_includes_shipping=item.tax_includes_shipping,
                 status=item.status.code,
             )
             for item in items

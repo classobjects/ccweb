@@ -42,6 +42,28 @@ function isValidRate(text) {
   return RATE.test(text.trim())
 }
 
+/**
+ * The tax boxes' values for a purchase whose lines were all taxed alike, or
+ * null when it has none or they differ. A zero rate is "No sales tax
+ * charged"; any other rate is entered as written.
+ */
+function sharedTax(lines) {
+  if (lines.length === 0) return null
+  const [first] = lines
+  const alike = lines.every(
+    (line) =>
+      Number(line.tax_rate) === Number(first.tax_rate) &&
+      line.tax_includes_shipping === first.tax_includes_shipping,
+  )
+  if (!alike) return null
+  const zero = Number(first.tax_rate) === 0
+  return {
+    rateText: zero ? '' : String(first.tax_rate),
+    noTax: zero,
+    taxIncludesShipping: first.tax_includes_shipping ? 'true' : 'false',
+  }
+}
+
 /** A seller picker's text as the API takes it: an id, or null for none. */
 function sellerId(text) {
   return text ? Number(text) : null
@@ -539,6 +561,13 @@ export default function NewPurchase() {
       // Any reload still in flight is for the purchase being left.
       pickToken.current += 1
       setPurchase(created)
+      // Items added to the repeat order are taxed as the copied ones were.
+      const tax = sharedTax(created.lines ?? [])
+      if (tax) {
+        setRateText(tax.rateText)
+        setNoTax(tax.noTax)
+        setTaxIncludesShipping(tax.taxIncludesShipping)
+      }
       setEditing(null)
       setLastOpened(null)
       setReceivingAll(null)
