@@ -346,6 +346,7 @@ certified, not by the claim; PMG's comments may still name part of it
 | "Verify you are human" loops | the browser is automated | Use your everyday browser |
 | A cert page's text contains "Your search activity has exceeded our limits" | PMG's hidden message templates | Nothing: the note's fields follow them, and the tool reads only from "PMG Cert:" on |
 | `200` but `0 images` in the console | PMG changed how the page loads images | Open a cert page, F12, Elements; find the `ccg-imaging` image address and update `console.py`'s pattern |
+| `SKIPPED: not PMG` in the console | a path that does not stay on pmgnotes.com; the script never sends your sign-in elsewhere | Regenerate the script from PMG's own export (step 2) |
 | Access Denied on an image | wrong FOLDER for the note | Use the cert page's own address; never another note's FOLDER |
 | "not found" for a note | serial differs by more than one slip, or none | Put its item code in the worksheet's `item` |
 | `Cannot write ...: close it in Excel` | Excel has the workbook open | Close it and build again |

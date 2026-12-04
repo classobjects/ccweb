@@ -84,21 +84,36 @@ class LineItem:
 
 
 def read_invoice_csv(path: Path) -> list[LineItem]:
-    """The line items of an export, refusing a file of another shape."""
+    """The line items of an export, refusing a file of another shape.
+
+    The cert number must be the invoice and line it sits beside
+    (`2609646-001`). It becomes a path the browser console script fetches
+    with the owner's PMG sign-in, so nothing else may reach it.
+    """
     with path.open(encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.reader(handle))
     if not rows or tuple(cell.strip() for cell in rows[0]) != HEADER:
         raise ValueError(f"{path} is not PMG's submission export (header differs)")
     items = []
-    for row in rows[1:]:
+    for number, row in enumerate(rows[1:], 2):
         if not any(row):
             continue
         invoice, _st, _rc, _sh, line, cert, desc, grade, comments, serial = row
+        invoice, line, cert = invoice.strip(), line.strip(), cert.strip()
+        if not (
+            re.fullmatch(r"\d+", invoice)
+            and re.fullmatch(r"\d{3}", line)
+            and cert == f"{invoice}-{line}"
+        ):
+            raise ValueError(
+                f"{path} row {number}: cert {cert!r} is not invoice-line "
+                f"({invoice!r}-{line!r})"
+            )
         items.append(
             LineItem(
-                invoice=invoice.strip(),
-                line=line.strip(),
-                cert=cert.strip(),
+                invoice=invoice,
+                line=line,
+                cert=cert,
                 description=desc.strip(),
                 grade=grade.strip(),
                 comments=comments.strip(),

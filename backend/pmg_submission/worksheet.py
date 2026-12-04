@@ -81,6 +81,20 @@ def _amount(text: str) -> Decimal | None:
         raise ValueError(f"not an amount: {text!r}") from exc
 
 
+#: A leading character with which a spreadsheet opening the CSV would start a
+#: formula. The worksheet is meant to be opened in Excel.
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _shown(text: str) -> str:
+    """Context text, with an apostrophe before a leading formula character.
+
+    Only the context columns get this: they are written for reading and
+    never read back, so nothing needs unwrapping.
+    """
+    return "'" + text if text.startswith(_FORMULA_START) else text
+
+
 def write_template(
     path: Path, items: list[LineItem], certs: dict[str, CertPage]
 ) -> None:
@@ -92,17 +106,18 @@ def write_template(
         out.writerow(FILLED + CONTEXT)
         for item in items:
             page = certs.get(item.cert)
+            context = [
+                item.description,
+                item.grade,
+                item.comments,
+                page.pedigree if page else "",
+                page.title if page else "",
+                item.serial,
+            ]
             out.writerow(
                 [item.line]
                 + [""] * (len(FILLED) - 1)
-                + [
-                    item.description,
-                    item.grade,
-                    item.comments,
-                    page.pedigree if page else "",
-                    page.title if page else "",
-                    item.serial,
-                ]
+                + [_shown(text) for text in context]
             )
 
 

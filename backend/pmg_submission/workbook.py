@@ -18,6 +18,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
+from app.cell_text import keep_text
 from openpyxl import Workbook
 from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -175,17 +176,24 @@ def _link(sheet: Worksheet, row: int, key: str, text: str, url: str) -> None:
         cell.value, cell.font = "-", _GREY
 
 
-def _money_cell(
-    sheet: Worksheet, row: int, key: str, value: Decimal | float | str | None
-) -> None:
-    """A money cell: a figure (blue, an input) or a formula (black)."""
-    cell = sheet.cell(row=row, column=_AT[key])
+def _figure(sheet: Worksheet, row: int, key: str, value: Decimal | None) -> None:
+    """A money figure copied from a source (blue); nothing when there is none."""
     if value is None:
         return
-    is_formula = isinstance(value, str)
-    cell.value = value if is_formula else float(value)
-    cell.font = _PLAIN if is_formula else _BLUE
-    cell.number_format = MONEY
+    cell = sheet.cell(row=row, column=_AT[key], value=float(value))
+    cell.font, cell.number_format = _BLUE, MONEY
+
+
+def _formula(sheet: Worksheet, row: int, key: str, formula: str) -> None:
+    """A money formula (black).
+
+    Only this module's own formulas come here, built from column letters and
+    row numbers. Text from PMG, the worksheet or the collection never does:
+    `_note_row` types every such cell as text (`keep_text`), so a description
+    that begins with `=` is shown, never computed.
+    """
+    cell = sheet.cell(row=row, column=_AT[key], value=formula)
+    cell.font, cell.number_format = _PLAIN, MONEY
 
 
 def _check(item: LineItem, mine: Row | None, page: CertPage | None) -> str:
@@ -242,7 +250,7 @@ def _note_row(
         "check": _check(item, mine, page),
     }
     for key, value in plain.items():
-        cell = sheet.cell(row=row, column=_AT[key], value=value)
+        cell = keep_text(sheet.cell(row=row, column=_AT[key], value=value))
         cell.font, cell.alignment = _PLAIN, _TOP
     if not paid:
         sheet.cell(row=row, column=_AT["matched"]).fill = _FLAG
@@ -268,9 +276,9 @@ def _note_row(
     for key, side, text in sides:
         _link(sheet, row, key, text, page.image_url(side) if page else "")
 
-    _money_cell(sheet, row, "declared", mine.declared if mine else None)
-    _money_cell(sheet, row, "paid", paid.total_cost if paid else None)
-    _money_cell(
+    _figure(sheet, row, "declared", mine.declared if mine else None)
+    _figure(sheet, row, "paid", paid.total_cost if paid else None)
+    _formula(
         sheet,
         row,
         "grading",
@@ -288,15 +296,15 @@ def _note_row(
     else:
         total = ""
     if total:
-        _money_cell(sheet, row, "total", total)
+        _formula(sheet, row, "total", total)
     for key, figure in (
         ("low", mine.low if mine else None),
         ("high", mine.high if mine else None),
         ("list", mine.list_price if mine else None),
     ):
-        _money_cell(sheet, row, key, figure)
+        _figure(sheet, row, key, figure)
     if mine and mine.list_price is not None and total:
-        _money_cell(sheet, row, "margin", f"={col('list')}{row}-{col('total')}{row}")
+        _formula(sheet, row, "margin", f"={col('list')}{row}-{col('total')}{row}")
 
 
 def build(

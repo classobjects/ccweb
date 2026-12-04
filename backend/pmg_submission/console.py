@@ -11,7 +11,10 @@ inside the owner's browser, from a tab already showing a cert page: there
 
 The script reads the pages one at a time, 1.5 seconds apart, keeps each
 page's visible text and the image addresses in its HTML, and downloads the
-lot as one JSON file. It sends nothing anywhere else.
+lot as one JSON file. It sends nothing anywhere else: each path is resolved
+against PMG's site and skipped unless it stays there, so the sign-in it
+carries reaches no other origin (and `invoice.read_invoice_csv` already
+refuses a cert number that is not `INVOICE-LINE`).
 """
 
 from __future__ import annotations
@@ -26,7 +29,9 @@ PAUSE_MS = 1500
 _TEMPLATE = """\
 (async()=>{const paths=__PATHS__;const out=[];
 for(const p of paths){try{
-const r=await fetch(p,{credentials:"include"});const h=await r.text();
+const u=new URL(p,"https://www.pmgnotes.com");
+if(u.origin!=="https://www.pmgnotes.com"){console.log(p,"SKIPPED: not PMG");continue}
+const r=await fetch(u,{credentials:"include"});const h=await r.text();
 const d=new DOMParser().parseFromString(h,"text/html");
 const flat=h.replace(/\\\\\\//g,"/");
 const imgs=[...new Set(flat.match(/https:\\/\\/ccg-imaging[^"'\\s)<>\\\\]+/g)||[])];

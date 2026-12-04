@@ -348,6 +348,39 @@ def test_build_without_a_collection_backup_says_so_and_exits_1(
     assert (tmp_path / "9000001_results.xlsx").exists()
 
 
+def test_a_cert_that_is_not_invoice_line_is_refused(tmp_path: Path) -> None:
+    """The cert becomes a path fetched with the owner's sign-in."""
+    path = _export(tmp_path / "e.csv", ROWS[:1])
+    text = path.read_text(encoding="utf-8").replace("9000001-001", "//evil.example/x")
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="is not invoice-line"):
+        read_invoice_csv(path)
+
+
+def test_the_console_script_fetches_only_from_pmg(tmp_path: Path) -> None:
+    script = console_script(read_invoice_csv(_export(tmp_path / "e.csv", ROWS)))
+    assert 'new URL(p,"https://www.pmgnotes.com")' in script
+    assert 'u.origin!=="https://www.pmgnotes.com"' in script
+    assert "fetch(u," in script and "fetch(p," not in script
+
+
+def test_text_that_looks_like_a_formula_stays_text(tmp_path: Path) -> None:
+    rows = [["001", '=HYPERLINK("http://x") 1912-D 1981A $1', "66", "=1+1", "D1"]]
+    items = read_invoice_csv(_export(tmp_path / "e.csv", rows))
+    out = tmp_path / "r.xlsx"
+    build(out, items, {}, {}, {}, Fees())
+    notes = load_workbook(out)["Notes"]
+    for key in ("desc", "comments"):
+        cell = notes[f"{_letter(key)}2"]
+        assert cell.data_type == "s"
+        assert str(cell.value).startswith("=")
+    worksheet = tmp_path / "w.csv"
+    write_template(worksheet, items, {})
+    context = next(iter(csv.DictReader(worksheet.open(encoding="utf-8"))))
+    assert context["description"].startswith("'=HYPERLINK")
+    assert context["comments"] == "'=1+1"
+
+
 def test_urls_names_the_signed_in_pages(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["urls", "9000001"]) == 0
     said = capsys.readouterr().out
