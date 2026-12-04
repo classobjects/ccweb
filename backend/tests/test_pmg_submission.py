@@ -192,11 +192,15 @@ def test_a_cert_page_reads_past_the_hidden_error_text() -> None:
     assert page.pedigree == "Overprint on Back Error"
     assert (page.population, page.higher) == (7, 1206)
     assert page.title == "Federal Reserve Note Cleveland, $1 1981A Small Size"
-    assert page.image_url("REV") == (
+    # PMG names the files the other way round: _REV is the label side, the
+    # note's face; _OBV is the holder's back.
+    assert page.image_url("obverse") == (
         "https://ccg-imaging-pmg-notes-production.s3.amazonaws.com/"
         f"{FOLDER}/PMG9000001-001_REV.jpg"
     )
-    assert page.image_url("OBV", thumbnail=True).endswith("/TN_PMG9000001-001_OBV.jpg")
+    assert page.image_url("reverse", thumbnail=True).endswith(
+        "/TN_PMG9000001-001_OBV.jpg"
+    )
 
 
 def test_a_page_without_a_pedigree_has_none() -> None:
@@ -213,7 +217,7 @@ def test_an_image_of_another_note_is_not_taken() -> None:
     ]
     page = parse_record(record)
     assert page is not None
-    assert page.image_url("OBV") == ""
+    assert page.image_url("obverse") == ""
 
 
 def test_a_record_with_no_note_is_skipped(tmp_path: Path) -> None:

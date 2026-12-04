@@ -27,6 +27,15 @@ from typing import Literal
 #: Where PMG keeps the images; each note has its own randomly named folder.
 IMAGE_HOST = "https://ccg-imaging-pmg-notes-production.s3.amazonaws.com/"
 
+#: A side of the note.
+NoteSide = Literal["obverse", "reverse"]
+
+#: PMG's file for each side, named the other way round: `_REV.jpg` is the
+#: holder's front -- the grade label over the note's face (portrait, serial,
+#: seals) -- and `_OBV.jpg` its back. Seen on every note of invoice 2609646
+#: that was looked at (001, 002, 020).
+PMG_FILE: dict[NoteSide, str] = {"obverse": "REV", "reverse": "OBV"}
+
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _IMAGE = re.compile(rf"/({_UUID})/(?:TN_)?PMG(\d+-\d{{3}})_(?:OBV|REV)\.jpg")
 
@@ -55,12 +64,13 @@ class CertPage:
     higher: int | None
     image_folder: str
 
-    def image_url(self, side: Literal["OBV", "REV"], *, thumbnail: bool = False) -> str:
+    def image_url(self, side: NoteSide, *, thumbnail: bool = False) -> str:
         """The full-size image (or PMG's thumbnail) of one side; empty if none."""
         if not self.image_folder:
             return ""
         prefix = "TN_" if thumbnail else ""
-        return f"{IMAGE_HOST}{self.image_folder}/{prefix}PMG{self.cert}_{side}.jpg"
+        name = f"PMG{self.cert}_{PMG_FILE[side]}.jpg"
+        return f"{IMAGE_HOST}{self.image_folder}/{prefix}{name}"
 
 
 def parse_record(record: dict[str, object]) -> CertPage | None:

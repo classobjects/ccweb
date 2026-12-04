@@ -19,11 +19,10 @@ import argparse
 import sys
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal
 
 import httpx
 
-from .cert import CertPage, read_certs_json
+from .cert import CertPage, NoteSide, read_certs_json
 from .console import certs_filename, console_script
 from .costs import find_purchases, newest_backup
 from .invoice import LineItem, export_url, read_invoice_csv, tracking_url
@@ -81,7 +80,7 @@ def _default_backup_dir() -> Path:
 def _check_images(pages: dict[str, CertPage]) -> list[str]:
     """Every full-size image address that does not answer with a JPEG."""
     bad = []
-    sides: tuple[Literal["OBV", "REV"], ...] = ("OBV", "REV")
+    sides: tuple[NoteSide, ...] = ("obverse", "reverse")
     with httpx.Client(timeout=20) as client:
         for page in pages.values():
             for side in sides:

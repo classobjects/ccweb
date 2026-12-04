@@ -16,7 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal
 
 from app.cell_text import keep_text
 from openpyxl import Workbook
@@ -25,7 +24,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
-from .cert import CertPage
+from .cert import CertPage, NoteSide
 from .costs import Purchase
 from .invoice import (
     LineItem,
@@ -269,9 +268,9 @@ def _note_row(
     if plain["check"]:
         sheet.cell(row=row, column=_AT["check"]).fill = _FLAG
     _link(sheet, row, "certlink", "Cert page", item.cert_url)
-    sides: tuple[tuple[str, Literal["OBV", "REV"], str], ...] = (
-        ("obv", "OBV", "Obverse"),
-        ("rev", "REV", "Reverse"),
+    sides: tuple[tuple[str, NoteSide, str], ...] = (
+        ("obv", "obverse", "Obverse"),
+        ("rev", "reverse", "Reverse"),
     )
     for key, side, text in sides:
         _link(sheet, row, key, text, page.image_url(side) if page else "")

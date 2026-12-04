@@ -56,7 +56,7 @@ All of them live in the submission folder. INVOICE is PMG's invoice
 | Submission page | `https://www.pmgnotes.com/account/my-submissions/tracking/INVOICE/` | your signed-in browser |
 | Line items, as CSV | `https://www.pmgnotes.com/account/my-submissions/download/invoice/INVOICE/` (the page's **Download Submission Detail** button) | your signed-in browser |
 | One note's cert page | `https://www.pmgnotes.com/certlookup/CERT/GRADE/`, where CERT is `INVOICE-LINE` and GRADE is the number (`66`), or `NotListed` for a note PMG did not grade | your own browser only (a Cloudflare check) |
-| A note's images | `https://ccg-imaging-pmg-notes-production.s3.amazonaws.com/FOLDER/PMGCERT_OBV.jpg` and `_REV.jpg`; with a `TN_` prefix before `PMG`, the thumbnail | anyone, once FOLDER is known |
+| A note's images | `https://ccg-imaging-pmg-notes-production.s3.amazonaws.com/FOLDER/PMGCERT_REV.jpg` and `_OBV.jpg`; with a `TN_` prefix before `PMG`, the thumbnail. **The names are backwards:** `_REV` is the holder's front (the grade label over the note's face) and `_OBV` its back, so the workbook's Obverse column links `_REV` | anyone, once FOLDER is known |
 | Fees per tier | `https://www.pmgnotes.com/submit/services-fees/` | anyone |
 
 Four facts shape the whole procedure:
