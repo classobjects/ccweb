@@ -99,6 +99,7 @@ starts from an empty database. Its first manager is made with
 | [docs/project-purpose.md](docs/project-purpose.md) | Why the system exists; the rules every design follows |
 | [docs/workflow-new-collection.md](docs/workflow-new-collection.md) | An item's path from purchase to sale, in the console |
 | [docs/ui-guide.md](docs/ui-guide.md) | A tour of the console and shop screens, with pictures, and how each is used |
+| [docs/pmg-submission-results.md](docs/pmg-submission-results.md) | A PMG grading submission's results, images, costs and suggested values in one workbook: the steps, and which happen in your browser |
 | [docs/settings.md](docs/settings.md) | Every `.env` setting: required or not, default, values, when a change is seen; and the environment variables that are not settings |
 | [docs/system-administration.md](docs/system-administration.md) | Every console screen, setting, pass, backup and release step |
 | [docs/environment-setup-windows.md](docs/environment-setup-windows.md), [-linux](docs/environment-setup-linux.md) | Building the development environment on a clean machine |
@@ -193,6 +194,8 @@ backend/
     gate_clock.py        port, and the quality gate's stage timings
   alembic/               migrations, from a squashed baseline.sql
   data/reference/        shipped vocabularies as versioned JSON
+  pmg_submission/        a PMG submission's results to one costed workbook,
+                         run as scripts/ccweb_pmg (docs/pmg-submission-results.md)
   tests/                 pytest, against its own ccwebdb_test database
 frontend/
   index.html, management.html two entries, built as two isolated bundles
@@ -205,7 +208,7 @@ frontend/
 scripts/                 ccweb_*.cmd and their ccweb_*.sh twins: startup,
                          shutdown, status, check, testdb, psql, pgadmin,
                          backup, api (the API in the foreground, as a
-                         server runs it), claude, sonar_*; env, settings, logdir,
+                         server runs it), claude, pmg, sonar_*; env, settings, logdir,
                          portpid, wait and pgstart are helpers the others
                          call
 deploy/                  Caddyfile and systemd templates, rendered from
