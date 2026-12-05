@@ -70,6 +70,7 @@ COLUMNS = (
     ("obv", "Obverse image", 10),
     ("rev", "Reverse image", 10),
     ("item", "ccweb item", 11),
+    ("vendor", "Vendor (link to its site)", 16),
     ("matched", "Matched by", 11),
     ("declared", "Declared value (PMG form)", 11),
     ("paid", "Purchase cost (paid, incl. shipping & tax)", 12),
@@ -167,12 +168,15 @@ def _fees_sheet(book: Workbook, fees: Fees, last: int) -> None:
 
 
 def _link(sheet: Worksheet, row: int, key: str, text: str, url: str) -> None:
-    """A hyperlink cell, or a grey dash when there is no address."""
-    cell = sheet.cell(row=row, column=_AT[key])
+    """A hyperlink cell, or a grey dash when there is no address.
+
+    The text is typed as text (`keep_text`): a vendor's name is data.
+    """
+    cell = keep_text(sheet.cell(row=row, column=_AT[key], value=text if url else "-"))
     if url:
-        cell.value, cell.hyperlink, cell.font = text, url, _LINK
+        cell.hyperlink, cell.font = url, _LINK
     else:
-        cell.value, cell.font = "-", _GREY
+        cell.font = _GREY
 
 
 def _figure(sheet: Worksheet, row: int, key: str, value: Decimal | None) -> None:
@@ -274,6 +278,13 @@ def _note_row(
     )
     for key, side, text in sides:
         _link(sheet, row, key, text, page.image_url(side) if page else "")
+    if paid and paid.vendor_url:
+        _link(sheet, row, "vendor", paid.vendor, paid.vendor_url)
+    else:
+        vendor = sheet.cell(
+            row=row, column=_AT["vendor"], value=paid.vendor if paid else ""
+        )
+        keep_text(vendor).font, vendor.alignment = _PLAIN, _TOP
 
     _figure(sheet, row, "declared", mine.declared if mine else None)
     _figure(sheet, row, "paid", paid.total_cost if paid else None)

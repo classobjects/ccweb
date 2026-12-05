@@ -133,7 +133,10 @@ def _backup(path: Path) -> Path:
             ["id", "vendor_id", "order_number", "ordered_on"],
             [[10, 20, "A-1", "2026-08-06"]],
         ),
-        "vendor": (["id", "name"], [[20, "example.com"]]),
+        "vendor": (
+            ["id", "name", "host", "url"],
+            [[20, "example.com", "www.example.com", "https://www.example.com/usr/x"]],
+        ),
     }
     for name, (header, rows) in sheets.items():
         sheet = book.create_sheet(name)
@@ -258,6 +261,8 @@ def test_costs_match_by_serial_near_serial_and_item_code(tmp_path: Path) -> None
     )
     assert found["003"].serial == "E9801342C"
     assert found["001"].vendor == "example.com"
+    # The vendor's site is its host, not its url, which can be one seller's page.
+    assert found["001"].vendor_url == "https://www.example.com/"
 
 
 def test_a_serial_two_slips_away_is_no_match(tmp_path: Path) -> None:

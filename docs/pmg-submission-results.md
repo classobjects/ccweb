@@ -253,8 +253,10 @@ a source; black is a formula.
   bank), catalog number, series, denomination, grade, EPQ, comments,
   pedigree, serial, the two population counts, and links to the cert page
   and both images.
-- **From the collection:** the ccweb item, how it was matched, and the
-  purchase cost (`total_cost`: price, plus inbound shipping, plus sales tax).
+- **From the collection:** the ccweb item, the vendor it was bought from
+  (linked to the vendor's site, `https://` plus its `host`), how it was
+  matched, and the purchase cost (`total_cost`: price, plus inbound
+  shipping, plus sales tax).
 - **From the worksheet:** declared value, Variety tick, claim, the suggested
   value and the check.
 - **Formulas:**

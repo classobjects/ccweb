@@ -40,6 +40,8 @@ class Purchase:
     sales_tax: Decimal
     total_cost: Decimal
     vendor: str
+    #: The vendor's site, from its host; empty when the vendor has none.
+    vendor_url: str
     order_number: str
     ordered_on: str
     #: The serial the collection recorded, which may differ from PMG's.
@@ -96,6 +98,21 @@ def _table(book: Book, name: str) -> list[dict[str, Any]]:
     return [dict(zip(header, row, strict=False)) for row in rows]
 
 
+def _web(url: object) -> str:
+    """`url` when it is an http(s) address, else empty: a cell links nothing else."""
+    text = str(url or "").strip()
+    return text if re.match(r"https?://", text, re.IGNORECASE) else ""
+
+
+def _site(vendor: dict[str, Any]) -> str:
+    """A vendor's site, from its host.
+
+    Not its `url`, which can be one seller's page (eBay's is).
+    """
+    host = str(vendor.get("host") or "").strip()
+    return _web(f"https://{host}/" if host else "")
+
+
 def _wanted(printed: str) -> str:
     """The serial to look for in what PMG printed.
 
@@ -125,7 +142,7 @@ def find_purchases(
     }
     by_code = {str(row["item_code"]).upper(): key for key, row in items.items()}
     orders = {row["id"]: row for row in _table(book, "purchase_order")}
-    vendors = {row["id"]: row["name"] for row in _table(book, "vendor")}
+    vendors = {row["id"]: row for row in _table(book, "vendor")}
     serial_of = {
         row["inventory_item_id"]: str(row["serial_number"])
         for row in _table(book, "currency_detail")
@@ -151,6 +168,7 @@ def find_purchases(
         item = items[matches[0]]
         order = orders.get(item["purchase_order_id"]) or {}
         ordered_on = order.get("ordered_on")
+        vendor = vendors.get(order.get("vendor_id")) or {}
         found[line] = Purchase(
             item_code=str(item["item_code"]),
             description=str(item["description"] or ""),
@@ -158,7 +176,8 @@ def find_purchases(
             shipping_cost=_money(item["shipping_cost"]),
             sales_tax=_money(item["sales_tax"]),
             total_cost=_money(item["total_cost"]),
-            vendor=str(vendors.get(order.get("vendor_id"), "") or ""),
+            vendor=str(vendor.get("name") or ""),
+            vendor_url=_site(vendor),
             order_number=str(order.get("order_number") or ""),
             ordered_on=str(ordered_on)[:10] if ordered_on else "",
             serial=serial_of.get(matches[0], ""),
