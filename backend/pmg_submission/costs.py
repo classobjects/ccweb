@@ -42,6 +42,13 @@ class Purchase:
     vendor: str
     #: The vendor's site, from its host; empty when the vendor has none.
     vendor_url: str
+    #: The seller the order records (an eBay or Whatnot user id), and their
+    #: page; both empty when the order records none (`sellers` reads it from
+    #: the order's page instead).
+    seller: str
+    seller_url: str
+    #: The order's page at the vendor (`purchase_order.source_url`).
+    order_url: str
     order_number: str
     ordered_on: str
     #: The serial the collection recorded, which may differ from PMG's.
@@ -143,6 +150,11 @@ def find_purchases(
     by_code = {str(row["item_code"]).upper(): key for key, row in items.items()}
     orders = {row["id"]: row for row in _table(book, "purchase_order")}
     vendors = {row["id"]: row for row in _table(book, "vendor")}
+    sellers = (
+        {row["id"]: row for row in _table(book, "seller")}
+        if "seller" in book.sheetnames
+        else {}
+    )
     serial_of = {
         row["inventory_item_id"]: str(row["serial_number"])
         for row in _table(book, "currency_detail")
@@ -169,6 +181,7 @@ def find_purchases(
         order = orders.get(item["purchase_order_id"]) or {}
         ordered_on = order.get("ordered_on")
         vendor = vendors.get(order.get("vendor_id")) or {}
+        seller = sellers.get(order.get("seller_id")) or {}
         found[line] = Purchase(
             item_code=str(item["item_code"]),
             description=str(item["description"] or ""),
@@ -178,6 +191,9 @@ def find_purchases(
             total_cost=_money(item["total_cost"]),
             vendor=str(vendor.get("name") or ""),
             vendor_url=_site(vendor),
+            seller=str(seller.get("name") or ""),
+            seller_url=_web(seller.get("store_url")),
+            order_url=_web(order.get("source_url")),
             order_number=str(order.get("order_number") or ""),
             ordered_on=str(ordered_on)[:10] if ordered_on else "",
             serial=serial_of.get(matches[0], ""),

@@ -46,7 +46,11 @@ All of them live in the submission folder. INVOICE is PMG's invoice
 | `InvoiceDetailReport-INVOICE.csv` | you, from PMG (step 1) | PMG's line items: cert, description, grade, comments, serial |
 | `pmg-INVOICE-console.js` | `ccweb_pmg console` (step 2) | the script you paste into the browser console |
 | `pmg-INVOICE-certs.json` | the console script (step 3) | every cert page's text and image addresses |
-| `pmg-INVOICE-worksheet.csv` | `ccweb_pmg worksheet` (step 4), then you | declared values, Variety ticks, claims, item codes, suggested values |
+| `pmg-INVOICE-worksheet.csv` | `ccweb_pmg worksheet` (step 4), then you | declared values, Variety ticks, claims, item codes, sellers bought from directly, suggested values |
+| `pmg-INVOICE-sellers-SITE.js` | `ccweb_pmg sellers` (step 5a) | the script you paste on a Whatnot or eBay tab |
+| `pmg-INVOICE-sellers-SITE.json` | that script (step 5a) | each order page's seller id and seller page |
+| `pmg-INVOICE-sellers-SITE.js` | `ccweb_pmg sellers` (step 5a) | the script you paste on a Whatnot or eBay tab |
+| `pmg-INVOICE-sellers-SITE.json` | that script (step 5a) | each order page's seller id and seller page |
 | `INVOICE_results.xlsx` | `ccweb_pmg build` (step 6) | the workbook |
 
 ## Where PMG keeps what
@@ -188,6 +192,7 @@ Fill the first columns from your copy of PMG's submission form:
 | `variety` | `Y` where the form's **Variety** box is ticked | the attribution fee ("PMG Services") is spread over these notes |
 | `claimed` | the error or variety written beside the box | the workbook flags a ticked claim that PMG did not attribute |
 | `item` | the collection's item code (`CC-007246`), only when the serial cannot find the note | a missing-print note has no serial to match |
+| `seller` | who sold the note, only when it was bought directly and has no order page (`thefatboy13`) | the Seller column; it wins over ccweb and the order pages |
 
 Then fill the suggested value for each note:
 
@@ -200,6 +205,46 @@ Then fill the suggested value for each note:
 | `check` | anything to do before listing |
 
 How to price, and what to look out for, is in [Pricing](#pricing).
+
+### 5a. Read each seller from its order page (tool, then browser)
+
+The workbook's **Seller** column comes from the purchase order's seller in
+ccweb. Most orders record none, but the order's own page names one: on both
+eBay and Whatnot a **Sold by** label is followed by a link whose text is the
+seller's id and whose address is the seller's page. Both sites need you
+signed in and refuse an automated browser, so, as in step 3, a script runs
+in your own browser.
+
+Windows (cmd):
+
+```console
+cd /d SUBMISSION_FOLDER
+%USERPROFILE%\dev\ccweb\scripts\ccweb_pmg.cmd sellers InvoiceDetailReport-INVOICE.csv
+```
+
+Linux (bash):
+
+```console
+cd ~/SUBMISSION_FOLDER
+~/dev/ccweb/scripts/ccweb_pmg.sh sellers InvoiceDetailReport-INVOICE.csv
+```
+
+It writes `pmg-INVOICE-sellers-whatnot.js` and `pmg-INVOICE-sellers-ebay.js`,
+one per site with orders that record no seller, and prints an order page of
+each. For each script:
+
+1. In your everyday browser, signed in to that site, open the order page it
+   printed (the script must run on a tab of that site: `www.whatnot.com` or
+   `order.ebay.com`).
+2. **F12**, **Console**, paste the script's contents, Enter.
+3. Watch one line per order: the order's address, `200`, and the seller.
+   `NO SELLER FOUND` means the page had no "Sold by" link.
+4. At `DONE`, move `pmg-INVOICE-sellers-SITE.json` from Downloads into the
+   submission folder.
+
+A note with no eBay or Whatnot order page (bought directly, or the order
+link is an inbox message) is listed: name its seller in the worksheet's
+`seller` column, and record it in ccweb.
 
 ### 6. Build the workbook (tool)
 
@@ -254,7 +299,9 @@ a source; black is a formula.
   pedigree, serial, the two population counts, and links to the cert page
   and both images.
 - **From the collection:** the ccweb item, the vendor it was bought from
-  (linked to the vendor's site, `https://` plus its `host`), how it was
+  (linked to the vendor's site, `https://` plus its `host`), the seller
+  (the worksheet's `seller`, else the order's seller in ccweb, else the one
+  its order page names in step 5a, linked to the seller's page), how it was
   matched, and the purchase cost (`total_cost`: price, plus inbound
   shipping, plus sales tax).
 - **From the worksheet:** declared value, Variety tick, claim, the suggested

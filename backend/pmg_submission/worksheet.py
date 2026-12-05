@@ -15,6 +15,9 @@ Columns the owner fills:
   error or variety written beside it.
 * `item` -- the collection's item code, only when the serial does not find
   the note (a missing-print error has no serial).
+* `seller` -- who sold the note, only when neither ccweb nor the order's
+  page names one (a note bought directly, with no order page). It wins over
+  both.
 * `low`, `high`, `list`, `confidence`, `basis`, `check` -- the suggested
   value and what it rests on. Values are research (recent sales of the same
   catalog number near the same grade) and stay in this file: a price
@@ -39,6 +42,7 @@ FILLED = (
     "variety",
     "claimed",
     "item",
+    "seller",
     "low",
     "high",
     "list",
@@ -62,6 +66,7 @@ class Row:
     variety: bool
     claimed: str
     item: str
+    seller: str
     low: Decimal | None
     high: Decimal | None
     list_price: Decimal | None
@@ -140,6 +145,7 @@ def read_worksheet(path: Path) -> dict[str, Row]:
             variety=cell("variety").upper() in {"Y", "YES", "X", "TRUE", "1"},
             claimed=cell("claimed"),
             item=cell("item"),
+            seller=cell("seller"),
             low=_amount(cell("low")),
             high=_amount(cell("high")),
             list_price=_amount(cell("list")),

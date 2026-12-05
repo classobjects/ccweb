@@ -6,6 +6,7 @@
     urls INVOICE        the pages to open in the signed-in browser
     console EXPORT      write the script to paste into the browser console
     worksheet EXPORT    write the worksheet to fill in (declared, variety, values)
+    sellers EXPORT      write the scripts that read sellers from the order pages
     build EXPORT        write the results workbook
 
 EXPORT is PMG's `InvoiceDetailReport-<invoice>.csv`. Every other file is
@@ -16,6 +17,7 @@ could not do its whole job (a missing page, an image that does not load).
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -24,10 +26,11 @@ import httpx
 
 from .cert import CertPage, NoteSide, read_certs_json
 from .console import certs_filename, console_script
-from .costs import find_purchases, newest_backup
+from .costs import Purchase, find_purchases, newest_backup
 from .invoice import LineItem, export_url, read_invoice_csv, tracking_url
+from .sellers import SITES, read_sellers, seller_script, sellers_filename, site_of
 from .workbook import Fees, build
-from .worksheet import read_worksheet, worksheet_filename, write_template
+from .worksheet import Row, read_worksheet, worksheet_filename, write_template
 
 
 def _urls(invoice: str) -> int:
@@ -95,6 +98,87 @@ def _check_images(pages: dict[str, CertPage]) -> list[str]:
     return bad
 
 
+def _purchases(
+    items: list[LineItem], rows: dict[str, Row], args: argparse.Namespace
+) -> tuple[Path | None, dict[str, Purchase]]:
+    """The backup read, and each line's purchase in it."""
+    backup = args.backup or newest_backup(args.backup_dir or _default_backup_dir())
+    if not (backup and backup.exists()):
+        return None, {}
+    return backup, find_purchases(
+        backup,
+        {item.line: item.serial for item in items},
+        {line: row.item for line, row in rows.items() if row.item},
+    )
+
+
+def _rows(export: Path, invoice: str, named: Path | None) -> dict[str, Row]:
+    """The worksheet's rows, or none when there is no worksheet."""
+    path = named or export.with_name(worksheet_filename(invoice))
+    return read_worksheet(path) if path.exists() else {}
+
+
+def _sellers(export: Path, items: list[LineItem], args: argparse.Namespace) -> int:
+    """Write one seller script per site, for orders that record no seller."""
+    invoice = items[0].invoice
+    rows = _rows(export, invoice, args.worksheet)
+    _backup, purchases = _purchases(items, rows, args)
+    if not purchases:
+        print("No collection backup, or no note matched in it: nothing to look up.")
+        return 1
+    # A seller already named, in ccweb or by the worksheet, needs no lookup.
+    purchases = {
+        line: paid
+        for line, paid in purchases.items()
+        if not paid.seller and not (line in rows and rows[line].seller)
+    }
+    wanted = sorted({p.order_url for p in purchases.values() if not p.seller})
+    unknown = sorted(
+        p.item_code
+        for p in purchases.values()
+        if not p.seller and not (p.order_url and site_of(p.order_url))
+    )
+    for site in SITES:
+        urls = [url for url in wanted if site_of(url) == site]
+        if not urls:
+            continue
+        script = export.with_name(f"pmg-{invoice}-sellers-{site.key}.js")
+        script.write_text(seller_script(invoice, site, urls), encoding="utf-8")
+        print(f"Wrote {script}: {len(urls)} orders.")
+        print(f"  Open one of them in your own browser, signed in ({urls[0]}),")
+        print(
+            f"  F12, Console, paste the file's contents, Enter; it saves "
+            f"{sellers_filename(invoice, site)}. Move it beside the export."
+        )
+    if unknown:
+        print(
+            "No order page on eBay or Whatnot for: "
+            f"{', '.join(unknown)} (record the seller in ccweb)."
+        )
+    return 0
+
+
+def _with_sellers(
+    export: Path, invoice: str, purchases: dict[str, Purchase]
+) -> dict[str, Purchase]:
+    """Each purchase with no recorded seller given the one its order page names."""
+    files = [
+        path
+        for site in SITES
+        if (path := export.with_name(sellers_filename(invoice, site))).exists()
+    ]
+    if not files:
+        return purchases
+    seen = read_sellers(files)
+    filled = {}
+    for line, paid in purchases.items():
+        if not paid.seller and paid.order_url in seen:
+            name, page = seen[paid.order_url]
+            paid = dataclasses.replace(paid, seller=name, seller_url=page)
+        filled[line] = paid
+    return filled
+
+
 def _build(export: Path, items: list[LineItem], args: argparse.Namespace) -> int:
     """Write the results workbook; 1 when something it needs is missing."""
     invoice = items[0].invoice
@@ -104,22 +188,24 @@ def _build(export: Path, items: list[LineItem], args: argparse.Namespace) -> int
     if certs and missing:
         print(f"Cert pages missing for lines: {', '.join(missing)}")
         problems += 1
-    sheet_path = args.worksheet or export.with_name(worksheet_filename(invoice))
-    rows = read_worksheet(sheet_path) if sheet_path.exists() else {}
+    rows = _rows(export, invoice, args.worksheet)
     if not rows:
-        print(
-            f"No worksheet ({sheet_path.name}): no declared values, "
-            "Variety marks or suggested values."
-        )
-    backup = args.backup or newest_backup(args.backup_dir or _default_backup_dir())
-    purchases = {}
-    if backup and backup.exists():
-        purchases = find_purchases(
-            backup,
-            {item.line: item.serial for item in items},
-            {line: row.item for line, row in rows.items() if row.item},
-        )
+        print("No worksheet: no declared values, Variety marks or suggested values.")
+    backup, purchases = _purchases(items, rows, args)
+    if backup:
+        purchases = _with_sellers(export, invoice, purchases)
+        purchases = {
+            line: (
+                dataclasses.replace(paid, seller=rows[line].seller, seller_url="")
+                if line in rows and rows[line].seller
+                else paid
+            )
+            for line, paid in purchases.items()
+        }
         print(f"Costs from {backup}: {len(purchases)} of {len(items)} notes matched.")
+        no_seller = sorted(line for line, p in purchases.items() if not p.seller)
+        if no_seller:
+            print(f"  no seller (run the sellers step): {', '.join(no_seller)}")
         near = [line for line, p in purchases.items() if p.matched_by == "near serial"]
         if near:
             print(f"  near-serial matches to check: {', '.join(sorted(near))}")
@@ -159,15 +245,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m pmg_submission")
     steps = parser.add_subparsers(dest="step", required=True)
     steps.add_parser("urls").add_argument("invoice")
-    for name in ("console", "worksheet", "build"):
+    for name in ("console", "worksheet", "sellers", "build"):
         step = steps.add_parser(name)
         step.add_argument("export", type=Path, help="InvoiceDetailReport-<n>.csv")
-        if name != "console":
+        if name in ("worksheet", "build"):
             step.add_argument("--certs", type=Path, help="the console script's JSON")
+        if name in ("sellers", "build"):
+            step.add_argument("--worksheet", type=Path)
+            step.add_argument("--backup", type=Path, help="a ccwebdb_*.xlsx export")
+            step.add_argument(
+                "--backup-dir", type=Path, help="default CCWEB_BACKUP_DIR"
+            )
     build_step = steps.choices["build"]
-    build_step.add_argument("--worksheet", type=Path)
-    build_step.add_argument("--backup", type=Path, help="a ccwebdb_*.xlsx export")
-    build_step.add_argument("--backup-dir", type=Path, help="default CCWEB_BACKUP_DIR")
     build_step.add_argument("--out", type=Path)
     for fee in ("grading", "services", "handling", "pmg-shipping", "inbound-shipping"):
         build_step.add_argument(f"--{fee}", type=Decimal, default=Decimal("0"))
@@ -183,6 +272,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.step == "console":
         return _console(args.export, items)
+    if args.step == "sellers":
+        return _sellers(args.export, items, args)
     if args.step == "worksheet":
         try:
             return _worksheet(args.export, items, args.certs)

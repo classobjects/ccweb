@@ -71,6 +71,7 @@ COLUMNS = (
     ("rev", "Reverse image", 10),
     ("item", "ccweb item", 11),
     ("vendor", "Vendor (link to its site)", 16),
+    ("seller", "Seller (link to their page)", 18),
     ("matched", "Matched by", 11),
     ("declared", "Declared value (PMG form)", 11),
     ("paid", "Purchase cost (paid, incl. shipping & tax)", 12),
@@ -179,6 +180,15 @@ def _link(sheet: Worksheet, row: int, key: str, text: str, url: str) -> None:
         cell.font = _GREY
 
 
+def _named_link(sheet: Worksheet, row: int, key: str, name: str, url: str) -> None:
+    """A name linked to its page; the bare name when there is no page."""
+    if url:
+        _link(sheet, row, key, name, url)
+        return
+    cell = keep_text(sheet.cell(row=row, column=_AT[key], value=name))
+    cell.font, cell.alignment = _PLAIN, _TOP
+
+
 def _figure(sheet: Worksheet, row: int, key: str, value: Decimal | None) -> None:
     """A money figure copied from a source (blue); nothing when there is none."""
     if value is None:
@@ -278,13 +288,20 @@ def _note_row(
     )
     for key, side, text in sides:
         _link(sheet, row, key, text, page.image_url(side) if page else "")
-    if paid and paid.vendor_url:
-        _link(sheet, row, "vendor", paid.vendor, paid.vendor_url)
-    else:
-        vendor = sheet.cell(
-            row=row, column=_AT["vendor"], value=paid.vendor if paid else ""
-        )
-        keep_text(vendor).font, vendor.alignment = _PLAIN, _TOP
+    _named_link(
+        sheet,
+        row,
+        "vendor",
+        paid.vendor if paid else "",
+        paid.vendor_url if paid else "",
+    )
+    _named_link(
+        sheet,
+        row,
+        "seller",
+        paid.seller if paid else "",
+        paid.seller_url if paid else "",
+    )
 
     _figure(sheet, row, "declared", mine.declared if mine else None)
     _figure(sheet, row, "paid", paid.total_cost if paid else None)

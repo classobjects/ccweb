@@ -26,6 +26,7 @@ from pmg_submission.invoice import (
     note_type,
     read_invoice_csv,
 )
+from pmg_submission.sellers import SITES, read_sellers, seller_script, site_of
 from pmg_submission.workbook import COLUMNS, Fees, build
 from pmg_submission.worksheet import read_worksheet, write_template
 
@@ -395,3 +396,51 @@ def test_urls_names_the_signed_in_pages(capsys: pytest.CaptureFixture[str]) -> N
     said = capsys.readouterr().out
     assert "/account/my-submissions/tracking/9000001/" in said
     assert "/account/my-submissions/download/invoice/9000001/" in said
+
+
+WHATNOT_ORDER = "https://www.whatnot.com/order/L2QfYxab2V4mWmXSszBWSC"
+EBAY_ORDER = "https://order.ebay.com/ord/show?orderId=01-14951-51985"
+
+
+def test_an_order_page_belongs_to_its_site() -> None:
+    whatnot, ebay = SITES
+    assert site_of(WHATNOT_ORDER) == whatnot
+    assert site_of(EBAY_ORDER) == ebay
+    assert site_of("https://www.ebay.com/itm/336690519468") is None
+    assert site_of("https://evil.example/order/x") is None
+    assert site_of("https://www.whatnot.com/inbox?conversationId=1") is None
+
+
+def test_a_seller_script_holds_only_its_sites_orders() -> None:
+    whatnot, _ebay = SITES
+    script = seller_script("9000001", whatnot, [WHATNOT_ORDER, EBAY_ORDER])
+    assert json.dumps([WHATNOT_ORDER]) in script
+    assert EBAY_ORDER not in script
+    assert "u.origin!==origin" in script
+    assert "pmg-9000001-sellers-whatnot.json" in script
+
+
+def test_sellers_are_read_and_a_foreign_page_dropped(tmp_path: Path) -> None:
+    path = tmp_path / "s.json"
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "url": WHATNOT_ORDER,
+                    "seller": "arjentiques",
+                    "href": "https://www.whatnot.com/user/arjentiques",
+                },
+                {
+                    "url": EBAY_ORDER,
+                    "seller": "regimob0",
+                    "href": "https://evil.example/usr/regimob0",
+                },
+                {"url": "https://order.ebay.com/ord/show?orderId=2", "seller": ""},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert read_sellers([path]) == {
+        WHATNOT_ORDER: ("arjentiques", "https://www.whatnot.com/user/arjentiques"),
+        EBAY_ORDER: ("regimob0", ""),
+    }
