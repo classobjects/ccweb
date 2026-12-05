@@ -159,23 +159,36 @@ def _sellers(export: Path, items: list[LineItem], args: argparse.Namespace) -> i
 
 
 def _with_sellers(
-    export: Path, invoice: str, purchases: dict[str, Purchase]
+    export: Path, invoice: str, purchases: dict[str, Purchase], rows: dict[str, Row]
 ) -> dict[str, Purchase]:
-    """Each purchase with no recorded seller given the one its order page names."""
+    """Each purchase's seller: the worksheet's, ccweb's, or its order page's.
+
+    The worksheet's `seller` wins (a note bought directly has no order page).
+    It is linked to the page of the same seller where an order page or ccweb
+    gives one, names compared whatever their case.
+    """
     files = [
         path
         for site in SITES
         if (path := export.with_name(sellers_filename(invoice, site))).exists()
     ]
-    if not files:
-        return purchases
-    seen = read_sellers(files)
+    seen = read_sellers(files) if files else {}
     filled = {}
     for line, paid in purchases.items():
         if not paid.seller and paid.order_url in seen:
             name, page = seen[paid.order_url]
             paid = dataclasses.replace(paid, seller=name, seller_url=page)
         filled[line] = paid
+    pages = {name.lower(): page for name, page in seen.values() if page}
+    pages.update(
+        {p.seller.lower(): p.seller_url for p in filled.values() if p.seller_url}
+    )
+    for line, paid in filled.items():
+        named = rows[line].seller if line in rows else ""
+        if named:
+            filled[line] = dataclasses.replace(
+                paid, seller=named, seller_url=pages.get(named.lower(), "")
+            )
     return filled
 
 
@@ -193,15 +206,7 @@ def _build(export: Path, items: list[LineItem], args: argparse.Namespace) -> int
         print("No worksheet: no declared values, Variety marks or suggested values.")
     backup, purchases = _purchases(items, rows, args)
     if backup:
-        purchases = _with_sellers(export, invoice, purchases)
-        purchases = {
-            line: (
-                dataclasses.replace(paid, seller=rows[line].seller, seller_url="")
-                if line in rows and rows[line].seller
-                else paid
-            )
-            for line, paid in purchases.items()
-        }
+        purchases = _with_sellers(export, invoice, purchases, rows)
         print(f"Costs from {backup}: {len(purchases)} of {len(items)} notes matched.")
         no_seller = sorted(line for line, p in purchases.items() if not p.seller)
         if no_seller:
@@ -229,6 +234,9 @@ def _build(export: Path, items: list[LineItem], args: argparse.Namespace) -> int
         build(out, items, certs, purchases, rows, fees)
     except PermissionError:
         print(f"Cannot write {out}: close it in Excel and run again.")
+        return 1
+    except OSError as exc:
+        print(f"Cannot write {out}: {exc.strerror or exc}")
         return 1
     print(f"Wrote {out}")
     if args.check_images and certs:

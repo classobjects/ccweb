@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 from openpyxl import Workbook, load_workbook
-from pmg_submission.__main__ import main
+from pmg_submission.__main__ import _with_sellers, main
 from pmg_submission.cert import parse_record, read_certs_json
 from pmg_submission.console import console_script
-from pmg_submission.costs import find_purchases
+from pmg_submission.costs import Purchase, find_purchases
 from pmg_submission.invoice import (
     HEADER,
     catalog_and_series,
@@ -28,7 +28,7 @@ from pmg_submission.invoice import (
 )
 from pmg_submission.sellers import SITES, read_sellers, seller_script, site_of
 from pmg_submission.workbook import COLUMNS, Fees, build
-from pmg_submission.worksheet import read_worksheet, write_template
+from pmg_submission.worksheet import Row, read_worksheet, write_template
 
 FOLDER = "17955484-5ab2-edd9-3bb2-7d09b138c857"
 #: PMG's error messages ride in every page, hidden; the note follows them.
@@ -450,3 +450,51 @@ def test_sellers_are_read_and_a_foreign_page_dropped(tmp_path: Path) -> None:
         EBAY_ORDER: ("regimob0", ""),
         "https://www.whatnot.com/order/closed": ("(deactivated account)", ""),
     }
+
+
+def _bought(order_url: str) -> Purchase:
+    """A purchase that records no seller."""
+    zero = Decimal("0")
+    return Purchase(
+        item_code="CC-000001",
+        description="",
+        item_cost=zero,
+        shipping_cost=zero,
+        sales_tax=zero,
+        total_cost=zero,
+        vendor="whatnot.com",
+        vendor_url="https://www.whatnot.com/",
+        seller="",
+        seller_url="",
+        order_url=order_url,
+        order_number="",
+        ordered_on="",
+        serial="",
+        matched_by="serial",
+    )
+
+
+def test_a_worksheet_seller_wins_and_takes_a_known_page(tmp_path: Path) -> None:
+    export = tmp_path / "InvoiceDetailReport-9000001.csv"
+    (tmp_path / "pmg-9000001-sellers-whatnot.json").write_text(
+        json.dumps(
+            [{"url": WHATNOT_ORDER, "seller": "BigSeller", "href": "/user/BigSeller"}]
+        ),
+        encoding="utf-8",
+    )
+    blank = Row(None, False, "", "", "", None, None, None, "", "", "")
+    rows = {
+        "002": Row(None, False, "", "", "bigseller", None, None, None, "", "", ""),
+        "003": Row(None, False, "", "", "someone", None, None, None, "", "", ""),
+        "001": blank,
+    }
+    found = _with_sellers(
+        export,
+        "9000001",
+        {"001": _bought(WHATNOT_ORDER), "002": _bought(""), "003": _bought("")},
+        rows,
+    )
+    page = "https://www.whatnot.com/user/BigSeller"
+    assert (found["001"].seller, found["001"].seller_url) == ("BigSeller", page)
+    assert (found["002"].seller, found["002"].seller_url) == ("bigseller", page)
+    assert (found["003"].seller, found["003"].seller_url) == ("someone", "")
