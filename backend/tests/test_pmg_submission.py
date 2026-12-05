@@ -428,7 +428,7 @@ def test_sellers_are_read_and_a_foreign_page_dropped(tmp_path: Path) -> None:
                 {
                     "url": WHATNOT_ORDER,
                     "seller": "arjentiques",
-                    "href": "https://www.whatnot.com/user/arjentiques",
+                    "href": "/user/arjentiques",
                 },
                 {
                     "url": EBAY_ORDER,
@@ -436,6 +436,11 @@ def test_sellers_are_read_and_a_foreign_page_dropped(tmp_path: Path) -> None:
                     "href": "https://evil.example/usr/regimob0",
                 },
                 {"url": "https://order.ebay.com/ord/show?orderId=2", "seller": ""},
+                {
+                    "url": "https://www.whatnot.com/order/closed",
+                    "seller": ".DEACTIVATED.4013e135-4adc.DEACTIVATED.",
+                    "href": "/user/.DEACTIVATED.4013e135-4adc.DEACTIVATED.",
+                },
             ]
         ),
         encoding="utf-8",
@@ -443,4 +448,5 @@ def test_sellers_are_read_and_a_foreign_page_dropped(tmp_path: Path) -> None:
     assert read_sellers([path]) == {
         WHATNOT_ORDER: ("arjentiques", "https://www.whatnot.com/user/arjentiques"),
         EBAY_ORDER: ("regimob0", ""),
+        "https://www.whatnot.com/order/closed": ("(deactivated account)", ""),
     }

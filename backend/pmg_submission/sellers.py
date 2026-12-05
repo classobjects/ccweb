@@ -24,7 +24,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from .console import PAUSE_MS
 
@@ -110,11 +110,18 @@ def _seller_page(href: str, site: Site) -> str:
     return href if parts.scheme == "https" and under else ""
 
 
+#: How Whatnot shows the id of an account that has been closed.
+_DEACTIVATED = re.compile(r"\.DEACTIVATED\.[0-9a-f-]+\.DEACTIVATED\.")
+
+
 def read_sellers(paths: list[Path]) -> dict[str, tuple[str, str]]:
     """Each order page's seller id and seller page, from the scripts' files.
 
     An order whose page named no seller is left out; a seller page that is
-    not on the order's own site is dropped, keeping the id.
+    not on the order's own site is dropped, keeping the id. Whatnot links
+    its sellers by path (`/user/<id>`), so a link is resolved against its
+    order page first. A deactivated Whatnot account shows a placeholder for
+    its id; it reads "(deactivated account)", unlinked.
     """
     found: dict[str, tuple[str, str]] = {}
     for path in paths:
@@ -124,5 +131,9 @@ def read_sellers(paths: list[Path]) -> dict[str, tuple[str, str]]:
             seller = re.sub(r"\s+", " ", str(record.get("seller") or "")).strip()
             if site is None or not seller:
                 continue
-            found[url] = (seller, _seller_page(str(record.get("href") or ""), site))
+            href = str(record.get("href") or "")
+            page = _seller_page(urljoin(url, href), site) if href else ""
+            if _DEACTIVATED.fullmatch(seller):
+                seller, page = "(deactivated account)", ""
+            found[url] = (seller, page)
     return found
