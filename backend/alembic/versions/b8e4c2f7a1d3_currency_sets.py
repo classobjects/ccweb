@@ -5,7 +5,8 @@
 
 `set_form.for_kind` says whether a form describes a coin set (an item of kind
 set) or a currency set; the five existing forms are coin forms and three
-currency forms are added. `item_set` is the group, and
+currency forms are added (a form of one of their codes already made by hand
+becomes a currency form). `item_set` is the group, and
 `inventory_item.item_set_id` puts a note in one. A set only groups: nothing
 that counts or costs reads it (docs/specs/currency-set-design.md). A
 downgrade drops the set table, the link, the three forms and the column.
@@ -56,6 +57,13 @@ def upgrade() -> None:
                 " (SELECT 1 FROM set_form WHERE code = CAST(:code AS varchar))"
             ),
             {"code": code, "label": label, "order": order},
+        )
+        # A form of that code made by hand before this release (the live
+        # collection had a "Currency Set" no item used) is a currency form
+        # too: its name says so, and seeding never touches a hand-made row.
+        op.get_bind().execute(
+            sa.text("UPDATE set_form SET for_kind = 'currency' WHERE code = :code"),
+            {"code": code},
         )
     op.create_table(
         "item_set",
