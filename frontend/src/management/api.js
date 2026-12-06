@@ -107,6 +107,27 @@ export const api = {
   getSerialPairs: (id, serial) =>
     send(withQuery(`/api/inventory/${id}/serial-pairs`, { serial_number: serial })),
 
+  // currency sets -- notes grouped, each still an item of its own
+  // (docs/specs/currency-set-design.md)
+  getItemSetOf: (itemId) => send(`/api/inventory/${itemId}/item-set`),
+  createItemSet: (payload) => send('/api/item-sets', { method: 'POST', body: payload }),
+  updateItemSet: (setId, payload) =>
+    send(`/api/item-sets/${setId}`, { method: 'PATCH', body: payload }),
+  addItemSetMembers: (setId, itemIds, itemCodes = []) =>
+    send(`/api/item-sets/${setId}/members`, {
+      method: 'POST',
+      body: { item_ids: itemIds, item_codes: itemCodes },
+    }),
+  joinItemSet: (itemId, itemCode) =>
+    send(`/api/inventory/${itemId}/item-set/join`, {
+      method: 'POST',
+      body: { item_code: itemCode },
+    }),
+  removeItemSetMember: (setId, itemId) =>
+    send(`/api/item-sets/${setId}/members/${itemId}`, { method: 'DELETE' }),
+  shareItemSetPrice: (setId, payload) =>
+    send(`/api/item-sets/${setId}/prices`, { method: 'POST', body: payload }),
+
   // friedberg -- the owner's own banknote catalog: searched by what is
   // visible on a note in hand, recorded from a number read off one, and
   // attached to the currency item it identifies. Ships empty by design --

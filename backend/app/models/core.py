@@ -243,6 +243,31 @@ class PurchaseOrder(TimestampMixin, Base):
     )
 
 
+class ItemSet(TimestampMixin, Base):
+    """A group of notes kept together: a matched serial set, a consecutive run...
+
+    It only groups. Each note in it stays an `InventoryItem` with its own
+    cost, label and note facts, and is counted and valued as before; the set
+    holds no cost, purchase or status of its own, so nothing that counts or
+    adds money reads this table (docs/specs/currency-set-design.md).
+    """
+
+    __tablename__ = "item_set"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    #: A `currency` form (`SetForm.for_kind`); a coin form is refused on write.
+    set_form_id: Mapped[int] = mapped_column(
+        ForeignKey("set_form.id", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    set_form: Mapped[SetForm] = relationship()
+    members: Mapped[list[InventoryItem]] = relationship(
+        back_populates="item_set", order_by="InventoryItem.item_code"
+    )
+
+
 class InventoryItem(VersionedMixin, TimestampMixin, Base):
     """One acquired item or lot -- the shared spine of the whole schema."""
 
@@ -395,6 +420,11 @@ class InventoryItem(VersionedMixin, TimestampMixin, Base):
         ForeignKey(_FK_INVENTORY_ITEM, ondelete="RESTRICT"),
         index=True,
         nullable=True,
+    )
+    #: The currency set this note is grouped in, if any. Grouping only: it
+    #: changes nothing this row counts or costs (`ItemSet`).
+    item_set_id: Mapped[int | None] = mapped_column(
+        ForeignKey("item_set.id", ondelete="SET NULL"), index=True, nullable=True
     )
     #: Set on the *parent* when it is broken up.
     #:
@@ -572,6 +602,7 @@ class InventoryItem(VersionedMixin, TimestampMixin, Base):
     denomination: Mapped[Denomination | None] = relationship()
     bullion_form: Mapped[BullionForm | None] = relationship()
     set_form: Mapped[SetForm | None] = relationship()
+    item_set: Mapped[ItemSet | None] = relationship(back_populates="members")
     storage_form: Mapped[StorageForm] = relationship()
     country: Mapped[Country | None] = relationship()
     strike_type: Mapped[StrikeType | None] = relationship()

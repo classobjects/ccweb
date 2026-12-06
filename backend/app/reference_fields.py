@@ -56,6 +56,7 @@ _BY_TABLE: dict[str, type[ReferenceMixin]] = {
 #: not say so. A word outside the list would hide the value from every picker.
 _CHOICES: dict[tuple[str, str], tuple[str, ...]] = {
     ("series", "applies_to"): ("coin", "currency"),
+    ("set_form", "for_kind"): ("coin", "currency"),
 }
 
 

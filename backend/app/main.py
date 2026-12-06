@@ -28,6 +28,7 @@ from .routers import (
     image_links,
     images,
     inventory,
+    item_sets,
     labels,
     lots,
     metal_prices,
@@ -101,6 +102,7 @@ app.include_router(catalog.shop_router, prefix=settings.api_prefix)
 app.include_router(images.router, prefix=settings.api_prefix)
 app.include_router(image_links.router, prefix=settings.api_prefix)
 app.include_router(inventory.router, prefix=settings.api_prefix)
+app.include_router(item_sets.router, prefix=settings.api_prefix)
 app.include_router(reference.router, prefix=settings.api_prefix)
 app.include_router(defaults.router, prefix=settings.api_prefix)
 app.include_router(orders.router, prefix=settings.api_prefix)

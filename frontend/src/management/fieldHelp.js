@@ -323,7 +323,19 @@ export const FIELD_HELP = {
     text:
       'What kind of set this is: proof set, mint set, mixed sets and so on. Leave ' +
       'Denomination blank for a set of several face values -- a denomination is one ' +
-      'face value. A value that is missing can be added here by its name.',
+      'face value. A value that is missing can be added here by its name. A set of ' +
+      'notes is not entered here: enter each note as Currency and group them in its ' +
+      'Set panel.',
+  },
+  item_set: {
+    title: 'Set',
+    text:
+      'A currency set groups notes kept together -- a matched serial set, a ' +
+      'consecutive run. Each note stays its own item with its own price and label. ' +
+      'Start a set with other notes by their item codes, or join the set of another ' +
+      'note. Share price divides what notes from one purchase cost together evenly; ' +
+      'change a share for a note of better or worse quality. Changes here save at ' +
+      'once.',
   },
   gross_weight_ozt: {
     title: 'Gross weight',

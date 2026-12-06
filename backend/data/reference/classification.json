@@ -48,11 +48,14 @@
     {"code": "bullion", "label": "Bullion", "sort_order": 150}
   ],
   "set_form": [
-    {"code": "mint_set", "label": "Mint Set", "sort_order": 10},
-    {"code": "proof_set", "label": "Proof Set", "sort_order": 20},
-    {"code": "silver_proof_set", "label": "Silver Proof Set", "sort_order": 30},
-    {"code": "prestige_set", "label": "Prestige Set", "sort_order": 40},
-    {"code": "coin_set", "label": "Coin Set", "sort_order": 50}
+    {"code": "mint_set", "label": "Mint Set", "sort_order": 10, "for_kind": "coin"},
+    {"code": "proof_set", "label": "Proof Set", "sort_order": 20, "for_kind": "coin"},
+    {"code": "silver_proof_set", "label": "Silver Proof Set", "sort_order": 30, "for_kind": "coin"},
+    {"code": "prestige_set", "label": "Prestige Set", "sort_order": 40, "for_kind": "coin"},
+    {"code": "coin_set", "label": "Coin Set", "sort_order": 50, "for_kind": "coin"},
+    {"code": "matched_serial_set", "label": "Matched Serial Set", "sort_order": 60, "for_kind": "currency"},
+    {"code": "consecutive_run", "label": "Consecutive Run", "sort_order": 70, "for_kind": "currency"},
+    {"code": "currency_set", "label": "Currency Set", "sort_order": 80, "for_kind": "currency"}
   ],
   "storage_form": [
     {"code": "single", "label": "Single", "sort_order": 10, "default_quantity": 1},

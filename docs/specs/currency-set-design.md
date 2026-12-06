@@ -1,6 +1,6 @@
 # Currency sets
 
-Last revised: 2026-12-06. Status: proposed, awaiting the owner's approval.
+Last revised: 2026-12-06.
 
 ## Why
 
@@ -8,72 +8,52 @@ Some notes are bought, kept and sold together because of how they relate:
 two notes with the same serial number printed for different Federal Reserve
 districts or at different facilities (a matched serial set), a run of
 consecutive serials, a note and its star replacement. The owner wants such a
-group recorded as one set while every note in it keeps its own facts: serial,
-district, printing facility, plates, Friedberg number.
+group recorded as a set while every note in it stays an ordinary note with its
+own facts: serial, district, printing facility, plates, Friedberg number,
+price.
 
-Today a set cannot do this. An item of kind `set` is built for coins:
-
-- its set forms are coin forms only (Mint Set, Proof Set, Silver Proof Set,
-  Prestige Set, Coin Set);
-- its denomination and series lists are the coin lists;
-- it has no note facts. Those live in `currency_detail`, one row per item of
-  kind `currency`, and a set item never has one.
-
-So a group of notes is entered now as separate `currency` items on the same
-purchase, with the price divided by hand, and nothing records that they
-belong together until they are put in a sales lot.
+An item of kind `set` cannot do this. It is one item built for coins: its set
+forms are coin forms, its denomination and series lists are the coin lists,
+and it has no note facts, which live in `currency_detail`, one row per item of
+kind `currency`.
 
 ## Goals
 
-- A **currency set** is one held item: one price, one storage location, one
-  holder label, sold as one.
-- Each note in it is an ordinary `currency` item with its full note facts,
-  editable in the usual note editor, with the Friedberg lookup, fancy-serial
-  rules and `SerialPair` working as they do for any note.
-- A currency set's own lists (set form, denomination, series) are currency
-  lists, never coin lists.
-- Notes already entered separately (as the owner did for the 2026-12-06 pair)
-  can be gathered into a set afterwards, and a set can be broken up into
-  separately held notes again.
-- Counts, cost and value are never doubled: a set and its notes are counted
-  once.
+- Notes can be grouped into a **currency set**. The set only groups: every
+  note stays a held `currency` item with its own price, label, photographs
+  and note facts, and is counted, valued and reported exactly as before.
+- A set has a form (Matched Serial Set, Consecutive Run, Currency Set) and an
+  optional name and notes.
+- Its notes may come from different purchases.
+- The set can **share a price** across its notes: the notes' combined cost is
+  divided evenly as a starting point, then the owner adjusts each note for its
+  quality. The combined cost never changes, so no purchase's total moves.
+- The item editor of a note shows its set and the other notes in it, and puts
+  a note in a set or takes it out.
 
 ## Non-goals
 
-- Coin sets with members. A mint set stays one item with no per-coin rows. The
-  design leaves room for it (members are just child items), but nothing here
-  changes coin sets.
-- A set of sets.
-- Members from different purchases in one set (see Open questions).
+- Coin sets with members. A mint set stays one item of kind `set`; its form
+  list offers only coin forms.
+- Selling a set as one offer. A sales lot already does that; a set does not
+  enforce it.
+- A label for the set itself. Each note keeps its own label.
 
 ## Design
 
-### Storage: a set is a parent, its notes are children
+### Storage
 
-No new table. A currency set is an `inventory_item` of kind `set`. Each note
-in it is an `inventory_item` of kind `currency` with its own `currency_detail`
-row and `parent_item_id` pointing at the set. That is the link a broken-up lot
-already uses.
+A new table, `item_set`: `id`, `set_form_id` (a currency form, required),
+`name`, `notes`, `created_at`. A note belongs to at most one set through
+`inventory_item.item_set_id` (nullable, `ON DELETE SET NULL`, indexed).
 
-Three states, told apart by the parent's `split_at`:
-
-| Parent | `split_at` | Children | Who is held, and counted |
-|---|---|---|---|
-| A lot never split | null | none | the parent |
-| A lot broken up | set | the pieces | the children (unchanged rule) |
-| **An intact currency set** | null | the notes | **the parent**; its notes are members, not held items |
-
-A child of a parent whose `split_at` is null is a **member**. Today's
-`live_item()` (`backend/app/live.py`) already leaves out soft-deleted rows and
-split parents. A new predicate beside it, `held_item()`, is `live_item()` and
-not a member. Every inventory count, cost,
-value, weight and report total uses it. This is the change with the most
-reach and the most risk (see Testing).
+Because the set holds nothing of its own (no cost, no purchase, no status),
+no count, total or report changes: the notes are the held items, as they were.
 
 ### Set forms by kind
 
-`set_form` gains a column `for_kind` (`coin` or `currency`), and three
-currency forms:
+`set_form` gains `for_kind`, `coin` or `currency`. The five existing forms are
+`coin`; three `currency` forms are added:
 
 | Code | Label | Meaning |
 |---|---|---|
@@ -81,91 +61,65 @@ currency forms:
 | `consecutive_run` | Consecutive Run | serials that follow one another |
 | `currency_set` | Currency Set | any other group of notes |
 
-The existing five rows become `for_kind = 'coin'`. The editor offers a set's
-forms by the kind of its members, and a currency set's denomination and series
-pickers use the currency lists. These forms describe facts, not a publisher's
-arrangement, so `docs/reference-data.md` allows them.
+An item of kind Set is offered only the `coin` forms; a currency set only the
+`currency` forms. These forms describe facts, not a publisher's arrangement,
+so `docs/reference-data.md` allows them.
 
-### Entering a set
+### API (`/api/item-sets`, admin only)
 
-On a purchase, the owner enters an item of kind Set and picks a currency set
-form. The editor then shows **Notes in this set**: a list of its members, each
-a line (serial, district or facility, Friedberg number) that opens the normal
-note editor, and **Add a note**. A new member starts from the set's
-denomination and series and from the previous member:
+| Route | Does |
+|---|---|
+| `GET /api/inventory/{item_id}/item-set` | the note's set with its notes, or null |
+| `POST /api/inventory/{item_id}/item-set/join` | put the note in the set of the note with this item code |
+| `POST /api/item-sets` | make a set: form, optional name, two or more notes |
+| `PATCH /api/item-sets/{id}` | change form, name or notes |
+| `POST /api/item-sets/{id}/members` | add notes |
+| `DELETE /api/item-sets/{id}/members/{item_id}` | take a note out; a set left empty is deleted |
+| `DELETE /api/item-sets/{id}` | take every note out and delete the set |
+| `POST /api/item-sets/{id}/prices` | share a price (below) |
 
-- matched serial set: the same serial, district and facility left blank;
-- consecutive run: the next serial;
-- currency set: nothing copied but denomination and series.
+Notes are named by id or by item code, as a person types them (any case,
+spaces trimmed). A member must be a live `currency` item in no other set;
+anything else is refused with a message naming the item. Joining and leaving are logged in
+the item's change log as `item_set`.
 
-### Gathering and breaking up
+### Sharing a price
 
-- **Make a set from these:** on a purchase, choose two or more of its
-  `currency` items. This creates the set parent on the same purchase, makes
-  them its members, and moves their prices onto the set as their sum. Each
-  member keeps the price it had as its share, recorded for break-up.
-- **Break up:** the existing split, applied to a set: the parent gets
-  `split_at`, and its members become held items. Their cost is the share
-  recorded on each, or the set's price divided equally where none was
-  recorded. The owner can correct either before confirming.
+`POST /api/item-sets/{id}/prices` takes the notes to share among and either
+`equal` or each note's new item cost. The notes must all be on one purchase,
+since cost moves between them and a purchase's total must not change; a set
+with notes from two purchases shares within each purchase separately. The new
+costs must add up to the notes' current combined item cost, to the cent.
+Shipping is re-divided in proportion to the new costs, with the same
+allocation the lot split uses (`app.allocation.allocate`), so it too
+reconciles to the cent. Each changed cost is logged as an ordinary edit.
 
-Both are recorded in `field_changes`, as detach and split already are.
+### The editor
 
-### Price
+A saved note's editor shows a **Set** panel:
 
-The set holds the purchase price, as a lot does until it is split. Members
-hold no cost while the set is intact; each may hold a **share**, the part of
-the price it would take on break-up. Shares, when given, must add up to the
-set's price; the editor says so when they don't.
+- Not in a set: **Put in a set**: start a new set (form, optional name, more
+  notes by item code) or join the set of another note, by its item code.
+- In a set: the form and name, every note in it (item code, serial, district
+  or facility, cost) each opening that note, **Share price**, and **Leave
+  set**.
 
-### Serial attributes
-
-- `consecutive` stays underived on a single note. On a Consecutive Run set it
-  is derived when the members' serials do follow one another, and is
-  reported as a problem when they don't.
-- A Matched Serial Set is checked the same way: all members share a serial,
-  and differ in district or facility.
-
-### Labels, descriptions, search, selling
-
-- **Label:** a set already prints on the SL564 currency sheet. Its lines
-  become the set form and a line per note (serial, district or facility),
-  shortened to fit. Members get no labels of their own while the set is
-  intact.
-- **Suggest description:** names the set form, denomination and series once,
-  then each note's serial and district or facility.
-- **Search:** finding a note by serial finds its set too. The Currency view
-  shows a member with "in set S-1234" linking to the set.
-- **Selling:** the set is offered and sold as one. A member cannot be offered
-  or put in a sales lot on its own; the for-sale guards refuse it with a
-  message naming the set.
+**Share price** opens a dialog per purchase: each note's cost, prefilled with
+an even share, editable, with the running total against what it must equal.
 
 ## Migration
 
-One Alembic revision:
-
-- `set_form.for_kind` (not null, default `coin`), and the three new rows;
-- no change to `inventory_item`: `parent_item_id` and `split_at` exist.
-
-Existing data needs nothing: no set has members today.
+One Alembic revision: `set_form.for_kind` (not null, default `coin`, checked
+to `coin` or `currency`), the three new rows, the `item_set` table and
+`inventory_item.item_set_id`. Existing data needs nothing.
 
 ## Testing
 
-- `held_item()` against each of the three states, and every report total
-  that counts or adds money run on a collection containing an intact set,
-  a broken-up set and a split lot. The counts and money must equal those of
-  the same notes held separately.
-- Gather, then break up, round-trips the notes' prices exactly.
-- The editor offers only currency forms and lists for a currency set.
-- A member refused from a sales lot and from an offer.
-- Backup and restore keep members linked (`backup.py` already orders parents
-  before children for `parent_item_id`).
-
-## Open questions for the owner
-
-1. Price on the set with optional shares (as above), or each note keeps its
-   own price and the set is only a grouping?
-2. May a set hold notes from different purchases? Gathering is limited to
-   one purchase here, because a set has one purchase order.
-3. Should members also get their own labels, for notes kept in separate
-   holders inside one box?
+- Making, joining, leaving and deleting a set, and each refusal: a coin, a
+  deleted item, a note already in another set, a coin form.
+- Sharing a price keeps the notes' combined cost and shipping to the cent,
+  refuses notes on different purchases, and logs each change.
+- Counts and totals of a purchase are the same before and after its notes are
+  grouped.
+- An item of kind Set is offered only coin forms.
+- Backup and restore keep the set and its links.

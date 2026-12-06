@@ -3335,3 +3335,113 @@ class LabelsAppliedOut(BaseModel):
     #: The items named that had no printed label waiting, by item code:
     #: left as they were.
     not_waiting: list[str]
+
+
+# --------------------------------------------------------------------------
+# Currency sets (docs/specs/currency-set-design.md)
+# --------------------------------------------------------------------------
+
+
+class ItemSetIn(BaseModel):
+    """Make a currency set of two or more notes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: A `set_form` code whose `for_kind` is `currency`.
+    set_form: str
+    name: str | None = Field(default=None, max_length=255)
+    notes: str | None = None
+    #: The notes, by id or by item code (as a person types them); two or
+    #: more between the two lists.
+    item_ids: list[int] = Field(default_factory=list)
+    item_codes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _two_or_more(self) -> ItemSetIn:
+        if len(self.item_ids) + len(self.item_codes) < 2:
+            raise ValueError("a set needs two or more notes")
+        return self
+
+
+class ItemSetUpdate(BaseModel):
+    """A change to a set's form, name or notes; a field left out is kept."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    set_form: str | None = None
+    name: str | None = Field(default=None, max_length=255)
+    notes: str | None = None
+
+
+class ItemSetMembersIn(BaseModel):
+    """Notes to add to a set, by id or by item code."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_ids: list[int] = Field(default_factory=list)
+    item_codes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _one_or_more(self) -> ItemSetMembersIn:
+        if not self.item_ids and not self.item_codes:
+            raise ValueError("name a note to add")
+        return self
+
+
+class ItemSetJoinIn(BaseModel):
+    """Join the set another note is in, named by its item code."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_code: str = Field(min_length=1)
+
+
+class ItemSetPriceIn(BaseModel):
+    """One note's new item cost, in a price shared across a set."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    item_cost: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+
+class ItemSetPricesIn(BaseModel):
+    """Share a price across notes of one set that are on one purchase.
+
+    `equal` divides the notes' combined item cost evenly; otherwise `prices`
+    gives every one of them its new cost, which must add up to that combined
+    cost to the cent. Either way shipping is re-divided in proportion.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_ids: list[int] = Field(min_length=2)
+    equal: bool = False
+    prices: list[ItemSetPriceIn] = Field(default_factory=list)
+
+
+class ItemSetMemberOut(BaseModel):
+    """One note in a set, as its panel lists it."""
+
+    id: int
+    item_code: str
+    serial_number: str | None
+    #: The Federal Reserve district's code, A through L, where the note has one.
+    fed_district: str | None
+    #: FW or DC, where recorded.
+    printing_facility: str | None
+    purchase_order_id: int | None
+    order_number: str | None
+    item_cost: Decimal
+    shipping_cost: Decimal
+
+
+class ItemSetOut(BaseModel):
+    """A currency set and the notes in it, by item code."""
+
+    id: int
+    set_form: str
+    set_form_label: str
+    name: str | None
+    notes: str | None
+    members: list[ItemSetMemberOut]

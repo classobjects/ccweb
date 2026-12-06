@@ -139,9 +139,24 @@ class BullionForm(ReferenceMixin, Base):
 
 
 class SetForm(ReferenceMixin, Base):
-    """Mint Set, Proof Set, Silver Proof Set, Prestige Set, Coin Set."""
+    """What kind of set: Mint Set... for coins, Matched Serial Set... for notes.
+
+    `for_kind` says which: a `coin` form describes an item of kind set, one
+    object holding coins; a `currency` form describes an `ItemSet`, a group of
+    notes that each stay an item of their own (docs/specs/currency-set-design.md).
+    """
 
     __tablename__ = "set_form"
+
+    for_kind: Mapped[str] = mapped_column(
+        String(16), default="coin", server_default=text("'coin'"), nullable=False
+    )
+
+    extra_table_args = (
+        CheckConstraint(
+            "for_kind IN ('coin', 'currency')", name="ck_set_form_for_kind"
+        ),
+    )
 
 
 class StorageForm(ReferenceMixin, Base):

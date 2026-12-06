@@ -35,6 +35,7 @@ import {
 import { shownAttributes } from './ruleAttributes'
 import { clearedByKind } from './kindChange'
 import FriedbergPanel from './FriedbergPanel'
+import ItemSetPanel from './ItemSetPanel'
 import HelpScope from '../../HelpScope'
 import HistoryPanel from './HistoryPanel'
 import NoteFields from './NoteFields'
@@ -1307,6 +1308,9 @@ export default function ItemEditForm({
     if (key === 'denomination' || key === 'grade_designation' || key === 'series') {
       return (entry) => fitsKind(entry, value('item_kind'))
     }
+    // An item of kind Set is one object holding coins; the currency forms
+    // describe a group of notes, made in a note's Set panel (`ItemSetPanel`).
+    if (key === 'set_form') return (entry) => entry?.extra?.for_kind !== 'currency'
     return undefined
   }
 
@@ -1808,6 +1812,13 @@ export default function ItemEditForm({
             onUndo={() => setPendingFriedberg(null)}
             onTyped={setTypedFrNumber}
           />
+        )}
+
+        {/* The saved kind again: only a stored note joins a currency set. Its
+            changes save at once, and sharing a price moves this note's own
+            cost, so the item is re-read after one. */}
+        {item.item_kind === 'currency' && (
+          <ItemSetPanel item={item} onChanged={reloadItem} />
         )}
 
         <div className="row">

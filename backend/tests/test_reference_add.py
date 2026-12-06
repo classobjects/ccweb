@@ -57,7 +57,15 @@ def test_a_vocabulary_says_what_its_values_need(
 def test_a_plain_vocabulary_needs_nothing_more(
     client: TestClient, admin_headers: dict[str, str]
 ) -> None:
-    assert _read(client, admin_headers, "set_form")["fields"] == []
+    assert _read(client, admin_headers, "grading_service")["fields"] == []
+
+
+def test_a_set_form_says_whether_it_is_for_coins_or_notes(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    for_kind = _fields(client, admin_headers, "set_form")["for_kind"]
+    assert for_kind["kind"] == "choice"
+    assert for_kind["choices"] == ["coin", "currency"]
 
 
 def test_optional_and_computed_columns_are_told_apart(
