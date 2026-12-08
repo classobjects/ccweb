@@ -72,6 +72,14 @@ describe('the Coolness index and the star run size', () => {
     expect(row).toContainElement(screen.getByLabelText('Coolness index'))
   })
 
+  it('puts the Star run size in the row with Star note lookup', () => {
+    show({ serial_number: 'F01011010*' })
+    const row = screen.getByRole('link', { name: 'Star note lookup' }).parentElement
+    expect(row).toContainElement(screen.getByLabelText('Star run size'))
+    const order = [...row.children].map((el) => el.textContent.trim())
+    expect(order.indexOf('Star note lookup')).toBe(order.indexOf('Star run size') - 1)
+  })
+
   it('keeps the Coolness index box when there is nothing to look up', () => {
     show({ serial_number: '' })
     expect(screen.queryByRole('link')).toBeNull()

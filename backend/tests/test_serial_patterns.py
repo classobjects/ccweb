@@ -139,7 +139,12 @@ STAR_SERIAL = "A38164927*"
     ],
 )
 def test_designations(serial: str, expected: set[str]) -> None:
-    assert analyze(serial) == expected
+    """The digit patterns and the positions; ZIP Code has tests of its own.
+
+    More than half of all serials carry a ZIP code at one end, so it is left
+    out here rather than added to most of the rows.
+    """
+    assert analyze(serial) - {"zip_code"} == expected
 
 
 def test_every_derived_designation_is_seeded() -> None:
@@ -187,6 +192,7 @@ RAREST_FIRST = [
     "trinary",
     "fancy_serial",
     "high_serial",
+    "zip_code",
     "star",
     "consecutive",
 ]
@@ -245,13 +251,53 @@ def test_the_documented_counts_hold_where_they_can_be_listed(
     assert sum(code in analyze(f"A{s}A") for s in serials) == count
 
 
+@pytest.mark.parametrize(
+    "serial",
+    [
+        "A90210487B",  # starts with one (Beverly Hills), and 10487 is none
+        "A00010001B",  # ends with one (New York), and 00010 is none
+        "A90210001*",  # both, on a star note
+    ],
+)
+def test_five_digits_at_either_end_that_are_a_zip_code_earn_it(serial: str) -> None:
+    assert "zip_code" in analyze(serial)
+
+
+@pytest.mark.parametrize(
+    "serial",
+    [
+        "A00000412B",  # 00000 and 00412 are no ZIP code
+        "A99999999B",  # nor is 99999
+        "A1902104B",  # a ZIP code in a short serial says nothing
+    ],
+)
+def test_no_zip_code_at_either_end_earns_nothing(serial: str) -> None:
+    assert "zip_code" not in analyze(serial)
+
+
+def test_a_zip_code_is_neither_described_nor_printed() -> None:
+    """The owner's ruling: an attribute to find notes by, not to read."""
+    from app.item_descriptions import UNDESCRIBED_ATTRIBUTES
+    from app.labels import _UNPRINTED_ATTRIBUTES
+
+    assert "zip_code" in UNDESCRIBED_ATTRIBUTES
+    assert "zip_code" in _UNPRINTED_ATTRIBUTES
+
+
+def test_a_zip_code_alone_does_not_make_a_serial_fancy() -> None:
+    """More than half of all serials carry one: a place, not a pattern."""
+    found = analyze("A90210487B")
+    assert "zip_code" in found
+    assert "fancy_serial" not in found
+
+
 def test_a_star_is_not_a_fancy_serial() -> None:
     """Two different questions on a grading form, and two different suffixes.
 
     A star swept into `fancy_serial` would be a claim about the note's digits
     that its digits do not support.
     """
-    plain_star = analyze("A19472856*")
+    plain_star = analyze("A19476027*")  # no pattern, and no ZIP code
     assert plain_star == {"star"}
     assert "fancy_serial" not in plain_star
 

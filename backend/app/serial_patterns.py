@@ -26,6 +26,11 @@ full-length serial, and a short one is reported as incomplete instead.
 Duplicate Serial is derived beside them (`designations`): it is a property of
 the serial too, but only within a note's class -- type, face and series.
 
+ZIP Code is derived beside them too, and is no grading designation: five
+digits at either end of the serial that are a US ZIP code (`app.zip_codes`).
+Collectors look for a home town's, a birthplace's; it is common, so it is
+not a digit pattern and does not make a serial fancy.
+
 Every save of an item derives its designations (`derive`, called from
 `classifier_defaults.refresh_items`), in the save's own transaction, so the
 editor, bulk edit and item creation all keep them current. It takes back what
@@ -67,6 +72,7 @@ from .models import (
     NoteType,
     ProvenanceSource,
 )
+from .zip_codes import is_zip_code
 
 #: US small-size serials carry exactly this many digits. Patterns are only
 #: meaningful against a complete one.
@@ -145,6 +151,7 @@ DESIGNATIONS: frozenset[str] = DIGIT_PATTERNS | {
     "star",
     "fancy_serial",
     "duplicate_serial",
+    "zip_code",
 }
 
 
@@ -388,6 +395,13 @@ def analyze(serial: str) -> set[str]:
     # the digits, so it does not make a serial fancy.
     if found & DIGIT_PATTERNS:
         found.add("fancy_serial")
+
+    # Five digits at either end that are a US ZIP code. About a third of all
+    # five-digit numbers are one, so more than half of all serials earn it:
+    # it is a place a note can be tied to, not a rare pattern, and so it is
+    # no digit pattern and does not make a serial fancy.
+    if is_zip_code(d[:5]) or is_zip_code(d[-5:]):
+        found.add("zip_code")
     return found
 
 

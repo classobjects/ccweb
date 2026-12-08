@@ -86,6 +86,13 @@
       "sort_order": 38
     },
     {
+      "code": "zip_code",
+      "label": "ZIP Code Serial",
+      "applies_to": "currency",
+      "attribute_group": "serial",
+      "sort_order": 57
+    },
+    {
       "code": "error",
       "label": "Error Note",
       "applies_to": "currency",

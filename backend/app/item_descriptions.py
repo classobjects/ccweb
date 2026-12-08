@@ -96,8 +96,10 @@ FANCY_SERIAL = "fancy_serial"
 
 #: Attributes a description never names. Gift is how the item was acquired,
 #: a purchasing fact: a description is what customers read, on a listing
-#: and on the holder's label.
-UNDESCRIBED_ATTRIBUTES = frozenset({"gift"})
+#: and on the holder's label. ZIP Code is on more than half of all notes:
+#: kept to find and filter by, it would only crowd a description (the
+#: owner's ruling).
+UNDESCRIBED_ATTRIBUTES = frozenset({"gift", "zip_code"})
 
 
 @dataclass(frozen=True)

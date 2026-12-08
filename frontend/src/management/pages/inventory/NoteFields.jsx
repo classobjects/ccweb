@@ -29,20 +29,23 @@ const NOTE_TEXT_FIELDS = [
   ['Back plate', 'back_plate_number', 'text'],
 ]
 
-//: What the owner reads off mycurrencycollection.com and types in: a star
-//: run's size here, and the Coolness Index (0 to 100, two decimal places)
-//: beside Check serial, which is where it is read from.
-const NOTE_RECORDED_FIELDS = [['Star run size', 'star_run_size', { min: 1, step: 1 }]]
+//: What the owner reads off mycurrencycollection.com and types in, each
+//: beside the lookup it is read from: the Coolness Index (0 to 100, two
+//: decimal places) from Check serial, a star run's size from Star note lookup.
+const NOTE_RECORDED_FIELDS = {
+  coolness_index: ['Coolness index', { min: 0, max: 100, step: 0.01 }],
+  star_run_size: ['Star run size', { min: 1, step: 1 }],
+}
 
 /**
  * The row under the serial: the two mycurrencycollection.com lookups, as
  * links styled as buttons that open a new tab -- Check serial for a serial
  * with eight digits, Star note lookup for one with a star; neither is shown
- * when it has nothing to look up -- and the Coolness index box beside them,
- * since Check serial is where that number is read. The box is there whether
- * or not a lookup is.
+ * when it has nothing to look up -- each followed by the box for what is read
+ * there: the Coolness index after Check serial, the Star run size after Star
+ * note lookup. The boxes are there whether or not a lookup is.
  */
-function SerialLookups({ serial, denomination, seriesYear, coolness }) {
+function SerialLookups({ serial, denomination, seriesYear, recorded }) {
   const fancy = fancyCheckerUrl(serial)
   const star = starLookupUrl({
     face: faceFromDenomination(denomination),
@@ -63,6 +66,7 @@ function SerialLookups({ serial, denomination, seriesYear, coolness }) {
           Check serial
         </a>
       )}
+      {recorded('coolness_index')}
       {star && (
         <a
           className="button-link"
@@ -75,7 +79,7 @@ function SerialLookups({ serial, denomination, seriesYear, coolness }) {
           Star note lookup
         </a>
       )}
-      {coolness}
+      {recorded('star_run_size')}
     </span>
   )
 }
@@ -92,20 +96,17 @@ function SerialLookups({ serial, denomination, seriesYear, coolness }) {
  * filled the value in.
  */
 export default function NoteFields({ value, set, setNumber, setField, side }) {
-  const coolness = (
-    <label className="lookup-field" data-help="coolness_index">
-      <span>Coolness index</span>
-      <input
-        type="number"
-        min={0}
-        max={100}
-        step={0.01}
-        value={value('coolness_index')}
-        onChange={setNumber('coolness_index')}
-      />
-      {side('coolness_index', 'coolness_index')}
-    </label>
-  )
+  // Typed from mycurrencycollection.com's lookups; never filled in.
+  const recorded = (key) => {
+    const [label, props] = NOTE_RECORDED_FIELDS[key]
+    return (
+      <label className="lookup-field" data-help={key}>
+        <span>{label}</span>
+        <input type="number" {...props} value={value(key)} onChange={setNumber(key)} />
+        {side(key, key)}
+      </label>
+    )
+  }
   return (
     <>
       {NOTE_TEXT_FIELDS.map(([label, key, type]) => (
@@ -126,7 +127,7 @@ export default function NoteFields({ value, set, setNumber, setField, side }) {
               serial={value('serial_number')}
               denomination={value('denomination')}
               seriesYear={value('series_year')}
-              coolness={coolness}
+              recorded={recorded}
             />
           )}
         </Fragment>
@@ -149,20 +150,6 @@ export default function NoteFields({ value, set, setNumber, setField, side }) {
         {side('printing_facility', 'printing_facility')}
         <span />
       </label>
-      {/* Typed from mycurrencycollection.com's lookups; never filled in. */}
-      {NOTE_RECORDED_FIELDS.map(([label, key, props]) => (
-        <label key={key} className="field" data-help={key}>
-          <span>{label}</span>
-          <input
-            type="number"
-            {...props}
-            value={value(key)}
-            onChange={setNumber(key)}
-          />
-          {side(key, key)}
-          <span />
-        </label>
-      ))}
       {NOTE_CLASSIFIERS.map(([label, key, table, letter]) => (
         <label key={key} className="field" data-help={key}>
           <AccessLabel text={label} accessKey={letter} />

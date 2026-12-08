@@ -59,6 +59,11 @@ scheme.
 
   The loader reads no `_comment`, so nothing but a reader checks a source
   line.
+- **`backend/data/us_zip_codes.txt`** is no seed file but ships the same
+  way: the US Census Bureau's 2020 ZIP Code Tabulation Areas, for the ZIP
+  Code serial designation. A work of the US government, so public domain;
+  its header names the file it was read from. USPS's own ZIP list is sold
+  under licence and is not used.
 - **A garbled retrieval is not a source.** Partial and correct beats
   complete and invented. A vocabulary is seeded with what is known and
   extended by hand.

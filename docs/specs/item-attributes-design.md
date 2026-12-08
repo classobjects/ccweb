@@ -91,7 +91,7 @@ The vocabulary is seeded from `backend/data/reference/attribute.json`:
 
 | Group | Attributes | For |
 |---|---|---|
-| `serial` | Star, Fancy Serial, Consecutive, Low / High Serial, Solid, Radar, Repeater, Binary, Trinary, Birthday, Ladder, Double Quad, Quad, 5 to 7 in a row, 5 and 6 of a Kind, Super Radar, Super Repeater, Bookends, Flipper, Rotator | notes |
+| `serial` | Star, Fancy Serial, Consecutive, Low / High Serial, Solid, Radar, Repeater, Binary, Trinary, Birthday, Ladder, Double Quad, Quad, 5 to 7 in a row, 5 and 6 of a Kind, Super Radar, Super Repeater, Bookends, Flipper, Rotator, ZIP Code | notes |
 | `variety` | Error, Web Press, Specimen, Proof; No Motto, Motto, Mule, Gift (any); Wide / Narrow, Type 1 / Type 2, R / S Experimental | mostly notes |
 | `release` | First Strike (PCGS), Early Releases / First Releases (NGC), First Day of Issue, First Delivery (CACG) | coins |
 | `release` | First Print (PCGS Banknote) | notes |
@@ -116,8 +116,8 @@ pattern is listed first -- the owner's rule.
 
 How unique a pattern is was measured, not judged: every eight-digit serial,
 00000000 to 99999999, was put through the rules of `app.serial_patterns`
-(`_pattern_designations` and `_positional_designations`), counting the
-serials that earn each designation. Patterns as rare as one another keep
+(`_pattern_designations` and `_positional_designations`, and ZIP Code's
+test), counting the serials that earn each designation. Patterns as rare as one another keep
 the order they had before.
 
 | Sort | Attribute | Serials of 10^8 | One in |
@@ -146,6 +146,7 @@ the order they had before.
 | 52 | Trinary Serial | 695,520 | 144 |
 | 54 | Fancy Serial | 2,239,092 | 45 |
 | 56 | High Serial Number | 10,000,000 | 10 |
+| 57 | ZIP Code Serial | 55,040,709 | 1.8 |
 
 The counts check where they can be worked by hand: a Solid is one of 10, a
 Flipper uses only the five digits that turn (5^8), a Rotator is fixed by its
@@ -174,6 +175,13 @@ with its rule in `derived_by`:
   - Star, radar, repeater, binary, solid, ladder, low serial and the rest
     are properties of the serial. Duplicate Serial is a property of the
     serial within the note's type, face and series.
+  - **ZIP Code:** five digits at either end of the serial that are a US ZIP
+    code -- one of the Census Bureau's 2020 ZIP Code Tabulation Areas, in
+    `backend/data/us_zip_codes.txt` (`app.zip_codes`; public domain, see
+    `docs/reference-data.md`). A ZCTA is a ZIP where people live, so a
+    PO-box-only or single-business ZIP is missed rather than a number that
+    is no place named. More than half of all serials earn it, so it is no
+    digit pattern and does not make a serial Fancy.
   - Every save derives them for the items saved: the editor, bulk edit and
     item creation. The call is `serial_patterns.derive`, made last in
     `classifier_defaults.refresh_items`, in the save's transaction.

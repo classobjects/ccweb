@@ -153,8 +153,9 @@ _LIST_JOIN = " · "
 _NOTE_GROUPS = frozenset({"serial", "variety"})
 #: Attributes line 3 leaves out: Error Note, because line 4 carries the
 #: errors themselves; Gift, because it is how the item was acquired, not
-#: something about the item.
-_UNPRINTED_ATTRIBUTES = frozenset({"error", "gift"})
+#: something about the item; ZIP Code, because more than half of all notes
+#: carry one and it would push a rarer attribute off the line's end.
+_UNPRINTED_ATTRIBUTES = frozenset({"error", "gift", "zip_code"})
 
 _DISPOSITIONS = ("held", "listed")
 _SET = "set"
