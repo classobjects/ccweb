@@ -735,6 +735,14 @@ export const FIELD_HELP = {
       'Tick when the item covers several years -- a set, a roll, a lot of mixed ' +
       'dates -- to give a first and last year instead of one.',
   },
+  serial_zips: {
+    title: 'Serial ZIP',
+    text:
+      'The ZIP codes the serial starts or ends with, where each lies and its ' +
+      "Reserve Bank district. One in the note's own district earns District ZIP " +
+      'Serial, which a description names; ZIP Code Serial alone it does not. ' +
+      'Add to description writes the ZIP code and its county there.',
+  },
   attributes: {
     title: 'Attributes',
     text:

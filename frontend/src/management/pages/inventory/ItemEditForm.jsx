@@ -23,6 +23,7 @@ import ForSaleNotice from '../ForSaleNotice'
 import ErrorsPanel from './ErrorsPanel'
 import LocationSelect from '../../LocationSelect'
 import AttributesField from './AttributesField'
+import SerialZipCodes from './SerialZipCodes'
 import ConflictList from './ConflictList'
 import {
   baseFor,
@@ -1722,6 +1723,13 @@ export default function ItemEditForm({
             setAttributesAgainst(ruledAttributes)
             setDraft({ ...draft, attributes: codes })
           }}
+        />
+
+        <SerialZipCodes
+          zips={shownItem.serial_zips}
+          district={value('fed_district')}
+          description={value('description')}
+          onDescribe={(description) => setDraft({ ...draft, description })}
         />
 
         {/* Held here and recorded by Save, like every other edit on this

@@ -86,6 +86,13 @@
       "sort_order": 38
     },
     {
+      "code": "district_zip",
+      "label": "District ZIP Serial",
+      "applies_to": "currency",
+      "attribute_group": "serial",
+      "sort_order": 55
+    },
+    {
       "code": "zip_code",
       "label": "ZIP Code Serial",
       "applies_to": "currency",

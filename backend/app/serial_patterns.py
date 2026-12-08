@@ -31,6 +31,10 @@ digits at either end of the serial that are a US ZIP code (`app.zip_codes`).
 Collectors look for a home town's, a birthplace's; it is common, so it is
 not a digit pattern and does not make a serial fancy.
 
+District ZIP needs the note's Federal Reserve district too (`designations`):
+a ZIP code at either end that lies in the district of the Bank that issued
+the note, as the note names it. Far rarer than ZIP Code, it is described.
+
 Every save of an item derives its designations (`derive`, called from
 `classifier_defaults.refresh_items`), in the save's own transaction, so the
 editor, bulk edit and item creation all keep them current. It takes back what
@@ -66,13 +70,14 @@ from .duplicate_serials import is_duplicate
 from .models import (
     CurrencyDetail,
     Denomination,
+    FedDistrict,
     InventoryItem,
     ItemAttribute,
     ItemAttributeLink,
     NoteType,
     ProvenanceSource,
 )
-from .zip_codes import is_zip_code
+from .zip_codes import ZipPlace, is_zip_code, place_of
 
 #: US small-size serials carry exactly this many digits. Patterns are only
 #: meaningful against a complete one.
@@ -152,6 +157,7 @@ DESIGNATIONS: frozenset[str] = DIGIT_PATTERNS | {
     "fancy_serial",
     "duplicate_serial",
     "zip_code",
+    "district_zip",
 }
 
 
@@ -405,22 +411,41 @@ def analyze(serial: str) -> set[str]:
     return found
 
 
+def serial_zip_codes(serial: str | None) -> list[ZipPlace]:
+    """The ZIP codes at the start and the end of a full serial, in that order.
+
+    One ZIP code read at both ends is listed once. A short serial has none:
+    its ends are not known.
+    """
+    d = digits_of(serial or "")
+    if len(d) != SERIAL_DIGITS:
+        return []
+    found = [place for place in (place_of(d[:5]), place_of(d[-5:])) if place]
+    return list(dict.fromkeys(found))
+
+
 def designations(
     serial: str | None,
     *,
     note_type: str | None,
     face: Decimal | None,
     series_year: int | None,
+    district: str | None = None,
 ) -> set[str]:
-    """`analyze(serial)` plus Duplicate Serial, which needs the note's class.
+    """`analyze(serial)` plus what needs more of the note than its serial.
 
-    Duplicate Serial is not a digit pattern, so it does not add Fancy Serial.
+    Duplicate Serial needs the note's class. District ZIP needs `district`,
+    the letter of the Reserve Bank that issued it: a ZIP code at either end
+    lying in that district. Neither is a digit pattern, so neither adds
+    Fancy Serial.
     """
     if not serial:
         return set()
     found = analyze(serial)
     if is_duplicate(note_type, face, series_year, serial):
         found.add("duplicate_serial")
+    if district and any(district in z.districts for z in serial_zip_codes(serial)):
+        found.add("district_zip")
     return found
 
 
@@ -481,11 +506,14 @@ def _every_link(db: Session, item_ids: Collection[int] | None) -> set[tuple[int,
 
 def _notes(
     db: Session, item_ids: Collection[int] | None
-) -> list[tuple[int, str, str | None, str | None, Decimal | None, int | None]]:
-    """Each unsplit note's id, code, serial, note type, face and series year.
+) -> list[
+    tuple[int, str, str | None, str | None, Decimal | None, int | None, str | None]
+]:
+    """Each unsplit note's id, code, serial, type, face, series and district.
 
-    One query. An item without a currency detail row is not a note and is
-    not returned. `item_ids` of None means every note.
+    The district is the issuing Bank's letter. One query. An item without a
+    currency detail row is not a note and is not returned. `item_ids` of
+    None means every note.
     """
     query = (
         select(
@@ -495,9 +523,11 @@ def _notes(
             NoteType.code,
             Denomination.face_value,
             CurrencyDetail.series_year,
+            FedDistrict.letter,
         )
         .join(CurrencyDetail, CurrencyDetail.inventory_item_id == InventoryItem.id)
         .outerjoin(NoteType, NoteType.id == CurrencyDetail.note_type_id)
+        .outerjoin(FedDistrict, FedDistrict.id == CurrencyDetail.fed_district_id)
         .outerjoin(Denomination, Denomination.id == InventoryItem.denomination_id)
         .where(InventoryItem.split_at.is_(None))
     )
@@ -530,11 +560,15 @@ def _plan(db: Session, item_ids: Collection[int] | None) -> _Plan:
     existing = _every_link(db, item_ids)
     plan = _Plan()
 
-    for item_id, item_code, serial, note_type, face, series_year in _notes(
+    for item_id, item_code, serial, note_type, face, series_year, district in _notes(
         db, item_ids
     ):
         earned = designations(
-            serial, note_type=note_type, face=face, series_year=series_year
+            serial,
+            note_type=note_type,
+            face=face,
+            series_year=series_year,
+            district=district,
         )
         earned_ids = {attribute_ids[c] for c in earned if c in attribute_ids}
         for stale_id in sorted(mine.get(item_id, set()) - earned_ids):

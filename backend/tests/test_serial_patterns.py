@@ -25,7 +25,14 @@ from app.models import (
     NoteType,
     utcnow,
 )
-from app.serial_patterns import DESIGNATIONS, analyze, is_incomplete, run
+from app.serial_patterns import (
+    DESIGNATIONS,
+    analyze,
+    designations,
+    is_incomplete,
+    run,
+    serial_zip_codes,
+)
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -191,6 +198,7 @@ RAREST_FIRST = [
     "quad",
     "trinary",
     "fancy_serial",
+    "district_zip",
     "high_serial",
     "zip_code",
     "star",
@@ -282,6 +290,54 @@ def test_a_zip_code_is_neither_described_nor_printed() -> None:
 
     assert "zip_code" in UNDESCRIBED_ATTRIBUTES
     assert "zip_code" in _UNPRINTED_ATTRIBUTES
+
+
+@pytest.mark.parametrize(
+    ("serial", "district", "earned"),
+    [
+        ("B10001234B", "B", True),  # starts with New York's 10001
+        ("L12310001A", "B", True),  # ends with it
+        ("B10001234B", "L", False),  # a New York ZIP code on a San Francisco note
+        ("C08540999C", "C", True),  # Princeton crosses into Philadelphia's
+        ("C08540999C", "B", True),  # ... and New York's
+        ("A00000412B", "A", False),  # no ZIP code at all
+        ("B1000123B", "B", False),  # a short serial's ends are not known
+    ],
+)
+def test_district_zip_is_a_zip_code_in_the_note_s_own_district(
+    serial: str, district: str, earned: bool
+) -> None:
+    found = designations(
+        serial, note_type=None, face=None, series_year=None, district=district
+    )
+    assert ("district_zip" in found) is earned
+
+
+def test_no_district_no_district_zip() -> None:
+    """A Silver Certificate names no Bank: nothing to match."""
+    found = designations(
+        "B10001234B", note_type=None, face=None, series_year=None, district=None
+    )
+    assert "zip_code" in found
+    assert "district_zip" not in found
+
+
+def test_a_district_zip_is_described_and_printed() -> None:
+    """Rarer by far than ZIP Code: the owner's ruling puts it in the words."""
+    from app.item_descriptions import UNDESCRIBED_ATTRIBUTES
+    from app.labels import _UNPRINTED_ATTRIBUTES
+
+    assert "district_zip" not in UNDESCRIBED_ATTRIBUTES
+    assert "district_zip" not in _UNPRINTED_ATTRIBUTES
+
+
+def test_a_serial_lists_its_zip_codes_start_first_and_once() -> None:
+    assert [z.code for z in serial_zip_codes("B10001234B")] == ["10001"]
+    assert [z.code for z in serial_zip_codes("A90210001*")] == ["90210", "10001"]
+    # A solid serial reads Trumbull County's 44444 at both ends.
+    assert [z.code for z in serial_zip_codes("D44444444D")] == ["44444"]
+    assert serial_zip_codes("A1000100A") == []
+    assert serial_zip_codes(None) == []
 
 
 def test_a_zip_code_alone_does_not_make_a_serial_fancy() -> None:
@@ -567,6 +623,50 @@ def test_a_removed_designation_is_not_put_back_on_save(
 
     db.expire_all()
     assert "radar" not in {code for code, _ in _links(db, note)}
+
+
+def test_the_note_s_district_decides_district_zip_on_save(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    make_item: ItemFactory,
+    db: Session,
+) -> None:
+    """Recorded in the same save, then corrected: the link follows the Bank."""
+    note = _note(db, make_item, PLAIN_SERIAL)
+
+    _patch(client, admin_headers, note, {"serial_number": "B10001234B"})
+    db.expire_all()
+    assert "district_zip" not in {code for code, _ in _links(db, note)}
+
+    _patch(client, admin_headers, note, {"fed_district": "B"})
+    db.expire_all()
+    assert ("district_zip", "serial_pattern") in _links(db, note)
+
+    _patch(client, admin_headers, note, {"fed_district": "L"})
+    db.expire_all()
+    codes = {code for code, _ in _links(db, note)}
+    assert "district_zip" not in codes
+    assert "zip_code" in codes
+
+
+def test_the_editor_is_told_the_serial_s_zip_codes(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    make_item: ItemFactory,
+    db: Session,
+) -> None:
+    """Where each lies and in which districts, to show beside the attributes."""
+    note = _note(db, make_item, "A90210001*")
+
+    detail = client.get(f"/api/inventory/{note.id}", headers=admin_headers).json()
+
+    assert detail["serial_zips"] == [
+        {"code": "90210", "place": "Los Angeles County, CA", "districts": "L"},
+        {"code": "10001", "place": "New York County, NY", "districts": "B"},
+    ]
+    coin = make_item(kind="coin")
+    detail = client.get(f"/api/inventory/{coin.id}", headers=admin_headers).json()
+    assert detail["serial_zips"] == []
 
 
 def test_a_bulk_edit_derives_too(

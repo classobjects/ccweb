@@ -60,10 +60,19 @@ scheme.
   The loader reads no `_comment`, so nothing but a reader checks a source
   line.
 - **`backend/data/us_zip_codes.txt`** is no seed file but ships the same
-  way: the US Census Bureau's 2020 ZIP Code Tabulation Areas, for the ZIP
-  Code serial designation. A work of the US government, so public domain;
-  its header names the file it was read from. USPS's own ZIP list is sold
-  under licence and is not used.
+  way, for the ZIP Code and District ZIP serial designations. Its header
+  names both its sources; `python -m app.zip_codes` writes it from them.
+  - The US Census Bureau's 2020 ZIP Code Tabulation Area to county
+    relationship file: each ZIP code and the counties it lies in. A work of
+    the US government, so public domain.
+  - Each county's Federal Reserve district, as the Board of Governors'
+    *Description of Federal Reserve Districts* (March 1996) assigns it,
+    read from the Federal Reserve Bank of Kansas City's county table of it
+    (Technical Briefing 19-01). Which district a county lies in is a fact,
+    not an arrangement. The table agrees with the Board's current count of
+    counties in every split state, but for two where the Board's own total
+    is one short of the state's counties (Illinois, New Mexico).
+  - USPS's own ZIP list is sold under licence and is not used.
 - **A garbled retrieval is not a source.** Partial and correct beats
   complete and invented. A vocabulary is seeded with what is known and
   extended by hand.

@@ -186,6 +186,15 @@ td.item-code {
   gap: 0.3rem;
 }
 
+/* The ZIP codes a serial starts or ends with, one per line under the
+   attributes; a long county name wraps rather than widening the form. */
+.serial-zips {
+  list-style: none;
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: 0;
+}
+
 /* An item that is for sale: said before anything is changed. The surface
    tinted rather than a fixed color, so the text on it reads in either
    scheme. */

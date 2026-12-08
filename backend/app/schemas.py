@@ -935,6 +935,16 @@ class InventoryItemOut(BaseModel):
     split_at: datetime | None = None
 
 
+class SerialZipOut(BaseModel):
+    """A ZIP code a note's serial starts or ends with (`app.zip_codes`)."""
+
+    code: str
+    #: The county most of it lies in, with the state: "Marion County, IN".
+    place: str
+    #: The letters of the Federal Reserve districts it lies in: "G", "BC".
+    districts: str
+
+
 class ItemAttributeOut(BaseModel):
     """One attribute an item carries."""
 
@@ -1152,6 +1162,9 @@ class ItemDetailOut(InventoryItemOut):
     #: Why the item is up for sale, if it is: a save then needs
     #: `acknowledge_for_sale` (app.sale_state).
     sale_state: list[SaleUseOut] = Field(default_factory=list)
+    #: The ZIP codes the saved serial starts or ends with, for the editor to
+    #: show beside the attributes: start first, each once. A note only.
+    serial_zips: list[SerialZipOut] = Field(default_factory=list)
 
 
 #: One certificate number: text, since serials carry leading zeros and

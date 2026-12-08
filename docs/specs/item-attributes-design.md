@@ -91,7 +91,7 @@ The vocabulary is seeded from `backend/data/reference/attribute.json`:
 
 | Group | Attributes | For |
 |---|---|---|
-| `serial` | Star, Fancy Serial, Consecutive, Low / High Serial, Solid, Radar, Repeater, Binary, Trinary, Birthday, Ladder, Double Quad, Quad, 5 to 7 in a row, 5 and 6 of a Kind, Super Radar, Super Repeater, Bookends, Flipper, Rotator, ZIP Code | notes |
+| `serial` | Star, Fancy Serial, Consecutive, Low / High Serial, Solid, Radar, Repeater, Binary, Trinary, Birthday, Ladder, Double Quad, Quad, 5 to 7 in a row, 5 and 6 of a Kind, Super Radar, Super Repeater, Bookends, Flipper, Rotator, District ZIP, ZIP Code | notes |
 | `variety` | Error, Web Press, Specimen, Proof; No Motto, Motto, Mule, Gift (any); Wide / Narrow, Type 1 / Type 2, R / S Experimental | mostly notes |
 | `release` | First Strike (PCGS), Early Releases / First Releases (NGC), First Day of Issue, First Delivery (CACG) | coins |
 | `release` | First Print (PCGS Banknote) | notes |
@@ -120,6 +120,11 @@ How unique a pattern is was measured, not judged: every eight-digit serial,
 test), counting the serials that earn each designation. Patterns as rare as one another keep
 the order they had before.
 
+District ZIP depends on the note's district as well as its serial. It is
+counted for each of the twelve districts, from one serial in 11.5 (San
+Francisco, L) to one in 33.9 (Philadelphia, C), and placed by the mean of
+the twelve.
+
 | Sort | Attribute | Serials of 10^8 | One in |
 |---|---|---:|---:|
 | 10 | Solid Serial Number | 10 | 10,000,000 |
@@ -145,8 +150,9 @@ the order they had before.
 | 50 | Quad | 422,820 | 237 |
 | 52 | Trinary Serial | 695,520 | 144 |
 | 54 | Fancy Serial | 2,239,092 | 45 |
+| 55 | District ZIP Serial | 5,594,104 (mean of 12) | 17.9 |
 | 56 | High Serial Number | 10,000,000 | 10 |
-| 57 | ZIP Code Serial | 55,040,709 | 1.8 |
+| 57 | ZIP Code Serial | 55,899,675 | 1.8 |
 
 The counts check where they can be worked by hand: a Solid is one of 10, a
 Flipper uses only the five digits that turn (5^8), a Rotator is fixed by its
@@ -177,11 +183,25 @@ with its rule in `derived_by`:
     serial within the note's type, face and series.
   - **ZIP Code:** five digits at either end of the serial that are a US ZIP
     code -- one of the Census Bureau's 2020 ZIP Code Tabulation Areas, in
-    `backend/data/us_zip_codes.txt` (`app.zip_codes`; public domain, see
+    `backend/data/us_zip_codes.txt` (`app.zip_codes`; see
     `docs/reference-data.md`). A ZCTA is a ZIP where people live, so a
     PO-box-only or single-business ZIP is missed rather than a number that
     is no place named. More than half of all serials earn it, so it is no
-    digit pattern and does not make a serial Fancy.
+    digit pattern and does not make a serial Fancy. It is named in no
+    description and printed on no label.
+  - **District ZIP:** a ZIP code at either end that lies in the note's own
+    Federal Reserve district -- the Reserve Bank the note records. Any ZIP
+    code inside the district counts, not only one near the Bank's city (the
+    owner's ruling). A ZIP code crossing a district line lies in both. The
+    same file gives each ZIP code's districts, from its counties. About one
+    serial in 18 earns it: it is described and printed, and does not make a
+    serial Fancy. A note recording no Reserve Bank -- a Silver Certificate,
+    a United States Note -- never earns it.
+  - The item editor lists the ZIP codes a serial carries under its
+    attributes (**Serial ZIP**): each one's county, its districts and
+    whether one is the note's own, with **Add to description**, which adds
+    "ZIP Code 10001, New York County, NY." as a sentence of its own. The
+    list follows the serial and Reserve Bank as typed, through the preview.
   - Every save derives them for the items saved: the editor, bulk edit and
     item creation. The call is `serial_patterns.derive`, made last in
     `classifier_defaults.refresh_items`, in the save's transaction.

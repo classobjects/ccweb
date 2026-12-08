@@ -38,6 +38,7 @@ from .. import (
     offering_writes,
     plates,
     sale_state,
+    serial_patterns,
 )
 from ..attribute_rules import ALWAYS, NEVER
 from ..auction_holding import auction_ids_by_listing
@@ -148,6 +149,7 @@ from ..schemas import (
     ReceiveRequest,
     SaleUseOut,
     SerialPairOut,
+    SerialZipOut,
     SplitPieceIn,
     SplitRequest,
     SplitResultOut,
@@ -1606,6 +1608,16 @@ def _editing_fields(
         "sale_state": [
             SaleUseOut(**vars(use))
             for use in sale_state.for_sale(db, [item.id]).get(item.id, [])
+        ],
+        "serial_zips": [
+            SerialZipOut(**vars(place))
+            for place in serial_patterns.serial_zip_codes(
+                db.scalar(
+                    select(CurrencyDetail.serial_number).where(
+                        CurrencyDetail.inventory_item_id == item.id
+                    )
+                )
+            )
         ],
     }
 
