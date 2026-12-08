@@ -64,7 +64,9 @@ Image.MAX_IMAGE_PIXELS = settings.max_image_pixels
 #: are whatever a person picked or a web address returned, and every decoder
 #: is code run on them; Pillow would otherwise try each one it has. A phone's
 #: multi-picture JPEG (MPO) is read by the JPEG decoder and so is covered.
-_FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "TIFF", "BMP")
+#: AVIF is what many shops' product pages now serve; Pillow's wheels carry
+#: its decoder (libavif).
+_FORMATS = ("JPEG", "PNG", "WEBP", "AVIF", "GIF", "TIFF", "BMP")
 
 
 class ImageRejected(ValueError):

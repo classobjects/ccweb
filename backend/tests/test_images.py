@@ -251,7 +251,9 @@ def _encoded(image_format: str, **options: object) -> bytes:
     return buffer.getvalue()
 
 
-@pytest.mark.parametrize("image_format", ["JPEG", "PNG", "WEBP", "GIF", "TIFF", "BMP"])
+@pytest.mark.parametrize(
+    "image_format", ["JPEG", "PNG", "WEBP", "AVIF", "GIF", "TIFF", "BMP"]
+)
 def test_the_formats_photographs_arrive_in_are_taken(image_format: str) -> None:
     cleansed = cleanse(_encoded(image_format))
     assert (cleansed.width, cleansed.height) == (16, 12)

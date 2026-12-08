@@ -59,10 +59,10 @@ photographs is guarded by the for-sale rule.
 
 **Formats.** Every file is re-encoded as it is stored: as JPEG, or as PNG
 where the picture has transparency or a palette (as a GIF does). So a WebP
-can be filed as a JPEG is.
+or an AVIF can be filed as a JPEG is.
 
 - Only the formats photographs arrive in are decoded: JPEG (a phone's
-  multi-picture JPEG among them), PNG, WebP, GIF, TIFF and BMP.
+  multi-picture JPEG among them), PNG, WebP, AVIF, GIF, TIFF and BMP.
 - Anything else is refused as not a readable image.
 
 **Names.** `image.source_ref` is the name the photograph goes by:
