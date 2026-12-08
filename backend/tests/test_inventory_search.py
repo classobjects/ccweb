@@ -515,6 +515,38 @@ def test_free_text_finds_items_by_their_purchase_order_number(
     assert {r["id"] for r in partial["rows"]} == {wanted_note.id}
 
 
+def test_free_text_finds_items_by_their_seller_s_name(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """A seller's name typed in the box finds what they sold.
+
+    Their name is on the purchase, not in the item's own title, so without
+    this a Whatnot buy titled only by its grade and date is not found.
+    """
+    shop = Seller(name="the33club")
+    other_shop = Seller(name="Silverado Numismatics")
+    db.add_all([shop, other_shop])
+    db.flush()
+    theirs = build_purchase_order(
+        db, vendor_name="whatnot.com", order_number="W-1", seller_id=shop.id
+    )
+    not_theirs = PurchaseOrder(
+        vendor_id=theirs.vendor_id, order_number="W-2", seller_id=other_shop.id
+    )
+    db.add(not_theirs)
+    db.commit()
+    wanted_coin = coin(db, purchase_order_id=theirs.id, source_title="MS65 NGC 2026-D")
+    wanted_note = note(db, purchase_order_id=theirs.id)
+    coin(db, purchase_order_id=not_theirs.id)
+    coin(db)
+
+    for typed in ("the33club", "33CLUB"):
+        coins = search(client, "coins", admin_headers, q=typed).json()
+        assert {r["id"] for r in coins["rows"]} == {wanted_coin.id}, typed
+    notes = search(client, "currency", admin_headers, q="the33club").json()
+    assert {r["id"] for r in notes["rows"]} == {wanted_note.id}
+
+
 def test_a_pasted_search_ignores_the_whitespace_around_it(
     client: TestClient, admin_headers: dict[str, str], db: Session
 ) -> None:

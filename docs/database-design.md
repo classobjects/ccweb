@@ -1098,8 +1098,9 @@ There is no full-text, trigram or `attributes` index:
 
 - Nothing queries `attributes` with a JSONB operator.
 - The search ORs `ILIKE '%...%'` over four columns with an `EXISTS` on the
-  purchase's order number. An OR with a subquery arm cannot become a bitmap
-  scan, so pg_trgm GIN indexes go unused there.
+  purchase's order number and another on its seller's name. An OR with a
+  subquery arm cannot become a bitmap scan, so pg_trgm GIN indexes go
+  unused there.
 - Measured on a synthetic table: about 15 ms for 8,500 items with or
   without them, and 140 ms for 85,000. Dropping the `EXISTS` arm would let
   the indexes cut the larger case to 9 ms.

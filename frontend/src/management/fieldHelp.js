@@ -765,8 +765,9 @@ export const FIELD_HELP = {
   search_text: {
     title: 'Search',
     text:
-      'Finds items whose title, description, rating, item code or purchase order ' +
-      'number contain what you type, ignoring case, and items whose series, mint, ' +
+      'Finds items whose title, description, rating, item code, purchase order ' +
+      "number or seller's name contain what you type, ignoring case, and items " +
+      'whose series, mint, ' +
       'strike, designation, note type or attribute is called that. Several words ' +
       'are one phrase, in that order. % stands for any run of characters and _ for ' +
       'exactly one. Press Enter or leave the box to search.',

@@ -1101,7 +1101,10 @@ def _query_clause(
     names: list[tuple[Named, list[int]]],
     bound: dict[str, Any],
 ) -> str:
-    """The free-text search, across the view's own columns and its names."""
+    """The free-text search, across the view's own columns, names and purchase.
+
+    The purchase contributes its order number and its seller's name.
+    """
     parts = [f"coalesce({c}, '') ILIKE :p_q" for c in spec.search_columns]
     # The purchase's order number -- an eBay order pasted into the box finds
     # what was bought on it. A subquery rather than a join, so the search
@@ -1109,6 +1112,13 @@ def _query_clause(
     parts.append(
         "EXISTS (SELECT 1 FROM purchase_order po_q WHERE po_q.id = i.purchase_order_id"
         " AND po_q.order_number ILIKE :p_q)"
+    )
+    # The seller's name, also on the purchase: a seller's items are found
+    # by typing it even when no item's own title carries it.
+    parts.append(
+        "EXISTS (SELECT 1 FROM purchase_order po_s"
+        " JOIN seller sel_q ON sel_q.id = po_s.seller_id"
+        " WHERE po_s.id = i.purchase_order_id AND sel_q.name ILIKE :p_q)"
     )
     # The same number typed without its dashes, or with spaces for them: both
     # sides reduced to letters and digits. Only for a query that could be
