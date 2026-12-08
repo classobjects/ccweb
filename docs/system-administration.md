@@ -1504,6 +1504,14 @@ empty.
   [specs/entry-panels-design.md](specs/entry-panels-design.md) (*Cloning a
   purchase*).
 
+**An item entered on the wrong purchase** is moved from its editor: **Move
+to another purchase**, beside its Purchase link, lists every other purchase.
+Type part of the right one's number, vendor, seller or date, pick it, and
+press **Move**. The item's cost goes with it; a split lot moves whole, the
+lot and every piece; and the move is kept in the item's History. Details in
+[specs/entry-panels-design.md](specs/entry-panels-design.md) (*Moving an
+item to another purchase*).
+
 **The help band** at the bottom of the console window explains whichever
 field has focus, on this form and every other. When a form shows an error,
 the band repeats it in red, so it is seen however far down a long page you

@@ -298,6 +298,29 @@ copies everything except serials and certificates, in one transaction:
 - **Its description is written again** from the copy, as for a new item: the
   old one may name the serial.
 
+**Moving an item to another purchase** (`POST /api/inventory/{id}/move`,
+`move_item` in `routers/inventory.py`) is for an item entered on the wrong
+purchase. The item editor offers **Move to another purchase** beside its
+Purchase link, on an item that has one; the dialog
+(`MovePurchaseDialog`) lists every other purchase, narrowed by any part of
+its number, vendor, seller or date typed, and moves the item to the one
+picked.
+
+- **Its cost goes with it.** Cost lives on the item, so the purchase left and
+  the one joined each total what they now hold.
+- **A split lot moves whole:** the lot and every piece, from whichever of
+  them is moved. Each piece's cost basis is traced to the purchase the lot
+  came on; a lot split across two purchases would trace to neither. The
+  dialog says so when the item is part of one.
+- **Against the version read:** a move made after the item changed elsewhere
+  is a 409 and moves nothing. A move to the purchase it is on, or to an
+  unknown one, is a 422.
+- **Each row moved is logged in its History** as `purchase`, from the old
+  purchase to the new, each named by vendor and order number, or by `#id`
+  for a purchase with none.
+- **The editor stays open** and says where the item went; the list behind
+  reads itself again.
+
 **New item** (`management/pages/entry/AddItem.jsx`):
 
 - **Kind, title, Add item.** The row asks only for what the server needs to

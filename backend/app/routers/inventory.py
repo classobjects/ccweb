@@ -141,6 +141,7 @@ from ..schemas import (
     ItemErrorsOut,
     ItemErrorsRequest,
     ItemHistoryEventOut,
+    ItemMoveIn,
     ItemSaleOut,
     ItemSuggestIn,
     LabelBatchAddedOut,
@@ -3775,6 +3776,87 @@ def split(
         total_cost_difference=allocated_total - parent.total_cost,
         pieces=[InventoryItemOut.model_validate(c) for c in children],
     )
+
+
+def _purchase_label(db: Session, order: PurchaseOrder) -> str:
+    """A purchase as an item's History names it: vendor and number, or its id.
+
+    The id stands in for a number a purchase never had, so a move between
+    two unnumbered purchases still says which two.
+    """
+    vendor = db.get(Vendor, order.vendor_id)
+    named = order.order_number or f"#{order.id}"
+    return f"{vendor.name} {named}" if vendor is not None else named
+
+
+@router.post(
+    "/{item_id}/move",
+    responses={
+        409: {"description": "The item was changed since it was read."},
+        422: unprocessable("The purchase is unknown or already the item's."),
+    },
+)
+def move_item(
+    item_id: int, payload: ItemMoveIn, db: DbSession, admin: AdminUser
+) -> ItemDetailOut:
+    """Put an item entered on the wrong purchase on the right one.
+
+    Its cost goes with it: cost lives on the item, so the purchase left and
+    the one joined each total what they now hold. A split lot moves whole --
+    the lot and every piece, from whichever of them is moved -- because each
+    piece's cost basis is traced to the purchase the lot came on, and a lot
+    whose pieces sat on two purchases would trace to neither. Neither a lot
+    nor a piece can be split again, so the lot is one level deep.
+
+    Each row that moves has it logged in its History as `purchase`, named
+    as `_purchase_label` names it.
+    """
+    item = _get_item(db, item_id)
+    refuse_stale_version(
+        payload.version,
+        item.version,
+        f"{item.item_code} was changed by someone else (you have version "
+        f"{payload.version}, current is {item.version}). Reload and move it again.",
+    )
+    target = get_or_422(
+        db,
+        PurchaseOrder,
+        payload.purchase_order_id,
+        f"Unknown purchase_order_id: {payload.purchase_order_id}",
+    )
+    if item.purchase_order_id == target.id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{item.item_code} is already on that purchase.",
+        )
+    lot_id = item.parent_item_id or item.id
+    rows = db.scalars(
+        select(InventoryItem)
+        .where((InventoryItem.id == lot_id) | (InventoryItem.parent_item_id == lot_id))
+        .order_by(InventoryItem.id)
+    ).all()
+    new = _purchase_label(db, target)
+    with committing(db, _STALE_ITEMS):
+        for row in rows:
+            if row.purchase_order_id == target.id:
+                continue
+            left = (
+                db.get(PurchaseOrder, row.purchase_order_id)
+                if row.purchase_order_id is not None
+                else None
+            )
+            field_changes.record(
+                db,
+                row.id,
+                {"purchase": _purchase_label(db, left) if left is not None else None},
+                {"purchase": new},
+                ["purchase"],
+                user_id=admin.id,
+                text_fields=("purchase",),
+            )
+            row.purchase_order_id = target.id
+    db.expire_all()
+    return item_detail(db, _get_item(db, item_id))
 
 
 def _item_errors(db: Session, item_id: int) -> list[ItemErrorOut]:

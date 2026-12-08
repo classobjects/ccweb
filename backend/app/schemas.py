@@ -871,6 +871,17 @@ class SplitPieceIn(BaseModel):
     description: str | None = None
 
 
+class ItemMoveIn(BaseModel):
+    """The purchase an item entered on the wrong one belongs on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    purchase_order_id: int
+    #: The version read before moving: a move made against an item changed
+    #: since is a 409, as an edit is.
+    version: int
+
+
 class SplitRequest(BaseModel):
     """How to break a lot into pieces, and how to divide its cost."""
 

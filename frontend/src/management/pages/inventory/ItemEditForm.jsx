@@ -36,6 +36,7 @@ import { shownAttributes } from './ruleAttributes'
 import { clearedByKind } from './kindChange'
 import FriedbergPanel from './FriedbergPanel'
 import ItemSetPanel from './ItemSetPanel'
+import MovePurchaseDialog from './MovePurchaseDialog'
 import HelpScope from '../../HelpScope'
 import HistoryPanel from './HistoryPanel'
 import NoteFields from './NoteFields'
@@ -493,6 +494,9 @@ export default function ItemEditForm({
   const [splitting, setSplitting] = useState(false)
   const [splitNote, setSplitNote] = useState('')
   const [deleting, setDeleting] = useState(false)
+  // The Move dialog, while open; and where the last move put the item.
+  const [moving, setMoving] = useState(false)
+  const [moveNote, setMoveNote] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [labeling, setLabeling] = useState(false)
   // What Add to label batch last said, and for which item: a form that
@@ -1484,6 +1488,15 @@ export default function ItemEditForm({
               {item.vendor ? ` · ${item.vendor}` : ''} -- edit
             </a>
           )}
+          {item.purchase_order_id && (
+            <button
+              className="link"
+              data-help="move_purchase"
+              onClick={() => setMoving(true)}
+            >
+              Move to another purchase
+            </button>
+          )}
           {item.sellers_item_id && sellersItemId(item)}
           {isWebAddress(item.listing_url) && (
             // Only a web address is offered as a link.
@@ -1819,6 +1832,25 @@ export default function ItemEditForm({
             cost, so the item is re-read after one. */}
         {item.item_kind === 'currency' && (
           <ItemSetPanel item={item} onChanged={reloadItem} />
+        )}
+
+        {moveNote && <p className="muted">{moveNote}</p>}
+        {moving && (
+          <MovePurchaseDialog
+            item={item}
+            onCancel={() => setMoving(false)}
+            onMoved={(moved) => {
+              setMoving(false)
+              setMoveNote(
+                `Moved to ${moved.order_number ?? 'a purchase with no order number'}` +
+                  `${moved.vendor ? ` · ${moved.vendor}` : ''}.`,
+              )
+              reloadItem()
+              // As after a split: the list behind reads itself again, and
+              // the editor stays open to say where the item went.
+              onChanged?.()
+            }}
+          />
         )}
 
         <div className="row">

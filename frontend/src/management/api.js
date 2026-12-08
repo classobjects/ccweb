@@ -70,6 +70,13 @@ export const api = {
   // An unticked filter box asks for nothing, so `false` is left out too.
   searchInventory: (view, params = {}) =>
     send(withQuery(`/api/inventory/${view}/search`, params, { dropFalse: true })),
+  // An item entered on the wrong purchase, put on the right one: a split
+  // lot moves whole. See move_item in app/routers/inventory.py.
+  moveItem: (itemId, purchaseOrderId, version) =>
+    send(`/api/inventory/${itemId}/move`, {
+      method: 'POST',
+      body: { purchase_order_id: purchaseOrderId, version },
+    }),
   splitItem: (itemId, payload) =>
     send(`/api/inventory/${itemId}/split`, { method: 'POST', body: payload }),
   getInventoryItem: (id) => send(`/api/inventory/${id}`),

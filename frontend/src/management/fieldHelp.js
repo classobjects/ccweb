@@ -404,6 +404,14 @@ export const FIELD_HELP = {
       'tab, where Edit details changes its number, date, web address, seller or ' +
       'notes.',
   },
+  move_purchase: {
+    title: 'Move to another purchase',
+    text:
+      "For an item entered on the wrong purchase. Type part of the right one's order " +
+      "number, vendor, seller or date, pick it, and Move. The item's cost goes with it, " +
+      'and a split lot moves whole: the lot and every piece. The move is kept in the ' +
+      "item's History.",
+  },
   clone_purchase: {
     title: 'Clone this purchase',
     text:
