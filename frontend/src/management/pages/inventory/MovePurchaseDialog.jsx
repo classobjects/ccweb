@@ -25,7 +25,11 @@ function purchaseName(order) {
  * Put an item entered on the wrong purchase on the right one.
  *
  * Every purchase but the item's own is listed, narrowed by what is typed:
- * any part of the number, vendor, seller or date. Moving needs one picked.
+ * any part of the number, vendor, seller or date. What is moved to is the
+ * row shown selected: the list opens with its first row selected (React
+ * selects it when the value matches no row), and clicking a row already
+ * selected fires no change, so a pick held apart from what is shown would
+ * say nothing was picked while a row stood highlighted.
  * The item's cost goes with it, and a split lot moves whole (the server's
  * `move_item`), which the dialog says when the item is part of one.
  * `onMoved` is told once the server has moved it.
@@ -57,17 +61,20 @@ export default function MovePurchaseDialog({ item, onMoved, onCancel }) {
     (o) => !wanted || purchaseName(o).toLowerCase().includes(wanted),
   )
   const shown = matching.slice(0, SHOWN)
+  const chosen = shown.some((o) => String(o.id) === picked)
+    ? picked
+    : String(shown[0]?.id ?? '')
   const inLot = item.parent_item_code || item.piece_codes?.length > 0
 
   function move() {
-    if (!picked) {
+    if (!chosen) {
       setError('Pick the purchase to move it to.')
       return
     }
     setBusy(true)
     setError('')
     api
-      .moveItem(item.id, Number(picked), item.version)
+      .moveItem(item.id, Number(chosen), item.version)
       .then((body) => onMoved(body))
       .catch((err) => {
         setError(err.message)
@@ -113,7 +120,7 @@ export default function MovePurchaseDialog({ item, onMoved, onCancel }) {
           Purchase{' '}
           <select
             size={Math.min(10, Math.max(2, shown.length))}
-            value={picked}
+            value={chosen}
             onChange={(e) => setPicked(e.target.value)}
           >
             {shown.map((o) => (

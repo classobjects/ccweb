@@ -74,9 +74,20 @@ describe('MovePurchaseDialog', () => {
     )
   })
 
+  it('moves to the row shown selected, though it was never changed', async () => {
+    // The list opens with its first row selected; clicking that row again
+    // fires no change, so what is shown selected is what is moved to.
+    open()
+    const list = await screen.findByRole('listbox', { name: /Purchase/ })
+    expect(list.value).toBe('11')
+    await userEvent.click(screen.getByRole('button', { name: 'Move' }))
+    expect(api.moveItem).toHaveBeenCalledWith(77, 11, 4)
+  })
+
   it('asks for a purchase rather than moving to none', async () => {
     open()
     await screen.findByRole('listbox', { name: /Purchase/ })
+    await userEvent.type(screen.getByRole('searchbox'), 'nothing like this')
     await userEvent.click(screen.getByRole('button', { name: 'Move' }))
     expect(api.moveItem).not.toHaveBeenCalled()
     expect(screen.getByText('Pick the purchase to move it to.')).toBeInTheDocument()

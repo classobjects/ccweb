@@ -303,8 +303,8 @@ copies everything except serials and certificates, in one transaction:
 purchase. The item editor offers **Move to another purchase** beside its
 Purchase link, on an item that has one; the dialog
 (`MovePurchaseDialog`) lists every other purchase, narrowed by any part of
-its number, vendor, seller or date typed, and moves the item to the one
-picked.
+its number, vendor, seller or date typed, and moves the item to the row
+shown selected -- the first one until another is picked.
 
 - **Its cost goes with it.** Cost lives on the item, so the purchase left and
   the one joined each total what they now hold.
