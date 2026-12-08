@@ -7,6 +7,10 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api'
 import { PAGE_SIZE } from './specs'
 
+//: The sort when none is asked for: newest first. Item codes are issued in
+//: sequence, so the highest code is the item entered last.
+export const NEWEST_FIRST = { sort: 'item_code', desc: 'true' }
+
 /**
  * The search, driven by the URL.
  *
@@ -23,6 +27,11 @@ import { PAGE_SIZE } from './specs'
  * of the search: the API refuses a filter it does not know, and the address
  * would otherwise turn a page of results into an error. `closeItem()` takes
  * it out of the address again; any change to the filters drops it too.
+ *
+ * **With no sort in the address, the newest items come first**
+ * (`NEWEST_FIRST`). It is filled in for the request and for `current`, so
+ * the Code header shows it, but never written into the address: a clean
+ * address stays clean, and Clear returns to it.
  */
 export function useInventorySearch(view) {
   const [address, setParams] = useSearchParams()
@@ -37,7 +46,8 @@ export function useInventorySearch(view) {
   // leave the edited row showing its old values.
   const [reloads, setReloads] = useState(0)
 
-  const current = Object.fromEntries(params.entries())
+  const asked = Object.fromEntries(params.entries())
+  const current = asked.sort ? asked : { ...asked, ...NEWEST_FIRST }
   const offset = Number(current.offset ?? 0)
 
   // A plain string, so the dependency is a simple expression the linter and
@@ -53,6 +63,7 @@ export function useInventorySearch(view) {
 
     api
       .searchInventory(view, {
+        ...NEWEST_FIRST,
         ...Object.fromEntries(new URLSearchParams(query)),
         facets: true,
         limit: PAGE_SIZE,
@@ -77,7 +88,7 @@ export function useInventorySearch(view) {
   }, [view, query, reloads])
 
   function apply(changes) {
-    const next = { ...current, ...changes }
+    const next = { ...asked, ...changes }
     // Any change to the filters returns to the first page: staying on page 7
     // of a result set that no longer has one is disorienting.
     if (!('offset' in changes)) delete next.offset

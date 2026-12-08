@@ -751,9 +751,10 @@ The **Error** and **Attribute** dropdowns find the items recorded with one
 mint or printing error, or holding one attribute (Star Note, Gift, First
 Strike). Like the others, each lists only what the matching items hold.
 
-**Sorting.** Click a column's header to sort the table by that column; click
-again to sort it the other way. Items with nothing in the column come last
-either way. Items equal in it are in item-code order.
+**Sorting.** Until a header is clicked, the newest items come first: Code,
+highest first. Click a column's header to sort the table by that column;
+click again to sort it the other way. Items with nothing in the column come
+last either way. Items equal in it are in item-code order.
 
 #### Grade
 

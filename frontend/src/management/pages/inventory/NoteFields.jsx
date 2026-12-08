@@ -29,26 +29,26 @@ const NOTE_TEXT_FIELDS = [
   ['Back plate', 'back_plate_number', 'text'],
 ]
 
-//: What the owner reads off mycurrencycollection.com and types in: the
-//: Coolness Index (0 to 100, two decimal places) and a star run's size.
-const NOTE_RECORDED_FIELDS = [
-  ['Coolness index', 'coolness_index', { min: 0, max: 100, step: 0.01 }],
-  ['Star run size', 'star_run_size', { min: 1, step: 1 }],
-]
+//: What the owner reads off mycurrencycollection.com and types in: a star
+//: run's size here, and the Coolness Index (0 to 100, two decimal places)
+//: beside Check serial, which is where it is read from.
+const NOTE_RECORDED_FIELDS = [['Star run size', 'star_run_size', { min: 1, step: 1 }]]
 
 /**
- * The two mycurrencycollection.com lookups, as links styled as buttons that
- * open a new tab: Check serial for a serial with eight digits, Star note
- * lookup for one with a star. Neither is shown when it has nothing to look up.
+ * The row under the serial: the two mycurrencycollection.com lookups, as
+ * links styled as buttons that open a new tab -- Check serial for a serial
+ * with eight digits, Star note lookup for one with a star; neither is shown
+ * when it has nothing to look up -- and the Coolness index box beside them,
+ * since Check serial is where that number is read. The box is there whether
+ * or not a lookup is.
  */
-function LookupLinks({ serial, denomination, seriesYear }) {
+function SerialLookups({ serial, denomination, seriesYear, coolness }) {
   const fancy = fancyCheckerUrl(serial)
   const star = starLookupUrl({
     face: faceFromDenomination(denomination),
     seriesYear,
     serial,
   })
-  if (!fancy && !star) return null
   return (
     <span className="lookup-links">
       {fancy && (
@@ -75,6 +75,7 @@ function LookupLinks({ serial, denomination, seriesYear }) {
           Star note lookup
         </a>
       )}
+      {coolness}
     </span>
   )
 }
@@ -91,6 +92,20 @@ function LookupLinks({ serial, denomination, seriesYear }) {
  * filled the value in.
  */
 export default function NoteFields({ value, set, setNumber, setField, side }) {
+  const coolness = (
+    <label className="lookup-field" data-help="coolness_index">
+      <span>Coolness index</span>
+      <input
+        type="number"
+        min={0}
+        max={100}
+        step={0.01}
+        value={value('coolness_index')}
+        onChange={setNumber('coolness_index')}
+      />
+      {side('coolness_index', 'coolness_index')}
+    </label>
+  )
   return (
     <>
       {NOTE_TEXT_FIELDS.map(([label, key, type]) => (
@@ -107,10 +122,11 @@ export default function NoteFields({ value, set, setNumber, setField, side }) {
           </label>
           {/* Outside the label: a link inside it would join the box's name. */}
           {key === 'serial_number' && (
-            <LookupLinks
+            <SerialLookups
               serial={value('serial_number')}
               denomination={value('denomination')}
               seriesYear={value('series_year')}
+              coolness={coolness}
             />
           )}
         </Fragment>

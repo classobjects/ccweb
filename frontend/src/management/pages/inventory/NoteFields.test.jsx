@@ -66,7 +66,19 @@ describe('the lookups beside the serial number', () => {
 })
 
 describe('the Coolness index and the star run size', () => {
-  it('are boxes after Printed at, each with help', () => {
+  it('puts the Coolness index in the row with Check serial', () => {
+    show({ serial_number: 'F 0000 3333 A', coolness_index: '96.9' })
+    const row = screen.getByRole('link', { name: 'Check serial' }).parentElement
+    expect(row).toContainElement(screen.getByLabelText('Coolness index'))
+  })
+
+  it('keeps the Coolness index box when there is nothing to look up', () => {
+    show({ serial_number: '' })
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.getByLabelText('Coolness index')).toBeInTheDocument()
+  })
+
+  it('are boxes, each with help', () => {
     const { container } = show({ coolness_index: '96.9', star_run_size: '320000' })
     expect(screen.getByLabelText('Coolness index')).toHaveValue(96.9)
     expect(screen.getByLabelText('Star run size')).toHaveValue(320000)

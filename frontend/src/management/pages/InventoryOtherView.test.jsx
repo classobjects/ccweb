@@ -99,10 +99,13 @@ describe('a search that finds nothing here but something on the other view', () 
     const notice = await screen.findByText(/No items in Currency match these filters/)
     expect(notice.textContent).toContain('the 50 in Coins')
     // Counted and opened with the filters, not the sort: a column sorted on
-    // one view need not exist on the other.
+    // one view need not exist on the other. Coins sorts as it does with no
+    // sort asked for: newest first, not by year.
     expect(countsAsked('coins')).toEqual([{ grade: '70', limit: 1 }])
     expect(api.searchInventory).toHaveBeenCalledWith('coins', {
       grade: '70',
+      sort: 'item_code',
+      desc: 'true',
       facets: true,
       limit: expect.any(Number),
     })

@@ -80,7 +80,8 @@ serial, seal and district.
   Denomination is listed by face value instead -- Half Cent, Cent, Two Cents,
   Dime and on up.
 - **A column heading** sorts the table by that column. A second click reverses
-  the order.
+  the order. Until one is clicked, the newest items come first: Code, highest
+  first.
 - **An item code** opens that item in the editor.
 
 ##### Search and filters (Coins and Currency)
@@ -223,10 +224,10 @@ an order suited to each.
 | **Series year** | a note | As under *Search and filters (Coins and Currency)*. |
 | **Series letter** | a note | The letter after the series year -- the A in "SERIES 1963 A". It marks a later printing of the same series, usually because a new Treasurer or Secretary signed it. Leave it blank when the series has no letter, as SERIES 1995 does. It is not the letter in the seal: that is the Reserve Bank. If no note of that value was issued in that series, Receiving says so and lists the series that were. |
 | **Serial number** | a note | The number printed twice on the face, with a letter before and after. On most Federal Reserve Notes the first letter is the Reserve Bank (B for New York); on $5 and higher from Series 1996 the first letter marks the series and the second the bank. A star in place of the last letter marks a replacement note. |
+| **Coolness index** | a note | Beside the *Check serial* button, under the serial number. A percentage from 0 to 100 with one decimal place, copied from the Coolness Index that mycurrencycollection.com's *Check serial* page shows. It is CoolNumbers.com's for-fun score, which the site says does not measure value. You type it; nothing fills it in. |
 | **Face plate** | a note | The small plate number on the front, beside the check letter: a letter and digits (E82), or digits alone on older notes (153). A note printed in Fort Worth has FW before it (FW E82) -- that is what sets Printed at. With the back plate, it is how a mule is found. |
 | **Back plate** | a note | The plate number printed on the back, digits only (1234). A face and back plate from different eras make a mule; the Friedberg web search asks about both and answers with an m suffix when it is one. |
 | **Printed at** | a note | Where the note was printed: Washington, DC or Fort Worth, TX. Read from the face plate when there is one (FW before it is Fort Worth); choose it here only for a note whose face plate is not recorded. It tells some Friedberg numbers apart: the two printings of one series and denomination can each have a number of their own. |
-| **Coolness index** | a note | A percentage from 0 to 100 with one decimal place, copied from the Coolness Index that mycurrencycollection.com's *Check serial* page shows. It is CoolNumbers.com's for-fun score, which the site says does not measure value. You type it; nothing fills it in. |
 | **Star run size** | a note | How many notes were printed in the star note's run, a whole number above 0, copied from mycurrencycollection.com's *Star note lookup* page. You type it; nothing fills it in. |
 | **Note type** | a note | As under *Search and filters (Coins and Currency)*. |
 | **Seal color** | a note | As under *Search and filters (Coins and Currency)*. |

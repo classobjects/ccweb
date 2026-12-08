@@ -416,10 +416,26 @@ a.button-link {
 
 /* Under the serial box, in line with the boxes (a label's 9rem and a gap). */
 .lookup-links {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   margin: 0 0 0.4rem calc(9rem + 0.5rem);
+}
+/* A box in that row (the Coolness index): its name beside it, kept together. */
+.lookup-links .lookup-field {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.4rem;
+}
+.lookup-links .lookup-field input {
+  width: 7rem;
+}
+/* On a phone the fields stack with no label column to line up with. */
+@media (max-width: 40rem) {
+  .lookup-links {
+    margin-left: 0;
+  }
 }
 
 button.link {

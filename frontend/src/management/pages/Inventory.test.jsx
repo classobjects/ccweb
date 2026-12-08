@@ -451,3 +451,42 @@ describe('Inventory search that fails', () => {
     expect(screen.queryByText('Nothing matches those filters.')).toBeNull()
   })
 })
+
+describe('Inventory with no sort asked for', () => {
+  it('lists the newest items first, and shows Code sorted that way', async () => {
+    api.searchInventory.mockResolvedValue({
+      rows,
+      total: 900,
+      facets: {},
+      issues: {},
+      sortable: ['item_code'],
+    })
+    renderWithProviders(<InventoryCurrency />, {
+      auth: adminAuth(),
+      route: '/inventory/currency',
+    })
+    const code = await screen.findByRole('columnheader', { name: /Code/ })
+    expect(code).toHaveAttribute('aria-sort', 'descending')
+    expect(api.searchInventory).toHaveBeenCalledWith(
+      'currency',
+      expect.objectContaining({ sort: 'item_code', desc: 'true' }),
+    )
+  })
+
+  it('sorts oldest first on a click of Code', async () => {
+    api.searchInventory.mockResolvedValue({
+      rows,
+      total: 900,
+      facets: {},
+      issues: {},
+      sortable: ['item_code'],
+    })
+    renderWithProviders(<InventoryCurrency />, {
+      auth: adminAuth(),
+      route: '/inventory/currency',
+    })
+    const code = await screen.findByRole('columnheader', { name: /Code/ })
+    await userEvent.click(within(code).getByRole('button'))
+    await waitFor(() => expect(code).toHaveAttribute('aria-sort', 'ascending'))
+  })
+})
