@@ -1,19 +1,16 @@
 # Deploying on a Windows server
 
-Last revised: 2026-11-16.
+Last revised: 2026-12-08.
 
 How to run the system on a Windows server that the public reaches over
 `https://` at a domain of your own. Every command here is cmd; none is
 PowerShell. For an Ubuntu server, see
 [deployment-linux.md](deployment-linux.md).
 
-A development machine runs everything from `scripts\ccweb_startup.cmd`, with
-Vite serving the frontend. A server runs none of that.
-
 **This document is for the server only.** It creates three Windows
-services: `ccwebdb-postgres`, `ccwebdb-api` and `caddy`. They exist on the
-server and nowhere else. A development computer has none of them and never
-needs them.
+services: `ccwebdb-postgres`, `ccwebdb-api` and `caddy`. A development
+computer has none of them and never needs them: it runs everything from
+`scripts\ccweb_startup.cmd`, with Vite serving the frontend.
 
 - A development computer is set up by
   [environment-setup-windows.md](environment-setup-windows.md). Its `.env`
@@ -301,14 +298,9 @@ collection, on a new machine*) is complete.
 
 **1. On the development machine, dump the current collection.** With
 nothing writing to the database, dump it and prove the dump exactly as
-[system-administration.md](system-administration.md#applying-a-schema-release)
-(*Applying a schema release*, step 1) does. That step:
-
-- signs in as the `ccwebdb` account;
-- writes the dump to `ccwebdb-backups` in `%USERPROFILE%\dev`;
-- restores it into `ccwebdb_rehearsal` to compare it.
-
-Afterwards, in the same window, drop that database with
+[Applying a schema release](system-administration.md#applying-a-schema-release),
+step 1, does. That step proves the dump by restoring it into
+`ccwebdb_rehearsal`; afterwards, in the same window, drop that copy with
 `"%PGBIN%\dropdb.exe" ccwebdb_rehearsal`.
 
 **2. Copy the photographs** to a folder you can carry across. The example
@@ -326,8 +318,8 @@ python -m app.media_backup check D:\to_server\media
 
 **4. On the server, restore the dump into an empty database**
 (`createdb`, then `pg_restore -d ccwebdb` and the dump), as in
-[system-administration.md](system-administration.md) (*Applying a schema
-release*, step 1). Copy `media` to the folder `MEDIA_ROOT` will name.
+[Applying a schema release](system-administration.md#applying-a-schema-release),
+step 1. Copy `media` to the folder `MEDIA_ROOT` will name.
 
 **5. Check the photographs on the server.** Replace `MEDIA_FOLDER` with the
 folder `MEDIA_ROOT` names:
@@ -347,7 +339,7 @@ each one takes.
 
 | Setting | On the server |
 |---|---|
-| `JWT_SECRET` | a new value (`python -c "import secrets; print(secrets.token_hex(32))"`), never the development one. The API will not start without one |
+| `JWT_SECRET` | a new value (`python -c "import secrets; print(secrets.token_hex(32))"`), never the development one |
 | `DATABASE_URL` | the server's database, with a password that is not `devpassword`: change it first, as below |
 | `MEDIA_ROOT` | the folder the photographs were copied to, as a full path |
 | `SALES_TAX_RATE`, `SALES_TAX_INCLUDES_SHIPPING` | as on the development machine |
@@ -358,21 +350,17 @@ each one takes.
 | `CCWEB_SITE_ROOT` | unset: the repository's `frontend\dist`, which Caddy, running as `SYSTEM`, can read |
 | `CCWEB_CADDY_IMPORT` | unset, unless the server runs sites of its own beside the shop (step 7, *Other sites on the server*); the example: `C:\caddy\sites\*.caddy` |
 | `CCWEB_CADDY_LOG` | `C:\caddy\logs\caddy.log`. A Windows service has no console, so without a file Caddy's log is lost (*Logs*, below) |
-| `VITE_DIGICERT_SEAL_ID` | the eight characters after `DigiCertClickID_` in DigiCert's seal code for the certificate, or unset for no seal. Read when the frontend is built (step 5) |
+| `VITE_DIGICERT_SEAL_ID` | the bought certificate's DigiCert seal id, or unset for no seal. Read when the frontend is built (step 5) |
 | `VITE_SHOP_NAME`, `VITE_SHOP_OWNER` | the shop's name and its owner's legal name. Read when the frontend is built (step 5) |
 | `CCWEB_BACKUP_DIR`, `CCWEB_BACKUP_TIME` | a folder that leaves the machine, and the time of the daily backup (*Keeping it running*). The example: its OneDrive folder, 20:00 |
 | `TIME_ZONE` | the business's zone (`America/New_York`) if the server's clock runs on another; otherwise unset |
 
-Two settings are read only when accounts are made:
+Leave `FIRST_ADMIN_PASSWORD` empty once the first manager exists
+([settings.md](settings.md#sign-in) says which commands read it).
 
-- `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` are read by `app.seed`,
-  which is never run on the server.
-- `FIRST_ADMIN_PASSWORD`, when set, is also read by `app.create_admin`
-  (step 3, *A new installation*). Leave the password empty once the first
-  manager exists.
-
-A restored database already holds its accounts. Sign in with one of them,
-and change the password of any account still using a development password.
+**A restored database already holds its accounts.** Sign in with one of
+them, and under **People** change the password of any account still using a
+development or published one (`adminpassword`) before the site is reachable.
 
 ### The database passwords
 
@@ -455,8 +443,9 @@ npm ci
 npm run build
 ```
 
-This writes `frontend\dist`: `index.html`, `management.html`, the
-favicons, `brand\` and `assets\`. Build again after every update.
+This writes `frontend\dist`: `index.html`, `management.html`,
+`theme-init.js`, the favicons, `brand\` and `assets\`. Build again after
+every update.
 
 `brand\` holds the project's own ClassObjects pictures. A site of your own,
 before building:
@@ -590,9 +579,10 @@ The download address is the one behind the Windows amd64 button on
 caddyserver.com's download page. That button saves the same file as
 `caddy_windows_amd64.exe`; renamed to `caddy.exe`, that one does as well.
 
-Every command here names `C:\caddy\caddy.exe` in full. On a machine with
-`NoDefaultCurrentDirectoryInExePath` set, a bare `caddy` is not found, even
-in `C:\caddy`.
+Every command here names `C:\caddy\caddy.exe` in full: a bare `caddy` can
+fail even in `C:\caddy`, for the reason
+[environment-setup-windows.md](environment-setup-windows.md#gotchas) gives
+for a bare script name.
 
 **2. Render the configuration.** Caddy's configuration is
 `C:\caddy\Caddyfile`. It is written from the repository's template
@@ -898,29 +888,24 @@ they are up. Step 9 checks the whole site.
   3. Restart the `caddy` service.
 - **An update:**
   1. `git pull`, then `uv sync`.
-  2. When the update brings a migration, a schema release as in
-     [system-administration.md](system-administration.md) (*Applying a
-     schema release*).
+  2. When the update brings a migration, apply it as
+     [Applying a schema release](system-administration.md#applying-a-schema-release)
+     says.
   3. `npm ci` and `npm run build` in `frontend`.
-  4. Restart the API service (above).
+  4. Restart the API service (step 6).
 
   Caddy needs no restart for a new build. A pull does not update the
   deployed copies of the templates: `C:\caddy\Caddyfile` and the API
   service's XML in `C:\ccwebdb-api`. When an update changes `deploy\`, copy
   and edit the XML again (step 6) and render the Caddyfile again (step 7).
-- **Backups:** schedule the daily backup once, from an administrator cmd:
+- **Backups:** schedule the daily backup once, from an administrator cmd,
+  as [The daily schedule](system-administration.md#the-daily-schedule)
+  describes:
 
   ```console
   cd /d %USERPROFILE%\dev\ccweb
   .\scripts\ccweb_backup.cmd /schedule
   ```
-
-  It runs every day at `CCWEB_BACKUP_TIME`, into `CCWEB_BACKUP_DIR`,
-  whether or not anyone is signed in
-  ([system-administration.md](system-administration.md), *Backing up and
-  restoring*). Put that folder somewhere that leaves the machine. The
-  example's is a OneDrive folder, whose files OneDrive carries off at the
-  owner's next sign-in.
 
 ### Logs
 

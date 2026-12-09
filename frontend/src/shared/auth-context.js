@@ -17,8 +17,8 @@ import { createContext, useContext } from 'react'
 export const AuthContext = createContext(null)
 
 /**
- * What the provider holds: `user`, `loading`, `isAdmin`, and `login`,
- * `register` and `logout`. Throws outside an `AuthProvider`, where a null
+ * What the provider holds: `user`, `loading`, `isAdmin`, `theme`, and
+ * `login`, `register`, `logout` and `setTheme`. Throws outside an `AuthProvider`, where a null
  * would otherwise read as nobody being signed in.
  */
 export function useAuth() {

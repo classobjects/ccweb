@@ -54,13 +54,15 @@ currency detail.
 | `series_match` | design series read from the description |
 | `series_classify` | design series decided from the facts |
 | `suggestion` | a value an entry form suggested and the person left alone |
+| `bullion_form_default` | a bullion item created with no form, given `round` |
 | `weight` | fine weight worked out as gross weight times fineness |
 | `weight_text` | a weight or fineness `app.bullion_weights` read from the item's own title, description or weight as written |
 | `weight_peers` | a weight or fineness `app.bullion_weights` took from what most items of the same bullion form and metal hold |
 | `held` | not a rule: a person emptied the field |
 
 `series_backfill` and `rating` also appear on existing rows and are read like
-any other rule; nothing in the code writes them.
+any other rule (`app.reports.data_quality` labels them); nothing in the code
+writes them.
 
 How the table is used:
 
@@ -292,9 +294,10 @@ it cannot be found in the console to be put right.
 - **On every write.** Creating an item, a single edit and a bulk edit each call
   `refresh_items` in the same transaction, so a corrected series year corrects
   the class derived from it. It refreshes the design series too
-  (`series_classify.refresh_series`). It then decides again the items whose
-  series that changed, since a coin's composition can follow from its
-  series.
+  (`series_classify.refresh_series`, described under "On save" in
+  [series-classification-design.md](series-classification-design.md)). It
+  then decides again the items whose series that changed, since a coin's
+  composition can follow from its series.
 - **At entry.** Receiving's Identify section asks one of two lookups:
   - `GET /api/defaults/note` (denomination, series year and letter, serial);
   - `GET /api/defaults/coin` (denomination, country, year; answers the
@@ -345,10 +348,10 @@ it cannot be found in the console to be put right.
   python -m app.classifier_defaults --commit
   ```
 
-  Run it after `app.series_match` and before `app.series_classify`, which
-  reads a note's class as evidence. Run it again after `app.series_classify`
-  when that assigned a series to a coin, whose composition may follow from
-  it.
+  It runs between `app.series_match` and `app.series_classify`, and again
+  after a coin was given a series: the run order is in
+  [The pass](series-classification-design.md#the-pass-python--m-appseries_classify)
+  of the series classification.
 
 ## The editor
 

@@ -61,7 +61,7 @@ function RequireAdmin({ children }) {
  * The console's front page: the inventory of the kind this installation
  * mostly deals in (`DEFAULT_ITEM_KIND`), so a currency dealer opens on the
  * currency list. Every kind but currency is in the coins list. If the
- * server cannot say, the coins list, as before the setting existed.
+ * server cannot say, the coins list.
  */
 function ConsoleHome() {
   const { data, error, busy } = useRequest('default-item-kind', api.defaultItemKind)

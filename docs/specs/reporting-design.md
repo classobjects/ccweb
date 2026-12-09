@@ -48,9 +48,6 @@ Groups are listed in the order the console shows them; `GROUP_ORDER` in
 `app/reports/registry.py` states it. Within a group, reports keep the order
 they are registered in.
 
-Each report below is described by its rows, its totals, its drill-down and
-any parameters or notes.
-
 ### Collection -- what it is made of
 
 Every Collection report takes the same two parameters, each one code from
@@ -602,68 +599,31 @@ are not part of a serial.
 
 ### Command line
 
-Every report's id, group and title -- Windows (cmd):
-
-```console
-cd /d %USERPROFILE%\dev\ccweb\backend
-python -m app.reports list
-```
-
-Linux (bash):
-
-```console
-cd ~/dev/ccweb/backend
-python -m app.reports list
-```
-
-One report as a plain-text table -- Windows (cmd):
-
-```console
-cd /d %USERPROFILE%\dev\ccweb\backend
-python -m app.reports run REPORT_ID
-```
-
-Linux (bash):
-
-```console
-cd ~/dev/ccweb/backend
-python -m app.reports run REPORT_ID
-```
-
-With a parameter set; repeatable -- Windows (cmd):
-
-```console
-cd /d %USERPROFILE%\dev\ccweb\backend
-python -m app.reports run REPORT_ID --param NAME=VALUE
-```
-
-Linux (bash):
-
-```console
-cd ~/dev/ccweb/backend
-python -m app.reports run REPORT_ID --param NAME=VALUE
-```
-
-Written as a workbook too -- Windows (cmd):
-
-```console
-cd /d %USERPROFILE%\dev\ccweb\backend
-python -m app.reports run REPORT_ID --workbook FILE.xlsx
-```
-
-Linux (bash):
-
-```console
-cd ~/dev/ccweb/backend
-python -m app.reports run REPORT_ID --workbook FILE.xlsx
-```
-
 The command line uses the same registry, for a report wanted from a script
-or before the console is open.
+or before the console is open. Listing the catalog; running one report;
+with a parameter set; written as a workbook too -- Windows (cmd):
+
+```console
+cd /d %USERPROFILE%\dev\ccweb\backend
+python -m app.reports list
+python -m app.reports run REPORT_ID
+python -m app.reports run REPORT_ID --param NAME=VALUE
+python -m app.reports run REPORT_ID --workbook FILE.xlsx
+```
+
+Linux (bash):
+
+```console
+cd ~/dev/ccweb/backend
+python -m app.reports list
+python -m app.reports run REPORT_ID
+python -m app.reports run REPORT_ID --param NAME=VALUE
+python -m app.reports run REPORT_ID --workbook FILE.xlsx
+```
 
 - `list` prints every report's id, group and title.
 - `run` prints a report as a plain-text table: title, parameters, header,
-  rows, totals, notes. `--param` (repeatable) sets its parameters.
+  rows, totals, notes. `--param` is repeatable.
 - A parameter left off the command line runs with its own default, printed
   in words. An absent date bound prints as `any`, the same word the
   console's print heading uses, never the text "None".
@@ -720,15 +680,14 @@ or before the console is open.
   The field names and their labels live in one frontend module,
   `pages/inventory/missingFields.js`.
 - The help band explains each parameter, as every console form does.
-- **Print** sits beside Export workbook; see Printing.
 
 ### Printing
 
-Every report prints on paper as well as showing on the screen, from the
-same page, with no report-specific code:
+Every report prints from the same page, with no report-specific code:
 
-- **Print** opens the browser's print dialog (`window.print()`) for the
-  report as shown: the same rows, sort and parameters.
+- **Print**, beside Export workbook, opens the browser's print dialog
+  (`window.print()`) for the report as shown: the same rows, sort and
+  parameters.
 - A print stylesheet (`@media print`) prints the report alone. The console
   menu, the help band, the parameter form and the buttons are hidden.
 - A heading printed only on paper names the report, its parameters in
@@ -748,25 +707,23 @@ same page, with no report-specific code:
 - Page numbers and the date come from the browser's own print header and
   footer.
 
-
 ### The `missing=` search filter
 
 Drill-downs reuse the inventory search's filters, including
-**`missing=<field>`**: items whose field is empty.
+**`missing=<field>`**: items whose field is empty. It works in the search
+on its own too.
 
-- It is kind-aware, as the completeness report is
-  (`inventory_search.MISSING_FIELDS`, one shared predicate per field). A
-  field outside its kinds matches nothing.
+- It is kind-aware (`inventory_search.MISSING_FIELDS`, one predicate per
+  field, shared with `dq_completeness`). A field outside its kinds matches
+  nothing.
 - Its field names are exactly `dq_completeness`'s percent-column keys:
   year, denomination, grade, country, series, metal, photo,
   storage_location, listing_link, sellers_item_id. So a report cell's count
   and its drill-down search's count are the same predicate.
-- It works in the search on its own.
 
 ## Rules
 
 - **Read-only.** No report writes, and none offers a button that does.
-  Fixing is done where it is done today.
 - **Admin only**, as above.
 - **No proprietary numbering or prices.** Reports show the owner's own
   records.
@@ -803,9 +760,8 @@ Drill-downs reuse the inventory search's filters, including
 | What counts as a purchase, for spending and tax totals? | One with **at least one live item** -- `pr_spend`, `pr_sources` and `mn_tax` all read the same rule, so a purchase whose only items are deleted or split is not silently counted by one report and not another. |
 | What counts as a receipt? | A status **transition to** `received` -- an opening row (a new item, a split child or a seed) is never an arrival. A split parent's receipt is attributed to its live children. |
 | Which sales orders are counted as sales? | **Pending, paid, packed, shipped or delivered** -- never canceled or refunded, since that money went back. |
-| What does `mn_value` and the Collection reports default to? | **Received and held** -- what the owner has actually taken in and still has -- widened to `all` on request. |
-| Printed as well as shown? | **Yes**: every report prints (see Printing). |
-| Storage locations | **Optional.** A location is chosen on New item, in Receiving, or in the item editor, and changed whenever the piece moves; every move is kept in its location history. `dq_locations` reports "none recorded" as a row, not as an error. |
+| What do `mn_value` and the Collection reports default to? | **Received and held** -- what the owner has actually taken in and still has -- widened to `all` on request. |
+| Is a storage location required? | **No.** `dq_locations` reports "None recorded" as a row, not as an error. |
 
 ## Testing
 

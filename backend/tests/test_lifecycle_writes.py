@@ -251,11 +251,10 @@ def test_no_item_lacks_history_across_every_creation_path_a_test_can_drive(
 ) -> None:
     """The invariant itself, not one endpoint's obedience to it.
 
-    Three code paths build an `InventoryItem`: `splitting.py`,
-    `POST /api/inventory` (entering what was bought on a purchase), and
-    `seed.py`. A test process cannot drive the demo seed script without a
-    great deal of unrelated setup, but it can drive the two live endpoints
-    -- entering an item and splitting -- which is enough to check the
+    Four code paths build an `InventoryItem`: `splitting.py`,
+    `POST /api/inventory` (entering what was bought on a purchase),
+    `purchase_clone.py` (cloning a purchase) and `seed.py`. This test drives
+    two of them -- entering an item and splitting -- and checks the
     invariant at the table level rather than re-asserting what a single code
     path does: after exercising both, no `inventory_item` row anywhere is
     missing its opening `item_status_history` row.
@@ -280,8 +279,8 @@ def test_no_item_lacks_history_across_every_creation_path_a_test_can_drive(
 
     # `parent` is test scaffolding built directly with `build_bare_item`, which
     # deliberately bypasses these helpers so tests can set up arbitrary
-    # starting states -- it is not one of the three creation paths under
-    # test, so it is excluded from the check below rather than expected to
+    # starting states -- it is not one of the creation paths under test,
+    # so it is excluded from the check below rather than expected to
     # satisfy it.
     parent = build_split_lot(db)
     db.commit()

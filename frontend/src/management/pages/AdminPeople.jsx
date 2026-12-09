@@ -15,8 +15,8 @@ import { SaveButton, SaveShortcut } from '../SaveButton'
  * Accounts and customers are separate tables joined by a nullable `user_id`,
  * because a sale recorded from another platform creates a customer with no
  * account and an account holder who has never bought anything has no
- * customer record. One tab each
- * keeps that honest -- a merged grid would imply every customer can sign in.
+ * customer record. One tab each keeps that honest -- a merged grid would
+ * imply every customer can sign in.
  */
 
 /** One line of address, as the customers table shows it. */
@@ -25,7 +25,7 @@ function addressLine(a) {
   return `${a.line1}, ${a.city}${region} ${a.postal_code ?? ''}`
 }
 
-/** The two tab buttons; `active` is the key shown, `onChange` takes the other. */
+/** The two tab buttons; `active` is the key shown, `onChange` is given the one clicked. */
 function Tabs({ active, onChange }) {
   return (
     <div className="tabs">
@@ -53,8 +53,8 @@ const NO_ACCOUNT = { email: '', full_name: '', role: 'customer', password: '' }
  * The shop's own registration only ever makes customers, so this is the one
  * way to open an account for someone who has not registered. There is no
  * mail to send an invitation, so the administrator sets the first password
- * and passes it on, as "Set password" already works. A refusal is shown here rather than in place of
- * the table, so what was typed survives to be corrected.
+ * and passes it on, as with "Set password". A refusal is shown here rather
+ * than in place of the table, so what was typed survives to be corrected.
  */
 function NewAccountForm({ onCreated, onCancel }) {
   const [form, setForm] = useState(NO_ACCOUNT)

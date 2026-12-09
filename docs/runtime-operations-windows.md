@@ -69,7 +69,8 @@ cd /d %USERPROFILE%\dev\ccweb
 .\scripts\ccweb_shutdown.cmd /keepdb
 ```
 
-Every quality gate (code-quality.md); add `fix` to auto-fix first:
+Every quality gate ([code-quality.md](code-quality.md)); add `fix` to
+auto-fix first:
 
 ```console
 cd /d %USERPROFILE%\dev\ccweb
@@ -83,14 +84,15 @@ cd /d %USERPROFILE%\dev\ccweb
 .\scripts\ccweb_claude.cmd
 ```
 
-Psql against ccwebdb; psql's own arguments follow:
+psql against the database `DATABASE_URL` names; psql's own arguments
+follow:
 
 ```console
 cd /d %USERPROFILE%\dev\ccweb
 .\scripts\ccweb_psql.cmd
 ```
 
-PgAdmin on http://127.0.0.1:5050:
+pgAdmin on http://127.0.0.1:5050:
 
 ```console
 cd /d %USERPROFILE%\dev\ccweb
@@ -114,12 +116,9 @@ needs `ccwebdb` puts it in play itself (*The conda environment*). The
 scripts locate the repository from their own path, so they work from any
 directory when called by full path.
 
-> On a machine with `NoDefaultCurrentDirectoryInExePath` set, a **bare**
-> script name (`ccweb_status.cmd`) is not found, even in its own directory.
-> Use `.\scripts\...` or the full path, as every command here does. From
-> Git Bash, run a script with `cmd //c` and write `--keepdb` for `/keepdb`;
-> see [environment-setup-windows.md](environment-setup-windows.md)
-> (*Gotchas*).
+Every command here gives the script's path, never its bare name, and
+running one from Git Bash needs care; both are explained in
+[environment-setup-windows.md](environment-setup-windows.md#gotchas).
 
 The addresses, at their defaults, are below. The settings in brackets, in
 `.env`, move them, and the scripts and Vite follow:
@@ -142,7 +141,8 @@ The addresses, at their defaults, are below. The settings in brackets, in
 
   A checkout or merge can also leave Vite serving a module from before it,
   even when no content changed. After a merge:
-  1. restart Vite;
+  1. restart Vite (`.\scripts\ccweb_shutdown.cmd /keepdb`, then
+     `.\scripts\ccweb_startup.cmd`);
   2. fetch a changed module
      (`curl -s http://127.0.0.1:5173/src/<path>.jsx`) and find the new code
      in it;
@@ -163,9 +163,10 @@ and do not.
 What `ccweb_env.cmd` does:
 
 - **It finds the environment.** The environment is `CCWEB_CONDA_ENV`
-  (default `ccwebdb`). Conda is looked for first in `CCWEB_CONDA_ROOT` when
-  that is set. The script reads both from the environment or from `.env`
-  itself, since Python is what it is looking for.
+  (default `ccwebdb`). Conda is found through `CCWEB_CONDA_ROOT`, then
+  `CONDA_EXE`, then `conda.bat` on `PATH`, then `miniforge3` in the home
+  directory. The script reads both settings from the environment or from
+  `.env` itself, since Python is what it is looking for.
 - **It puts the environment in play.** It uses the environment if it is
   already active, and activates it if not. The activation lasts only as
   long as the script, so your own shell is left as it was.
@@ -191,9 +192,7 @@ variables.
 The helper also fills in `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` when a
 shell lacks them: from `HOMEDRIVE`+`HOMEPATH`, then
 `%SystemDrive%\Users\%USERNAME%`. Without a home directory,
-`conda activate` stops with *Could not determine home directory*. Conda is
-found through `CCWEB_CONDA_ROOT`, then `CONDA_EXE`, then `conda.bat` on
-`PATH`, then the home directory.
+`conda activate` stops with *Could not determine home directory*.
 
 **Then each script calls `scripts\ccweb_settings.cmd`.** It asks the
 environment's Python for every port, host and folder the script uses
@@ -223,7 +222,7 @@ starts and stops nothing. It reports the environment and each service, then
 either the URLs or the command to start what is missing.
 
 **The first line** says whether `ccwebdb` was **active in this shell** or
-**activated for this check**; the second is normal. **NOT AVAILABLE** means
+**activated for this check**; either is fine. **NOT AVAILABLE** means
 the environment could not be put in play. Every service is then *UNKNOWN*,
 with no address, for two reasons:
 
@@ -387,21 +386,11 @@ connection dies.
   Unset `PG*` variables default to that database's host, port, database,
   user and password. Set `PGDATABASE` (or any other) first to point it
   elsewhere.
-- **`ccweb_backup.cmd`** takes one whole backup into `CCWEB_BACKUP_DIR`
-  (unset: `%USERPROFILE%\ccwebdb-backup`). It proves the backup, and only
-  then removes what is obsolete. It appends what it did to `backup.log` in
-  the logs folder, and exits 1 when the backup could not be proved. Its
-  options:
-  - `/schedule [HH:MM]` creates the daily scheduled task `ccwebdb backup`,
-    at `CCWEB_BACKUP_TIME` (20:00) when no time is given. It needs an
-    administrator cmd, and exits 1 without one.
-  - `/unschedule` deletes the task; `/scheduled` shows it.
-  - Any other argument, or an environment or setting that is refused,
-    exits 2.
-
-  The task reads `.env` like the script, so a folder set there reaches a
-  run made while signed out. See `system-administration.md`, *The routine
-  backup*.
+- **`ccweb_backup.cmd`** takes one whole backup and proves it;
+  `/schedule [HH:MM]`, `/unschedule` and `/scheduled` manage its daily
+  task. What it does, its exit codes and the schedule are in
+  [The routine backup](system-administration.md#the-routine-backup).
+  `/schedule` needs an administrator cmd, and exits 1 without one.
 - **`ccweb_pgadmin.cmd`** starts pgAdmin 4 on http://127.0.0.1:5050
   (`CCWEB_PGADMIN_PORT`) and opens the browser. The connection to
   `DATABASE_URL`'s database is registered (from the template
@@ -417,6 +406,13 @@ connection dies.
   server's service does
   ([deployment-windows.md](deployment-windows.md), step 6). Development
   uses `ccweb_startup.cmd` instead.
+- **`ccweb_ui_guide.cmd`** retakes the pictures in
+  [ui-guide.md](ui-guide.md) (`all`, `shots`, `seed`, `serve`, `list`),
+  starting the test cluster first. Its stack uses the `CCWEB_GUIDE_*`
+  ports, beside any development server.
+- **`ccweb_pmg.cmd`** gathers a PMG grading submission's results into a
+  workbook (`urls`, `console`, `worksheet`, `build`); see
+  [pmg-submission-results.md](pmg-submission-results.md).
 - **Helpers** are called by the scripts above rather than run directly:
   - `ccweb_env.cmd`: the conda environment;
   - `ccweb_settings.cmd`: the settings;
@@ -431,20 +427,14 @@ connection dies.
 
 ## Files it produces
 
-```
-.runtime\ccweb.pids            backend / frontend PIDs and start time
-logs\backend.log               uvicorn output
-logs\frontend.log              Vite output
-logs\postgres.log              pg_ctl start output, then the server log
-logs\pg_stop.log               pg_ctl stop output
-logs\backup.log                what each ccweb_backup.cmd run did
-```
+- `.runtime\ccweb.pids`: the backend's and frontend's PIDs and start time,
+  for shutdown.
+- The logs, in `logs\` unless `CCWEB_LOG_DIR` moves them: every file, what
+  it is for and how it rotates are in [logs/README.md](../logs/README.md).
+  When something fails to start, the scripts print the log to read first.
 
-When something fails to start, the scripts print the log to read first.
-[logs/README.md](../logs/README.md) describes every log file, which of them
-rotate and how, and the `CCWEB_LOG_DIR`, `CCWEB_LOG_KEEP` and
-`CCWEB_LOG_MAX_BYTES` settings. `.runtime\`, `.pgdata\` and everything in
-`logs\` but its README are gitignored.
+`.runtime\`, `.pgdata\` and everything in `logs\` but its README are
+gitignored.
 
 ---
 
@@ -544,14 +534,8 @@ transactions and writes a shutdown checkpoint. The log should end with
 - Shutdown trusts `pg_isready` over `pg_ctl`'s exit code.
 
 **Every server writes through a pipe** into `backend\app\logpipe.py`, which
-rotates the files ([logs/README.md](../logs/README.md), *How the files
-rotate*).
-
-- PostgreSQL's own logging collector is turned off for this. It can bound a
-  file's size, but not how many files it leaves.
-- `pg_ctl stop` writes to `pg_stop.log`, because the running server holds
-  the start pipe.
-- `PYTHONUNBUFFERED=1` keeps uvicorn's lines from lagging.
+rotates the files ([How the files rotate](../logs/README.md#how-the-files-rotate)).
+`PYTHONUNBUFFERED=1` keeps uvicorn's lines from lagging.
 
 **No `--reload`.** uvicorn runs as one process, so the PID holding the port
 is the one to kill. `--reload` adds a supervisor and a worker, and killing
@@ -742,8 +726,13 @@ npm run dev
 What to know about servers started this way:
 
 - A server started this way belongs to that window's console, and breaks
-  when the window closes (see *Troubleshooting*). Prefer
-  `ccweb_startup.cmd` for the database.
+  when the window closes (see *Troubleshooting*). The `start` line gives
+  PostgreSQL a minimized console of its own, so do not leave the `start`
+  out; even so, prefer `ccweb_startup.cmd` for the database.
+- A command that needs the database and finds no server answering --
+  `alembic`, `app.seeding`, a workbook import -- waits, then fails with
+  `connection timeout expired`, for `::1` and `127.0.0.1`. On Windows, that
+  is also what a server that is simply not running looks like.
 - In a non-interactive shell, `pg_ctl start` can appear to hang, because
   the server inherits stdout. Check with `pg_isready` rather than waiting.
 - A log written this way is not rotated.
@@ -783,8 +772,7 @@ exceed it while it pre-bundles dependencies. Check `logs\frontend.log` and
 re-run startup; it adopts whatever is already listening.
 
 **The console shows old frontend code after a merge** -- Vite is serving a
-stale module. Restart it (`.\scripts\ccweb_shutdown.cmd /keepdb`, then
-`.\scripts\ccweb_startup.cmd`) and reload the page.
+stale module: restart it as *What is live* says.
 
 **Stale PID file** after a reboot without a clean shutdown -- shutdown
 reports `pid N is not a running python.exe - left alone` (or `node.exe`).

@@ -32,10 +32,11 @@ always holds at least one workbook that was proved.
 photograph copy is not pruned, because a photograph removed or replaced
 since they were written is still named by their rows, and pruning it would
 leave them restoring rows with no picture. The copy then only grows; prune
-it by hand (`python -m app.media_backup prune`) once the older workbooks
-are no longer wanted. With the default of 1 the copy is pruned to what live
-names today, so a photograph deleted from live is gone from the backup after
-the next proved run.
+it by hand (`python -m app.media_backup prune FOLDER/media --delete`; without
+`--delete` it only lists) once the older workbooks are no longer wanted.
+With the default of 1 the copy is pruned to what live names today, so a
+photograph deleted from live is gone from the backup after the next proved
+run.
 
 **Only this command's own workbooks are removed**: a file named exactly
 `ccwebdb_<8 digits>_<6 digits>.xlsx`. A workbook saved under any other name

@@ -83,9 +83,9 @@ names that enumerate the owner's features (`.inventory-table`, `.bulk-bar`,
 ### Sessions are shared
 
 The tokens live in `localStorage` under one key (`ccwebdb.tokens`,
-`shared/api.js`) and the access token is sent as a bearer token.
-Both applications are same-origin, so a session obtained in either works in
-both. The console therefore has its **own `/management/login` route** rather than
+`shared/api.js`); how they are issued, sent and retired is in
+[Authentication](../architecture.md#authentication). Both applications are
+same-origin, so a session obtained in either works in both. The console therefore has its **own `/management/login` route** rather than
 redirecting to the shop's; both wrap the shared `LoginForm`. **The shop never
 links to the console**: that link would reintroduce exactly the discovery this
 removes.
@@ -107,9 +107,8 @@ the page:
   scripts from the site itself and the seal only, and data to be sent back
   to the site alone.
 
-The access token lives `ACCESS_TOKEN_EXPIRE_MINUTES` (30 by default), and
-signing out or changing the password invalidates every token issued to the
-account.
+The access token's short life (`ACCESS_TOKEN_EXPIRE_MINUTES`) and the
+retiring of every token on sign-out bound what a stolen pair is worth.
 
 ### One guard at the router root
 
@@ -127,9 +126,11 @@ dev-server middleware (`twoAppDevFallback`): a non-asset request under
 Without it a console URL works until someone reloads it.
 
 The dev server binds `127.0.0.1:5173` and proxies `/api` to
-`127.0.0.1:8000`. The backend serves no static files; any production host
-must serve `management.html` for `/management` and `/management/*` and `index.html` for
-everything else.
+`127.0.0.1:8000` by default (`frontend/dev-server.json`, overridden by the
+`CCWEB_FRONTEND_*` and `CCWEB_API_*` settings). The backend serves no static
+files; the production host must serve `management.html` for `/management`
+and `/management/*` and `index.html` for everything else, as
+`deploy/Caddyfile` does.
 
 ## How the separation is verified
 

@@ -267,8 +267,9 @@ def update_sales_lot(
                 lot_writes.touch(db, lot)
     # `EmptyLot` has no clause here, and adding a dead one would be worse
     # than saying why: nothing in assembly needs a lot to be non-empty, so
-    # only `offering_writes._lot_members` raises it and only
-    # `routers/offers.create_offers` can catch it. Should a writer reached
+    # only `offering_writes._lot_members` raises it, and only an offer --
+    # `routers/offers.create_offers` or `routers/auctions.add_auction_lot`
+    # -- can catch it. Should a writer reached
     # from here ever raise it, its clause must go **above** the one below --
     # `EmptyLot` is a `LotRefused` subclass, so this clause would otherwise
     # swallow it and answer 409 for what is bad input, and mypy cannot see

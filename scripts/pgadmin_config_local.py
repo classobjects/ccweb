@@ -7,7 +7,7 @@ pgAdmin loads ``config.py``, then ``config_distro.py``, then ``config_local.py``
 so anything set here wins. This file is the master copy; it is version
 controlled because the live one lives inside the installed package, which a
 ``uv tool upgrade pgadmin4`` replaces wholesale. ``scripts/ccweb_pgadmin.cmd``
-copies it back into place whenever it has gone missing.
+(or its ``.sh`` twin) copies it back into place whenever it has gone missing.
 
 pgAdmin reads this by exec'ing it, so the module-level constants below are the
 interface -- they are not unused.

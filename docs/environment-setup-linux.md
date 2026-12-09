@@ -269,7 +269,8 @@ and change nothing.
 The server runs until you stop it or the machine restarts. (Step 8 stops it
 when restoring a collection.) After a restart, start it again with the
 `pg_ctl` line above. From the end of step 8 on, `./scripts/ccweb_startup.sh`
-starts it.
+starts it. Servers started by hand are described in
+[Running a service by hand](runtime-operations-linux.md#running-a-service-by-hand).
 
 **Under WSL, port 5432 may be taken already.** When WSL's networking is in
 *mirrored* mode, a PostgreSQL running on the Windows side is reached from
@@ -318,14 +319,13 @@ nano .env
 
 | Setting | What to put there |
 | --- | --- |
-| `JWT_SECRET` | **Required.** The 64 characters from 2, pasted after the `=`. It signs every sign-in, so it belongs to this machine alone. The API refuses to start without one, with one under 32 characters, or with an example value published in this repository. |
-| `FIRST_ADMIN_PASSWORD` | A password of your own, 12 characters or more, for the administrator that `app.seed` makes on a **trial installation** (step 8). `app.create_admin`, which makes a new installation's first manager, also takes it when set, and otherwise asks. Restoring a collection runs neither, so there it may stay empty. |
+| `JWT_SECRET` | **Required.** The 64 characters from 2, pasted after the `=`. It signs every sign-in, so it belongs to this machine alone. |
+| `FIRST_ADMIN_PASSWORD` | For a **trial installation** (step 8): a password of your own, 12 characters or more, for the administrator `app.seed` makes. Restoring a collection does not read it, so there it may stay empty. |
 | `FIRST_ADMIN_EMAIL` | The trial administrator's sign-in; `admin@example.com` will do. |
 | `DATABASE_URL` | Leave it. It names the `ccwebdb` database and the `devpassword` of step 5. Change it only if step 5 used another password or port. |
-| `SALES_TAX_RATE`, `SALES_TAX_INCLUDES_SHIPPING` | Your sales tax on purchases as a fraction (`0.0635` is 6.35%), and `true` or `false` for whether shipping is taxed. Unset, there is no tax ([settings.md](settings.md#the-shop-and-purchases)). |
-| `DEFAULT_ITEM_KIND` | `currency` if you mostly buy notes; otherwise leave it ([settings.md](settings.md#the-shop-and-purchases)). |
-| `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS` | Leave them. |
-| Everything commented out (`# CCWEB_API_PORT=8000` and the rest) | Leave it. Each line shows its setting's default; uncomment one only to change it. The backup folder's default is `~/ccwebdb-backup`. |
+| `SALES_TAX_RATE`, `SALES_TAX_INCLUDES_SHIPPING` | Your sales tax on purchases, if any: uncomment them to set them. |
+| `DEFAULT_ITEM_KIND` | Uncommented and set to `currency` if you mostly buy notes; otherwise leave it. |
+| Everything else | Leave it. A commented-out line shows its setting's default; uncomment one only to change it. |
 
 In nano, save with Ctrl+O and Enter, and leave with Ctrl+X. Keep the names
 exactly as the template spells them. A misspelt name is not ignored: it
@@ -340,9 +340,9 @@ cd ~/dev/ccweb/backend
 uv run python -c "from app.config import settings; print('settings OK')"
 ```
 
-[settings.md](settings.md) lists every setting: whether it is required, its
-default, and the values it takes. It also says which must change before
-anything outside this machine can reach the system.
+[settings.md](settings.md) says what each setting takes -- its default, its
+values, what is refused -- and which must change before anything outside
+this machine can reach the system.
 
 ## 7. Install dependencies
 
@@ -375,9 +375,10 @@ running: start it with the `pg_ctl` line of step 5.
 ### A collection, on a new machine
 
 A collection moves as the backup workbook and its photographs. Both are in
-the folder the backup writes to (`CCWEB_BACKUP_DIR`). The backup script
-writes them on the machine that holds the collection: `ccweb_backup.cmd` on
-Windows, `ccweb_backup.sh` here.
+the folder the backup writes to (`CCWEB_BACKUP_DIR`; unset, it is
+`~/ccwebdb-backup`). Take the backup on the machine that holds the
+collection, with `ccweb_backup.cmd` on Windows or `ccweb_backup.sh` here
+([The routine backup](system-administration.md#the-routine-backup)).
 
 Before you start:
 
@@ -411,8 +412,8 @@ BACKUP=~/ccwebdb-backup
    ```
 
    Then restore it as
-   [system-administration.md](system-administration.md#the-workbook-backup)
-   (*The workbook backup*, *Restoring from it*) does. Use this same
+   [Restoring from it](system-administration.md#restoring-from-it) (under
+   *The workbook backup*) does, its Linux lines. Use this same
    terminal, with the environment active (`conda activate ccwebdb`):
 
    - The password it asks for is `devpassword` (step 5).
@@ -460,9 +461,18 @@ BACKUP=~/ccwebdb-backup
    pg_ctl -D .pgdata -m fast stop
    ```
 
-The restore is then complete: **skip *A trial installation* below.** Sign
-in with an account from the old machine; the restored database holds its
-own accounts. **Do not run `app.seed`.**
+The restore is then complete.
+
+- **Skip *A trial installation* below.** **Do not run `app.seed`.**
+- Sign in with an account from the old machine: the restored database holds
+  its own accounts.
+- If a manager account still has the published password `adminpassword`,
+  change it under **People** before the machine is reachable from anywhere
+  else.
+
+The steps by which a backup is made and proved, and the other ways to
+restore, are in
+[Backing up and restoring](system-administration.md#backing-up-and-restoring).
 
 ### A trial installation, with demo data
 
@@ -529,8 +539,7 @@ cd ~/dev/ccweb
   (`ccwebdb_gw0_test` and on).
 - `./scripts/ccweb_testdb.sh` gives the tests a cluster of the computer's
   own, apart from the collection's
-  ([runtime-operations-linux.md](runtime-operations-linux.md), *A cluster
-  for the tests*).
+  ([A cluster for the tests](runtime-operations-linux.md#a-cluster-for-the-tests)).
 
 **Never run two pytest sessions, or two gates, at once.** They share those
 databases, and the resulting failures look like real bugs.
@@ -553,19 +562,17 @@ uv and conda share `site-packages` through `UV_PROJECT_ENVIRONMENT`, and
 `uv sync` uninstalls anything not in `uv.lock`. Use conda only for
 non-Python tools.
 
-**`ccweb_env.sh` and `ccweb_testdb.sh use` are sourced in your own shell**
-(`. scripts/ccweb_env.sh`), because they set its variables.
-
-- `ccweb_settings.sh`, `ccweb_logdir.sh`, `ccweb_portpid.sh` and
-  `ccweb_wait.sh` are sourced by the other scripts only. In an interactive
-  shell, the settings they set would outrank later edits to `.env`.
-- The rest are run (`./scripts/ccweb_status.sh`).
+**Source `ccweb_env.sh` and `ccweb_testdb.sh use`; run the rest.** The two
+set your shell's variables, so they are sourced (`. scripts/ccweb_env.sh`);
+the others are run (`./scripts/ccweb_status.sh`), and the remaining sourced
+helpers are for the scripts alone. Which scripts are sourced, and why, is in
+[linux-support-design.md](specs/linux-support-design.md#scripts).
 
 **A script checked out with Windows line endings fails** with
 `$'\r': command not found`. `.gitattributes` keeps every `.sh` LF, so this
 happens only to a file copied in by other means. `git checkout -- FILE`
 restores it.
 
-**Under WSL, keep `systemd` on** (the default in current Ubuntu images).
-Without it, `ccweb_backup.sh --schedule` has no timer to install; it then
-prints the crontab line to use instead.
+**Under WSL, keep `systemd` on** (the default in current Ubuntu images), or
+the daily backup has no timer
+([The daily schedule](system-administration.md#the-daily-schedule)).

@@ -42,9 +42,10 @@ applies when:
 or removes it and keeps the choice in the browser (`ccwebdb.theme`).
 
 **No flash on load.** Each HTML entry page (`index.html`,
-`management.html`) runs a few lines in its `<head>` that apply the browser's
-remembered choice before anything is drawn. So a page does not flash light
-before turning dark.
+`management.html`) loads `/theme-init.js` (`frontend/public/`) from its
+`<head>`. It applies the browser's remembered choice before anything is
+drawn, so a page does not flash light before turning dark. It is a file of
+its own because the Content-Security-Policy refuses inline scripts.
 
 **Signing in and out.** Signing in reads the account's choice from
 `/api/auth/me`, applies it, and remembers it in the browser for the next

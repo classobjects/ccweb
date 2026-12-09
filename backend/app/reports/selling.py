@@ -485,7 +485,8 @@ def _counted_statuses_note(db: Session) -> str:
 def _excluded_order_count(db: Session, params: SalesParams) -> int:
     """Orders placed in range that `sl_sales` leaves out for their status.
 
-    A canceled or refunded order today -- read from the same date bounds
+    Every status not in `_SALE_STATUSES` -- canceled and refunded, the only
+    others the vocabulary holds -- read from the same date bounds
     `_sl_sales` itself applies, exactly (`_sales_prefilter` narrows the
     fetch, then `local_date` per row decides), so this count and the rows
     it explains always agree about what "in range" means.

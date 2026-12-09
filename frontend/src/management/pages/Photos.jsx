@@ -13,10 +13,9 @@ import ItemPicker from './ItemPicker'
  * from the wrong item.
  *
  * The import pass (`app.photo_import`) reads item codes out of filenames and
- * refuses to guess on purpose: a name that does not follow the convention, an
- * unknown item
- * code, a deleted or split item, two files claiming one slot, or a slot
- * already occupied all come out *unattached* rather than filed under a
+ * refuses to guess on purpose: a name that does not follow the convention,
+ * an unknown item code, a deleted or split item, two files claiming one
+ * slot, or a slot already occupied all come out *unattached* rather than filed under a
  * best-effort guess. `PhotosPanel` (the item editor's photographs panel) is
  * the place a photograph gets filed onto the item it belongs to; this page
  * is where the ones nobody has filed yet -- and the ones a later correction
@@ -28,11 +27,11 @@ import ItemPicker from './ItemPicker'
  * here would silently put them back into id order and undo the reason the
  * server orders them at all.
  *
- * Every row's item picker searches by item code rather than offering the
- * receiving-flow's `ItemFinder`: that component defaults to items that have
- * not arrived yet and has no item-code field at all, which is the wrong
- * shape for a photograph whose item is
- * probably already received (and may already be sold). What it does borrow
+ * Every row's item picker (`ItemPicker`) searches by item code rather than
+ * offering the receiving-flow's `ItemFinder`: that component defaults to
+ * items that have not arrived yet and has no item-code field at all, which
+ * is the wrong shape for a photograph whose item is probably already
+ * received (and may already be sold). What it does borrow
  * from `ItemFinder` is the technique -- a code does not say which view the
  * item lives in, so both `coins` and `currency` are searched in parallel and
  * the results merged -- and the result list's markup, a button per row
@@ -51,8 +50,8 @@ import ItemPicker from './ItemPicker'
  * always-present "attach anyway" checkbox would be guessing on every row
  * whether there is anything to acknowledge. The cost of guessing wrong is
  * real: a control that is on for every row regardless teaches the operator
- * to tick it without reading it. Fetching
- * `sale_state` per picked item to decide would avoid that, but at the price
+ * to tick it without reading it. Fetching `sale_state` per picked item to
+ * decide would avoid that, but at the price
  * of a request per selection just to answer a question the attach attempt
  * already answers for free -- `PhotoRow` attempts the attach with no
  * acknowledgement first, and only shows anything when the 409 says there is

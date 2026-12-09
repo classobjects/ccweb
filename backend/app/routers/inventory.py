@@ -3457,10 +3457,10 @@ def update_item(
 
     Send `base` (each changed field's value where the edit began) to have the
     save merged field by field and refused only where someone else changed
-    one of those fields;
-    without it, send `version` to be refused when anything changed
-    (`_refuse_lost_update`). One of the two is required (422 for neither).
-    A change to an item that is for sale needs `acknowledge_for_sale`.
+    one of those fields; without it, send `version` to be refused when
+    anything changed (`_refuse_lost_update`). One of the two is required
+    (422 for neither). A change to an item that is for sale needs
+    `acknowledge_for_sale`.
 
     This is the editing path for the collection. `PATCH /api/listings/{id}`
     (`app.routers.offers`) needs a listing, and an item is owned long before

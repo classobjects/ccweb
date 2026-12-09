@@ -506,7 +506,7 @@ def test_the_migrations_carry_every_check_and_generated_expression(
 
 
 #: The database objects outside `Base.metadata` whose definitions matter:
-#: the four views, `grade_display()`, which two of them call, and
+#: the four views, `grade_display()`, which three of them call, and
 #: `item_code_format()`, which the item code's default calls.
 _DEFINITIONS = (
     "SELECT 'view ' || c.relname, pg_get_viewdef(c.oid) FROM pg_class c "

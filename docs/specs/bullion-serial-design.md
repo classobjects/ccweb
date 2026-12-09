@@ -85,14 +85,8 @@ matches all or part of a serial, ignoring case.
 
 ## Report: Serial and certificate numbers
 
-- **Group and code:** Collection group, `cb_id_numbers`
-  (`app/reports/id_numbers.py`).
-- **Parameters:** status and disposition (`LiveParams`; default received and
-  held).
-- **Rows:** one per live item that holds a serial number (note or bullion) or
-  at least one certificate number.
-- **Columns:** item code, description, kind, metal, fine weight (ozt), serial
-  number, grading service, certificate numbers (several joined with ", "),
-  photo (yes/no).
-- **Order:** by item code. Each row opens the item's editor.
-- **Totals:** the count of items and the fine weight.
+A bullion item's serial is listed, with every note's serial and every
+grading certificate, in the Collection report `cb_id_numbers`. Its rows,
+columns and totals are in
+[Collection](reporting-design.md#collection----what-it-is-made-of) in the
+reports.

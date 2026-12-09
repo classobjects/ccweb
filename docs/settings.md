@@ -31,17 +31,17 @@ several settings below give that a meaning of its own (`TIME_ZONE=`: the
 computer's zone).
 
 **A relative folder** is taken from the repository root, except
-`PHOTO_LIBRARY_ROOT` and `MEDIA_ROOT` as noted.
+`PHOTO_LIBRARY_ROOT`, as noted.
 
 **When a change is seen.** The **Seen:** line under each setting's values
 names one of these:
 
-- *API restart*: read once when the API starts. To restart it:
-  - on a development machine, `.\scripts\ccweb_shutdown.cmd /keepdb` then
-    `.\scripts\ccweb_startup.cmd` (Linux: `./scripts/ccweb_shutdown.sh --keepdb`,
-    then `./scripts/ccweb_startup.sh`);
-  - on a server, `net stop ccwebdb-api` then `net start ccwebdb-api` from
-    an administrator cmd (Linux: `sudo systemctl restart ccwebdb-api`).
+- *API restart*: read once when the API starts. Restart it on a
+  development machine as *What is live* says
+  ([Windows](runtime-operations-windows.md#what-is-live),
+  [Linux](runtime-operations-linux.md#quick-reference)); on a server, restart
+  its service ([Windows](deployment-windows.md#6-run-the-api-at-start-up),
+  [Linux](deployment-linux.md#keeping-it-running)).
 - *Next script run*: each script reads it as it starts.
 - *Frontend build*: written into the pages when they are built. Run
   `npm run build` in `frontend`; restart a running development server.
@@ -147,7 +147,7 @@ stored.
 | Setting | Required | Default | Values |
 |---|---|---|---|
 | `CCWEB_LOG_DIR` | no | `logs` | the folder the scripts write logs to ([logs/README.md](../logs/README.md))<br><br>**Seen:** Next script run |
-| `CCWEB_LOG_KEEP` | no | `3` | how many files of each log are kept, at least 1<br><br>**Seen:** Next script run |
+| `CCWEB_LOG_KEEP` | no | `3` | how many files of each log are kept, the current one included, at least 1<br><br>**Seen:** Next script run |
 | `CCWEB_LOG_MAX_BYTES` | no | `1073741824` (1 GiB) | the size at which a log rolls over, in bytes, at least 1024<br><br>**Seen:** Next script run |
 | `CCWEB_BACKUP_DIR` | no | `ccwebdb-backup` in the home folder | where the routine backup writes. Choose somewhere that leaves the machine: a synced folder or a network share<br><br>**Seen:** Next backup |
 | `CCWEB_BACKUP_TIME` | no | `20:00` | the local time of day the scheduled backup runs, `HH:MM` from `00:00` to `23:59`. Anything else is refused<br><br>**Seen:** `ccweb_backup /schedule` (Linux: `ccweb_backup.sh --schedule`) again |

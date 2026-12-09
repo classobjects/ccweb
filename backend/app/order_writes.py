@@ -381,8 +381,8 @@ def _sync_shares(
     `line.shares` for such a line would emit a SELECT that can only come back
     empty -- one per line, inside the `FOR UPDATE` window
     `offering_writes._lock_listing_rows`' docstring says not to lengthen --
-    and, worse, would leave the
-    collection **cached empty** for the rest of the session: adding the share
+    and, worse, would leave the collection **cached empty** for the rest of
+    the session: adding the share
     with `db.add` does not invalidate a relationship collection an earlier
     read already populated. With the flag, a checkout line's shares are
     never consulted and never poisoned.
@@ -509,10 +509,10 @@ def place_order(
     for one no longer sellable in the shop, one currently paused or ended,
     one without the stock asked for, or -- on a shop line that names an
     `expected_price` -- one whose price is no longer that. Every one goes
-    through `_refuse`, which rolls the transaction back before raising --
-    so a caller that catches
-    one holds a rolled-back session. There is no version check here: `place_order`
-    takes no version from its caller, and the `FOR UPDATE` lock this function
+    through `_refuse`, which rolls the transaction back before raising -- so
+    a caller that catches one holds a rolled-back session. There is no
+    version check here: `place_order` takes no version from its caller, and
+    the `FOR UPDATE` lock this function
     takes before any of the above makes a stale read impossible rather than
     merely detecting one after the fact -- that is `revise_order`'s job, on an
     order a caller already holds and may have read stale.
@@ -889,8 +889,8 @@ def revise_order(
 
     Locks the order row first -- always before `_lock_listings` takes any of
     the sale's own rows, so every writer that takes both takes them in the
-    same order -- and
-    re-reads it with `populate_existing`, including its items: a concurrent
+    same order -- and re-reads it with `populate_existing`, including its
+    items: a concurrent
     checkout or another revision may have changed the order or the stock a
     caller read before this call. The status actually checked is read from
     that freshly locked row, never from what a caller may have read earlier.

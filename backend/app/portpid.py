@@ -7,8 +7,8 @@ r"""Print the PID of the process listening on a TCP port, for the cmd scripts.
     python backend\app\portpid.py 5173 0.0.0.0
 
 Prints one PID, or nothing when no process listens there (or, with an
-address, none listens on that address). The scripts used `netstat -ano`
-and took its LISTENING rows, but Windows 26300.9818 reports a listening
+address, none listens on that address). Not `netstat -ano`'s LISTENING
+rows: Windows 26300.9818 reports a listening
 socket's state as 0 -- or as a different wrong state on each read -- and
 netstat leaves a row out when it cannot name the state, so a held port
 read as free. The rest of each row is right, so a listener is told by

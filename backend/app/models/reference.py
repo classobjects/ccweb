@@ -414,7 +414,7 @@ class GradeScale(ReferenceMixin, Base):
 
 
 class StrikeType(ReferenceMixin, Base):
-    """How a coin was struck: business strike, proof, specimen, reverse proof.
+    """How a coin was struck: business strike, proof, specimen, reverse proof, ...
 
     Split from the grade (docs/specs/item-attributes-design.md): PR69+ is a
     proof with grade 69+, SP68 a specimen with 68. A strike is a way of
@@ -730,7 +730,7 @@ class SignatureCombination(ReferenceMixin, Base):
 
 
 class Metal(ReferenceMixin, Base):
-    """silver, gold, platinum, palladium, copper, nickel, zinc, clad."""
+    """silver, gold, platinum, palladium, copper, nickel, zinc, clad, ..."""
 
     __tablename__ = "metal"
 

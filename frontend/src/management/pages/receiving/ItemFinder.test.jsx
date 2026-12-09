@@ -183,7 +183,7 @@ describe('ItemFinder', () => {
 
   it('looks anything up by part of a serial under Any: a note’s or a bar’s', async () => {
     // The coins view searches a bar's, round's or Goldback's own serial, so
-    // the box is no longer only Currency's.
+    // the box is not only Currency's.
     renderWithProviders(<ItemFinder onPick={vi.fn()} />)
     await userEvent.type(screen.getByLabelText(/serial/i), ' 4241 ')
     await find(4)

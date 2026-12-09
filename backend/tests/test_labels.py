@@ -71,7 +71,8 @@ def test_each_layout_fills_letter_exactly() -> None:
 def test_coolness_prints_a_second_decimal_only_when_it_has_one(
     value: str, printed: str
 ) -> None:
-    # One place as before, so a label printed then is not marked stale now.
+    # One place unless there is a second, as labels already printed read:
+    # none of them is marked stale for it.
     assert printed_coolness(Decimal(value)) == printed
 
 

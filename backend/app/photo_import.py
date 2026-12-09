@@ -234,8 +234,8 @@ def run(db: Session, root: Path, *, commit: bool) -> ImportReport:
     media storage. `image_store.ingest` writes the original and both
     derivatives through `storage.put` before any rollback could undo them, so
     a dry run that called it would leave three files per photograph behind
-    with nothing pointing at them. The two halves
-    are separable: `imaging.cleanse` is what validates, decodes and hashes --
+    with nothing pointing at them. The two halves are separable:
+    `imaging.cleanse` is what validates, decodes and hashes --
     so a file the imaging layer would refuse is still reported -- and
     `storage.put` is what stores. A dry run runs the first and skips the
     second, and needs no `Image` row to report faithfully: a photograph an

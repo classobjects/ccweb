@@ -1,7 +1,7 @@
 # (c) Copyright 2026 Nathaniel Mills
 # Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 # SPDX-License-Identifier: Apache-2.0
-"""Races that answered 500 answer as the check before them does.
+"""A race answers as the check before it does, not with a 500.
 
 Each handler checks before it writes, and a second request can commit
 between the check and the write. These make the check miss -- as it would,

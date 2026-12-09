@@ -634,9 +634,9 @@ class MissingField:
     """One `missing=<field>` check: the SQL that finds it empty, and its kinds.
 
     `kinds` names the item kinds this field applies to; `None` means every
-    kind. This is the one table both the `missing=` filter (below) and
-    `app.reports.data_quality.dq_completeness` read for kind applicability,
-    so the two can never disagree about what "does not apply" means -- a
+    kind. This is the one table both the `missing=` filter (below) and the
+    `dq_completeness` report (`app.reports.data_quality`) read for kind
+    applicability, so the two can never disagree about what "does not apply" means -- a
     check whose predicate a kind fails is never "missing" for it, only "not
     applicable", in the search and in the report alike.
     """

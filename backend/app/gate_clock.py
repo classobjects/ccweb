@@ -12,7 +12,7 @@ last complete run took, and so about when this one will finish; `stage`
 ends the stage before it and says when this one should end, going by its
 time last run; `end` ends the last stage and prints every stage's time and
 the total. A gate runs for minutes with nothing else to say how far it has
-got, and whoever waits on it -- or relays it -- can now give a time.
+got; these times let whoever waits on it -- or relays it -- give one.
 
 The times are kept in LOGDIR/gate-times.json. Only a run that reached
 `end` replaces the times an estimate is made from: a stopped run would

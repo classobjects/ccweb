@@ -39,7 +39,7 @@ def test_a_named_zone_decides_the_date(far: None) -> None:
 
 
 def test_no_zone_keeps_the_hosts(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Unset, nothing changes: the host's own zone, as before TIME_ZONE."""
+    """Unset, local time is the host's own zone."""
     monkeypatch.setattr(settings, "time_zone", "")
     assert clock.to_local(MOMENT).utcoffset() == MOMENT.astimezone().utcoffset()
     assert clock.local_now().utcoffset() == datetime.now().astimezone().utcoffset()

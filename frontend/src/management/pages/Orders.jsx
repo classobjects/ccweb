@@ -32,7 +32,7 @@ const STATUSES = [
 ]
 
 //: The statuses from which canceling returns no stock, mirroring
-//: `routers.orders.NO_STOCK_RETURN_STATUSES` (less `canceled`, which is
+//: `order_writes.NO_STOCK_RETURN_STATUSES` (less `canceled`, which is
 //: disabled on its own). The goods have left, or the money went back, so
 //: nothing is put back and nothing can be stranded. Kept in the same order
 //: as STATUSES above for reading, not because anything here depends on it.

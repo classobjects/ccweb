@@ -51,7 +51,7 @@ rem
 rem  Matched with --filter and for/f, not `findstr /x`: podman writes
 rem  LF-only line endings, and findstr's whole-line match never matches
 rem  them, which would report the container absent and then refuse because
-rem  its own SonarQube holds port 9000.
+rem  its own SonarQube holds the port.
 set "SQRUNNING="
 for /f "delims=" %%N in ('podman ps --filter "name=^%SQNAME%$" --format "{{.Names}}"') do set "SQRUNNING=%%N"
 if not defined SQRUNNING (

@@ -236,8 +236,8 @@ export default function BulkEditBar({
   const acknowledged = acknowledgedFor === selection
   const [offering, setOffering] = useState(false)
   const [grouping, setGrouping] = useState(false)
-  // What the last grouping, Add to label batch or Mark label applied did, so the bar says so
-  // where the selection is.
+  // What the last grouping, Add to label batch or Mark label applied did, so
+  // the bar says so where the selection is.
   const [notice, setNotice] = useState('')
 
   if (ids.length === 0) return null

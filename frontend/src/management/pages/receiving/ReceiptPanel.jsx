@@ -16,9 +16,7 @@ import { useRequest } from '../../../shared/useRequest'
 import { todayLocal } from '../../../shared/format'
 import { useImageDrop } from '../../useImageDrop'
 
-//: Outcome value the backend expects, paired with the button's label. The
-//: backend spells the fourth one with a single L (`canceled`); the button
-//: keeps the common spelling since that is what an operator reads.
+//: Outcome value the backend expects, paired with the button's label.
 const OUTCOMES = [
   ['received', 'Receive'],
   ['missing', 'Missing'],

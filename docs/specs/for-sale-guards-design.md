@@ -137,9 +137,10 @@ safe. `app.photo_import` instead reports which linked items are for sale.
 path, body list, image join, vocabulary join. A dependency would need
 bespoke extraction each time, and buys nothing over a plain call.
 
-**API-only paths are guarded too.** Image deletion is not in
-`management/api.js`, but it is guarded anyway. A guard that exists only
-where a button exists is the wrong invariant.
+**API-only paths are guarded too.** Image deletion
+(`DELETE /api/images/{id}`) is not in `management/api.js` -- the console
+detaches instead -- but it is guarded anyway. A guard that exists only where
+a button exists is the wrong invariant.
 
 ## The console
 
@@ -206,8 +207,3 @@ sticky-acknowledgement tests are rendered with
 `renderWithProviders(..., { strict: true })`. A sticky acknowledgement
 across auto-saves is the kind of state that breaks between StrictMode and a
 non-strict harness.
-
-## Limits
-
-- **Image deletion is not in the console.** `DELETE /api/images/{id}` is
-  guarded but not exposed; the console detaches instead.

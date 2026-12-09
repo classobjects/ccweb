@@ -8,12 +8,8 @@ would find a deadlock and abort one. That is an HTTP 500 on a money path,
 instead of the clean refusal either path gives.
 
 This spec is the rule that prevents that, for anyone changing a selling
-writer. There is one acquisition order, owned by one function,
-`offering_writes.lock_for_sale` (and the private `_acquire` behind it).
-Every such writer goes through it.
-
-It has no page of its own. Its effect is that concurrent sales, offers and
-edits either succeed or are refused with a message.
+writer. It has no page of its own; its effect is that concurrent sales,
+offers and edits either succeed or are refused with a message.
 
 ## The rule
 
@@ -250,8 +246,7 @@ Statements and `db.refresh(..., with_for_update=True)` calls alike:
 | `offering_writes._lock_listing_rows` | `listing` | acquisition, step 3: named listings (any status) and derived ones (`ON_OFFER`) in one `or_` |
 | `offering_writes._locked_offers` | `listing` | re-lock of rows already held, once per member |
 | `offering_writes.end_offer` (`paused_by_it`) | `listing` | re-lock, to identify rows already held |
-| `offering_writes._lot_members` | `sales_lot` | step 1 for `offer`, which must hold the row to read the membership |
-| `lot_writes._refuse_unless_assembling` | `sales_lot` | single kind; `add_member`, `remove_member`, `edit_lot`, `delete_lot` |
+| `lot_writes._refuse_unless_assembling` | `sales_lot` | single kind for `add_member`, `remove_member`, `edit_lot`, `delete_lot`; also step 1 for `offer`, through `offering_writes._lot_members`, which must hold the row to read the membership |
 | `order_writes.revise_order` | `sales_order` | taken before `_lock_listings` |
 | `routers.orders.update_order_status` | `sales_order` | taken before `return_stock` |
 | `auctions._lock_auction` | `auction` | outermost row for every auction transition |

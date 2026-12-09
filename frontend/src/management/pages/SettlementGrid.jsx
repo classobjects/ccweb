@@ -76,8 +76,9 @@ function SettleConfirm({ auction, busy, onConfirm, onCancel }) {
  * on one lot and `Amy` on another are one buyer here too, not two fee
  * sub-tables the owner has no way to reconcile. `key` is the fold, used
  * for lookups and React keys; `raw` is the **first spelling seen**, in
- * the lots' own ascending-id order -- the same "first spelling wins" rule `_BuyerGroup.username` uses for the customer record, so the
- * spelling this sends back as `buyer_username` is the same one the backend
+ * the lots' own ascending-id order -- the same "first spelling wins" rule
+ * `_BuyerGroup.username` uses for the customer record, so the spelling
+ * this sends back as `buyer_username` is the same one the backend
  * would have kept had two spellings reached it. A blank buyer is only
  * offered a fee row for an auction house, where blank is the standing
  * undisclosed buyer rather than a form nobody finished filling in.

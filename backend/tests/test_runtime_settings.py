@@ -4,8 +4,8 @@
 """The values scripts and the development server take from `.env`.
 
 Each test reads settings with no `.env` file and none of their variables in
-the environment, so what it sees is the defaults -- which must be exactly
-the literals the scripts used before they asked for settings.
+the environment, so what it sees is the defaults: the ports, hosts and
+folders an installation with no `.env` runs on.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def defaults() -> RuntimeSettings:
 def test_with_no_env_file_the_values_are_todays_literals(
     bare: pytest.MonkeyPatch,
 ) -> None:
-    """The scripts' old literals, every one, and nothing else."""
+    """Every default the scripts read, and nothing else."""
     backup = Path.home() / "ccwebdb-backup"
     assert assignments(defaults()) == {
         "CCWEB_REPO": str(REPO_ROOT),

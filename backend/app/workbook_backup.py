@@ -837,7 +837,7 @@ def _unknown_row(part: _Loaded, column: str) -> object:
     orders = [o for r in part.rows if isinstance(o := r.get("sort_order"), int)]
     # Only the columns set here: the database fills the rest, NULL or its own
     # default (`grade.is_plus` is NOT NULL DEFAULT false) -- an explicit None
-    # would be refused. `_load` inserts a row of other columns on its own.
+    # would be refused. `_first_pass` inserts a row of other columns on its own.
     part.rows.append(
         {
             column: new_id,

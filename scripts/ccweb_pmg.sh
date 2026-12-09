@@ -8,6 +8,7 @@
 #    ./scripts/ccweb_pmg.sh urls INVOICE           the pages to open
 #    ./scripts/ccweb_pmg.sh console EXPORT         the browser console script
 #    ./scripts/ccweb_pmg.sh worksheet EXPORT       the worksheet to fill in
+#    ./scripts/ccweb_pmg.sh sellers EXPORT         the order-page seller scripts
 #    ./scripts/ccweb_pmg.sh build EXPORT [opts]    the results workbook
 #
 #  The bash twin of ccweb_pmg.cmd. EXPORT is PMG's

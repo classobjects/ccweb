@@ -54,7 +54,7 @@ cd ~/dev/ccweb
 ./scripts/ccweb_shutdown.sh --keepdb
 ```
 
-Run every quality gate (code-quality.md); add `fix` to auto-fix first:
+Run every quality gate ([code-quality.md](code-quality.md)); add `fix` to auto-fix first:
 
 ```console
 cd ~/dev/ccweb
@@ -101,7 +101,8 @@ Under WSL, a browser on Windows reaches them at the same addresses.
 **What is live** is as on Windows. Vite serves the working tree, so a
 checkout changes at once what anyone using the console sees. uvicorn runs
 without `--reload`: it serves the code it started with until the servers
-are restarted.
+are restarted (`./scripts/ccweb_shutdown.sh --keepdb`, then
+`./scripts/ccweb_startup.sh`).
 
 ---
 
@@ -182,15 +183,10 @@ may follow it:
 - **`ccweb_psql.sh`** runs psql with every argument passed through. It
   connects with `DATABASE_URL`'s host, port, database, user and password,
   unless `PG*` variables say otherwise.
-- **`ccweb_backup.sh`** takes one whole backup into `CCWEB_BACKUP_DIR`
-  (unset: `~/ccwebdb-backup`). It proves the backup, and only then removes
-  what is obsolete. It logs to `backup.log`.
-  - `--schedule [HH:MM]` installs a systemd user timer
-    (`ccwebdb-backup.timer`, from `deploy/linux/`) at `CCWEB_BACKUP_TIME`,
-    and turns on lingering, so the timer runs whether or not you are signed
-    in. Where there is no systemd user manager, it prints the crontab line
-    to add instead.
-  - `--unschedule` removes the timer; `--scheduled` shows it.
+- **`ccweb_backup.sh`** takes one whole backup and proves it;
+  `--schedule [HH:MM]`, `--unschedule` and `--scheduled` manage its daily
+  systemd user timer. What it does and the schedule are in
+  [The routine backup](system-administration.md#the-routine-backup).
 - **`ccweb_pgadmin.sh`** starts pgAdmin 4 on http://127.0.0.1:5050
   (`CCWEB_PGADMIN_PORT`), with the connection to `DATABASE_URL`'s database
   registered, and opens a browser (`wslview` under WSL, else `xdg-open`).
@@ -204,44 +200,35 @@ may follow it:
   A Linux server runs the systemd unit instead
   ([deployment-linux.md](deployment-linux.md)), and development uses
   `ccweb_startup.sh` instead.
+- **`ccweb_ui_guide.sh`** retakes the pictures in
+  [ui-guide.md](ui-guide.md); **`ccweb_pmg.sh`** gathers a PMG grading
+  submission's results ([pmg-submission-results.md](pmg-submission-results.md)).
 - **Sourced helpers:** `ccweb_env.sh`, `ccweb_settings.sh`,
   `ccweb_logdir.sh`, `ccweb_portpid.sh` (`portpid`: the process listening
   on a port), `ccweb_wait.sh` (`pgready`, `waitpg`, `waiturl`).
-  `ccweb_pgstart.sh` starts PostgreSQL detached.
+- **`ccweb_pgstart.sh`**, run by startup and `ccweb_claude.sh`, starts
+  PostgreSQL detached.
 
 ## Files it produces
 
-```
-.runtime/ccweb.pids            backend / frontend process groups and start time
-logs/backend.log               uvicorn output
-logs/frontend.log              Vite output
-logs/postgres.log              pg_ctl start output, then the server log
-logs/pg_stop.log               pg_ctl stop output
-logs/backup.log                what each ccweb_backup.sh run did
-```
-
-[logs/README.md](../logs/README.md) describes every log file and how they
-rotate.
+- `.runtime/ccweb.pids`: the backend's and frontend's process groups and
+  start time, for shutdown.
+- The logs, in `logs/` unless `CCWEB_LOG_DIR` moves them: every file, what
+  it is for and how it rotates are in [logs/README.md](../logs/README.md).
 
 ---
 
 ## A cluster for the tests
 
-The tests build and drop their databases in a cluster of this computer's
-own, as on Windows
-([runtime-operations-windows.md](runtime-operations-windows.md), *A cluster
-for the tests*). It is in `CCWEB_TEST_DB_CLUSTER_DIR` (default
-`.pgdata.test`), on `CCWEB_TEST_DB_PORT` (default 5433). The first run
-creates it; later runs start it:
+What the test cluster is, where it lives and how the gate uses it are in
+[A cluster for the tests](runtime-operations-windows.md#a-cluster-for-the-tests);
+`stop` and `status` work as there. The first run creates it; later runs
+start it:
 
 ```console
 cd ~/dev/ccweb
 ./scripts/ccweb_testdb.sh
 ```
-
-- `stop` and `status` do what they say.
-- `ccweb_check.sh` and `ccweb_sonar_scan.sh` use the cluster by themselves
-  once it exists.
 
 For `pytest` on its own, source the script with `use`, so it sets
 `TEST_DATABASE_URL` in your shell:
@@ -275,8 +262,11 @@ cd ~/dev/ccweb
 ./scripts/ccweb_sonar_stop.sh
 ```
 
-The scan needs `SONAR_TOKEN` in the environment. Read it with `read -rs`,
-which keeps it off the screen and out of the shell's history:
+The scan needs `SONAR_TOKEN` in the environment; how to get one on a fresh
+server is in
+[runtime-operations-windows.md](runtime-operations-windows.md#sonarqube-local-server).
+Read it with `read -rs`, which keeps it off the screen and out of the
+shell's history:
 
 ```console
 read -rs SONAR_TOKEN

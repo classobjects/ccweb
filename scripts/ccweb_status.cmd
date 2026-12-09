@@ -11,7 +11,7 @@ rem
 rem  Each service is checked TWICE where it can be. A listening port only says
 rem  something holds it; it does not say the thing answers. A backend that is
 rem  wedged, still starting, or serving from a database it can no longer reach
-rem  holds port 8000 exactly like a healthy one does, so the port check is
+rem  holds its port exactly like a healthy one does, so the port check is
 rem  paired with a request. "LISTENING but not answering" is a real state and
 rem  gets its own word rather than being rounded up to RUNNING.
 rem

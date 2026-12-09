@@ -8,7 +8,8 @@ Neutral ground for the two regexes `routers.acquisitions` (receiving) and
 report that restated either pattern instead of importing it could drift from
 what receiving itself accepts, and a report has no business importing a
 router just to reach one regex. `image_store` takes `WEB_ADDRESS` from here
-too, for the address a photograph was fetched from.
+too, for the address a photograph was fetched from, and `listing_links` for
+a purchase's own web address.
 """
 
 from __future__ import annotations

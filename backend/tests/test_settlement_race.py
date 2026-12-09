@@ -910,8 +910,9 @@ def test_canceling_an_auction_races_settling_it(
     - `AssertionError: ['canceled', 'deadlock']`. `settle` is the victim,
       `sqlalchemy.exc.OperationalError` wrapping
       `psycopg.errors.DeadlockDetected`, raised while locking a tuple in
-      `sales_lot`. Neither router catches `OperationalError` --
-      `routers.auctions` catches only `StaleDataError` -- so that is an
+      `sales_lot`. Nothing on either route catches `OperationalError` --
+      `routers._tx.committing`, which both endpoints write inside, maps
+      only `StaleDataError` and `IntegrityError` -- so that is an
       **HTTP 500 on a money path**, with a non-deterministic victim.
     - `AssertionError: ['settled', 'stale']`. `settle` gets all the way
       through without contending and `cancel`'s final `UPDATE auction ...

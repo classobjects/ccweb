@@ -34,7 +34,7 @@ Related documents:
 2. [Settings](#settings) -- `.env`; every setting is in
    [settings.md](settings.md)
 3. [The collection record](#the-collection-record) -- the command-line passes
-4. [Finding items](#finding-items) -- the inventory search panel
+4. [Finding items](#finding-items) -- the inventory search rules
 5. [Inventory items](#inventory-items) -- creating, editing, receiving, removing,
    holder labels
 6. [Entering a purchase](#entering-a-purchase)
@@ -52,21 +52,10 @@ Related documents:
 **Where things are done.** All console work happens in the **management
 console** at `/management`. It is a separate application from the shop, and
 none of it can be reached from the storefront
-(`docs/specs/management-console-separation-design.md`).
-
-The console's menu is one row of groups, named for what the work is for.
-Each group opens a list of its pages:
-
-| Group | Pages |
-|---|---|
-| **Inventory** | Coins, Currency, Labels, Photos, Order lookup |
-| **Procurement** | Purchases, Receive |
-| **Selling** | Listings, Lots, Auctions, Sales, Platforms, Spot prices |
-| **Settings** | People, Vocabularies, Lists |
-
-**Reports** is a single page, so it is a plain link between Selling and
-Settings. A group's list closes when you choose a page, press Escape, or click
-elsewhere. The group holding the page on screen is underlined.
+(`docs/specs/management-console-separation-design.md`). Its menu, and what
+each page shows field by field, are in
+[ui-guide.md](ui-guide.md#getting-around); this guide gives the rules behind
+the pages.
 
 **Command-line examples are cmd.** Run `python -m` commands from `backend\`
 with the `ccwebdb` conda environment active. Run `.\scripts\...` commands
@@ -78,8 +67,9 @@ from the repository root.
   `cd /d %USERPROFILE%\dev\ccweb\backend`.
 - A script is `./scripts/NAME.sh` for `.\scripts\NAME.cmd`, with `--option`
   for `/option`.
-- A variable is set with `export NAME=value` for `set "NAME=value"`, and
-  cleared with `unset NAME` for `set "NAME="`. For a password that is asked
+- A variable is set with `export NAME=value` for `set "NAME=value"`, read
+  as `$NAME` for `%NAME%`, and cleared with `unset NAME` for `set "NAME="`.
+  For a password that is asked
   for, use `read -rs PGPASSWORD` and then `export PGPASSWORD` for
   `set /p PGPASSWORD=...`.
 
@@ -226,13 +216,8 @@ Two rules to know:
 
 ### Sales tax on acquisitions
 
-Two settings govern tax on purchases ([settings.md](settings.md)):
-
-- `SALES_TAX_RATE` is the rate a newly recorded purchase is taxed at.
-- `SALES_TAX_INCLUDES_SHIPPING` says whether shipping is part of the taxed
-  amount.
-
-**Both are copied onto each item when it is created, and never read again for
+`SALES_TAX_RATE` and `SALES_TAX_INCLUDES_SHIPPING` govern tax on purchases
+([settings.md](settings.md#the-shop-and-purchases)). **Both are copied onto each item when it is created, and never read again for
 that item.** Tax paid is a historical fact. So a change governs purchases
 recorded afterwards, and rewrites none before.
 
@@ -255,11 +240,8 @@ charge a cent more or less than rate x price. Those pennies stay as computed.
 
 ### Images and the photograph library
 
-Where photographs are kept, and how large their renditions are, is set by
-`MEDIA_ROOT`, `PHOTO_LIBRARY_ROOT`, `THUMBNAIL_MAX_PX`, `WEB_MAX_PX`,
-`MAX_UPLOAD_BYTES` and `MAX_IMAGE_PIXELS` ([settings.md](settings.md)).
-
-**The image bytes are never stored in the database**, so no database backup
+Where photographs are kept, and how large their renditions are, is set in
+[settings.md](settings.md#photographs). **The image bytes are never stored in the database**, so no database backup
 includes them. Back them up with `python -m app.media_backup copy` (*Backing
 up and restoring*).
 
@@ -325,9 +307,9 @@ The passes, with their options:
   - An item with nothing in its record to describe it by is left alone.
   - A second run changes nothing.
 - **`python -m app.ebay_orders`**
-  (`FILE... [--review FILE.xlsx] [--commit --by EMAIL]`) fills eBay purchases' missing order numbers and items'
-  listing ids from eBay's purchase history (*eBay order numbers and listing
-  ids*).
+  (`FILE... [--review FILE.xlsx] [--commit --by EMAIL]`) fills eBay
+  purchases' missing order numbers and items' listing ids from eBay's
+  purchase history (*eBay order numbers and listing ids*).
 - **`python -m app.photo_import`** (`[--root DIR] [--commit]`) links
   photographs to items by filename (*Filing photographs*).
 - **`python -m app.image_sources`** (`MANIFEST.csv FOLDER [--commit]`)
@@ -335,10 +317,10 @@ The passes, with their options:
   each downloaded file to its image by content
   (`docs/specs/item-photographs-design.md`, *From a web address*).
 - **`python -m app.image_enlarge`**
-  (`[--commit] [--limit N] [--pause SECONDS] [--list]`) replaces a stored photograph that is a scaled copy (an
-  eBay or NGC thumbnail added by its address) with the full-size picture. It
-  replaces it in place, so each item keeps the photograph where it was. It
-  leaves alone one that is on an item for sale
+  (`[--commit] [--limit N] [--pause SECONDS] [--list]`) replaces a stored
+  photograph that is a scaled copy (an eBay or NGC thumbnail added by its
+  address) with the full-size picture, in place, so each item keeps the
+  photograph where it was. It leaves alone one that is on an item for sale
   (`docs/specs/item-photographs-design.md`, *From a web address*).
 - **`python -m app.vendor_cleanup`** merges, renames, re-kinds or deletes
   purchase sources, by explicit instruction. Its options are under *Cleaning
@@ -357,7 +339,9 @@ The passes, with their options:
 - `app.backup`, `app.workbook_backup`, `app.media_backup` and
   `app.backup_run` -- *Backing up and restoring*. `app.media_backup prune`
   only lists unless given `--delete`;
-- `app.reports` -- *Reports*.
+- `app.reports` -- *Reports*;
+- `app.zip_codes` -- rebuilds the shipped `backend/data/us_zip_codes.txt`
+  (ZIP codes and their Federal Reserve districts) from its public sources.
 
 ### Bringing records up to date
 
@@ -421,55 +405,69 @@ Two eBay numbers matter here:
 history comes from the Chrome extension named in the README (*Useful tools*):
 one workbook per year, with a row per item bought.
 
-First look at what the pass would do. Name the workbooks in place of
-`WORKBOOK.xlsx` (several may be given):
+Name the workbooks in place of `WORKBOOK.xlsx` (several may be given).
+First look at what the pass would do -- a dry run, which prints and writes
+nothing.
+
+Windows (cmd):
+
+```console
+cd /d %USERPROFILE%\dev\ccweb\backend
+python -m app.ebay_orders WORKBOOK.xlsx
+```
+
+Linux (bash):
+
+```console
+cd ~/dev/ccweb/backend
+python -m app.ebay_orders WORKBOOK.xlsx
+```
+
+The same dry run, also writing the review workbook -- the only file a dry
+run writes.
+
+Windows (cmd):
 
 ```console
 cd /d %USERPROFILE%\dev\ccweb\backend
 python -m app.ebay_orders WORKBOOK.xlsx --review ..\logs\ebay_orders_review.xlsx
 ```
 
-Then write it, with your email in place of `EMAIL`:
+Linux (bash):
+
+```console
+cd ~/dev/ccweb/backend
+python -m app.ebay_orders WORKBOOK.xlsx --review ../logs/ebay_orders_review.xlsx
+```
+
+Then write it, with your email in place of `EMAIL`.
+
+Windows (cmd):
 
 ```console
 cd /d %USERPROFILE%\dev\ccweb\backend
 python -m app.ebay_orders WORKBOOK.xlsx --commit --by EMAIL
 ```
 
-The first command is a dry run. It prints what it would do and, with
-`--review`, writes the review workbook (the only file a dry run writes).
+Linux (bash):
 
-`--commit` does the work in one transaction. It records each changed item's
-order number and listing id in its **History**, under the account named by
-`--by`.
+```console
+cd ~/dev/ccweb/backend
+python -m app.ebay_orders WORKBOOK.xlsx --commit --by EMAIL
+```
 
-It matches by **eBay's item id**, not by words or price: every eBay purchase
-links its listing (`ebay.com/itm/<id>`). With that match, it:
+`--commit` writes in one transaction, each change in the item's **History**
+under `--by`.
 
-- sets **Seller's item id** (`sellers_item_id`) on each item from its own
-  listing link, or its purchase's -- only where empty;
-- gives an eBay purchase with no order number the one order its listings were
-  bought on;
-- **merges the purchases one order was split into**. An order of several
-  listings becomes one purchase that holds every item and links the order's
-  page on eBay. Each item keeps its own listing's id.
+It matches by **eBay's item id**, fills only what is empty, gives an
+unnumbered eBay purchase its one order, and **merges the purchases one order
+was split into**. Stored order numbers eBay contradicts are listed in the
+review workbook and never changed: correct them on the purchase's **Edit
+details**. Run it again after each new download. How it matches, merges and
+reports: [ebay-order-recovery-design.md](specs/ebay-order-recovery-design.md#the-pass).
 
-The review workbook lists three things:
-
-- what it numbered;
-- what it could not number (a listing in no order, or in several);
-- **stored order numbers eBay contradicts**. The pass never changes these;
-  correct them on the purchase's **Edit details**.
-
-Run it again after a new download: it only fills what is still empty.
-
-**For an item the pass could not fill**, type the id into **Seller's item
-id** in the item editor. The editor links it to the listing on eBay. "Add
-another like it" on a purchase keeps the id for the next piece of the same
-listing.
-
-An order number belongs to the purchase, not the item. The editor's
-**Purchase:** link opens the purchase, and **Edit details** there changes it.
+An id the pass could not fill is typed into the item editor's **Seller's
+item id** ([ui-guide.md](ui-guide.md#the-item-editor)).
 
 ### Series
 
@@ -667,17 +665,15 @@ sequence 1 but not as primary, and is reported under `primary`. A photograph
 linked onto an item that is for sale is reported by item code.
 
 File unattached photographs by hand on the console's **Photos** page
-(`/management/photos`).
-
-On that page and in the item editor's photographs, clicking a picture opens
-it enlarged in a window of its own. **Cancel** or Escape closes that window
-and leaves the editor beneath it open.
+(`/management/photos`; [ui-guide.md](ui-guide.md#photos)).
 
 ## Finding items
 
 Most console work starts by finding the right items: to edit them, offer
 them, group them into a lot, or bulk-edit them. The **Coins** and
-**Currency** screens share one search panel.
+**Currency** screens share one search panel; its fields are in
+[ui-guide.md](ui-guide.md#search-and-filters-coins-and-currency). This
+section gives the rules it searches by.
 
 The console opens on the screen for `DEFAULT_ITEM_KIND`: Currency when it is
 `currency`, Coins for any other kind.
@@ -694,10 +690,11 @@ console (`/management`) reads the default kind from
 matched anywhere in these, ignoring case:
 
 - an item's title, description, rating or item code;
-- its purchase's order number.
+- its purchase's order number and its seller's name.
 
 So an eBay order number pasted into the box (`31-24680-13579`, or part of it)
-finds what was bought on that order. A term of six or more letters and
+finds what was bought on that order, and a seller's name finds what was
+bought from that seller even when no title names them. A term of six or more letters and
 digits, at least one of them a digit, also matches order numbers with their
 separators removed, so `312468013579` works too.
 
@@ -713,8 +710,6 @@ note class and serial features. So:
 
 A term under three letters must be a whole name. `PR` finds proofs and `D`
 Denver, but `s` does not match every strike containing an s.
-
-**Search tips**, under the box, lists examples; clicking one runs it.
 
 The rating is searched because it is often the only descriptive text an item
 has. (The rating is the owner's own rating text, `rating`.) Many items'
@@ -733,8 +728,10 @@ Text is matched as written: `ms65` and `ms-65` find different items.
 
 **The dropdowns and year boxes narrow whatever the search finds.** Each
 dropdown lists the values present among the items the *other* filters find,
-with a count beside each. So a dropdown already set still offers its other
-values: with Status on Received, Returned is still there to choose.
+with a count beside each, most common first. So a dropdown already set still
+offers its other values: with Status on Received, Returned is still there to
+choose. On Coins, Denomination is listed by face value instead -- Half Cent,
+Cent, Two Cents, Dime and on up.
 
 A dropdown reading **None recorded** is disabled, because no matching item
 has that field filled in.
@@ -773,19 +770,13 @@ The **Grade** box takes a grade, not text:
 
 Anything else is refused, and the refusal shows the examples.
 
-#### Data-quality checks
+#### Data-quality checks and filters a link can bring
 
-Under the filters, the page lists the view's named data-quality checks as
-chips -- `no year`, `no grade`, `zero cost`, `repeated identity` and the
-rest. Each chip shows the number of matching items it finds; a check that
-finds none is not shown. Click one to narrow the list to those items
-(`issue=<code>`), and click it again to remove it.
-
-#### Filters a link can bring
-
-Reports' drill-down links open this page with filters set. The page shows a
-`missing` or `item_codes` filter that a link brought as a chip, which removes
-the filter when clicked.
+The view's named data-quality checks -- `no year`, `no grade`, `zero cost`,
+`repeated identity` and the rest -- are chips under the filters; one narrows
+the list as `issue=<code>`, and a check that finds none is not shown.
+Reports' drill-down links open this page with filters set, and a `missing`
+or `item_codes` filter a link brought shows as a chip that removes it.
 
 Under the hood: the API's `grade_min` and `grade_max` read the same grade
 terms, so `grade_max=64` stops below 64+. The API also takes `issue`,
@@ -794,18 +785,6 @@ terms, so `grade_max=64` stops below 64+. The API also takes `issue`,
 `deleted` (`no`, `only`, `any`) as filters (`app/inventory_search.py`), and
 the drill-down links use several of them. An unknown filter name is refused,
 and so is a `sort` naming a column the table does not show.
-
-#### Keyboard shortcuts
-
-**Every field but Seller's item id, Error and Attribute has an Alt+letter
-shortcut**, underlined in its label:
-
-- Alt+S the search box, Alt+H the tips, Alt+C clear;
-- Alt+Y and Alt+O the years;
-- Alt+P the coins' **Strike type**.
-
-No field uses D, E or F, which the browser keeps. A shortcut on a disabled
-dropdown does nothing.
 
 ## Inventory items
 
@@ -826,9 +805,8 @@ basis true while that happens.
 its cost. The share is either `equal`, or `relative` to a value per piece.
 The parent gets `split_at` and drops out of every count.
 
-In the console, use **Split into pieces...** in the item editor. It shows a
-row per piece, each with its own description, year and design series. The
-series' name is added to the piece's description.
+In the console, use **Split into pieces...** in the item editor
+([ui-guide.md](ui-guide.md#the-item-editor)).
 
 Every path records an opening `item_status_history` row, so every item has a
 lifecycle from its first row. Putting an owned item up for sale is a separate,
@@ -910,7 +888,8 @@ Beside the serial number, the editor offers two links that open that site in
 a new tab:
 
 - *Check serial*, when the serial has eight digits;
-- *Star note lookup*, when the serial has a `*`.
+- *Star note lookup*, when the serial has a `*` and the note's whole-dollar
+  face value and series year are recorded.
 
 The software never reads the site's answer. The star lookup's address
 carries:
@@ -921,9 +900,8 @@ carries:
   as `*12345678A` is passed as it is.
 
 Whether the site answers a lettered series or a star-first serial is for the
-owner to confirm in a browser. The address for questions about the site's
-data is dave@mycurrencycollection.com, published at
-https://www.mycurrencycollection.com/contact under *Anything else*.
+owner to confirm in a browser. Where to ask about the site's data is in the
+fields' help ([ui-guide.md](ui-guide.md#the-item-editor)).
 
 **Attributes** (`attributes`, a list of codes) replace the item's whole set.
 One the item had that the list omits is marked removed, so no rule adds it
@@ -938,9 +916,8 @@ each carried that the others do not.)
 - one omitted is deleted;
 - a new one is recorded as graded by the item's grading service.
 
-`[]` clears them; null, a blank or a repeat is refused. The item editor has
-**Grade designation**, **Grading service** and **Certificate no.** (comma
-separated) beside the grade. Each change is logged in `item_field_change`.
+`[]` clears them; null, a blank or a repeat is refused. Each change is logged
+in `item_field_change`.
 
 #### Suggest description
 
@@ -1094,55 +1071,23 @@ still be received when it turns up.
   current status and arrival date. So a double submission can be told apart
   from picking the wrong row.
 
-#### Finding what arrived
+#### In the console
 
-**In the console** (`/management/receiving`) there is one search form. Search
-by either or both of:
+**Receive** (`/management/receiving`) searches for what arrived, by default
+only what has not (`ordered` or `missing`), and receives one line or, with
+**Receive all N still ordered**, a whole parcel in one all-or-nothing
+request. The screen is walked through in
+[ui-guide.md](ui-guide.md#receive).
 
-- part of an order number -- matched anywhere in it, in any case, with or
-  without its dashes;
-- what the item is: kind, denomination, year, mint, serial, series year.
-
-By default it finds only what has not arrived (`ordered` or `missing`).
-**Any status** shows a whole order.
-
-Results come 200 at a time per kind and status. Anything beyond that is
-counted on screen, so narrow the search to see it.
-
-Purchases' **Receive these** opens a link naming one order
-(`/management/receiving?order=<id>`). It opens with that order's header and
-its items already found. It searches by the order's id, because an order
-number is not unique across vendors and is sometimes not recorded.
-
-#### Receiving one item
-
-Clicking a line opens a dialog for that one item. It holds:
-
-- the Identify section: a note's series year and letter, denomination,
-  serial and plates, or a coin's year, mint and denomination -- saved only
-  with Receive;
-- arrival date, storage location and note;
-- photographs;
-- the four outcome buttons;
-- the "Confirm or correct fields" pane and the errors panel;
-- for a banknote, the Friedberg lookup.
-
-After each receipt the search repeats, so what arrived drops off the list.
-
-#### Receiving a whole parcel
-
-When the whole parcel arrived, use **Receive all N still ordered**. It is
-shown:
-
-- on a purchase itself;
-- on a linked order with two or more lines still `ordered`;
-- after a search whose items are all on one purchase, naming its order
-  number.
-
-It opens one dialog over all of them: one arrival date, one location, one
-note, and the four outcome buttons, recorded in one all-or-nothing request.
-Photographs and the Friedberg lookup are off there, since each belongs to one
-object. Lines already received, or closed out as missing, are not included.
+- Results come 200 at a time per kind and status. Anything beyond that is
+  counted on screen, so narrow the search to see it.
+- Purchases' **Receive these** opens a link naming one order
+  (`/management/receiving?order=<id>`). It searches by the order's id,
+  because an order number is not unique across vendors and is sometimes not
+  recorded.
+- **Receive all** leaves out photographs and the Friedberg lookup, since
+  each belongs to one object, and the lines already received or closed out
+  as missing.
 
 #### What carries over
 
@@ -1188,11 +1133,9 @@ the save. Callers that send no `base` (scripts) keep the whole-item version
 check.
 
 **Every field an edit or bulk edit changes is logged** in `item_field_change`,
-with who and when. That is how a conflict names the other person.
-
-The editor's **History** panel lists those edits together with the item's
-status and location moves, newest first. It shows 20 at a time, with **Show
-all** for the rest, and re-reads after every save.
+with who and when. That is how a conflict names the other person, and what
+the editor's **History** panel lists
+([ui-guide.md](ui-guide.md#the-item-editor)).
 
 **While the form is open**, it checks for changes made elsewhere every 15
 seconds, and whenever the window gets focus back:
@@ -1251,10 +1194,8 @@ duplicate. It is a **soft delete** (`DELETE /api/inventory/{id}`).
 Something sold, lost or given away is not deleted. Change its `disposition`
 or `status` instead, and it keeps its history.
 
-In the console, use **Delete item...** at the foot of the item editor. It
-asks first, and shows a refusal's reason beside the button.
-
-Three cases are refused with 409:
+In the console, use **Delete item...** at the foot of the item editor. Three
+cases are refused with 409:
 
 - **A lot with pieces split from it.** It holds the cost basis its children
   were allocated from; detach them first.
@@ -1272,13 +1213,17 @@ The piece keeps the cost it was allocated, and repeating it is harmless.
 ### Holder labels
 
 The console's **Labels** page (Inventory menu) prints a label for each item,
-to stick on its holder (`docs/specs/holder-labels-design.md`, section 4).
+to stick on its holder. Using it -- what to print, where on the sheet to
+start, printing, test pages, and marking labels applied -- is walked through
+in [ui-guide.md](ui-guide.md#labels). The design is in
+[holder-labels-design.md](specs/holder-labels-design.md#4-printed-labels).
 
-Every item held or listed takes a label -- is **labelable** -- graded
-pieces in their holders, bullion, rolls and items not yet received included:
-the label finds the item's record and prints no grade. Only an item sold or
-otherwise gone, deleted or split is never offered one. Notes and sets print on
-SL564; every other kind prints on SL597 with a coin's lines.
+**Which items take one.** Every item held or listed takes a label -- is
+**labelable** -- graded pieces in their holders, bullion, rolls and items not
+yet received included: the label finds the item's record and prints no
+grade. Only an item sold or otherwise gone, deleted or split is never
+offered one. Notes and sets print on SL564; every other kind prints on SL597
+with a coin's lines.
 
 **The sheets.** Two products from sheetlabels.com, both US Letter, in the
 inkjet material ("Spectacle White Matte Inkjet"):
@@ -1286,81 +1231,54 @@ inkjet material ("Spectacle White Matte Inkjet"):
 | | SL597 | SL564 |
 |---|---|---|
 | Used for | coins and every other kind | notes and sets |
-| Label | 0.625" x 0.5", rounded corners | 1.333" x 0.625", square |
+| Label | 0.625" x 0.5", square | 1.333" x 0.625", square |
 | Grid | 10 across, 16 down: 160 | 6 across, 17 down: 102 |
 
 Their layouts are data in `backend/app/labels.py` (`SHEETS`); a third
 product is a new entry there.
 
-**Printing.** In the browser's print dialog:
+**The text.** Font sizes are in
+`frontend/src/management/pages/labels/labels.css`: 7.5pt on both sheets,
+every line bold on a coin's, provisional until a test print on the Epson
+sets them. The text is centered on the label both ways. A long line is set
+smaller, down to 5pt, and then cut with an ellipsis, never wrapped. Text and
+color bar keep 0.06" inside each label's edge, so a small drift stays on the
+label. A coin's metal prints by its **Label name** in Vocabulary (Clad, 24K
+Plate), else its label: give a new metal with a long label a short label
+name.
 
-- Print at **100%**: Scale "Actual size" or 100, never "Fit to page" or
-  "Shrink to fit", which moves every label off its cell.
-- Turn **headers and footers** off.
-- Leave Margins at Default: the page sets its own, none.
-
-**Test page.** Before the first run on a new printer, or whenever labels seem
-to drift, print a test page on plain paper: **Test page: Coin, SL597** or
-**Test page: Note and set, SL564** under *Test pages*, which needs nothing
-chosen to print, or a run's own **Print a test page**. It is the same layout
-with every cell's outline. Under *Test pages* each cell also holds a sample
-label numbered from 900001 (no real item has such a number), showing how
-large the text prints, and a color bar at its left edge taking each metal
-and cost color in turn. Hold it against a sheet of labels, up to the
-light: the outlines should sit on the labels' edges. Text and bar keep
-0.06" inside each label's edge, so a small drift stays on the label.
-
-**Color swatches.** **Color swatches: Coin, SL597** (or Note and set,
-SL564) prints one outlined label per bar color, each named: the metal
-colors, then the cost brackets from black (under $10) to violet ($1,000
-and over). Print it on the label stock before relying on the colors, and
-check each can be told from the next. A color is changed in Vocabulary:
-*Metal*'s **Label color** and **Label pattern** (empty for solid, or
-`striped`, to tell two metals of one color apart), or *Label cost band*'s **Color** and **Lower
-bound**, as `#` and six hexadecimal digits. A change marks every label it
-alters *Needs a new label*.
+**The colors.** The bar at a label's left edge is the item's metal above and
+what one piece cost below, all in, from black (under $10) to violet ($1,000
+and over). A color is changed in Vocabulary: *Metal*'s **Label color** and
+**Label pattern** (empty for solid, or `striped`, to tell two metals of one
+color apart), or *Label cost band*'s **Color** and **Lower bound**, as `#`
+and six hexadecimal digits. A change marks every label it alters *Needs a
+new label*.
 
 **Printer correction.** Some printers fit the whole Letter page into the
 part they can print, even at 100% with scaling off, so every page comes out
 a few percent small about its middle: the top row lands low and the bottom
-row high, by the same amount. This is common on inkjets; most laser
-printers print true to size, and one that prints large is corrected the
-same way, above 100. On a test page, measure the grid with a
-ruler and enter what the printer printed under *Test pages*, **Prints at
-__% across and __% down**:
+row high, by the same amount. This is common on inkjets; most laser printers
+print true to size, and one that prints large is corrected the same way,
+above 100. The figure is what the printer printed, measured ÷ intended ×
+100:
 
 - Down: the SL564 grid's top of row 1 to bottom of row 17 is 10.625".
   Measured 10.375" gives 10.375 ÷ 10.625 × 100 = 97.6.
 - Across: the left of column 1 to the right of column 6 is 8.000".
 
 Labels and test pages are then laid out that much larger, about the middle
-of the page, and the printer's shrink brings them back. Print a test page
-again to check. The correction is one for the installation, kept in the
-database (`label_printer_correction`) and saved as it is typed: every
-computer and browser prints with it, so one printer does the labels.
+of the page, and the printer's shrink brings them back. The correction is
+one for the installation, kept in the database (`label_printer_correction`)
+and saved as it is typed: every computer and browser prints with it, so one
+printer does the labels.
 
-**What printed.** When the print dialog closes, the page asks whether the
-labels printed correctly.
-
-- **Yes** records, for every item in the run, the time and the text printed,
-  as a label **waiting to be applied**. When the run was printed from the
-  print batch, it also takes those items out of the batch.
-- **No** records nothing.
-
-A waiting label is on the sheet, not the holder. The holder keeps whatever it
-carried. The *Not yet labeled* and *Needs a new label* runs leave the item
-out, so it is not printed twice.
-
-**What is on the holder.** **To apply**, on the Labels page, lists the
-waiting labels: one list per *Yes* and sheet, newest first, unticked.
-
-1. Tick each label once it is stuck on. **Select all** / **Deselect all**
-   work for a list or the whole page.
-2. Press **Applied**. The label becomes the holder's, with the time.
-
-**Not used** forgets a spoiled or lost label, so the next run prints the item
-again. In the inventory, the label filter's *Printed, not applied* and the
-selection's **Mark label applied** do the same for stragglers.
+**What printed, and what is on the holder.** A label answered *Yes* after
+printing records the time and the text printed, and waits to be applied. It
+is on the sheet, not the holder: the holder keeps whatever it carried, and
+the *Not yet labeled* and *Needs a new label* runs leave the item out, so it
+is not printed twice. **Applied** makes it the holder's label, with the
+time; **Not used** forgets it, so the next run prints the item again.
 
 All of this is bookkeeping, not an edit. The item's version and last-changed
 time do not move, so a form open on the item still saves.
@@ -1370,71 +1288,24 @@ now differs from the text applied. The *Needs a new label* run rechecks every
 labeled item first, so a change no save saw -- a vocabulary label renamed --
 is caught too.
 
-**Font sizes** are in `frontend/src/management/pages/labels/labels.css`: 7.5pt
-on both sheets, every line bold on a coin's. The text is centered on the
-label both ways. A coin's metal prints by its **Label name** in
-Vocabulary (Clad, 24K Plate), else its label: give a new metal with a
-long label a short label name. A long line is set smaller, down to 5pt, and
-then cut with an ellipsis, never wrapped. These sizes are provisional until a
-test print on the Epson sets them.
-
-### Scanning a label
-
-**Scan a label** (Inventory menu) opens the item a holder label names: press
-**Start the camera**, allow the camera when the browser asks, and hold the
-label so its number sits inside the white box. The item opens as soon as two
-frames read the same number. A number no item has is said on the page, and
-reading goes on. The number can also be typed, with or without its zeros or
-the `CC-`.
-
-The picture is read in the browser and never sent anywhere. The reader,
-about 7 MB, is fetched once, in the background after the console opens, and
-then kept by the browser.
-
-- A camera works only on the site's https address (or on the computer the
-  console is served from). Elsewhere the page offers only the typed number.
-- A found item opens on its Coins or Currency screen. To open it somewhere
-  else -- another site's record, say -- set `LABEL_LOOKUP_URL`
-  ([settings.md](settings.md#the-shop-and-purchases)) and restart the API.
-- Light helps: on a phone that has one, **Light** turns on its flashlight.
-- Hold a phone a hand's width or more from the label: where the camera
-  can, the page zooms in 2x and keeps focusing, so the label still fills
-  the box from there. Closer than the camera can focus, nothing reads.
-- A test page's sample labels (900001 on) scan as numbers no item has: a
-  quick check that the camera reads the type.
-
-How it works: [label-scan-design.md](specs/label-scan-design.md).
+**Scan a label** opens the item a holder label names
+([ui-guide.md](ui-guide.md#scan-a-label); how it works:
+[label-scan-design.md](specs/label-scan-design.md)).
 
 ## Entering a purchase
 
 **Purchases** (`/management/purchases`) is the one door for an acquisition.
 No item is entered outside a purchase, so a standalone buy is a purchase
-holding one item (`docs/specs/entry-panels-design.md`).
-
-**Starting.** The page opens on **Start a new purchase**.
-
-**Adding to a purchase already recorded.** **Add to an existing purchase**
-lists the purchases already recorded. Filter them by order number, vendor or
-seller, and, when ticked, to those with items not yet received. Choosing one
-opens it for more items (`GET /api/purchase-orders`).
-
-**Order lookup** finds a purchase by what is remembered of it. It is in the
-Inventory group (`/management/order-lookup`). Search by:
-
-- part of an order number, a vendor or a seller -- or a purchase number,
-  exactly, as `3974` or `#3974`;
-- a range of order dates, either end included;
-- whether anything on it has still to arrive.
-
-It reads the same list, which gives each purchase its seller, its item count,
-the count not yet received, and `total_cost` (the sum of its items' costs).
-The page says how many purchases match and what they cost together. It sorts
-by any column, and opens a purchase on the Purchases page from its order
-number. A purchase with no order date is listed only while both dates are
-empty.
+holding one item (`docs/specs/entry-panels-design.md`). The screen, and
+**Order lookup** (`/management/order-lookup`), are walked through in
+[ui-guide.md](ui-guide.md#purchases). Every endpoint below is manager-only.
 
 #### The purchase
 
+- **Add to an existing purchase** and Order lookup both read
+  `GET /api/purchase-orders`, which gives each purchase its seller, its item
+  count, the count not yet received, and `total_cost` (the sum of its items'
+  costs). Order lookup finds a purchase number exactly, as `3974` or `#3974`.
 - **Vendors** are picked from a list, or added inline with a web address,
   name and kind. Names are unique, ignoring case. (`GET /api/vendors`,
   `POST /api/vendors`.)
@@ -1446,8 +1317,8 @@ empty.
 - **The seller** a marketplace purchase was bought from is optional. It is
   picked from a list, or added inline with a store web address and name
   (`GET /api/sellers`, `POST /api/sellers`).
-- **Edit details**, on an open purchase, changes its order number, date, web
-  address, seller and notes (`PATCH /api/purchase-orders/{id}`).
+- **Edit details** changes the order number, date, web address, seller and
+  notes (`PATCH /api/purchase-orders/{id}`).
 
 #### Its items
 
@@ -1457,82 +1328,43 @@ empty.
   `received` there when it is already in hand. Closing the editor without
   saving removes the item again.
 - A **lot** is an item with a piece count above 1.
-- **Tax fields** are per item, pre-filled from the purchase's controls:
-  - a rate that starts empty (the configured default);
-  - "No sales tax charged" (rate 0);
-  - "Tax on shipping" (As configured / Taxed / Not taxed).
-
-  An explicit rate must be 0-1, with up to four decimal places; `.0635` is
+- **Tax fields** are per item, pre-filled from the purchase's controls: a
+  rate that starts empty (the configured default), "No sales tax charged"
+  (rate 0), and "Tax on shipping" (As configured / Taxed / Not taxed). An
+  explicit rate must be 0-1, with up to four decimal places; `.0635` is
   accepted.
-- **Add another like CC-######** is shown whenever the purchase has an item.
-  It starts the next piece from what it usually shares with the item it
-  names, plus the purchase-wide tax defaults. The item named is the one last
-  opened on the purchase (from the table, or just entered), or the latest
-  when none was opened. The exact list of what is copied is in
+- **Add another like CC-######** starts the next piece from what it usually
+  shares with the item it names, plus the purchase-wide tax defaults. The
+  exact list of what is copied is in
   [specs/entry-panels-design.md](specs/entry-panels-design.md) (*New item*).
 - **The items are listed as Coins and Currency list them**
-  (`PurchaseItems.jsx`, the inventory search with `purchase_order_id`):
-  - for a coin: year, mint, denomination, series, grade and metal;
-  - for a note: serial, Fr#, series, grade and seal;
-  - for both: status and cost, and the description under each -- the
-    seller's title where there is none yet.
-
-  A purchase holding both kinds has a table for each. The list starts in
-  item-code order, and sorts by any header the search can sort by. An item's
-  code opens it in the editor.
+  (`PurchaseItems.jsx`, the inventory search with `purchase_order_id`), and
+  sort by any header the search can sort by.
 - **The total** under the items adds up the lines' item cost, shipping and
-  sales tax, and their `total_cost`. That is what was paid: the same figure
-  Order lookup shows as the purchase's Cost. (`GET /api/purchase-orders/{id}`
-  returns each line's four amounts.)
-
-#### Receiving from the purchase
-
-- **Receive all N still ordered** appears under the items table when two or
-  more lines are still `ordered`. It receives them in place, with the same
-  dialog and all-or-nothing request as Receiving's (*Receiving*). The
-  purchase is then read again.
-- **Receive these** opens Receiving for that purchase, to receive line by
-  line.
-- **Start another purchase** returns to step one.
-- **Clone this purchase** enters a repeat order from the same seller. Type
-  the new order number in the box beside it, then press the button, which
-  stays disabled until a number is typed. The purchase and every item on it
-  are copied: the same vendor, seller, web address and notes, dated today,
-  and each item with a new code, `ordered`, and the same tax. Serial
-  numbers, grading certificates, the listing's web address and the seller's
-  item id are left blank, and descriptions are written again. The new
-  purchase then opens, its tax boxes set as the copied items were taxed. The full list of what is copied is in
+  sales tax, and their `total_cost`: the same figure Order lookup shows as
+  the purchase's Cost. (`GET /api/purchase-orders/{id}` returns each line's
+  four amounts.)
+- **Receive all N still ordered** receives the lines still `ordered` in
+  place, with the same dialog and all-or-nothing request as Receiving's
+  (*Receiving*), then reads the purchase again.
+- **Clone this purchase** copies the purchase and every item on it as a
+  repeat order; the full list of what is copied is in
   [specs/entry-panels-design.md](specs/entry-panels-design.md) (*Cloning a
   purchase*).
-
-**An item entered on the wrong purchase** is moved from its editor: **Move
-to another purchase**, beside its Purchase link, lists every other purchase.
-Type part of the right one's number, vendor, seller or date, pick it, and
-press **Move**. The item's cost goes with it; a split lot moves whole, the
-lot and every piece; and the move is kept in the item's History. Details in
-[specs/entry-panels-design.md](specs/entry-panels-design.md) (*Moving an
-item to another purchase*).
-
-**The help band** at the bottom of the console window explains whichever
-field has focus, on this form and every other. When a form shows an error,
-the band repeats it in red, so it is seen however far down a long page you
-are. The × beside it hides the error, to show the field help again.
-
-Every endpoint above is manager-only.
+- **Move to another purchase**, in the item editor, moves an item entered on
+  the wrong purchase, its cost with it; a split lot moves whole, and the move
+  is kept in the item's History
+  ([specs/entry-panels-design.md](specs/entry-panels-design.md), *Moving an
+  item to another purchase*).
 
 ## Sales
 
 A sales order records what a customer bought, at what price, and where it is
 in fulfillment.
 
-**Sales** (`/management/sales`) lists every sales order, newest first, with:
-
-- when it was placed;
-- the customer, and who entered it when that was someone else;
-- its lines at the price paid;
-- its total and status.
-
-(`GET /api/orders`.) Order administration lives in the console alone. The
+**Sales** (`/management/sales`, `GET /api/orders`; the screen is in
+[ui-guide.md](ui-guide.md#sales)) lists every sales order, newest first.
+Order administration lives in the console alone. The
 shop's **Your orders** page shows only the signed-in person's own orders, and
 has no status control (`GET /api/orders?mine=true`).
 
@@ -1572,10 +1404,10 @@ item's status and disposition by hand and offer it again.
 
 #### Placing and revising orders
 
-**Placing an order for a customer.** **New order** opens an editor that
-searches customers (and accounts with no customer record yet) and the
-catalog. Prices default to the listing's current price, and can be
-overridden line by line. (`POST /api/customers/{id}/orders`.)
+**Placing an order for a customer.** **New order**
+(`POST /api/customers/{id}/orders`) takes a customer, or an account with no
+customer record yet, and lines from the catalog at the listing's current
+price unless overridden.
 
 **Revising a pending or paid order.** The same editor opens from the order's
 **Edit** button. It sends the whole desired contents of the order, because
@@ -1639,17 +1471,8 @@ lot's status (`docs/specs/selling-design.md`).
 ### Sales platforms
 
 **Platforms** (`/management/platforms`) lists every platform the business
-sells through: the web store, eBay, Whatnot, an auction house. For each it
-shows:
-
-- its kind;
-- an optional link to the purchase source of the same name;
-- the account handle;
-- the listing-link template;
-- default fees.
-
-A purchase source not yet recorded is added from the picker's "+ Add a
-vendor...".
+sells through: the web store, eBay, Whatnot, an auction house. Its fields
+are in [ui-guide.md](ui-guide.md#platforms).
 
 **The web store platform** is created by the migration, and every store
 listing and order names it. Checkout and the public catalog are defined by
@@ -1672,11 +1495,9 @@ fee.
 
 ### Spot prices
 
-**Spot prices** (`/management/spot-prices`) lists every metal in use, with:
-
-- the price a troy ounce of it is quoted at, and when that was recorded;
-- the fine ounces held;
-- what they melt for at that price.
+**Spot prices** (`/management/spot-prices`; the screen is in
+[ui-guide.md](ui-guide.md#spot-prices)) lists every metal in use, with its
+price, the fine ounces held, and what they melt for.
 
 **Held means in hand**: items received and either held or listed, since a
 coin on offer is still in the drawer. An item sold, returned, canceled,
@@ -1684,18 +1505,11 @@ missing or still on order is not counted. This is wider, on purpose, than the
 **Precious metal** report's default of received and held, which leaves out
 what is on offer.
 
-A retired metal stays on the page while any of it is held. The metal with the
-most fine ounces held is first, and those with none held are last, so the
-prices that matter are at the top.
-
-**To record a price**, type it in a metal's **New price** box and press
-**Record** (or Enter).
+**Recording a price:**
 
 - A price is dollars per troy ounce, with up to four decimal places: `31.50`
   for silver, `0.2875` for copper. A dollar sign in front and commas between
   thousands are read as written: `$4,012.50` is 4012.50.
-- **Record** pressed with an empty box, or with something that is not a
-  price, says what to type and records nothing.
 - **A price is never edited.** Recording one adds a quote and makes it the
   metal's price. The one before is kept, so what the holdings were worth at
   an earlier date can still be worked out. Put right a price typed wrong by
@@ -1723,16 +1537,16 @@ also links to a `vendor` row as its purchase source.) `app.vendor_cleanup`
 tidies them. Each change is named on the command line, because which vendors
 are the same business is the owner's call.
 
-It runs from `backend` (`cd /d %USERPROFILE%\dev\ccweb\backend`). Each change
-is an option naming vendors by id. Nothing is written without `--commit`, so
-run it first without, to see what it would do.
+Each change is an option naming vendors by id, and each option may be
+repeated. Nothing is written without `--commit`, so run it first without, to
+see what it would do.
 
 | Option | What it does |
 | --- | --- |
-| `--merge FROM_ID:INTO_ID` | moves the purchases of one vendor onto another |
-| `--kind ID:KIND_CODE` | sets the vendor's kind |
-| `--rename ID:NAME` | renames it |
-| `--delete ID` | removes a vendor with no purchases |
+| `--merge FROM_ID:INTO_ID` | moves one vendor's purchase orders onto another and removes the duplicate; refused if both used the same order number |
+| `--kind ID:KIND_CODE` | sets the vendor's `vendor_kind` |
+| `--rename ID:NAME` | renames it, after the merges |
+| `--delete ID` | removes a vendor with no purchase orders |
 | `--commit` | writes; without it the run only says what it would do |
 
 For example, this shows what merging vendor 15 into vendor 12 and deleting
@@ -1751,25 +1565,16 @@ cd /d %USERPROFILE%\dev\ccweb
 .\scripts\ccweb_psql.cmd -c "select id, name from vendor order by name;"
 ```
 
-Details of each option:
-
-- `--merge` moves the purchase orders from one vendor onto another, and
-  removes the duplicate. It is refused if both used the same order number.
-- `--kind` sets `vendor_kind`.
-- `--rename` applies after the merges.
-- `--delete` removes a vendor with no purchase orders.
-- Each option may be repeated.
-
 Removing a vendor that a platform names as its purchase source is refused,
 naming the platform. Unlink it on the Platforms page first.
 
 ### Offering an item for sale
 
-**To offer items**, select them on the **Coins** or **Currency** screen and
-choose **Offer for sale...** in the bulk bar. For one item, its editor's
-**Offers** panel has the same button.
+Items are offered from the Coins and Currency bulk bar or the item editor's
+**Offers** panel; the offer dialog and the Listings page are walked through
+in [ui-guide.md](ui-guide.md#listings).
 
-The panel hides the button in two cases:
+The panel hides **Offer for sale...** in two cases:
 
 - while the item is held -- active or paused -- by a listing on a platform
   other than the web store;
@@ -1779,31 +1584,18 @@ The panel hides the button in two cases:
 item that is active in the web store pauses that store listing. The store
 listing resumes when the new offer ends.
 
-**The offer dialog** takes one platform and one format (fixed price or
-auction). It has a row per item with:
-
-- price, title and description (pre-filled);
-- an optional listing number;
-- cost, estimated fees, net and margin, for reference.
-
-**Offer** submits the batch (`POST /api/offers`). If it is refused, nothing
-is written. The refusal names every affected item inside the dialog, which
-stays open with the typed prices kept. Reasons for refusal: already offered
+**The offer dialog** takes one platform and one format. **Offer** submits the
+batch (`POST /api/offers`). If it is refused, nothing is written. The
+refusal names every affected item inside the dialog, which stays open with
+the typed prices kept. Reasons for refusal: already offered
 on another platform or already in the shop; deleted; not received; split; or
 the platform retired.
 
 #### Listings
 
-**Listings** (`/management/listings`) shows every offer: active and paused
-by default, or **All, including ended**. Filter it by platform and format.
-Each row shows price, cost, margin, status and a link to the platform's own
-page.
-
-**Edit** (active rows only) changes price, title, description or listing
-number, and nothing else (`PATCH /api/listings/{id}`).
-
-The item editor's **Offers** panel shows the same rows for one item, ended
-ones included.
+**Listings** (`/management/listings`) shows every offer, active and paused
+by default. **Edit** (active rows only) changes price, title, description or
+listing number, and nothing else (`PATCH /api/listings/{id}`).
 
 **A paused listing** is a store listing set aside because its item was
 offered elsewhere. It keeps its price, is not for sale, and does not appear
@@ -1811,24 +1603,18 @@ in the public catalog. The Listings page names the offer that caused the
 pause. It resumes on its own, at its old price, when that offer ends.
 
 **Ending an offer.** **End** is on the Listings page (active and paused rows)
-and the Offers panel (active rows only). It confirms first, naming listing,
-item and platform (`POST /api/listings/{id}/end`). Ending is a withdrawal:
-the listing is `ended`, and any store listing it paused resumes. Ending is
-not reversible; offering again makes a new listing.
+and the Offers panel (active rows only) (`POST /api/listings/{id}/end`).
+Ending is a withdrawal: the listing is `ended`, and any store listing it
+paused resumes. Ending is not reversible; offering again makes a new
+listing.
 
 #### Recording a sale made elsewhere
 
 **Record sale...** enters a sale that happened on another platform. It is on
-active rows of any platform other than the web store. The dialog takes:
-
-- the sale price;
-- the buyer's username on that platform (blank where the platform does not
-  name buyers);
-- the platform's order number;
-- the fees actually charged, one row per kind (commission, processing,
-  listing, shipping label, promotion, other).
-
-It shows gross, fees, net and margin.
+active rows of any platform other than the web store. Its fields are in
+[ui-guide.md](ui-guide.md#listings); the fees are one row per kind, in the
+order a statement reads (commission, processing, listing, shipping label,
+promotion, other).
 
 Saving records the order and ends the listing as sold, in one transaction
 (`POST /api/listings/{id}/sale`). The order records the buyer (matched or
@@ -1844,25 +1630,15 @@ placed for the customer (*Sales*). **Record sale...** refuses store listings.
 A **sales lot** is a group of coins offered and sold as one thing: three
 Morgan dollars in one eBay listing, or a type set in the web store.
 
-- The coins stay individually owned, costed and reportable throughout.
-- The lot exists only as long as the offer does.
-- It is unrelated to a **purchase lot**, which records how something came in
-  and is permanent. A coin can be in one of each.
+The coins stay individually owned, costed and reportable throughout, and the
+lot exists only as long as the offer does. It is unrelated to a purchase lot
+([project-purpose.md](project-purpose.md#three-meanings-of-lot-kept-apart)).
+The **Lots** page (`/management/lots`) is walked through in
+[ui-guide.md](ui-guide.md#lots).
 
-**Putting a lot together.** On the **Coins** or **Currency** screen, select
-coins and choose **Group into lot...**. Start a new lot with a title, or add
-to a lot still assembling. The whole selection goes in, including any part
-off the current page.
-
-**Sales lots** (`/management/lots`) shows each assembling lot with:
-
-- its coins, with cost and value;
-- the group's running cost basis and value;
-- **Remove** per coin, **Edit wording...**, **Discard...** and **Offer for
-  sale...**.
-
-The group's **value is a floor**: an unvalued coin contributes nothing, so
-the page says how many coins are **Not yet valued**.
+**Putting a lot together.** **Group into lot...** puts the whole selection
+in, including any part off the current page. The group's **value is a
+floor**: an unvalued coin contributes nothing.
 
 **What cannot go in:** a coin that is deleted, split, not received, already
 sold or shipped, or already in another open lot. Nor a coin that is not a
@@ -1934,8 +1710,9 @@ marketplace for a single timed auction. It moves `draft` -> `scheduled` ->
   with fees and per-coin shares. Unsold and withdrawn lots dissolve, and
   their store listings resume.
 - **Cancel**, and removing a lot while the items are at the house, require a
-  return location. That picker, and the settlement grid's, list the storage
-  locations and offer "+ Add a location..." for one not yet recorded.
+  return location.
+
+The screen is walked through in [ui-guide.md](ui-guide.md#auctions).
 
 The `consigned` storage location kind is reference data loaded by
 `python -m app.seeding load`, not by the migration. Without it, consigning
@@ -2006,24 +1783,17 @@ whatever the API lists (`GET /api/reports`).
 
 ### Parameters and drill-downs
 
-**Parameters.** A report's own parameters -- `cb_holdings`'s status and
-disposition, `pr_outstanding`'s "Overdue after (days)" -- are a dropdown or a
-box, as on the inventory filter panel. The help band explains each one.
+The page's parameters, Run, Export workbook and Print are walked through in
+[ui-guide.md](ui-guide.md#reports). The rules behind them:
 
 - An emptied From or To date means no bound on that side. An open range is a
   normal question.
 - Leaving any other parameter empty is refused ("Enter a value for ..."),
   rather than silently running that parameter's default.
-
-**The address keeps the report.** The report and its parameters are kept in
-the address, so a result can be bookmarked or reopened
-(`/management/reports?report=pr_outstanding&overdue_days=30`). Run writes
-only the parameters that differ from their defaults.
-
-**Run.** Pressing **Run** on an unchanged form runs the report again. The
-time beside the button ("Ran ...") is when the answer on screen was run. The
-help band explains Run, Export workbook and Print while the pointer is over
-them, as it does any console button that has help.
+- **The address keeps the report** and its parameters, so a result can be
+  bookmarked or reopened
+  (`/management/reports?report=pr_outstanding&overdue_days=30`). Run writes
+  only the parameters that differ from their defaults.
 
 **Drill-downs.** A row that names items links to where they are: the
 inventory search narrowed to that row's values, or Receiving's
@@ -2043,28 +1813,8 @@ The same item can be reached by address,
 `/management/inventory/coins?item=CC-######`. Opening the inventory search on
 that address opens the item on load, not only from a click in the table.
 
-### Export workbook and Print
-
-**Export workbook** downloads the same result as an `.xlsx`:
-
-- the report's title and the parameters it ran with, above the table (an
-  empty From or To reads "any");
-- a totals row below, in bold;
-- then any notes.
-
-It is the same layout `python -m app.reports run ... --workbook` writes.
-
-**Print** opens the browser's print dialog on the report as shown: the same
-rows, sort and parameters.
-
-- The console menu, help band and parameter form are hidden on paper.
-- A heading printed only on paper names the report, its parameters in words,
-  when it ran and its row count.
-- The table's header row repeats on every page, and a row is never split
-  across pages.
-- A report of more than six columns prints landscape.
-- Nothing is carried by color alone; it is marked in words. An overdue row
-  reads "Overdue" in its own cell.
+**Export workbook** writes the same `.xlsx` as `python -m app.reports run
+... --workbook` (below).
 
 ### The command line
 
@@ -2103,9 +1853,9 @@ in reference tables, not free text. A *vocabulary* is one such table, and a
 *value* is one of its rows.
 
 Add values from the dropdown where they are needed, or on the
-**Vocabularies** page (`/management/vocabularies`). That page also renames,
-retires, merges and reorders them. Its picker lists the vocabularies
-alphabetically.
+**Vocabularies** page (`/management/vocabularies`; the screen is in
+[ui-guide.md](ui-guide.md#vocabularies)). That page also renames, retires,
+merges and reorders them.
 
 - **Add a value...** asks for a label, and whatever the vocabulary's values
   need: a denomination's currency, face value and whether it is a coin or a
@@ -2153,7 +1903,7 @@ are right. Merge a duplicate or a mistake, so no record keeps it.
 ### What a picker offers, and in what order
 
 **Order.** Values are listed alphabetically by label, ignoring case, except
-in nine tables ordered by `sort_order`:
+in ten tables ordered by `sort_order`:
 
 - `grade` -- the scale's own order;
 - `denomination` -- face value, coins then notes;
@@ -2162,7 +1912,8 @@ in nine tables ordered by `sort_order`:
 - `item_kind` -- by how often each kind occurs;
 - `signature_combination` -- chronological. `?year=` narrows it to the pairs
   in office that year, which no picker asks for;
-- `sales_fee_kind` -- the order a platform statement reads, "Other" last.
+- `sales_fee_kind` -- the order a platform statement reads, "Other" last;
+- `label_cost_band` -- a scale, cheapest bracket first.
 
 The order is decided once, in the API, so the shop, console and entry panels
 agree (`GET /api/reference/{table}`).
@@ -2172,25 +1923,18 @@ offers only those that fit the item. A banknote's denomination picker never
 lists a coin's, and its error-type picker never lists mint errors.
 
 Under the hood: `denomination.kind` (`coin` or `note`), and `applies_to`
-(`coin`, `currency` or `any`) on `series`, `error_type`, `item_attribute` and
-`grade_designation`, tell a picker which values apply.
+(`coin`, `currency` or `any`; `series` allows no `any`) on `series`,
+`error_type`, `item_attribute` and `grade_designation`, tell a picker which
+values apply.
 `frontend/src/shared/kinds.js`'s `fitsKind(entry, itemKind)` is the one place
 that mapping is written; every picker that needs it passes it as its
 `filter`.
 
 **Adding a value while entering.** Every descriptive vocabulary's picker
-opens with "+ Add a new value...", under "--"
-(`POST /api/reference/{table}`).
-
-- An arrow key on a closed picker steps over it to the next value, so the
-  form opens only when chosen from the open list.
-- Escape in its form cancels the form and leaves the editor open.
-- Attributes and error types ask for the label alone; the rest ask for a code
-  and a label.
-- Choosing it puts the cursor in the label box, in either form. The code is
-  optional, derived from the label when left empty.
-
-Where the label is enough:
+opens with "+ Add a new value..." (`POST /api/reference/{table}`; how the
+picker behaves is in [ui-guide.md](ui-guide.md#vocabularies)). Attributes and
+error types ask for the label alone; the rest ask for a code and a label,
+the code optional. Where the label is enough:
 
 - **The code is derived** -- lower-cased, punctuation to underscores
   ("Mismatched Serial" becomes `mismatched_serial`) -- and shown before
@@ -2236,8 +1980,6 @@ See [reference-data.md](reference-data.md).
 - brings back a merged value;
 - overwrites a row marked `manual`;
 - restores a retired alias.
-
-From `backend` (`cd /d %USERPROFILE%\dev\ccweb\backend`):
 
 Load every seed file:
 
@@ -2308,9 +2050,9 @@ An item's **attributes** say what it is beyond its grade, and it may have any
 number of them. A note can be a Star Note, a Fancy Serial and No Motto; a
 coin First Strike and CAC.
 
-The item editor lists them under **Attributes**. × removes one, and the
-picker adds one, offering only attributes for that kind of item. They are
-also editable in Receiving's "Confirm or correct fields" pane.
+They are edited in the item editor's **Attributes**, which offers only
+attributes for that kind of item, and in Receiving's "Confirm or correct
+fields" pane.
 
 **Removing one keeps it removed**: no rule adds it back. Setting it again
 restores it.
@@ -2373,15 +2115,10 @@ added inline while something else is being done.
 **Lists** (`/management/lists`) is where a slip made there is corrected, and
 where a row is added ahead of the purchase or item that will use it. It has a
 tab for each list, named by `?tab=` in the address
-(`docs/specs/list-maintenance-design.md`).
-
-Each tab lists its rows, with a search box and how many records use each
-row.
-
-- **Add** opens a form for a new row.
-- **Edit** changes a row in place.
-- **Delete** is offered only for a row nothing uses. The server refuses the
-  rest (every foreign key into these tables is `RESTRICT`).
+(`docs/specs/list-maintenance-design.md`; the screen is in
+[ui-guide.md](ui-guide.md#lists)). **Delete** is offered only for a row
+nothing uses, and the server refuses the rest (every foreign key into these
+tables is `RESTRICT`).
 
 A storage location any item has ever been in stays, as part of that item's
 history. Two kinds of location cannot be added from the picker or edited
@@ -2414,8 +2151,6 @@ restore.
 
 ### The routine backup
 
-Run these from the repository (`cd /d %USERPROFILE%\dev\ccweb`).
-
 Back up now:
 
 ```console
@@ -2423,7 +2158,7 @@ cd /d %USERPROFILE%\dev\ccweb
 .\scripts\ccweb_backup.cmd
 ```
 
-Every day at `CCWEB_BACKUP_TIME` (20:00 unless `.env` says otherwise):
+Every day at `CCWEB_BACKUP_TIME` ([settings.md](settings.md#logs-and-backups)):
 
 ```console
 cd /d %USERPROFILE%\dev\ccweb
@@ -2482,9 +2217,8 @@ One command does what the sections below describe step by step
    - It keeps the `pg_dump` files taken before each schema release or live
      write until the next release, then removes them. These are named
      `ccwebdb_pre_<change>_<date>.dump`, and are in the archive folder
-     `CCWEB_ARCHIVE_DIR` -- `ccwebdb-backups` beside the repository, where
-     *Applying a schema release* writes them -- whatever the backup folder
-     is. A release's dump is `ccwebdb_pre_release_<date>.dump`. The newest
+     `CCWEB_ARCHIVE_DIR`, where *Applying a schema release* writes them,
+     whatever the backup folder is. A release's dump is `ccwebdb_pre_release_<date>.dump`. The newest
      one stays, with every dump taken after it (live writes since that
      release); the dumps before it go, and the proved workbook covers them.
      With no release dump, nothing goes. None goes while the newest release
@@ -2502,11 +2236,9 @@ fails that run. The next run sets it right.
 
 #### Where it goes, and its log
 
-**The folder** is `CCWEB_BACKUP_DIR` in `.env`. Unset, it is
-`ccwebdb-backup` in your home folder (`%USERPROFILE%\ccwebdb-backup`,
-`~/ccwebdb-backup`). Choose one whose files leave the machine -- a synced
-folder or a network share -- or copy it off yourself. The example
-installation uses a OneDrive folder.
+**The folder** is `CCWEB_BACKUP_DIR` ([settings.md](settings.md#logs-and-backups)).
+Choose one whose files leave the machine, or copy it off yourself. The
+example installation uses a OneDrive folder.
 
 **The log.** Every run is appended to `backup.log` in the logs folder, under
 a line with its date and time. Read it after a failure. Also read it now and
@@ -2545,8 +2277,9 @@ Either way, PostgreSQL has to be running.
 
 ### Photographs
 
-Run these from `backend` (`cd /d %USERPROFILE%\dev\ccweb\backend`). Each
-takes a folder after the action, `ccwebdb-backups\media` when none is given.
+Each takes a folder after the action. Given none -- here and for a workbook
+export -- the copy is `media` in `CCWEB_ARCHIVE_DIR`
+([settings.md](settings.md#logs-and-backups)).
 
 Media storage copied to the folder:
 
@@ -2617,10 +2350,6 @@ On Linux:
 rsync -a ~/dev/ccwebdb-backups/media/ ~/dev/ccweb/media/
 ```
 
-Backups are kept beside the repository, in `ccwebdb-backups`: the folder
-`CCWEB_ARCHIVE_DIR` names, by default beside the repository folder. The
-workbook export and the photograph copy write there when given no folder.
-
 #### Why `pg_dump` before a migration
 
 **Use `pg_dump`, not `app.backup`, before a migration.** `pg_dump` copies the
@@ -2666,8 +2395,6 @@ for a side that has no such table), and exits 1. For a backup taken moments
 ago, any difference is a failed backup.
 
 ### The database copy (`app.backup`)
-
-Run these from `backend` (`cd /d %USERPROFILE%\dev\ccweb\backend`).
 
 Copy to a new `ccwebdb_bak_` database named for the local time (`TIME_ZONE`'s,
 as a workbook's name is):
@@ -2779,9 +2506,7 @@ edit the sheets, import into a new database, `compare`, then switch to it.
 Ids and foreign keys are exactly as stored, so relationships survive. The
 tables are read from the database itself, not the models, so none is missed.
 
-Run these from `backend` (`cd /d %USERPROFILE%\dev\ccweb\backend`).
-
-Live to `ccwebdb-backups\ccwebdb_` and the time `.xlsx`:
+Live to `ccwebdb_` and the time `.xlsx`, in `CCWEB_ARCHIVE_DIR`:
 
 ```console
 cd /d %USERPROFILE%\dev\ccweb\backend
@@ -2857,8 +2582,7 @@ Commit the widths file so the next export uses them.
 #### Restoring from it
 
 **Restore from a workbook always into a new database.** First enter the
-database password -- the one in `DATABASE_URL` in `.env`. It is asked for on
-its own, so nothing else pasted is taken as the answer:
+database password on its own, as in *Proving a backup*:
 
 ```console
 set /p PGPASSWORD=Database password: 
@@ -2888,11 +2612,6 @@ Then:
 
 ```console
 export PGPASSWORD
-```
-
-Then:
-
-```console
 cd ~/dev/ccweb/backend
 PGDATABASE=postgres ../scripts/ccweb_psql.sh -c "create database ccwebdb_restored"
 DATABASE_URL="postgresql+psycopg://ccwebdb:$PGPASSWORD@localhost:5432/ccwebdb_restored" python -m alembic upgrade head
@@ -2970,8 +2689,7 @@ window you use. `scripts\ccweb_psql.cmd` fills in any it finds unset from
 
 1. **Back up with `pg_dump`, and prove the dump by restoring it.** Do this
    with the code that live is running still checked out. First enter the
-   database password -- the one in `DATABASE_URL` in `.env`. It is asked for
-   on its own, so nothing else pasted is taken as the answer:
+   database password on its own, as in *Proving a backup*:
 
    ```console
    set /p PGPASSWORD=Database password:

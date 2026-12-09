@@ -301,7 +301,8 @@ describe('Lots', () => {
   })
 
   it('keeps the form open, with the refusal, when a save is turned down', async () => {
-    // This is the case that pins `LotForm`'s `mounted` ref. The console runs
+    // This is the case that pins the `mounted` ref `LotForm` gets from
+    // `useGuardedSave` (`useMounted`). The console runs
     // in StrictMode, which invokes every effect setup, cleanup, setup on
     // mount: a ref left at `useRef(true)` and only disarmed in its cleanup
     // is false for the rest of the dialog's life, so `if (!mounted.current)

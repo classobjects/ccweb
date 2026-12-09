@@ -17,8 +17,8 @@ script writes one of its own.
 - **`backend/app/runtime_settings.py`** holds `RuntimeFields`, the values
   the scripts and the development server need: ports and hosts, the
   cluster folders, the test cluster, the log folder and limits, the backup
-  folder and time, the public site's domain, certificate files and site
-  root, the media folder.
+  folder and time, the screen guide's stack, the public site's domain,
+  certificate files, site root and Caddy log and imports, the media folder.
   - `RuntimeSettings` reads them from `.env`, ignoring the application's
     other keys and validating nothing secret, so `ccweb_status` works with
     no `JWT_SECRET` set.
@@ -47,23 +47,10 @@ script writes one of its own.
 - `TIME_ZONE` goes through `app/clock.py` (`local_now()`, `local_today()`).
   Empty keeps the host's zone. `tzdata` is a dependency on every OS, so a
   named zone always resolves.
+- The database's host, port, name and user are not settings of their own:
+  the scripts parse them from `DATABASE_URL`.
 
-| Setting | Default |
-|---|---|
-| `CCWEB_CONDA_ENV`, `CCWEB_CONDA_ROOT` | `ccwebdb`, found from `CONDA_EXE`, `conda` on `PATH`, or `~/miniforge3` |
-| `CCWEB_API_HOST`, `CCWEB_API_PORT` | `127.0.0.1`, `8000` (`frontend/dev-server.json`) |
-| `CCWEB_FRONTEND_HOST`, `CCWEB_FRONTEND_PORT` | `127.0.0.1`, `5173` (`frontend/dev-server.json`) |
-| `CCWEB_DB_CLUSTER_DIR` | `.pgdata` |
-| database host, port, name, user | parsed from `DATABASE_URL` |
-| `CCWEB_TEST_DB_CLUSTER_DIR`, `CCWEB_TEST_DB_PORT`, `TEST_DATABASE_URL` | `.pgdata.test`, `5433`, derived from the port |
-| `CCWEB_LOG_DIR`, `CCWEB_LOG_KEEP`, `CCWEB_LOG_MAX_BYTES` | `logs`, `3`, 1 GiB |
-| `CCWEB_BACKUP_DIR`, `CCWEB_BACKUP_TIME` | `ccwebdb-backup` in the home folder, `20:00` |
-| `CCWEB_ARCHIVE_DIR` | `ccwebdb-backups` beside the repository |
-| `CCWEB_PGADMIN_PORT`, `CCWEB_SONAR_PORT` | `5050`, `9000` |
-| `CCWEB_SITE_DOMAIN`, `CCWEB_TLS_CERT`, `CCWEB_TLS_KEY`, `CCWEB_SITE_ROOT` | empty, empty, empty, `frontend/dist` |
-| `CCWEB_CADDY_IMPORT`, `CCWEB_CADDY_LOG` | empty, empty |
-| `MEDIA_ROOT` | `media` |
-| `TIME_ZONE` | empty: the host's zone |
+Each setting's default and values are in [settings.md](../settings.md).
 
 ## Scripts
 
@@ -77,11 +64,15 @@ script writes one of its own.
   - when a `.sh` is not committed LF and executable.
 - `.cmd` files are pure cmd, CRLF (`.gitattributes`); `.sh` files are bash,
   LF, and pass `shellcheck -x` with no warning or error.
-- **Sourced scripts.** `ccweb_env.sh`, `ccweb_settings.sh`, `ccweb_logdir.sh`
-  and `ccweb_testdb.sh use` are sourced, because they set the caller's
-  environment. The settings are loaded by `ccweb_settings` in each script's
-  own scope, never by `ccweb_env`. People also run `ccweb_env` in their own
-  shell, where the values would then outrank later edits to `.env`.
+- **Sourced scripts.** `ccweb_env.sh`, `ccweb_settings.sh`, `ccweb_logdir.sh`,
+  `ccweb_portpid.sh`, `ccweb_wait.sh` and `ccweb_testdb.sh use` are sourced,
+  because they set the caller's variables or define its functions. They
+  must not `set -u` or end in a top-level `return` or `exit`.
+  - A person sources `ccweb_env.sh` and `ccweb_testdb.sh use` in their own
+    shell; the other sourced scripts are for the scripts alone.
+  - The settings are loaded by `ccweb_settings` in each script's own scope,
+    never by `ccweb_env`. Loaded in an interactive shell, the values would
+    outrank later edits to `.env`.
 - **No settings, no guessing.** Without Python, or with a refused setting, a
   script cannot know the configured ports and folders, and keeps no literal
   default to guess with:
@@ -99,9 +90,8 @@ script writes one of its own.
   - Startup takes a listener on the API's port for the API only when
     `/health` answers `{"status":"ok"}`.
 - **Scheduled backup.** `ccweb_backup.sh --schedule` installs a systemd
-  **user** timer and enables lingering, so it runs whether or not anyone is
-  signed in. It is the counterpart of the Windows scheduled task. Without a
-  systemd user manager it prints the crontab line instead.
+  **user** timer, the counterpart of the Windows scheduled task
+  ([The daily schedule](../system-administration.md#the-daily-schedule)).
 
 ## Templates and rendering
 

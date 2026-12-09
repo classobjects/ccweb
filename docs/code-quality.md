@@ -72,7 +72,18 @@ eight. Each worker builds and drops its own database -- `ccwebdb_gw0_test`,
 `ccwebdb_gw1_test` and so on -- so no two workers share one. Eight workers
 stay well inside PostgreSQL's default 100 connections, and more saved little
 when measured. Only the gate runs the tests in parallel. `pytest` run by
-hand, on one file or all, is one process on `ccwebdb_test`.
+hand, on one file or all, is one process on `ccwebdb_test`. No test touches
+`ccwebdb`.
+
+How the suites are built:
+
+- **Backend** (`backend/tests/`, pytest). Each test runs inside a
+  transaction that is rolled back, and the suite-wide invariants in
+  `conftest.py` are checked after every test. Race tests use real threads,
+  because a test that serializes its requests passes with the lock
+  removed.
+- **Frontend** (`vitest`, beside the source). Tests render components and
+  read the real request bodies they send.
 
 ---
 
@@ -201,8 +212,9 @@ Inline suppressions are few and tracked:
 
 ## Types
 
-`mypy` fails the build like any other gate. It checks `backend/app` and
-`backend/tests` with the `pydantic.mypy` plugin. It requires every function
+`mypy` fails the build like any other gate. It checks `backend/app`,
+`backend/tests`, `backend/ui_guide` and `backend/pmg_submission` with the
+`pydantic.mypy` plugin. It requires every function
 to be fully annotated (`disallow_untyped_defs`, `disallow_incomplete_defs`).
 It also sets `check_untyped_defs`, `strict_equality`, `no_implicit_optional`
 and the warnings for redundant casts and unused ignores.

@@ -33,7 +33,8 @@ not a digit pattern and does not make a serial fancy.
 
 District ZIP needs the note's Federal Reserve district too (`designations`):
 a ZIP code at either end that lies in the district of the Bank that issued
-the note, as the note names it. Far rarer than ZIP Code, it is described.
+the note, as the note names it. Far rarer than ZIP Code, it is named in the
+item's description, which ZIP Code is not (`item_descriptions`).
 
 Every save of an item derives its designations (`derive`, called from
 `classifier_defaults.refresh_items`), in the save's own transaction, so the

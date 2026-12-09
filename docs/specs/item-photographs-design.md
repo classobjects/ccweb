@@ -33,11 +33,11 @@ photographs is guarded by the for-sale rule.
   collection cannot be enumerated.
 - **Originals are never served publicly.** Public requests are answered from
   derivatives.
-- **Deleting.** The files are named by the hash too. So a delete holds the
-  hash's advisory lock (`hold_content`) from before it deletes the row. Once
-  its commit is done, it removes the files only when no row names that hash
-  (`image_store.remove_unheld`, under the same lock). An upload of the same
-  picture in the meantime waits for the delete and stores it again.
+- **Deleting.** The files are named by the hash too, and are removed only
+  once no row names that hash. An upload of the same picture in the meantime
+  waits for the delete and stores it again. The locking that makes this so
+  (`hold_content`) is in
+  [lock-order-design.md](lock-order-design.md#every-with_for_update-in-backendapp).
 - **Metadata stripped.** `imaging.cleanse` strips all metadata at ingest, and
   re-reads the written bytes to prove it is gone. Photographs of valuables
   carry the GPS position of where they are kept. `captured_at` is the one

@@ -49,8 +49,6 @@ All of them live in the submission folder. INVOICE is PMG's invoice
 | `pmg-INVOICE-worksheet.csv` | `ccweb_pmg worksheet` (step 4), then you | declared values, Variety ticks, claims, item codes, sellers bought from directly, suggested values |
 | `pmg-INVOICE-sellers-SITE.js` | `ccweb_pmg sellers` (step 5a) | the script you paste on a Whatnot or eBay tab |
 | `pmg-INVOICE-sellers-SITE.json` | that script (step 5a) | each order page's seller id and seller page |
-| `pmg-INVOICE-sellers-SITE.js` | `ccweb_pmg sellers` (step 5a) | the script you paste on a Whatnot or eBay tab |
-| `pmg-INVOICE-sellers-SITE.json` | that script (step 5a) | each order page's seller id and seller page |
 | `INVOICE_results.xlsx` | `ccweb_pmg build` (step 6) | the workbook |
 
 ## Where PMG keeps what
@@ -225,7 +223,7 @@ cd /d SUBMISSION_FOLDER
 Linux (bash):
 
 ```console
-cd ~/SUBMISSION_FOLDER
+cd SUBMISSION_FOLDER
 ~/dev/ccweb/scripts/ccweb_pmg.sh sellers InvoiceDetailReport-INVOICE.csv
 ```
 

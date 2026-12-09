@@ -18,9 +18,9 @@ const FIELDS = [
  * fineness, fine weight, and the weight as it is written.
  *
  * The item editor's weight fields. Each weight is per piece, typed in troy
- * ounces or grams
- * (`WeightInput`) and held in troy ounces. Fine weight may be left empty:
- * the server works it out as gross weight times fineness when it has both.
+ * ounces or grams (`WeightInput`) and held in troy ounces. Fine weight may
+ * be left empty: the server works it out as gross weight times fineness
+ * when it has both.
  *
  * `get(key)` is the field's current value and `set(key, value)` takes the new
  * one -- null for an emptied box, so a save clears the field rather than

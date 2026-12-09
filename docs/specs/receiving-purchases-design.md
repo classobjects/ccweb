@@ -32,7 +32,9 @@ opens the item's fields for correction.
 ## Status and location have one door each
 
 `lifecycle_writes` is the only writer of `inventory_item.status_id` and
-`storage_location_id`. Each write records history in the same breath:
+`storage_location_id`, and records history with every write (the rule:
+[Lifecycle, location and per-field state](../database-design.md#7-lifecycle-location-and-per-field-state)).
+Its helpers:
 
 - `set_status(session, item, to_status_id, *, user_id, note, arrived_on)`
   writes an `item_status_history` row with `from_status_id`, `changed_at`,
@@ -92,12 +94,10 @@ Two flushing details:
 - **Unknown item id:** 422 naming the ids. **Unknown outcome:** 422 naming
   the four.
 - **A for-sale item** (`missing`, `returned`, `canceled` only) is refused
-  with 409 until `acknowledge_for_sale` is sent. Then every live offer
-  holding the items is ended through `offering_writes.end_offer`: a coin that
-  cannot be delivered must not stay offered. An auction lot's listing is
-  refused rather than ended; it ends only through its auction. See
-  `for-sale-guards-design.md`, and `lock-order-design.md` for the row locks
-  this takes before its first write.
+  with 409 until `acknowledge_for_sale` is sent, and its live offers are then
+  ended: see [Per path](for-sale-guards-design.md#guarded-endpoints) in the
+  for-sale guards, and [lock-order-design.md](lock-order-design.md) for the
+  row locks this takes before its first write.
 - Returns `{"outcome": ..., "items": n}`.
 
 ## Other endpoints the page uses
@@ -112,28 +112,23 @@ All admin-only.
 | `GET /api/inventory/{id}` | the item being received (kind, sale state) |
 | `PATCH /api/inventory/{id}`, `PUT /api/inventory/{id}/errors` | save Identify, confirm or correct fields, record errors |
 | `GET /api/defaults/note`, `GET /api/defaults/coin` | what the facts typed in Identify decide, shown beside them |
-| `GET /api/friedberg`, `GET /api/friedberg/signatures`, `POST /api/friedberg`, `PATCH /api/friedberg/{id}`, `POST /api/inventory/{id}/friedberg` | a banknote's catalog-number lookup |
+| `GET /api/friedberg`, `GET /api/friedberg/signatures`, `GET /api/friedberg/mule`, `POST /api/friedberg`, `PATCH /api/friedberg/{id}`, `POST /api/inventory/{id}/friedberg` | a banknote's catalog-number lookup |
 | `POST /api/images` | photographs of the item being received |
 
 The search filters Receiving uses:
 
 | Kind | Filters |
 |---|---|
-| both | `order_number` (partial, case-insensitive `ILIKE`, for a number typed off a packing slip), `status`, `denomination` |
+| both | `order_number` (partial, case-insensitive, with or without its dashes, for a number typed off a packing slip), `status`, `denomination` |
 | coins | `year_min`/`year_max`, and `mint` (the mint's code, which for a US mint is its mark) |
 | currency | `serial_number` (partial) and `series_year` |
 
 Rows carry `order_number`, `vendor` and `purchase_order_id`.
 
-**Storage locations are never customer-visible.** `storage_location` is an
-authorization boundary: a public listing that leaked the safe-deposit box
-holding an item would be a security failure.
-
-- `routers/catalog.py` (`to_catalog_item`) builds every public response field
-  by field, and `test_catalog_never_exposes_cost_basis_or_location` tests it.
-- The `public_catalog` view states the same rule (`docs/database-design.md`
-  §10), and `test_public_catalog_never_exposes_private_columns` tests the
-  view.
+**Storage locations are never customer-visible**, an authorization boundary
+enforced and tested as
+[Views and access boundaries](../database-design.md#10-views-and-access-boundaries)
+describes.
 
 ## The page
 
@@ -198,10 +193,10 @@ orders' items, or none.
 **Receiving one item.** Choosing a row opens a dialog for that item:
 
 - **Identify** comes first (`receiving/IdentifySection.jsx`): the facts that
-  identify the piece, filled from the item. They are saved with **Receive**
-  only, as a `PATCH` sent just before the receipt
-  (`identify-first-entry-design.md`). Missing, Returned and Canceled leave
-  the item as it was.
+  identify the piece, filled from the item and saved with **Receive** only.
+  What it shows, how it saves and how it gives way to the full editor are in
+  [Receiving](identify-first-entry-design.md#receiving) in the identify-first
+  design.
 - **The receipt fields:** *Arrived* (defaults to the operator's local today),
   *Storage location* (`LocationSelect`, which can add a location inline),
   *Note* and *Photo*.
@@ -212,49 +207,16 @@ orders' items, or none.
   picks. The note is not carried over: it describes one object.
 - **Confirm or correct fields** opens `ReviewPane`, the inventory page's own
   review component. Editing in it writes `PATCH`.
-  - While Identify has unsaved changes it opens nothing, and the reason is
-    shown beside it.
+  - While Identify has unsaved changes it opens nothing (see Identify above).
   - Saving the last item in it closes it, back to the receipt.
-  - Identify is hidden while it is open, and reads the item again when it
-    closes.
   - While it is closed, `ErrorsPanel` records mint or printing errors. Only
     one of the two is mounted at a time, because each replaces the item's
     whole error set: the editor's on its Save, this one on every change.
 - **Look up Friedberg number** (banknotes only) opens a catalog-number lookup
-  (`FriedbergLookup`). A Friedberg number is the standard catalog number for
-  a US note type.
-  - **A match in the owner's catalog** has one **Use** button, which puts it
-    on the note at once. It is attached as confirmed when the catalog row was
-    confirmed before (it is verified), and as proposed when it never was.
-  - **A number not in the catalog** -- typed, or pasted from the web search
-    that a miss opens -- is saved with **Save as proposed** or **Save as
-    confirmed**. It can be saved only once it is in a Friedberg number's form
-    (`list-maintenance-design.md`).
-  - **A number typed that is in the catalog but was not listed** (no search
-    run, or a search narrowed by another field) is that row. The server
-    refuses to record it again and names the row, and the lookup attaches it
-    as the Save button said.
-  - **A number whose type is already recorded under another number** is
-    refused with that row named. **Correct 9907- to 9907-L** renames the
-    recorded row and uses it.
-  - In the item editor, the choice is held until the editor's Save.
-  - **District.** The search is by the note's district: the one it records,
-    else, for a Federal Reserve Note, the one its serial names
-    (`serialDistrict`: the letter next to the digits, read even from a serial
-    a digit short or long). Only that district's numbers are offered.
-  - **Star note.** The field is filled from the serial (`serialStar`): a
-    serial with a star is one, any other serial is not, and no serial leaves
-    it not known. So a note is offered only `3007-B` or only `3007-B*`. The
-    search reads a row's star from its number (`is_star`). The field is not
-    recorded with a new number. In the item editor the lookup reads the
-    serial as the form shows it, saved or not.
-  - **Mule.** The field works the same way (`is_mule`, read from a number's
-    `m`). It is Yes when the note carries the Mule attribute, so only mules
-    are offered; No leaves them out; Not known offers both.
-  - **PMG cert.** A note in a PMG holder with a certificate number gets a
-    **PMG cert** button. It opens PMG's page for that certificate and grade
-    (`pmgnotes.com/certlookup/1234567-001/30/`) beside the form. Nothing is
-    read from it.
+  (`FriedbergLookup`). Here a number chosen is put on the note at once. The
+  lookup -- what it offers, how the note's district, star and mule narrow it,
+  **Save as proposed**, and **PMG cert** -- is described in
+  [Friedberg numbers](attribution-design.md#friedberg-numbers).
 - ***Photo*** takes files from the file box, dropped onto it, or pasted into
   it with Ctrl+V. Anything that is not an image is refused with its name.
   - Photographs upload after the receipt, the first as primary, carrying the
@@ -265,8 +227,8 @@ orders' items, or none.
     file. The chosen files are cleared, since resending would resend the
     receipt. A photograph is added later from the item's own photographs.
 - **A refused receipt** (409, 422, network) keeps every field as typed.
-- **A for-sale refusal** opens `ForSaleConfirm`, which says the listing will
-  be ended. Confirming resubmits with `acknowledge_for_sale`.
+- **A for-sale refusal** opens `ForSaleConfirm`
+  ([The console](for-sale-guards-design.md#the-console)).
 
 After each receipt the dialog closes and **the search repeats**, so the item
 just received leaves the *Not yet arrived* list. Closing the dialog any other

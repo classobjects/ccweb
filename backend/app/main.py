@@ -218,10 +218,9 @@ def _server_misconfigured(request: Request, exc: Exception) -> JSONResponse:
 
     `auctions._consigned_location` (reached from `consign`) and
     `sales_venues.ensure_store_venue`/`store_venue_id` each raise
-    `errors.ReferenceDataMissing`, naming exactly what is missing
-    and the command that fixes it -- a migrated-but-unseeded database. With
-    no handler
-    registered for it, that message would reach only the server log:
+    `errors.ReferenceDataMissing`, naming exactly what is missing and the
+    command that fixes it -- a migrated-but-unseeded database. With no
+    handler registered for it, that message would reach only the server log:
     Starlette's default handler for an exception nothing catches answers a
     bare, bodyless 500, and an operator staring at the console learns nothing
     actionable from "Internal Server Error". This handler makes the message
@@ -244,8 +243,8 @@ def _server_misconfigured(request: Request, exc: Exception) -> JSONResponse:
     from a monkeypatched writer must still escape `TestClient` unhandled.
 
     **Only an administrator's request is told what is missing.**
-    `sales_venues.store_venue_id` raises this
-    from the shop's public routes too, and "run `alembic upgrade head` on
+    `sales_venues.store_venue_id` raises this from the shop's public routes
+    too, and "run `alembic upgrade head` on
     this database" is an operator's instruction, not a stranger's business.
     `deps.require_admin` marks an admin request; everyone else gets a
     generic message, and the full one goes to the log either way, so the

@@ -81,9 +81,9 @@ function byOuncesHeld(rows) {
 /**
  * Spot prices: what a troy ounce of each metal is quoted at, entered by hand.
  *
- * One row per metal in use, the most held first: its newest price and when it was recorded, the
- * fine ounces held across the collection and what they melt for at that
- * price, and a box to record a new price. A price is never edited: a new one
+ * One row per metal in use, the most held first: its newest price and when
+ * it was recorded, the fine ounces held across the collection and what they
+ * melt for at that price, and a box to record a new price. A price is never edited: a new one
  * is recorded and becomes the metal's price, with the one before kept, so a
  * mistyped price is put right by recording the right one.
  *

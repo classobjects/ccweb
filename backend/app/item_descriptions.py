@@ -44,8 +44,8 @@ attributes, right after the grade: they are what an error note sells on --
 "Error Note, Misaligned Print (Reverse) 1963A $1".
 
 It is a suggestion only: nothing here writes, and the editor puts it in the
-draft, where the owner's Save is what keeps it. The editor's reads the
-item as the screen shows it, unsaved changes included: it sends what Save
+draft, where the owner's Save is what keeps it. The editor's Suggest reads
+the item as the screen shows it, unsaved changes included: it sends what Save
 would send, and `routers.inventory._dry_run_save` applies that, defaults
 included, in a transaction that is rolled back. A new item is entered in
 the same editor, so there is one way a description is suggested.

@@ -4,11 +4,11 @@
 /**
  * What each inventory view shows and filters on.
  *
- * Separated from the components because four modules import it -- the
+ * Separated from the components because five modules import it -- the
  * inventory page, which hands a view to the table and the filter panel, the
- * filter panel, the search hook, and the other view's matches -- and a
- * specification imported in four places should not live inside any one of
- * them.
+ * filter panel, the search hook, the other view's matches, and a purchase's
+ * own item list (`PurchaseItems`) -- and a specification imported in five
+ * places should not live inside any one of them.
  *
  * An item takes three lines. `columns` are pairs: the first field of each
  * on the item's first line, the second -- where there is one -- on the line
@@ -19,10 +19,10 @@
  *
  * `searchExamples` are the "Search tips" under the search box, and each one
  * runs when clicked. The box has no field syntax: one term, matched anywhere
- * in the title, description, rating, item code or the purchase's order
- * number, ignoring case -- plus any item whose series, strike, designation,
- * mint, note type or serial feature is called that, by name or alias
- * (app.aliases). Each example is chosen for what it teaches. The one most
+ * in the title, description, rating, item code, or the purchase's order
+ * number or seller's name, ignoring case -- plus any item whose series,
+ * strike, designation, mint, note type or attribute is called that, by name
+ * or alias (app.aliases). Each example is chosen for what it teaches. The one most
  * worth showing is that several words are a single phrase in order:
  * "1921 morgan" finds items that "morgan 1921" does not.
  */

@@ -23,10 +23,10 @@ rem  ccweb_check.cmd and ccweb_sonar_scan.cmd run
 rem
 rem      call "%~dp0ccweb_testdb.cmd" use
 rem
-rem  which, once .pgdata.test exists, starts it if needed and sets
+rem  which, once the test cluster exists, starts it if needed and sets
 rem  TEST_DATABASE_URL in the caller, so the tests run here and never build
-rem  their databases inside the shared cluster. Where .pgdata.test does not
-rem  exist, or TEST_DATABASE_URL is already set, "use" changes nothing.
+rem  their databases inside the shared cluster. Where the test cluster does
+rem  not exist, or TEST_DATABASE_URL is already set, "use" changes nothing.
 rem ---------------------------------------------------------------------------
 
 for %%I in ("%~dp0..") do set "REPO=%%~fI"

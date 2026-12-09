@@ -11,7 +11,8 @@
 
 EXPORT is PMG's `InvoiceDetailReport-<invoice>.csv`. Every other file is
 found beside it by name, unless an option names it. Exit 1 when a step
-could not do its whole job (a missing page, an image that does not load).
+could not do its whole job (a missing page, an image that does not load),
+2 when the export cannot be read.
 """
 
 from __future__ import annotations

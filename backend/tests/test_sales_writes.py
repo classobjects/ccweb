@@ -575,8 +575,8 @@ def test_a_second_sale_of_the_same_listing_is_refused_as_not_on_offer(
     stock check refuses the second sale anyway -- for the wrong reason, with a
     message about how many remain -- so a test at 1 would pass with or without
     the locked re-read. Above 1 nothing else stands in the way, which is the
-    state `app/seed.py`'s demo listings (5 and 20 against one item) are
-    actually in.
+    state `app/seed.py`'s demo listings (most of them several units of one
+    item) are actually in.
 
     The claim is released alongside the listing because that is what the
     winner's `end_offer` would have done, and the suite's claim invariant

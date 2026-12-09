@@ -96,53 +96,11 @@ example, CC-000101 and CC-000102 may share `100000000001` across orders
 
 ## The pass
 
-The dry run, over one or more order workbooks.
-
-Windows (cmd):
-
-```console
-cd /d %USERPROFILE%\dev\ccweb\backend
-python -m app.ebay_orders FILE.xlsx
-```
-
-Linux (bash):
-
-```console
-cd ~/dev/ccweb/backend
-python -m app.ebay_orders FILE.xlsx
-```
-
-The same, writing the review workbook.
-
-Windows (cmd):
-
-```console
-cd /d %USERPROFILE%\dev\ccweb\backend
-python -m app.ebay_orders FILE.xlsx --review OUT.xlsx
-```
-
-Linux (bash):
-
-```console
-cd ~/dev/ccweb/backend
-python -m app.ebay_orders FILE.xlsx --review OUT.xlsx
-```
-
-Writes.
-
-Windows (cmd):
-
-```console
-cd /d %USERPROFILE%\dev\ccweb\backend
-python -m app.ebay_orders FILE.xlsx --commit --by EMAIL
-```
-
-Linux (bash):
-
-```console
-cd ~/dev/ccweb/backend
-python -m app.ebay_orders FILE.xlsx --commit --by EMAIL
-```
+It runs from `backend` over one or more order workbooks:
+`python -m app.ebay_orders FILE.xlsx`, with `--review OUT.xlsx` to write
+the review workbook and `--commit --by EMAIL` to write. The commands to
+paste are in
+[eBay order numbers and listing ids](../system-administration.md#ebay-order-numbers-and-listing-ids).
 
 **Dry run by default**: the pass prints what it would do and writes nothing.
 `--commit` writes, in one transaction. It requires `--by`: the email of the

@@ -33,8 +33,8 @@ import VocabularyDetailsForm from './VocabularyDetailsForm'
  * removed. The page shows what would move before it asks.
  *
  * The standard term stays the label -- UCAM, United States Note -- and what
- * people actually write becomes an alias: Ultra Cameo, Legal Tender. Search and the
- * pickers recognize an alias the moment it is added.
+ * people actually write becomes an alias: Ultra Cameo, Legal Tender. Search
+ * and the pickers recognize an alias the moment it is added.
  *
  * Removing a shipped alias retires it, so the next seed load does not bring
  * it back; it stays listed, struck through, and can be restored. One added
@@ -197,8 +197,8 @@ function MergePanel({ table, value, active, onMerged, onCancel }) {
 
 /**
  * One value's row: its label with the ⋮ that lists its actions, one to a
- * line, its position when the
- * table is `sequenced`, its code, and its aliases.
+ * line, its position when the table is `sequenced`, its code, and its
+ * aliases.
  *
  * `fields` are the vocabulary's own columns, and Edit details... is offered
  * only when it has some. `active` are the values a merge may go into, and

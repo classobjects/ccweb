@@ -1347,8 +1347,8 @@ def settle(
     auction outright: pulling a lot out after the sale is a
     settlement result, not a removal with no record of what became of it.
     The `auction_lot` rows are **kept**, unlike `remove_lot`, which deletes
-    them -- `result`, `hammer_price` and `buyer_customer_id` are exactly what
-    those columns were added for.
+    them -- `result`, `hammer_price` and `buyer_customer_id` exist to record
+    exactly this.
 
     **The whole of steps 4 to 6 runs inside one savepoint**
     (`db.begin_nested`), so a failure against the second buyer takes the

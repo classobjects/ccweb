@@ -19,8 +19,8 @@ import { useReference } from '../../shared/reference-context'
  * Each grows mostly by inline entry while something else is being done,
  * and this page is where a slip made there is corrected -- a Friedberg
  * number pasted as `9907-` for `9907-L` -- and where one is added ahead of
- * the purchase or the item that will use it. One table serves
- * all four, driven by a small description of each (`lists` below): its
+ * the purchase or the item that will use it. One table serves all four,
+ * driven by a small description of each (`lists` below): its
  * columns, which of them can be edited, how it is read and written, and how
  * many records use a row -- only a row nothing uses offers Delete, and the
  * server refuses the rest anyway (every foreign key into these is
@@ -96,8 +96,8 @@ function typeOf(row) {
  * value as a link that opens the row's edit -- and `adds`, the fields a new row
  * is asked for. A field `required` refuses a blank; one with an `initial`
  * text opens with it where it holds nothing; `type` is its box's. The two kind
- * vocabularies are passed in
- * because their labels and pickers come from reference data loaded later.
+ * vocabularies are passed in because their labels and pickers come from
+ * reference data loaded later.
  */
 function lists(vendorKinds, locationKinds) {
   // Every kind names a row; only the ones made by hand are offered.

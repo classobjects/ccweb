@@ -187,12 +187,14 @@ class LocationHistory(Base):
 class ItemFieldChange(Base):
     """One field of one item changed under a person's name: who, when, from what.
 
-    Written by `PATCH /inventory/{id}`, the bulk edit, the errors endpoint,
-    a vocabulary merge, attaching or clearing a Friedberg number, a delete
-    (`deleted_at`), a detach from a lot (`parent_item_id`), a split (`split_at`,
-    on the lot) and the passes run under a named person (`--by`), in
-    the same transaction as the change, one row per field whose value moved
-    (`app.field_changes.record`). It is what lets the item editor say *who*
+    Written by every change made under a person's name -- among them
+    `PATCH /inventory/{id}`, the bulk edit, the errors endpoint, a
+    vocabulary merge, attaching or clearing a Friedberg number, a delete
+    (`deleted_at`), a detach from a lot (`parent_item_id`), a split
+    (`split_at`, on the lot), a currency set's membership and shared price
+    (`routers.item_sets`) and the passes run under a named person (`--by`)
+    -- in the same transaction as the change, one row per field whose value
+    moved (`app.field_changes.record`). It is what lets the item editor say *who*
     changed a field it is warning about, and it is an edit history besides.
     Values are stored as the item editor sees them -- codes for classifiers,
     strings for money -- in JSONB.

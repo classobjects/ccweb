@@ -20,16 +20,11 @@ every feature was tested against. Recording what was bought is not enough.
 The business has to sell from the record, and the record has to answer the
 questions a tax return asks.
 
-Three things have to be true for a sale:
-
-1. **The catalog is accurate.** An item offered for sale must be described
-   correctly. A numismatic buyer knows the difference between AU58 and
-   MS63, and a misdescription is a refund and a reputation.
-2. **Cost basis is defensible.** Every item traces to what was actually
-   paid for it, including when twenty coins arrived as one purchase. This
-   is a tax requirement, not a nicety.
-3. **Availability is unambiguous.** An item cannot be sold twice, and
-   cannot be offered in two places at once.
+A sale depends on the three questions in
+[overview.md](overview.md#the-problem): what the item is, what it cost, and
+whether it is available. Each is a rule here, not a convenience. A
+misdescription is a refund and a reputation. Cost basis is a tax
+requirement, not a nicety. And an item sold twice is a buyer let down.
 
 ## Where items are sold
 
@@ -48,7 +43,44 @@ and afterwards the sale: buyer, price, fees.
 **Scheduled auctions.** A set of items is chosen in advance and offered in
 **auction lots** of one or more items, on someone else's platform. That
 platform identifies the buyer, the price, and the timing that selects the
-winner.
+winner. It runs the bidding, which this system does not
+([below](#this-system-does-not-run-bidding)).
+
+### The rule that connects the channels
+
+**An item has at most one active offer.** The database enforces it (the
+partial unique index `uq_offer_claim_active` on `offer_claim`), so it holds
+however the item is offered: alone or in a lot, in the store, on a platform
+or in an auction. Every selling write locks its rows in one fixed order, so
+concurrent buyers neither oversell nor deadlock
+([specs/lock-order-design.md](specs/lock-order-design.md)).
+In practice:
+
+- Offering an item elsewhere pauses its store listing.
+- An item in a pending auction cannot be bought from the store.
+- When an auction settles, an unsold item goes back to the store at its old
+  price if it was there before, and otherwise to `held`.
+
+The block is derived from the offers themselves, not from a flag someone
+maintains. A stored `is_blocked` column would be one missed update away
+from selling something twice.
+[specs/selling-design.md](specs/selling-design.md) has the full model.
+
+## What this system does not do
+
+Each of these is left out on purpose:
+
+- **It runs no bidding** (below).
+- **It takes no payments.** Orders are settled outside it; it records what
+  was paid.
+- **It ships no publisher's arrangement.** A catalog publisher's numbering
+  or price guide is never seeded or redistributed
+  ([reference-data.md](reference-data.md)).
+- **It deletes nothing with a history** (see
+  [Constraints that apply everywhere](#constraints-that-apply-everywhere)).
+
+Not built: customers registering interest in an item held by an auction,
+which needs email delivery.
 
 ### This system does not run bidding
 
@@ -64,26 +96,6 @@ none is planned. The venue does all of it. What this system does is:
 The reason: a bidding engine is a concurrency-critical, money-handling,
 dispute-generating subsystem. Auction *assembly and settlement* is only a
 catalog, a status rule and a record of results.
-
-### The rule that connects the channels
-
-**An item has at most one active offer.** The database enforces it (a
-partial unique index on `offer_claim`), so it holds however the item is
-offered: alone or in a lot, in the store, on a platform or in an auction.
-In practice:
-
-- Offering an item elsewhere pauses its store listing.
-- An item in a pending auction cannot be bought from the store.
-- When an auction settles, an unsold item goes back to the store at its old
-  price if it was there before, and otherwise to `held`.
-
-The block is derived from the offers themselves, not from a flag someone
-maintains. A stored `is_blocked` column would be one missed update away
-from selling something twice.
-[specs/selling-design.md](specs/selling-design.md) has the full model.
-
-Not built: customers registering interest in an item held by an auction,
-which needs email delivery.
 
 ## Three meanings of "lot", kept apart
 
@@ -105,11 +117,10 @@ to one of each at once, and they say nothing about each other.
 catalog  ->  clean up  ->  list  ->  sell
 ```
 
-- **Catalog.** The collection is cataloged.
+- **Catalog.** Each item is recorded on the purchase it came from.
 - **Clean up.** Clean-up is attribution: establishing what each item
   actually is. It is ongoing and has no shortcut.
-- **List and sell.** These are built: offers, sales lots, auctions and
-  recorded sales.
+- **List and sell.** Offers, sales lots, auctions and recorded sales.
 
 An item is ready to list when it is described well enough to sell. The
 console's diagnostics show what is still missing.
@@ -121,15 +132,18 @@ acquisition, from purchase to sale.
 
 The `ccwebdb` database is the record. Corrections, derived
 classifications, receipts, photographs and sales exist only in the
-database. So the database is what gets backed up -- by `pg_dump`,
-`app.backup` and the workbook backup (`app.workbook_backup`). Data is fixed
-in the console, or with passes (command-line corrections) over stored
-items.
+database; there is no separate file or workbook to keep in step with it.
+So the database, with the photographs' bytes beside it, is what gets backed
+up ([Backing up and restoring](system-administration.md#backing-up-and-restoring)).
+Data is fixed in the console, or with passes -- command-line corrections
+over stored items
+([The passes over stored items](system-administration.md#the-passes-over-stored-items)).
 
 ## Constraints that apply everywhere
 
-- **Money is exact.** `NUMERIC`, never a float. Divisions reconcile to the
-  penny, or report the discrepancy rather than absorbing it.
+- **Money is exact.** `NUMERIC` in the database and `Decimal` in Python,
+  never a float. Divisions reconcile to the penny, or report the
+  discrepancy rather than absorbing it.
 - **Provenance survives.** A sold item's cost basis must still be
   answerable years later, including for a coin that arrived inside a lot of
   fifty.
@@ -145,6 +159,7 @@ items.
   - a sales lot never offered, and a member taken out of a lot still being
     assembled;
   - a lot taken out of an auction (its listing is ended and kept);
+  - a currency set given up, whose notes' History records leaving it;
   - a vocabulary value merged into another;
   - a photograph deleted or taken off an item;
   - a certificate or error removed from an item, which the item's History
@@ -152,10 +167,16 @@ items.
 - **Only facts are shipped as reference data.** The catalog is sold, so
   anything seeded is redistributed with it. Design series, office holders
   and mint specifications may be shipped; a publisher's numbering or price
-  guide may not.
+  guide may not ([reference-data.md](reference-data.md)).
+- **Photographs carry no metadata.** Photographs of valuables carry the GPS
+  position of where they are kept, so every photograph is stripped of
+  metadata as it enters. Only generated renditions are served, addressed by
+  the hash of their content; an original never leaves the server
+  ([database-design.md](database-design.md#metadata-is-stripped-at-ingest)).
 - **The owner is not a customer.** The console shows cost basis, margin,
   storage location, history and every photograph of an item. The shop
   shows only what a buyer needs: the listing's wording and price, and the
-  item's primary photograph as generated renditions. This is enforced, and
-  tested, where each public response is built (`routers/catalog.py`),
-  field by field.
+  item's primary photograph as generated renditions. Storage location, cost
+  and history never reach a customer. This is enforced, and tested, where
+  each public response is built (`routers/catalog.py`), field by field
+  ([Views and access boundaries](database-design.md#10-views-and-access-boundaries)).

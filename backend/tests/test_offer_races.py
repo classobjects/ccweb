@@ -418,7 +418,7 @@ def test_a_lot_shaped_claim_does_not_survive_cleanup_or_block_it(
     real lot; what no write path produces is the *mismatched state*
     below -- a `released` claim on a still-active listing -- which is the
     part this test rests on.
-    Before the extra `OfferClaim.listing_id.in_(...)` predicate, this claim
+    Without the `OfferClaim.listing_id.in_(...)` predicate, this claim
     would survive the delete keyed only on `inventory_item_id`, and the
     `listing` delete right after it would then fail on
     `offer_claim.listing_id`'s `ondelete="RESTRICT"` -- inside the same

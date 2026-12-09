@@ -34,7 +34,7 @@ Other work happens elsewhere:
 | Web addresses | A purchase's `source_url` must start with `http://` or `https://` (422 otherwise), the rule Receiving applies when showing it. A seller's `store_url` may also be `mailto:` and a mail address, for a seller reached by mail. A mail address sent alone is stored with `mailto:` in front. |
 | Who sold it? | The vendor is often the marketplace (ebay.com, whatnot.com). The seller on it is a row of its own (`seller`), which the purchase names by `seller_id`. A seller has a unique name, an optional store link, and an optional contact for the person behind the account: name, email, E.164 phone. A purchase has one seller, since a marketplace order comes from one; a seller has many purchases. |
 | One form for an item | An item is entered in the item editor, the form it is later corrected in. Entering and correcting must not differ in what they offer, or in what Suggest description writes. The purchase page makes the row and opens the editor on it. |
-| Repeated entry | **Add another like it** starts the next piece from exactly what it shares with the item last opened on the purchase, or with its latest (`SHARED_ON_REPEAT` in `AddItem.jsx`, listed under *New item* below). Grade and strike type are copied, since the pieces of one purchase are mostly of one grade and strike. A set's grade designation is copied too, since a run of sets is bought as one designation. A loose piece's grade designation, serial number, certificate, variety, years, description and piece count are per piece, and are entered each time, even when they often repeat. |
+| Repeated entry | **Add another like it** starts the next piece from exactly what it shares with the item last opened on the purchase, or with its latest (`SHARED_ON_REPEAT` in `AddItem.jsx`, listed under *New item* below). Grade and strike type are copied, since the pieces of one purchase are mostly of one grade and strike. A set's grade designation is copied too, since a run of sets is bought as one designation. A loose piece's grade designation, serial number, certificate, variety, years and description are per piece, and are entered each time, even when they often repeat. |
 
 **Tax fields are three-state.** They sit on the purchase, above the item
 form.
@@ -155,7 +155,7 @@ form.
 | `listing_url` | optional, <= 1000; the listing's web address; trimmed, blank -> null, otherwise http(s) only (422). Editable with `PATCH` too, and offered as a "Listing" link in the item editor only when it is a web address |
 | `storage_location_id` | optional; where it is kept (422 for an unknown one). Set through `set_location`, so it is the item's first location-history row. `PATCH` moves it the same way (null: not recorded), without the for-sale acknowledgement -- no buyer sees where a piece is kept -- and a move is kept in the location history, not also as a field change |
 | `mint`, `variety` | coin detail; refused for `currency` |
-| `serial_number`, `series_year`, `series_letter` (<= 4), `seal_color`, `fed_district`, `note_type`, `signature_combination`, `face_plate_number`, `back_plate_number`, `printing_facility` | currency detail; refused for any other kind. A face plate is a check letter and digits (`E82`), digits alone, or either with `FW` before it; a back plate is digits; `printing_facility` is `dc` or `fw`, read from the face plate when one is sent |
+| `serial_number`, `series_year`, `series_letter` (<= 4), `seal_color`, `fed_district`, `note_type`, `signature_combination`, `face_plate_number`, `back_plate_number`, `printing_facility`, `coolness_index`, `star_run_size` | currency detail; refused for any other kind. A face plate is a check letter and digits (`E82`), digits alone, or either with `FW` before it; a back plate is digits; `printing_facility` is `dc` or `fw`, read from the face plate when one is sent |
 | `suggested` | field names whose value the form filled from the facts and the person left alone; recorded as derived defaults |
 | `attributes` | codes (Binary, Star, CAC), set as an edit sets them (`app.item_attributes`); one unknown or of the other kind is a 422 naming it, and nothing is created |
 
@@ -349,8 +349,10 @@ shown selected -- the first one until another is picked.
   - **What is copied.** It reads that item and makes the next from
     `SHARED_ON_REPEAT`:
     - kind, title, item cost, shipping, seller's item id, listing web
-      address, status;
-    - storage location (a parcel is put away in one place);
+      address, status (unless one an item cannot be entered with: then
+      `ordered`);
+    - storage location (a parcel is put away in one place), storage form and
+      piece count (a run of rolls, packed alike);
     - country, denomination, series, set form (Proof Set, Mint Set...),
       grade, grading service;
     - for a note: series year and letter, seal, district, class and
@@ -358,6 +360,10 @@ shown selected -- the first one until another is picked.
     - for anything else: metal, mint, bullion form (Silver Eagle,
       Goldback...) and strike type;
     - for a set: its grade designation (`SET_ONLY`).
+
+    A value a rule filled on that item (its `derived` fields) is left out:
+    it followed from that piece's own year or serial, and the rules fill it
+    for the next piece from its own facts.
   - **Tax.** It takes that item's tax rate and tax-on-shipping setting,
     rather than the purchase-wide ones (`taxOf`). So "No sales tax charged"
     ticked on it stays ticked on the next.
@@ -373,12 +379,9 @@ shown selected -- the first one until another is picked.
     back.
   - The button never waits for Save. `GET` on the same path describes the
     saved record.
-- **Save fills a blank description.** A Description that is empty or only
-  whitespace is filled: after `refresh_items`, `POST /api/inventory` and
-  `PATCH /api/inventory/{id}` call `_fill_blank_description`. It writes
-  `suggested_description` of the item as saved, and the edit logs
-  `description` under the person saving. Bulk edit, receiving and splitting
-  write no description.
+- **Save fills a blank description** with the suggested one; bulk edit,
+  receiving and splitting write none
+  ([A description written on save](holder-labels-design.md#1-a-description-written-on-save)).
 - **A coin dated outside its series** is said beside the year in the editor:
   "Morgan Dollar runs 1878-1921; 1800 is outside it. Check the year."
   (`management/series-years.js`, from the series' own
@@ -453,9 +456,23 @@ lot's.
 
 Apart from that last rule, nothing already recorded is replaced.
 
-The pass is run from `backend`. It reports by default;
-`python -m app.listing_links --commit --by EMAIL` fills the gaps and logs
-each item's change in its History under that person.
+The pass reports by default. With `--commit --by EMAIL` it fills the gaps
+and logs each item's change in its History under that person. Windows
+(cmd):
+
+```console
+cd /d %USERPROFILE%\dev\ccweb\backend
+python -m app.listing_links
+python -m app.listing_links --commit --by EMAIL
+```
+
+Linux (bash):
+
+```console
+cd ~/dev/ccweb/backend
+python -m app.listing_links
+python -m app.listing_links --commit --by EMAIL
+```
 
 ## Field help
 

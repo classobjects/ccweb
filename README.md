@@ -3,34 +3,20 @@
 Numismatic and Currency Web Platform for Inventory and Sales.
 
 ccweb is a self-hosted inventory and sales system for a coin and paper-money
-collector or small dealer. With it you:
-
-- record what was bought and what it cost;
-- describe each item in the hobby's standard terms;
-- photograph it;
-- sell it -- in your own web shop and on outside platforms such as eBay,
-  Whatnot and auction houses -- without ever selling an item twice.
-
-It answers the three questions a business depends on: what exactly each item
-is, what was paid for it, and whether it is still available to sell.
+collector or small dealer: it records what was bought and what it cost,
+describes and photographs each item, and sells it in your own web shop and
+on outside platforms without ever selling an item twice.
+[docs/overview.md](docs/overview.md) explains the problem it solves.
 
 A FastAPI backend and two React applications share one PostgreSQL database:
-
-- the **management console** (`/management`), where the owner records
-  purchases, receives, attributes, photographs, offers and sells items, and
-  runs reports;
-- the **shop** (`/`), where customers browse listed items, register and
-  order.
-
-The `ccwebdb` database is the system of record for the collection. Data is
-corrected in the console, or by passes -- command-line corrections run over
-stored items. `app.workbook_backup` backs up and restores the whole database
-as a workbook ([docs/system-administration.md](docs/system-administration.md)).
+the **management console** (`/management`), where the owner runs the
+business, and the **shop** (`/`), where customers browse, register and
+order. The `ccwebdb` database is the system of record
+([docs/project-purpose.md](docs/project-purpose.md#the-database-is-the-system-of-record)).
 
 **Where to go next.** New here? Read [docs/overview.md](docs/overview.md)
-first: what it is and how it is built. Then read
-[docs/architecture.md](docs/architecture.md). Why the system exists, and what
-it deliberately does not do, is in
+first, then [docs/architecture.md](docs/architecture.md). Why the system
+exists, and what it deliberately does not do, is in
 [docs/project-purpose.md](docs/project-purpose.md). To install it, see
 *Getting started* below.
 
@@ -47,6 +33,7 @@ API and where to find everything else. Licensed under the
 | Auth     | JWT access + refresh tokens, argon2 password hashing         |
 | Frontend | React 19 + React Router 7, Vite 8, Vitest, plain JavaScript  |
 | Tooling  | Miniforge/conda for binaries, uv for Python dependencies     |
+| Web server | Caddy in production: TLS, the built files, `/api` proxied  |
 
 ## Getting started
 
@@ -101,7 +88,7 @@ starts from an empty database. Its first manager is made with
 | [docs/ui-guide.md](docs/ui-guide.md) | A tour of the console and shop screens, with pictures, and how each is used |
 | [docs/pmg-submission-results.md](docs/pmg-submission-results.md) | A PMG grading submission's results, images, costs and suggested values in one workbook: the steps, and which happen in your browser |
 | [docs/settings.md](docs/settings.md) | Every `.env` setting: required or not, default, values, when a change is seen; and the environment variables that are not settings |
-| [docs/system-administration.md](docs/system-administration.md) | Every console screen, setting, pass, backup and release step |
+| [docs/system-administration.md](docs/system-administration.md) | The rules behind each console screen, plus accounts, settings, passes, backups and release steps |
 | [docs/environment-setup-windows.md](docs/environment-setup-windows.md), [-linux](docs/environment-setup-linux.md) | Building the development environment on a clean machine |
 | [docs/runtime-operations-windows.md](docs/runtime-operations-windows.md), [-linux](docs/runtime-operations-linux.md) | Starting, stopping and checking the servers |
 | [docs/deployment-windows.md](docs/deployment-windows.md), [-linux](docs/deployment-linux.md) | Running the public site on a server |
@@ -152,7 +139,10 @@ backend/
                          note is a mule from its series and back plate),
                          reference_fields
                          (a vocabulary's own columns), purchases (purchase
-                         order text conventions), short_titles, gift_rule (an
+                         order text conventions), purchase_clone (a repeat
+                         order copied from a purchase), short_titles,
+                         zip_codes (a serial's ZIP codes and their Reserve
+                         Bank districts), gift_rule (an
                          item saved at no cost is given the Gift
                          attribute), serial_pairs (the star note of a note's
                          serial number already in the collection, or a star
@@ -196,6 +186,8 @@ backend/
   data/reference/        shipped vocabularies as versioned JSON
   pmg_submission/        a PMG submission's results to one costed workbook,
                          run as scripts/ccweb_pmg (docs/pmg-submission-results.md)
+  ui_guide/              the demo collection and the pictures in
+                         docs/ui-guide.md, run as scripts/ccweb_ui_guide
   tests/                 pytest, against its own ccwebdb_test database
 frontend/
   index.html, management.html two entries, built as two isolated bundles
@@ -204,13 +196,15 @@ frontend/
   src/shared/            API client, auth, formatting, vocabularies, the
                          request and debounce hooks
   src/test/              vitest setup and test helpers
+  public/                served as is: favicons, the logo, theme-init.js
+  brand/                 the sources of the pictures in public/brand/
   scripts/               check-bundle-isolation.mjs
 scripts/                 ccweb_*.cmd and their ccweb_*.sh twins: startup,
                          shutdown, status, check, testdb, psql, pgadmin,
                          backup, api (the API in the foreground, as a
-                         server runs it), claude, pmg, sonar_*; env, settings, logdir,
-                         portpid, wait and pgstart are helpers the others
-                         call
+                         server runs it), claude, pmg, ui_guide, sonar_*;
+                         env, settings, logdir, portpid, wait and pgstart
+                         are helpers the others call
 deploy/                  Caddyfile and systemd templates, rendered from
                          settings by python -m app.runtime_settings --render
 docs/                    project, operations and design documents; designs
@@ -228,13 +222,14 @@ by `deps.require_admin`). By area:
 | Accounts | `/auth` (register, login, refresh, logout -- which retires every token of the account -- and me), `/users`, `/customers` (including orders placed on a customer's behalf) | sign-in public; administration manager |
 | Shop | `/shop` (is the shop open), `/catalog` | `/shop` public; `/catalog` public while `SHOP_OPEN`, signed-in only otherwise; read only |
 | Customer orders | `/orders` (at most 50 lines, and a few pending orders, per customer; paged for managers) | customers their own; managers all |
-| Inventory | `/inventory` (search, create, bulk, edit, receive, split, detach a piece, errors, history, sales, suggested description, preview, serial pairs, delete) | manager |
+| Inventory | `/inventory` (search, create, bulk, edit, receive, split, detach a piece, move to another purchase, errors, history, sales, suggested description, preview, serial pairs, label batch of a search, delete) | manager |
+| Currency sets | `/item-sets`, `/inventory/{id}/item-set` (notes grouped as a set, and their shared price) | manager |
 | Purchases | `/vendors`, `/sellers`, `/purchase-orders`, `/storage-locations` | manager |
 | Vocabularies | `/reference` (the shop's vocabularies readable by anyone; every other read, retired values, and add, rename, alias, merge manager), `/defaults` (suggested classifiers while entering an item, and `/defaults/item-kind`, the kind the console opens on) | mixed |
 | Photographs | `/images` (upload, from a web address, file against an item, list, delete, renditions), `/image-links` (role, primary, move, detach) | renditions public, by content hash; the rest manager |
 | Selling | `/sales-venues`, `/metal-prices` (spot prices), `/offers`, `/listings` (edit, end, record a sale), `/sales-lots`, `/auctions` | manager |
 | Friedberg numbers | `/friedberg`, `/inventory/{id}/friedberg` | manager; the owner's own numbers only |
-| Holder labels | `/labels` (label sheets, the run to print, the batch, printed, waiting, applied, unused) | manager |
+| Holder labels | `/labels` (label sheets, printer correction, the scanned label's address, the run to print, the batch, printed, waiting, applied, unused) | manager |
 | Reports | `/reports` (catalog, run, `/workbook`) | manager |
 | Health | `GET /health`, outside `/api` | public; touches nothing |
 
@@ -246,26 +241,19 @@ Rules that hold across the API:
   filter returns the whole collection and looks like a result.
 - **Concurrent edits are detected.** Reads return a `version`. A write that
   sends a stale one is refused with 409 and the current state.
-- **No item is offered twice.** An item has at most one active offer,
-  enforced by the partial unique index `uq_offer_claim_active`. Every
-  selling write locks lot rows, then items, then listings, each in id order
-  ([docs/specs/lock-order-design.md](docs/specs/lock-order-design.md)).
 - **Order lines record the price paid** (`sales_order_item.unit_price`) and
   a snapshot of the item as sold, so later edits do not rewrite history.
-- **Every item has a permanent `item_code`** (`CC-000123`). It is issued
-  once from a sequence and never reused.
-- **Photographs are stripped of metadata at ingest**, because they carry
-  GPS. Only the generated `thumb` and `web` renditions are ever served,
-  addressed by the hash of their content; an original never leaves the
-  server.
-- **A customer sees only what a buyer needs.** The shop shows a listed
-  item's primary photograph. Storage location, cost and history never reach
-  a customer: `routers/catalog.py` builds each public response field by
-  field.
 - **Long lists are paged.** Orders, listings and auctions take `limit` and
   `offset`, and carry the unpaged total in the `X-Total-Count` header.
-- **Money is `NUMERIC` and `Decimal`**, never a float. Lot splits reconcile
-  to the penny.
+- **Money is `Decimal`, sent back as a string** (`"12.50"`). A value with
+  more decimal places than its column holds is a 422, not a rounding.
+
+The rules every part of the system keeps are in
+docs/project-purpose.md: one active offer per item
+([The rule that connects the channels](docs/project-purpose.md#the-rule-that-connects-the-channels)),
+and a permanent `item_code`, exact money, photographs stripped of metadata
+and what a customer may see
+([Constraints that apply everywhere](docs/project-purpose.md#constraints-that-apply-everywhere)).
 
 ## Looking at the data
 
@@ -354,8 +342,7 @@ where coalesce(source_title, '') || ' ' || coalesce(description, '') ilike '%mor
 
 ## Code quality and tests
 
-One script runs every gate: ruff (format, lint), mutation-scaffolding guard,
-mypy, pytest, eslint, prettier, vitest, bundle isolation. Windows (cmd):
+One script runs every gate. Windows (cmd):
 
 ```console
 cd /d %USERPROFILE%\dev\ccweb
@@ -384,9 +371,8 @@ cd ~/dev/ccweb
 ```
 
 Every gate is at zero, so any finding is new.
-[docs/code-quality.md](docs/code-quality.md) lists what runs and the three
-justified lint exceptions. The Python suite builds and drops its own
-`ccwebdb_test` database. It never touches `ccwebdb`.
+[docs/code-quality.md](docs/code-quality.md) lists what runs, the test
+databases, and the three justified lint exceptions.
 
 ## Useful tools
 

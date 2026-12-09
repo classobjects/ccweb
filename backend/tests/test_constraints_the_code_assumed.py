@@ -1,7 +1,7 @@
 # (c) Copyright 2026 Nathaniel Mills
 # Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 # SPDX-License-Identifier: Apache-2.0
-"""Rules the application relied on, now held by the database itself.
+"""Rules the application relies on, held by the database itself.
 
 An address is one account whatever its case; a certificate number appears
 once per item; a design series is a coin's or a note's. Each is refused by

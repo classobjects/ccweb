@@ -1,6 +1,6 @@
 # Overview
 
-Last revised: 2026-11-16.
+Last revised: 2026-12-08.
 
 What this software is, the problem it solves, and how it is built, in
 short. It is for someone deciding whether to use it, contribute to it, or
@@ -43,12 +43,9 @@ them:
    places at once. The database enforces this however the item is offered:
    alone or in a lot, in the shop, on a platform, or in an auction.
 
-What it does **not** do is equally deliberate:
-
-- it runs no bidding (the auction platform does);
-- it takes no payments (orders are settled outside it);
-- it never redistributes a publisher's catalog numbering or price guide
-  (see [reference-data.md](reference-data.md)).
+What it does **not** do -- run bidding, take payments, ship a publisher's
+numbering -- is equally deliberate
+([What this system does not do](project-purpose.md#what-this-system-does-not-do)).
 
 ## How it works, in brief
 
@@ -61,39 +58,37 @@ What it does **not** do is equally deliberate:
   -- corrections run from the command line -- fill blanks from facts
   (series, composition, signatures, weights). They never overwrite anything
   a person typed.
-- **Photographs** are stripped of all metadata on the way in, because they
-  can carry GPS. They are served only as generated renditions.
+- **Photographs** are stripped of all metadata on the way in and served
+  only as generated renditions. This and the other rules every feature
+  keeps are in
+  [Constraints that apply everywhere](project-purpose.md#constraints-that-apply-everywhere).
 - **Selling.** Items are offered in the shop or on a platform, alone or in
   sales lots. Offering an item elsewhere pauses its shop listing. A sale
   records buyer, price and fees. An auction is assembled, consigned and
   settled here, while the platform runs the bidding.
 - **Reports** cover the collection, data quality, purchasing, selling and
   money, on screen or as a workbook.
-- **Backups** export the whole database to one workbook every day. Each
-  copy is proved by restoring it into a scratch database and comparing
-  every row; only then are older copies removed.
+- **Backups** copy the whole database and its photographs every day, and
+  prove each copy by restoring it
+  ([Backing up and restoring](system-administration.md#backing-up-and-restoring)).
 
 ## How it is built
 
-- A FastAPI and SQLAlchemy backend over PostgreSQL.
-- Two React applications, built by Vite and kept in separate bundles.
-- Caddy in front, in production.
+A FastAPI backend and two React applications, the shop and the console,
+over one PostgreSQL database, with Caddy in front in production
+([the stack](../README.md#stack)). It runs on Windows 11 and Ubuntu LTS,
+for development and for hosting. Every operational script exists for both.
 
-It runs on Windows 11 and Ubuntu LTS, for development and for hosting.
-Every operational script exists for both.
-
-The quality gate covers formatting, lint, types, about 3,400 backend and
-1,600 frontend tests, and a check that the shop bundle carries none of the
-console. It is at zero findings, so any new finding is a real one.
+The quality gate covers formatting, lint, types, about 4,100 backend and
+1,700 frontend tests, and a check that the shop bundle carries none of the
+console. It is at zero findings, so any new finding is a real one
+([code-quality.md](code-quality.md)).
 
 ## Where to go next
 
-- [README.md](../README.md) -- the developer's entry point: setup, layout,
-  API.
 - [project-purpose.md](project-purpose.md) -- the rules every design
   follows.
 - [architecture.md](architecture.md) -- the components and how a request
   travels through them.
-- [workflow-new-collection.md](workflow-new-collection.md) -- an item's
-  path from purchase to sale in the console.
-- [ui-guide.md](ui-guide.md) -- a tour of the screens, with pictures.
+- [README.md](../README.md) -- the developer's entry point: setup, layout,
+  API, and the index of every other document.

@@ -381,7 +381,7 @@ def test_no_motto_a_person_set_again_is_not_the_rules_to_take_back(
         )
         assert response.status_code == 200, response.text
 
-    # 1935G was printed both ways: the rule no longer says "always".
+    # 1935G was printed both ways, so for it the rule does not say "always".
     response = patch_current(
         client,
         f"/api/inventory/{note.id}",

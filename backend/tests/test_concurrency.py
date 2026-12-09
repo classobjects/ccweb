@@ -189,8 +189,8 @@ def test_each_winner_gets_exactly_one_order_line(
 ) -> None:
     """Units sold must equal units gone from the catalog.
 
-    The count that actually matters commercially: units sold must equal
-    units gone from the catalog.
+    The count that matters commercially: six buyers race for three units,
+    and there is one order line per winner and none left in stock.
     """
     listing_id, user_ids = _seed(committed, stock=3, buyers=6)
 

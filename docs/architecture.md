@@ -1,6 +1,6 @@
 # Architecture
 
-Last revised: 2026-11-16.
+Last revised: 2026-12-08.
 
 How the system is built: its processes, the layers of the backend, the data
 model and the invariants it keeps, the two frontends, and how a request
@@ -43,14 +43,10 @@ travels through them. Related documents:
   - the **management console** (`frontend/management.html`,
     `src/management/`, served under `/management`).
 
-  They share `src/shared/` and are kept apart in three ways:
-  - ESLint forbids either importing the other;
-  - the build emits a module graph that
-    `frontend/scripts/check-bundle-isolation.mjs` checks for leakage in
-    either direction;
-  - console API calls live only in `src/management/api.js`.
-
-  The shop bundle therefore carries none of the console's code.
+  They share `src/shared/`; console API calls live only in
+  `src/management/api.js`. The shop bundle carries none of the console's
+  code, checked in the source and in the build
+  ([Frontend bundle isolation](code-quality.md#frontend-bundle-isolation)).
 - **Database.** PostgreSQL 17 or later, with the `fuzzystrmatch`
   extension, run from the conda environment in development. Alembic
   manages the schema from a squashed baseline (`backend/alembic/`).
@@ -76,33 +72,20 @@ travels through them. Related documents:
   folder they use comes from `backend/app/runtime_settings.py` through
   `ccweb_settings`; none is written into a script.
 - **Scheduled backup.** A daily task (Windows Task Scheduler, or a systemd
-  user timer on Linux) runs `python -m app.backup_run`: export, prove by
-  restoring, then tidy.
+  user timer on Linux) runs `python -m app.backup_run`
+  ([The daily schedule](system-administration.md#the-daily-schedule)).
 
 ## Configuration
 
 There is one source: environment variables and the repository's `.env`,
-read by pydantic settings.
-
-- `backend/app/runtime_settings.py` (`RuntimeFields`) holds what the
-  scripts need too: the database URL and cluster folders, the test
-  database, API and frontend host and port, log and backup folders, and
-  the site's domain and certificate. `python -m app.runtime_settings`
-  prints them for cmd or bash, and renders the deployment templates.
-- `backend/app/config.py` (`Settings`, extending `RuntimeFields`) adds what
-  only the API reads:
-  - the JWT secret (required, at least 32 characters, not a published
-    example);
-  - token lifetimes;
-  - CORS origins;
-  - time zone;
-  - image limits;
-  - the shop gate `SHOP_OPEN`;
-  - the shop's name;
-  - the sales-tax defaults stamped on new purchases.
-- An unknown key in `.env` is an error (`extra="forbid"`), so a misspelt
-  setting is never silently ignored. `.env.example` lists every key, and a
-  test keeps it complete.
+read by pydantic settings. `backend/app/runtime_settings.py`
+(`RuntimeFields`) holds what the scripts need too -- ports, hosts, folders,
+the database URL -- and `python -m app.runtime_settings` prints them for cmd
+or bash and renders the deployment templates. `backend/app/config.py`
+(`Settings`, extending `RuntimeFields`) adds what only the API reads, such
+as the JWT secret. An unknown key is refused (`extra="forbid"`). Every
+setting, its default and when a change is seen are in
+[settings.md](settings.md).
 
 ## Backend layers
 
@@ -129,7 +112,7 @@ and `OptionalUser`.
 | `/images/{sha256}/{kind}` | `images.py` | public: the `thumb` and `web` renditions only, never an original |
 | `/orders` | `orders.py` | a customer places and reads their own orders (another's is 404); managers revise and change status |
 | `/reference` | `reference.py` | the shop's vocabularies readable by anyone; everything else, and every write, manager only |
-| everything else | `inventory`, `acquisitions`, `images` (writes), `image_links`, `friedberg`, `defaults`, `users`, `customers`, `sales_venues`, `metal_prices`, `offers`, `lots`, `auctions`, `labels`, `reports` | manager |
+| everything else | `inventory`, `item_sets`, `acquisitions`, `images` (writes), `image_links`, `friedberg`, `defaults`, `users`, `customers`, `sales_venues`, `metal_prices`, `offers`, `lots`, `auctions`, `labels`, `reports` | manager |
 
 Two helpers keep routers uniform:
 
@@ -142,43 +125,20 @@ Two helpers keep routers uniform:
 
 Every table with a history has exactly one module that changes it, so a
 rule about that table lives in one place. Writers flush and never commit;
-the router commits once.
-
-| Module | Writes |
-|---|---|
-| `lifecycle_writes` | an item's status and storage location, and their history |
-| `offering_writes` | listing status, offer claims, lot release, the shop rule and the lock order |
-| `order_writes` | sales orders and lines (shop, on behalf, platform sales, settlements), stock, item snapshots, cost shares |
-| `sales_writes` | recorded sales' fees and their allocation |
-| `lot_writes` | sales lots while being assembled |
-| `auctions` | auction transitions, custody and settlement |
-| `image_links` | an item's photographs, their order and the one primary |
-| `field_changes` | the item change log (History) |
-| `field_sources` | which fields hold a value a rule filled in |
-
-Two changes are made in a router: a listing's price and wording, by
-`routers/offers.py` directly; and an order's status, by
-`routers/orders.py`, which records the change through `order_writes`.
+the router commits once. Which module writes what is listed under *Single
+writers* in
+[database-design.md](database-design.md#11-constraints-indexes-and-conventions).
 
 ### Command-line passes
 
-A pass is a correction over stored items. Each runs as
-`python -m app.<name>` from `backend/`, and is a dry run unless
-`--commit`. Those that write History require `--by EMAIL`
-(`app/pass_cli.py`). Passes fill blanks. They never overwrite a value a
-person typed, or one marked as held. The passes are:
-`classifier_defaults`, `series_match`, `series_classify`,
-`serial_patterns`, `bullion_weights`, `seller_titles`, `listing_links`,
-`ebay_orders`, `vendor_cleanup`, `photo_import`, `image_sources`,
-`image_enlarge`, `description_review`.
-
-Other command lines:
-
-- `app.seeding` -- load or export the reference data;
-- `app.create_admin` -- the first manager of a new installation;
-- `app.seed` -- a demonstration catalog, refused on a real collection;
-- `app.reports`;
-- the backup tools below.
+A pass is a correction over stored items, run as `python -m app.<name>`
+from `backend/`: a dry run unless `--commit`, with `--by EMAIL` where it
+writes History (`app/pass_cli.py`). Passes fill blanks and never overwrite
+a value a person typed. Each one, and what it fills, is in
+[The passes over stored items](system-administration.md#the-passes-over-stored-items).
+The other command lines are `app.seeding` (reference data),
+`app.create_admin` (the first manager), `app.seed` (a demonstration
+catalog), `app.reports` and the backup tools below.
 
 ### Authentication
 
@@ -187,11 +147,13 @@ Other command lines:
 - **Passwords** are stored as argon2 hashes. A hash is rehashed on sign-in
   when the parameters change. Checking takes constant time whether or not
   the account exists.
-- **Tokens** are HS256 JWTs carrying the account, a type (`access` or
-  `refresh`), and the account's `token_version`. Access tokens last 30
-  minutes, refresh tokens 14 days.
-- **Retiring tokens.** Changing a password or signing out increments
-  `token_version`, which retires every token issued before.
+- **Tokens** are HMAC-signed JWTs (`HS256` by default) carrying the
+  account, a type (`access` or `refresh`), and the account's
+  `token_version`. By default access tokens last 30 minutes, refresh tokens
+  14 days.
+- **Retiring tokens.** Signing out, a password set by a manager, or
+  deactivating the account increments `token_version`, which retires every
+  token issued before.
 - **In the browser.** The pair is kept in `localStorage`, and the access
   token is sent as a bearer header. The shop and console share one
   sign-in, because they share one origin.
@@ -220,27 +182,26 @@ formula.
 
 ### Backups
 
-- `app.workbook_backup` writes the whole database to one workbook, a sheet
-  per table, from a single snapshot. It restores the workbook into an empty
-  migrated database in one transaction.
-- `app.backup_run` exports, restores the export into a scratch database and
-  compares every row of every table, and checks the photograph copy. Only
-  then does it remove older workbooks, photographs nothing names, and the
-  pre-change `pg_dump` files older than the newest release's.
-- `app.backup` copies database to database. `app.media_backup` copies,
-  checks and prunes photograph bytes.
+`app.workbook_backup` writes the whole database to one workbook, a sheet per
+table, from a single snapshot, and restores it into an empty migrated
+database in one transaction. `app.backup_run` exports, proves the export by
+restoring it into a scratch database, checks the photograph copy, and only
+then tidies. `app.backup` copies database to database; `app.media_backup`
+copies, checks and prunes photograph bytes. Which to use when, and how each
+is proved and restored, is in
+[Backing up and restoring](system-administration.md#backing-up-and-restoring).
 
 ## Data model at a glance
 
-79 tables, grouped in `backend/app/models/`:
+82 tables, grouped in `backend/app/models/`:
 
 - **Items** -- `inventory_item`, with exactly one of `coin_detail` or
   `currency_detail` (the kind decides which). Each item has a permanent
   `item_code` (`CC-000123`) from a sequence, and generated `sales_tax` and
   `total_cost`. Lots split into children (`parent_item_id`, `split_at`).
-  Deletion is soft.
+  Notes kept together form an `item_set`. Deletion is soft.
 - **Buying** -- `vendor`, `seller`, `purchase_order`.
-- **Vocabularies** -- 33 classifier tables sharing one shape (`code`,
+- **Vocabularies** -- 34 classifier tables sharing one shape (`code`,
   `label`, `sort_order`, `is_active`), plus aliases and merge records.
 - **Identification** -- grading certificates, errors, attributes, and the
   owner's own Friedberg numbers (never seeded).
@@ -260,23 +221,20 @@ application reads the base tables.
 
 ### Invariants and how they are kept
 
-- **No item is offered twice.** A partial unique index on active offer
-  claims (`uq_offer_claim_active`) holds however an item is offered:
-  alone, in a lot, in the shop, on a platform or in an auction.
-- **Concurrent edits are detected.** Items, platforms, listings, lots,
-  orders and auctions carry a version column. A write naming a stale
-  version is refused with 409 and the current state. Item edits can also
-  send each field's base value, so unrelated concurrent edits merge.
-- **Selling writes lock in one order** -- lots, then items, then listings,
-  each by id -- so they cannot deadlock
+The schema keeps the guarantees, not the callers:
+
+- **No item is offered twice** -- a partial unique index on active offer
+  claims (`uq_offer_claim_active`).
+- **Concurrent edits are detected** -- a version column, and a stale write
+  refused with 409.
+- **Selling writes lock in one order**, so they cannot deadlock
   ([specs/lock-order-design.md](specs/lock-order-design.md)).
-- **Money is exact.** `NUMERIC` in the database, `Decimal` in Python,
-  strings on the wire. Divisions allocate to the penny by largest
-  remainder.
-- **Check constraints** state what must always hold: an order line's share
-  is never negative, a listing offers an item or a lot but not both, fine
-  weight never exceeds gross, and so on. The migration tests compare every
-  one, and every generated column, with the models.
+- **Money is exact** -- `NUMERIC`, `Decimal`, and divisions to the penny.
+- **Check constraints** state what must always hold, and the migration
+  tests compare each with the models.
+
+Each is set out, with the tables it covers, in
+[database-design.md](database-design.md#11-constraints-indexes-and-conventions).
 
 ## Frontend
 
@@ -327,15 +285,9 @@ active listings. At checkout, `POST /api/orders`:
 
 ## Quality
 
-- **Backend tests** (`backend/tests/`, pytest) run against their own
-  database, created and dropped per session. Each test runs inside a
-  transaction that is rolled back. Invariant checks run after every test.
-  Race tests use real threads.
-- **Frontend tests** (`vitest`, beside the source) render components and
-  read real request bodies.
-- **The gate** (`scripts/ccweb_check.*`) runs ruff (format and lint), a
-  guard against leftover mutation scaffolding, mypy, pytest, ESLint,
-  Prettier, vitest and the bundle-isolation check. Every one is at zero
-  ([code-quality.md](code-quality.md)).
-- **SonarQube** can be run locally in containers
-  ([specs/self-hosted-sonarqube-design.md](specs/self-hosted-sonarqube-design.md)).
+One gate (`scripts/ccweb_check.*`) runs formatting, lint, types, the
+backend and frontend tests and the bundle-isolation check, every one at
+zero. What it runs, how the test suites and their databases are built, and
+the few exceptions are in [code-quality.md](code-quality.md). SonarQube can
+also be run locally in containers
+([specs/self-hosted-sonarqube-design.md](specs/self-hosted-sonarqube-design.md)).

@@ -46,7 +46,7 @@ only web-store, fixed-price, active listings.
 | Grouping items for sale | A **sales lot**: a temporary group offered as one thing, which **dissolves back into its items** if it does not sell. |
 | A web-store item sold in person | **An order on the customer's behalf**, from the Sales page. Record sale refuses store listings: it would be a second way to sell a shop item, past the cart and checkout. |
 
-Alternatives rejected, for reasons that still hold:
+Alternatives rejected:
 
 - *Renaming `vendor` to a partner table with both roles.* It renames a table
   used by purchases, receiving, search and tests, for no gain.
@@ -73,8 +73,6 @@ two say nothing about each other. A single item offered at auction is a
 sales lot of one.
 
 ## How things move
-
-Each action, and its effect.
 
 - **Offer** an item or lot (platform, format, price, public text, external
   id).
@@ -239,7 +237,7 @@ only, and never stored on a sale.
 | `is_active` | `GENERATED ALWAYS AS (status = 'active') STORED`, read by `ix_listing_active` and the `public_catalog` view; nothing writes it |
 | `inventory_item_id` / `sales_lot_id` | nullable FKs; `ck_listing_item_xor_lot` requires **exactly one** |
 | `paused_by_listing_id` | FK `listing`: the offer this store listing is paused for, and so which ending resumes it |
-| `external_id`, `external_url` | the platform's id and page. Nothing writes `external_url`: no request field and no pass sets it, so the page shown is always derived from the platform's URL template and `external_id` |
+| `external_id`, `external_url` | the platform's id and page. Nothing writes `external_url`, so the page shown is always derived from the platform's URL template and `external_id` |
 | `price` | for an auction listing, the **starting bid** (0 if none) |
 | `quantity_available` | an offer opens at 1: an item is one record with one cost, and gain reporting counts that cost against every order line's share, so several units of one item would count it several times. Never above 1 on a lot listing (`ck_listing_lot_quantity_one`) |
 | `title`, `description` | the public wording of the offer |
@@ -334,8 +332,9 @@ status alone cannot tell a sale from a withdrawal.
     cost or, when `equal_shares` is asked for, equally.
   - **Every line gets shares, a single-item store sale included.** This
     table is the one permanent answer to "which items did this order
-    carry". `sale_state` and gain reporting (`sl_sales`,
-    `reporting-design.md`) depend on it.
+    carry". `sale_state` and gain reporting
+    ([`sl_sales`](reporting-design.md#selling----what-is-on-offer-and-what-has-sold))
+    depend on it.
 - **Sale snapshots** (`app/sale_snapshot.py`) have two shapes, by
   `snapshot_version`:
 
@@ -644,9 +643,8 @@ Each rule is **one direction only**:
 
 - Importing platform sales reports (the Whatnot CSV, an eBay export) into
   the same order, fee and customer rows.
-- A tax-return form of realized gain. Gain per item is reported by
-  `sl_sales` (specific identification). How fees and shipping are presented
-  on a return is outside it (`reporting-design.md`).
+- A tax-return form of realized gain
+  ([Out of scope](reporting-design.md#out-of-scope) in the reports).
 - Customers registering interest in an item held by an auction; this needs
   email.
 - Pushing listings to platforms through their APIs. Offers record what the

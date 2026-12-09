@@ -79,7 +79,7 @@ where conda
 
 What to do next depends on the answers:
 
-- **It prints a version (`conda 26.5.3`):** Miniforge is installed. Skip the
+- **It prints a version (`conda 26.9.3`, say):** Miniforge is installed. Skip the
   install below, bring conda up to date, and go on to `conda init`. Preview
   the update, then make it:
 
@@ -328,17 +328,9 @@ Every command in this step is safe to run again:
 **How long the server runs.** It runs until you stop it (step 8 does, when
 restoring a collection) or the machine restarts. After a restart, start it
 again with the `start` line above. From the end of step 8 on,
-`.\scripts\ccweb_startup.cmd` starts it.
-
-Do not leave out the `start`. A server started straight from a setup window
-keeps the port when that window closes, but stops answering
-([runtime-operations-windows.md](runtime-operations-windows.md),
-*Troubleshooting*).
-
-A command that needs the database and finds no server answering --
-`alembic`, `app.seeding`, the import -- waits, then fails with
-`connection timeout expired`, for `::1` and `127.0.0.1`. On Windows, that is
-also what a server that is simply not running looks like.
+`.\scripts\ccweb_startup.cmd` starts it. Why the `start` matters, and what
+a server that is not answering looks like, are in
+[Running a service by hand](runtime-operations-windows.md#running-a-service-by-hand).
 
 ## 6. Configure the application
 
@@ -377,14 +369,13 @@ notepad .env
 
 | Setting | What to put there |
 | --- | --- |
-| `JWT_SECRET` | **Required.** The 64 characters from 2, pasted after the `=`. It signs every sign-in, so it is this machine's alone. The API refuses to start without one, with one under 32 characters, or with an example value published in this repository. |
-| `FIRST_ADMIN_PASSWORD` | A password of your own, 12 characters or more, for the administrator `app.seed` makes on a **trial installation** (step 8). `app.create_admin`, which makes a new installation's first manager, takes it too when set, and otherwise asks. Restoring a collection runs neither, so it may stay empty there. |
+| `JWT_SECRET` | **Required.** The 64 characters from 2, pasted after the `=`. It signs every sign-in, so it is this machine's alone. |
+| `FIRST_ADMIN_PASSWORD` | For a **trial installation** (step 8): a password of your own, 12 characters or more, for the administrator `app.seed` makes. Restoring a collection does not read it, so it may stay empty there. |
 | `FIRST_ADMIN_EMAIL` | The trial administrator's sign-in; `admin@example.com` will do. |
 | `DATABASE_URL` | Leave it: it names the `ccwebdb` database and the `devpassword` of step 5. Change it only if step 5 used another password. |
-| `SALES_TAX_RATE`, `SALES_TAX_INCLUDES_SHIPPING` | Your sales tax on purchases as a fraction (`0.0635` is 6.35%), and `true` or `false` for whether shipping is taxed. Unset, there is no tax ([settings.md](settings.md#the-shop-and-purchases)). |
-| `DEFAULT_ITEM_KIND` | `currency` if you mostly buy notes; otherwise leave it ([settings.md](settings.md#the-shop-and-purchases)). |
-| `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS` | Leave them. |
-| Everything commented out (`# CCWEB_API_PORT=8000` and the rest) | Leave it. Each line shows its setting's default, which is what a machine that leaves it out gets. Uncomment one only to change it -- another port, the cluster in another folder (`CCWEB_DB_CLUSTER_DIR`), the backup folder (`CCWEB_BACKUP_DIR`). Every script reads them. |
+| `SALES_TAX_RATE`, `SALES_TAX_INCLUDES_SHIPPING` | Your sales tax on purchases, if any. |
+| `DEFAULT_ITEM_KIND` | `currency` if you mostly buy notes; otherwise leave it. |
+| Everything else | Leave it. A commented-out line shows its setting's default; uncomment one only to change it -- another port, the cluster in another folder (`CCWEB_DB_CLUSTER_DIR`), the backup folder (`CCWEB_BACKUP_DIR`). |
 
 Save the file and close Notepad. Keep the names exactly as the template
 spells them: a misspelt name stops the API from starting, rather than being
@@ -405,9 +396,9 @@ answers `No module named 'app'`. If cmd answers
 `The system cannot find the path specified`, the repository is somewhere
 else on this machine: change the folder in the line.
 
-[settings.md](settings.md) lists every setting: whether it is required, its
-default and the values it takes. It also says which must change before
-anything outside this machine can reach the system.
+[settings.md](settings.md) says what each setting takes -- its default, its
+values, what is refused -- and which must change before anything outside
+this machine can reach the system.
 
 ## 7. Install dependencies
 
@@ -454,18 +445,14 @@ keep it in a folder both machines sync. The example installation does the
 second: its `CCWEB_BACKUP_DIR` is `%USERPROFILE%\OneDrive\coins_backup`,
 which OneDrive keeps on both of its computers.
 
-**On the machine that holds the collection, take a backup.** It writes the
-workbook (`ccwebdb_` followed by the date and time, then `.xlsx`) and
-copies the photographs into `media`. It proves both against the database
-before it says so:
+**On the machine that holds the collection, take a backup**
+([The routine backup](system-administration.md#the-routine-backup)). It
+ends `backup proved, in` and the folder; anything else is a failed backup:
 
 ```console
 cd /d %USERPROFILE%\dev\ccweb
 .\scripts\ccweb_backup.cmd
 ```
-
-It ends `backup proved, in` and the folder. Anything else is a failed
-backup; `logs\backup.log` says why.
 
 **On the new machine**, first make sure of three things:
 
@@ -500,8 +487,9 @@ set "BACKUP=%USERPROFILE%\ccwebdb-backup"
    echo %WORKBOOK%
    ```
 
-   Then, in this same window, restore it as [system-administration.md](system-administration.md#the-workbook-backup)
-   (*The workbook backup*, *Restoring from it*) does:
+   Then, in this same window, restore it as
+   [Restoring from it](system-administration.md#restoring-from-it) (under
+   *The workbook backup*) does:
    - the password it asks for is `devpassword` (step 5);
    - `"%WORKBOOK%"` goes in place of `FILE.xlsx`;
    - leave out its last line, `compare`. It compares with the live
@@ -560,14 +548,13 @@ The restore is then complete.
   else.
 
 The steps by which a backup is made and proved, and the other ways to
-restore, are in [system-administration.md](system-administration.md)
-(*Backing up and restoring*).
+restore, are in
+[Backing up and restoring](system-administration.md#backing-up-and-restoring).
 
 ### A trial installation, with demo data
 
 ```console
-cd /d %USERPROFILE%\dev\ccweb
-cd backend
+cd /d %USERPROFILE%\dev\ccweb\backend
 uv run alembic upgrade head
 uv run python -m app.seeding load
 uv run python -m app.seed
@@ -599,8 +586,8 @@ reference*). Sign in to the management console with a manager account:
 - on a trial installation, the administrator from `.env`;
 - on a restored one, an account from the backup.
 
-Vite proxies `/api` to port 8000, so the browser talks to one origin, and
-CORS is not involved during development.
+Vite proxies `/api` to the API (`CCWEB_API_PORT`, 8000 by default), so the
+browser talks to one origin, and CORS is not involved during development.
 
 To use the console from another machine on the same network, start with
 `.\scripts\ccweb_startup.cmd /lan`.
@@ -624,8 +611,7 @@ The Python suite creates `ccwebdb_test`, builds the schema, runs each test
 in a rolled-back transaction, and drops the database afterwards. Point it
 elsewhere with `TEST_DATABASE_URL`. A computer without the collection's
 database running can test on a cluster of its own (`ccweb_testdb.cmd`,
-[runtime-operations-windows.md](runtime-operations-windows.md), *A cluster
-for the tests*).
+[A cluster for the tests](runtime-operations-windows.md#a-cluster-for-the-tests)).
 
 The gate runs the suite in parallel, each worker on a database of its own
 (`ccwebdb_gw0_test` and on). **Never run two pytest sessions, or two gates,
@@ -668,10 +654,8 @@ word is no protection: `package` is a real, long-dead package on PyPI, and
   new file under `backend\alembic\versions`, to be read and corrected before it
   is committed.
 
-A migration reaches the live database only through the release procedure
-in [system-administration.md](system-administration.md) (*Applying a schema
-release*): verified `pg_dump`, rehearsal on the restore, then
-`alembic upgrade head` and `app.seeding load` with the servers stopped.
+A migration reaches the live database only through
+[Applying a schema release](system-administration.md#applying-a-schema-release).
 Never `alembic upgrade` `ccwebdb` casually.
 
 ---

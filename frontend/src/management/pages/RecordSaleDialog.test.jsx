@@ -232,7 +232,8 @@ describe('RecordSaleDialog', () => {
 
   it('names a lot by the lot, not by a null item code', async () => {
     // The Listings page offers "Record sale..." on any active row that is
-    // not the shop's own, and a lot listing on eBay is one. It has no item
+    // neither the shop's own nor in an auction, and a lot listing on eBay is
+    // one. It has no item
     // code, so this window -- the one that enters the money -- must name the
     // lot.
     renderDialog({

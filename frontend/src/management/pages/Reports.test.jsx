@@ -605,7 +605,7 @@ describe('Reports page', () => {
 
     const link = await screen.findByRole('link', { name: 'Abbott' })
     expect(link).toHaveAttribute('href', '/receiving?order=20')
-    // The first cell is plain text now: one link per row, on the named cell.
+    // The first cell stays plain text: one link per row, on the named cell.
     expect(screen.queryByRole('link', { name: 'Order-0020' })).not.toBeInTheDocument()
   })
 

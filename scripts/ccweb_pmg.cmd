@@ -8,6 +8,7 @@ rem
 rem    .\scripts\ccweb_pmg.cmd urls INVOICE           the pages to open
 rem    .\scripts\ccweb_pmg.cmd console EXPORT         the browser console script
 rem    .\scripts\ccweb_pmg.cmd worksheet EXPORT       the worksheet to fill in
+rem    .\scripts\ccweb_pmg.cmd sellers EXPORT         the order-page seller scripts
 rem    .\scripts\ccweb_pmg.cmd build EXPORT [opts]    the results workbook
 rem
 rem  EXPORT is PMG's InvoiceDetailReport-INVOICE.csv; the other files are

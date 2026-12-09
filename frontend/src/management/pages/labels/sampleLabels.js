@@ -17,7 +17,7 @@ import { barLine } from './layout'
 /** The number the first cell's sample carries. */
 export const FIRST_SAMPLE_NUMBER = 900001
 
-/** Lines after the number, as each sheet's real labels print them. */
+/** A sample's lines, its number among them, as each sheet's real labels print them. */
 const SAMPLE_LINES = {
   SL597: (number) => [number, '1964 D', '40% Silver'],
   SL564: (number) => [
@@ -36,8 +36,9 @@ const isColor = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(v
  * them: `metals`, one entry per color and pattern with the names of the
  * metals that carry it ("Silver, 40% Silver"; a striped one has `pattern`),
  * and `costs`, one per bracket, cheapest
- * first. Retired values and values with no color are left out; either
- * vocabulary not yet loaded gives an empty list.
+ * first. Values with no color are left out (retired ones never arrive:
+ * `useReference` leaves them out); either vocabulary not yet loaded gives
+ * an empty list.
  */
 export function barPalette(metals, bands) {
   const byColor = new Map()

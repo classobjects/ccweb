@@ -6,8 +6,9 @@ import { useState } from 'react'
 import { api } from '../../api'
 import ConfirmDialog from '../../ConfirmDialog'
 
-//: Past this many matches, the button asks first: emptying a batch filled by
-//: mistake takes a Remove per item.
+//: Past this many matches, the button asks first: an add this large made by
+//: mistake is undone only by a Remove per item, or by emptying the whole
+//: batch, what was in it before included.
 const ASK_ABOVE = 200
 
 /** "1 item" or "N items", the number grouped. */

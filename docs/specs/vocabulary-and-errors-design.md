@@ -29,7 +29,8 @@ The shop's filters read the same ordered vocabularies.
   (`backend/app/routers/reference.py`), whose order is their meaning:
   - a **scale**: `grade` (70, 69+, 69, ...) and `denomination` (face value
     ascending, coins then notes, so once filtered by kind a note's
-    denominations read 3 cents -> $10000);
+    denominations read 3 cents -> $10000), and `label_cost_band` (a holder
+    label's cost brackets, cheapest first);
   - a **lifecycle**: `item_status`, `disposition`, `sales_order_status`,
     `shipment_status`;
   - a **curated sequence**: `item_kind` (by how often each kind occurs, so
@@ -132,8 +133,9 @@ fact.
 - `COIN_ONLY_FIELDS` (strike type, metal, mint, bullion form, set form,
   variety, fineness, the gross and fine weight and the weight as written,
   and the years -- a note's year is its series year),
-  `CURRENCY_ONLY_FIELDS` (face and back plate, printing location, note class,
-  seal color, Fed district, signature combination) and
+  `CURRENCY_ONLY_FIELDS` (face and back plate, printing location, coolness
+  index, star run size, note class, seal color, Fed district, signature
+  combination) and
   `fieldFitsKind(field, itemKind)`, which answers true for a field in neither
   set.
 - `gradeFitsKind(grade, itemKind)` -- a note is offered only the note grade
@@ -177,7 +179,7 @@ server says the vocabulary needs. `GET /api/reference/{table}` carries:
 
 `POST /api/reference/{table}` takes `label`, optional `code`, optional
 `sort_order` (asked for only where the vocabulary is sequenced; 500 when
-absent) and `extra`, keyed by field `name`:
+left out) and `extra`, keyed by field `name`:
 
 - A column that refers to another vocabulary is sent as that value's code
   under the column's name less `_id` (`currency: "USD"`), the form the value
@@ -218,7 +220,8 @@ values, or when an add-by-label form cannot describe them:
   mint and denomination (`FIXED_VOCABULARIES` in `ItemEditForm.jsx`), the
   kind, and the note's class, seal, signatures and Reserve Bank
   (`NoteFields.jsx`);
-- the new-item form on a purchase (`entry/AddItem.jsx`): kind;
+- the new-item form on a purchase (`entry/AddItem.jsx`): kind and storage
+  form;
 - Receiving's Identify: denomination.
 
 A denomination is a face value with a currency and a side, which a label

@@ -1153,7 +1153,7 @@ def test_a_facet_goes_on_offering_the_values_its_own_filter_excludes(
     # The year filter narrows it (one returned coin is from 1881); the status
     # filter does not.
     assert statuses == {"received": 2, "returned": 1}
-    # Another facet is counted under the status filter as before.
+    # Every other facet is still counted under the status filter.
     assert sum(f["count"] for f in body["facets"]["item_kind"]) == 2
 
 

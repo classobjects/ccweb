@@ -172,6 +172,8 @@ The report prints:
 
 Run order: `series_match`, then `classifier_defaults` (which decides a note's
 class, the evidence for the Series 1929 designs), then `series_classify`.
+Run `classifier_defaults` again afterwards when `series_classify` assigned a
+series to a coin, whose composition may follow from it.
 
 **Boundary years** make up most of the review list:
 
@@ -224,9 +226,9 @@ several faces or would swamp the pass:
   designs of their own -- Liberty Head (Type 1), Indian Princess Small Head
   (Type 2) and Indian Princess Large Head (Type 3). **Gold Dollar** is one
   whose type is not known.
-- All four gold dollar designs have the same composition row, 25.8 grains of
-  90% gold. So a gold dollar of any of them is gold, though the Seated
-  Liberty dollar shares its years.
+- Each of the four gold dollar designs has a composition row of its own,
+  all 25.8 grains of 90% gold. So a gold dollar of any of them is gold,
+  though the Seated Liberty dollar shares its years.
 
 The designs before the Seated Liberty coinage, by denomination:
 

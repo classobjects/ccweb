@@ -6,12 +6,12 @@
 The sole writer of `item_field_change`. The item edit, bulk edit, the
 errors endpoint, delete (`deleted_at`), detach (`parent_item_id`), a note's
 Friedberg number attached or taken off (`routers.friedberg`), a split
-(`split_at` on the lot, `app.splitting`), a vocabulary merge
-(`app.reference_merge`) and the passes run under a named person
-(`app.ebay_orders`, `app.listing_links`, `app.bullion_weights`,
-`app.seller_titles`) call `record` with the item's values before and after,
-and one row is written per field whose value actually moved -- a field sent
-unchanged leaves no trace.
+(`split_at` on the lot, `app.splitting`), a currency set joined, left or
+priced (`routers.item_sets`), a vocabulary merge (`app.reference_merge`) and
+the passes run under a named person (`app.ebay_orders`, `app.listing_links`,
+`app.bullion_weights`, `app.seller_titles`, `app.description_review`) call
+`record` with the item's values before and after, and one row is written per
+field whose value actually moved -- a field sent unchanged leaves no trace.
 `latest` answers the item editor's question when it warns about a field
 changed elsewhere: who, and when.
 """

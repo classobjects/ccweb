@@ -6,8 +6,9 @@ setlocal EnableExtensions EnableDelayedExpansion
 rem ---------------------------------------------------------------------------
 rem  ccweb_pgadmin.cmd - browse the database in a web browser.
 rem
-rem  Starts pgAdmin 4 on http://127.0.0.1:5050 and opens it. The ccwebdb
-rem  connection is already registered, so it is two clicks to the tables.
+rem  Starts pgAdmin 4 on 127.0.0.1:CCWEB_PGADMIN_PORT (default 5050) and
+rem  opens it. The ccwebdb connection is already registered, so it is two
+rem  clicks to the tables.
 rem
 rem  pgAdmin is NOT a project dependency. It lives in its own uv tool
 rem  environment outside the repo, so it never appears in uv.lock and never

@@ -31,9 +31,9 @@ browser --https:443--> Caddy --+-- /api/...   --> uvicorn CCWEB_API_HOST:CCWEB_A
 ```
 
 Caddy is the only thing that listens to the outside. It is installed from
-its own apt repository. The API listens on `CCWEB_API_HOST` (`127.0.0.1`)
-only. Each server runs as the account that owns the repository, from the
-conda environment.
+its own apt repository and runs as its own account, `caddy`. The API listens
+on `CCWEB_API_HOST` (`127.0.0.1`) only. The API and PostgreSQL run as the
+account that owns the repository, from the conda environment.
 
 ## 1. The certificate
 
@@ -70,20 +70,10 @@ every certificate and key file out of the repository.
 
 ### No certificate to buy
 
-A bought certificate is optional, as on Windows
-([deployment-windows.md](deployment-windows.md), *No certificate to buy*).
-To go without one:
-
-1. Leave `CCWEB_TLS_CERT` and `CCWEB_TLS_KEY` both empty in `.env`.
-2. Leave `VITE_DIGICERT_SEAL_ID` unset, since such a certificate has no
-   seal.
-
-The Caddyfile rendered in step 7 then has no `tls` line. Caddy obtains a
-free certificate for the domain and its `www.` name when it starts, and
-renews it itself. The rest of step 1 is then not needed.
-
-Before Caddy can get a certificate, the DNS records must point at the
-server, and ports 80 and 443 must reach it (step 8).
+A bought certificate is optional, exactly as
+[No certificate to buy](deployment-windows.md#no-certificate-to-buy) says
+for Windows: leave `CCWEB_TLS_CERT`, `CCWEB_TLS_KEY` and
+`VITE_DIGICERT_SEAL_ID` empty, and the rest of step 1 is not needed.
 
 ## 2. Install the system
 
@@ -110,7 +100,8 @@ sudo systemctl enable --now ccwebdb-postgres
 ```
 
 Check it: `systemctl status ccwebdb-postgres` says `active (running)`, and
-`pg_isready -h localhost -p 5432` says `accepting connections`.
+`pg_isready -h localhost -p 5432` says `accepting connections` (5432 is the
+default; use `DATABASE_URL`'s port if it names another).
 
 - **The unit runs `pg_ctl` from the conda environment by its full path.**
   Re-creating the environment needs the unit rendered and installed again.
@@ -172,11 +163,17 @@ cd ~/dev/ccweb/backend
 uv run python -m app.media_backup check MEDIA_FOLDER
 ```
 
+A restored database holds its own accounts. Change any still on a
+development or published password (`adminpassword`) before the site is
+reachable, as
+[deployment-windows.md](deployment-windows.md#4-settings-for-the-server),
+step 4, says.
+
 ## 4. Settings for the server
 
 The server's `.env` takes the settings in
-[deployment-windows.md](deployment-windows.md), step 4, with Linux values
-for the paths. The example's:
+[deployment-windows.md](deployment-windows.md#4-settings-for-the-server),
+step 4, with Linux values for the paths. The example's:
 
 | Setting | On the server |
 |---|---|
@@ -187,8 +184,9 @@ for the paths. The example's:
 | `CCWEB_BACKUP_DIR` | a folder that leaves the machine: a mounted network share, or one a sync client carries off |
 | `TIME_ZONE` | the business's zone (`America/New_York`) when the server's clock runs on UTC, as most servers' do |
 
-Then change both database passwords, as that step says. The commands are
-the same in bash. Start from the repository:
+Then change both database passwords, as
+[The database passwords](deployment-windows.md#the-database-passwords)
+says. The commands are the same in bash. Start from the repository:
 
 ```console
 cd ~/dev/ccweb
@@ -352,20 +350,15 @@ Do not open the API's port or PostgreSQL's.
 
 ## 9. Check it
 
-Run the checks of [deployment-windows.md](deployment-windows.md), step 9,
-with your domain, `CCWEB_SITE_DOMAIN`, in place of `YOUR_DOMAIN`:
+Run these with your domain, `CCWEB_SITE_DOMAIN`, in place of
+`YOUR_DOMAIN`, and expect the answers, and make the browser checks, that
+[deployment-windows.md](deployment-windows.md#9-check-it), step 9, lists:
 
 ```console
 curl -sI https://YOUR_DOMAIN/
 curl -s https://YOUR_DOMAIN/api/shop
 curl -sI http://YOUR_DOMAIN/
 ```
-
-The answers are the ones step 9 there expects:
-
-1. `200`;
-2. `{"open":false}` until `SHOP_OPEN` is `true`;
-3. a redirect to `https://`.
 
 ## Keeping it running
 
@@ -383,33 +376,33 @@ sudo systemctl start ccwebdb-postgres ccwebdb-api caddy
 
 All three start with the machine. `systemctl status` names each one's
 state. `journalctl -u ccwebdb-api` (or `-u ccwebdb-postgres`, `-u caddy`)
-shows its log.
+shows its log; the daily backup writes `backup.log` in the log folder.
 
 - **The certificate.** One that Caddy obtained itself, Caddy also renews.
-  For a bought one: renew it as the Windows guide says, replace the files
-  in `/etc/caddy/certs` as in step 1, and run `sudo systemctl reload caddy`.
+  For a bought one: renew it as
+  [deployment-windows.md](deployment-windows.md#keeping-it-running) says,
+  replace the files in `/etc/caddy/certs` as in step 1, and run
+  `sudo systemctl reload caddy`.
 - **An update.** In this order:
   1. `git pull`, then `uv sync`.
-  2. When the update brings a migration, a schema release as in
-     [system-administration.md](system-administration.md) (*Applying a
-     schema release*).
+  2. When the update brings a migration, apply it as
+     [Applying a schema release](system-administration.md#applying-a-schema-release)
+     says.
   3. `npm ci` and `npm run build` in `frontend`, then the copy of step 5.
   4. `sudo systemctl restart ccwebdb-api`.
 
   A pull does not update the installed units or `/etc/caddy/Caddyfile`.
   When an update changes `deploy/`, render and install them again as in
   steps 2, 6 and 7.
-- **Backups.** Run this once, as the system's owner:
+- **Backups.** Schedule the daily backup once, as the system's owner, as
+  [The daily schedule](system-administration.md#the-daily-schedule)
+  describes:
 
   ```console
   cd ~/dev/ccweb
   ./scripts/ccweb_backup.sh --schedule
   ```
 
-  It installs a systemd user timer that runs the backup every day at
-  `CCWEB_BACKUP_TIME`, into `CCWEB_BACKUP_DIR`. The timer runs whether or
-  not anyone is signed in, provided `loginctl enable-linger` succeeds; the
-  script runs that command itself. If it prints a `WARNING` instead, the
-  timer runs only while the account is signed in
-  ([system-administration.md](system-administration.md), *Backing up and
-  restoring*). `./scripts/ccweb_backup.sh --scheduled` shows the timer.
+  If it prints a `WARNING` that lingering could not be turned on
+  (`loginctl enable-linger`), the timer runs only while the account is
+  signed in.

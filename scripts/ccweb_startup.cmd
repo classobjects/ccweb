@@ -23,8 +23,8 @@ rem  Vite's /api proxy. Other machines also need the firewall rule printed at
 rem  the end. Vite's dev server is for a home network, never the internet.
 rem
 rem  PIDs are written to .runtime\ccweb.pids for ccweb_shutdown.cmd.
-rem  Logs go to %CCWEB_LOG_DIR% (default .\logs), three files per type of
-rem  at most 1 GB each; logs\README.md lists the files and the settings.
+rem  Logs go to %CCWEB_LOG_DIR% (default .\logs), by default three files per
+rem  type of at most 1 GB each; logs\README.md lists the files and the settings.
 rem  Safe to re-run: anything already listening is left alone. A listener on
 rem  the API's port counts as the API only if /health answers {"status":"ok"};
 rem  otherwise the port is reported as taken and the exit code is 1.
@@ -136,7 +136,7 @@ if defined BPID (
     rem  The pipe is inside the quoted part, so the new console runs it.
     start "ccweb-backend" /MIN /D "%REPO%\backend" cmd /c ""%ENVDIR%\python.exe" -m uvicorn app.main:app --host %BHOST% --port %BPORT% 2>&1 | "%ENVDIR%\python.exe" "%LOGPIPE%" "%LOGS%\backend.log""
     rem  A held port is not an answer: a backend that binds and then hangs
-    rem  holds 8000 exactly as a healthy one does.
+    rem  holds its port exactly as a healthy one does.
     call "%~dp0ccweb_wait.cmd" url "http://%BHOST%:%BPORT%/health" 60
     if errorlevel 1 (
         echo       FAILED - /health did not answer - see !LOGS!\backend.log

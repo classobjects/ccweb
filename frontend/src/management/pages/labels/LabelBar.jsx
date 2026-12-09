@@ -7,9 +7,10 @@
  * of one piece below (holder-labels-design.md, "The color bar").
  *
  * `bar` is `splitBar`'s: each color a `#rrggbb` or null for a block left
- * blank; `metalPattern` `'striped'` lays white diagonal lines over the metal's
- * color, to tell it from a solid metal of the same color. A filled block has a thin outline, so a white one (clad, nickel)
- * shows on white stock; a blank block is not drawn, and keeps its place, so
+ * blank; its `metalPattern` `'striped'` lays white diagonal lines over the
+ * metal's color, to tell it from a solid metal of the same color. A filled
+ * block has a thin outline, so a white one (clad, nickel) shows on white
+ * stock; a blank block is not drawn, and keeps its place, so
  * a block's place still says which it is. `title` names the colors where the
  * bar is shown on the screen rather than printed.
  */

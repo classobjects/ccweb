@@ -43,17 +43,20 @@ kind `currency`.
 
 ### Storage
 
-A new table, `item_set`: `id`, `set_form_id` (a currency form, required),
-`name`, `notes`, `created_at`. A note belongs to at most one set through
-`inventory_item.item_set_id` (nullable, `ON DELETE SET NULL`, indexed).
+Table `item_set` (`ItemSet` in `app/models/core.py`): `id`, `set_form_id` (a
+currency form, required), `name`, `notes`, `created_at`, `updated_at`. A note
+belongs to at most one set through `inventory_item.item_set_id` (nullable,
+`ON DELETE SET NULL`, indexed).
 
 Because the set holds nothing of its own (no cost, no purchase, no status),
-no count, total or report changes: the notes are the held items, as they were.
+no count, total or report reads it: the notes are the held items.
 
 ### Set forms by kind
 
-`set_form` gains `for_kind`, `coin` or `currency`. The five existing forms are
-`coin`; three `currency` forms are added:
+`set_form.for_kind` is `coin` or `currency` (checked by
+`ck_set_form_for_kind`). The five coin forms (mint set, proof set, silver
+proof set, prestige set, coin set) are `coin`; three are `currency`
+(`backend/data/reference/classification.json`):
 
 | Code | Label | Meaning |
 |---|---|---|
@@ -65,12 +68,13 @@ An item of kind Set is offered only the `coin` forms; a currency set only the
 `currency` forms. These forms describe facts, not a publisher's arrangement,
 so `docs/reference-data.md` allows them.
 
-### API (`/api/item-sets`, admin only)
+### API (`app/routers/item_sets.py`, admin only)
 
 | Route | Does |
 |---|---|
 | `GET /api/inventory/{item_id}/item-set` | the note's set with its notes, or null |
 | `POST /api/inventory/{item_id}/item-set/join` | put the note in the set of the note with this item code |
+| `GET /api/item-sets/{id}` | one set with its notes |
 | `POST /api/item-sets` | make a set: form, optional name, two or more notes |
 | `PATCH /api/item-sets/{id}` | change form, name or notes |
 | `POST /api/item-sets/{id}/members` | add notes |
@@ -80,8 +84,8 @@ so `docs/reference-data.md` allows them.
 
 Notes are named by id or by item code, as a person types them (any case,
 spaces trimmed). A member must be a live `currency` item in no other set;
-anything else is refused with a message naming the item. Joining and leaving are logged in
-the item's change log as `item_set`.
+anything else is refused with a message naming the item. Joining and leaving
+are logged in the item's change log as `item_set`.
 
 ### Sharing a price
 
@@ -96,30 +100,19 @@ reconciles to the cent. Each changed cost is logged as an ordinary edit.
 
 ### The editor
 
-A saved note's editor shows a **Set** panel:
+A saved note's editor shows a **Set** panel (`ItemSetPanel.jsx`). Its changes
+save at once through the set API, not with the editor's Save.
 
-- Not in a set: **Put in a set**: start a new set (form, optional name, more
-  notes by item code) or join the set of another note, by its item code.
-- In a set: the form and name, every note in it (item code, serial, district
-  or facility, cost) each opening that note, **Share price**, and **Leave
-  set**.
+- Not in a set: **Start a** *form* **with notes** *item codes* (**Start
+  set**), or **join the set of** another note by its item code (**Join**).
+- In a set: the form and name, and every note in it (item code, serial,
+  district or facility, cost, order), each opening that note; **Add notes**
+  by item code; **Leave set**; and one **Share price** button for each
+  purchase holding two or more of its notes.
 
-**Share price** opens a dialog per purchase: each note's cost, prefilled with
-an even share, editable, with the running total against what it must equal.
+**Share price** shows that purchase's notes, each cost prefilled with an
+even share and editable, and refuses to save until the shares add up to
+what the notes cost together. The editor re-reads the note afterwards,
+since its own cost may have moved.
 
-## Migration
-
-One Alembic revision: `set_form.for_kind` (not null, default `coin`, checked
-to `coin` or `currency`), the three new rows, the `item_set` table and
-`inventory_item.item_set_id`. Existing data needs nothing.
-
-## Testing
-
-- Making, joining, leaving and deleting a set, and each refusal: a coin, a
-  deleted item, a note already in another set, a coin form.
-- Sharing a price keeps the notes' combined cost and shipping to the cent,
-  refuses notes on different purchases, and logs each change.
-- Counts and totals of a purchase are the same before and after its notes are
-  grouped.
-- An item of kind Set is offered only coin forms.
-- Backup and restore keep the set and its links.
+Tests: `backend/tests/test_item_sets.py` and `ItemSetPanel.test.jsx`.

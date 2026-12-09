@@ -16,9 +16,9 @@ comes back as one list per sheet product, so a batch of coins and notes is
 two runs, each in item-number order.
 
 **Recording is not editing.** Joining or leaving the batch, being printed,
-applied or returned write through `labels.write_quietly`: the item's version and
-last-changed time stay as they were, so a form open on the item still
-saves.
+applied or set aside unused write through `labels.write_quietly`: the item's
+version and last-changed time stay as they were, so a form open on the item
+still saves.
 
 **The printer correction** is one for the installation
 (`LabelPrinterCorrection`): read and set here, applied by the console as

@@ -170,7 +170,7 @@ item can appear in. `mixed_marker` is separate from `no_grade` because it
 means "known to vary": the row stands for several different coins, and the
 remedy is to split the lot, not fill the field.
 
-Four structural filters join them:
+Five structural filters join them:
 
 - `missing=<field>` -- the field is empty, only for the kinds it applies to
   (`inventory_search.MISSING_FIELDS`: year, denomination, grade, country,
@@ -191,7 +191,11 @@ A filter is never silently ignored.
 
 ### Sorting
 
-`sort=<column>` sorts; `desc=true` reverses it. The default is the item code.
+`sort=<column>` sorts; `desc=true` reverses it. The API's default is the
+item code, ascending. The console's Coins and Currency pages, with no sort in
+the address, ask for the newest first (item code, descending:
+`NEWEST_FIRST` in `useInventorySearch.js`), without writing it into the
+address.
 
 - Every column either table shows is one to sort by. Each page carries
   `sortable`, the names the view accepts (`ViewSpec.sortable`). The table
@@ -257,6 +261,8 @@ InventoryTable.jsx      rows, sorting, selection
 FilterPanel.jsx         text, facet selects, issue checks, missing= and item_codes= chips
 missingFields.js        the missing= fields as a person reads them
 specs.js                coin and currency column and filter specifications
+OtherViewMatches.jsx    the other view's matches for the same search
+AddMatchesToLabelBatch.jsx  every match, on every page, into the label batch
 BulkEditBar.jsx         appears with a selection
 ReviewPane.jsx          one item at a time, previous/next
 ItemEditDialog.jsx      the editor, opened over the results
@@ -264,11 +270,15 @@ ItemEditForm.jsx        fields, lot claims, suggested marks
 kindChange.js           what a change of kind empties
 NoteFields.jsx          a note's own classifiers and printing facts
 SerialPair.jsx          the star note of a serial already held, or its plain twin
+SerialZipCodes.jsx      the ZIP codes a serial starts or ends with (serialZipWords.js)
+ItemSetPanel.jsx        a note's currency set
 AttributesField.jsx     the item's attributes, with where each was read
+ruleAttributes.js       the attributes as the rules leave them, and as Save sends them
 ErrorsPanel.jsx         mint and printing errors
 FriedbergPanel.jsx      the note's Friedberg number
 PhotosPanel.jsx         the item's photographs
 SplitDialog.jsx         splitting a lot
+MovePurchaseDialog.jsx  moving an item to the purchase it belongs on
 OffersPanel.jsx         the item's offers
 OfferDialog.jsx         offering items, or a lot, for sale
 useLinkedItem.js        the item an address or a report row names by its code
@@ -308,6 +318,7 @@ is a publisher's arrangement (`docs/reference-data.md`).
 | `GET /api/friedberg` | searches the catalog by what is visible on a note |
 | `POST /api/friedberg` | records a number |
 | `GET /api/friedberg/signatures` | the signature pairs a note of the given series can carry, from `note_issue` facts |
+| `GET /api/friedberg/mule` | whether a note with the facts typed is a mule, by its series and back plate (`app.mule_rules`) |
 | `GET /api/friedberg/catalog` | every row with how many notes hold it (the Lists page) |
 | `PATCH` / `DELETE /api/friedberg/{id}` | corrects a row, or deletes one no note holds |
 | `POST` / `DELETE /api/inventory/{id}/friedberg` | attaches a number to a note, or clears it |
@@ -327,6 +338,39 @@ half-known type is still found, but a row that knows nothing matches nothing.
 - in Receiving, where a chosen number is attached at once;
 - in the item editor, where it is held until the editor's Save (its buttons
   there say **Use as proposed** and **Use as confirmed**).
+
+What it offers:
+
+- **A match in the owner's catalog** has one **Use** button. It is attached
+  as confirmed when the catalog row was confirmed before (it is verified),
+  and as proposed when it never was.
+- **A number not in the catalog** -- typed, or pasted from the web search
+  that a miss opens -- is saved with **Save as proposed** or **Save as
+  confirmed**. It can be saved only once it is in a Friedberg number's form
+  (`list-maintenance-design.md`).
+- **A number typed that is in the catalog but was not listed** (no search
+  run, or a search narrowed by another field) is that row. The server refuses
+  to record it again and names the row, and the lookup attaches it as the
+  Save button said.
+- **A number whose type is already recorded under another number** is
+  refused with that row named. **Correct 9907- to 9907-L** renames the
+  recorded row and uses it.
+
+What narrows the search, besides the facts typed:
+
+- **District.** The note's district: the one it records, else, for a Federal
+  Reserve Note, the one its serial names (`serialDistrict`: the letter next
+  to the digits, read even from a serial a digit short or long). Only that
+  district's numbers are offered.
+- **Star note.** The field is filled from the serial (`serialStar`): a serial
+  with a star is one, any other serial is not, and no serial leaves it not
+  known. So a note is offered only `3007-B` or only `3007-B*`. The field is
+  not recorded with a new number. In the item editor the lookup reads the
+  serial as the form shows it, saved or not.
+- **Mule.** The field works the same way. It is Yes when the note carries the
+  Mule attribute, and otherwise what its series and back plate say where a
+  plate rule speaks (`mule_by_plates`, `app/mule_rules.py`). Yes offers only
+  mules; No leaves them out; Not known offers both.
 
 Both also show a **Fr. number** box without the lookup, for a number already
 known -- read off a graded note's holder. Typed and saved, it is handled
@@ -348,7 +392,8 @@ are given.
 A note in a PMG holder with a certificate number also has **PMG cert**,
 beside the Look up button and beside the Fr. number box alike. It opens PMG's
 page for its certificate and grade
-(`pmgnotes.com/certlookup/NNNNNNN-NNN/GRADE/`).
+(`pmgnotes.com/certlookup/NNNNNNN-NNN/GRADE/`) beside the form. Nothing is
+read from it.
 
 The owner reads the answer and types the number in. A search finishing,
 **Search the web** and **PMG cert** each leave the cursor in the Fr. number

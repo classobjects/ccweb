@@ -326,7 +326,8 @@ class Listing(VersionedMixin, TimestampMixin, Base):
         foreign_keys=lambda: [Listing.paused_by_listing_id],
     )
     #: The auction lot this listing is, if any (`uq_auction_lot_listing_id`).
-    #: Read-only: `app.auctions` alone writes `auction_lot`.
+    #: Read-only: `app.auctions` adds and removes `auction_lot` rows, and
+    #: `routers.auctions` edits a lot's number and reserve.
     auction_lot: Mapped[AuctionLot | None] = relationship(viewonly=True)
 
     __table_args__ = (

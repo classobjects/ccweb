@@ -2,8 +2,9 @@
 
 *2026-11-12. The labels spec: what the console does.*
 
-Four pieces and a review of the existing records. Each piece is useful on
-its own; each later one uses what the earlier ones record.
+Four pieces, and the passes that bring the existing records up to date.
+Each piece is useful on its own; each later one uses what the earlier ones
+record.
 
 1. **A description written on save** when the item has none.
 2. **Serial patterns derived on save**, with Ladder split into three, and
@@ -12,14 +13,15 @@ its own; each later one uses what the earlier ones record.
    fields for what the owner reads there.
 4. **Printed labels** for coin flips, currency holders and sets, with a
    print batch.
-5. **A review of the existing records**: serial attributes and
-   descriptions brought up to date.
+5. **Reviewing the existing records**: serial attributes and descriptions
+   brought up to date.
 
 ## Why
 
 The owner is re-holdering the collection and wants every holder labeled in
-print rather than by hand. On hand: about 4,500 coins in flips, 1,370 notes
-and 775 sets.
+print rather than by hand. On hand: about 4,500 coins in flips (at most 29
+sheets of SL597), 1,370 notes and 775 sets (at most 21 sheets of SL564);
+fewer once items already sold are left out.
 
 A label must say what the piece is at a glance:
 
@@ -53,7 +55,6 @@ that, a sheet at a time as items arrive or change, without:
 
 - Barcodes or QR codes: they do not fit the coin label. None on any label.
 - The 4" x 6" label printer.
-- Labels for bullion, medals, tokens, "other" and "unknown" items.
 - Fetching anything from mycurrencycollection.com.
 
 **Anti-goals** -- a build that does these has failed even if it works:
@@ -78,7 +79,8 @@ uses it.
 **The rule.** On the item editor's saves -- `POST /api/inventory` and `PATCH
 /api/inventory/{id}` -- the description the item would be left with may be
 empty or only whitespace. Then the save stores `suggested_description` of the
-item as saved, in the same transaction.
+item as saved, in the same transaction (`_fill_blank_description`, called
+after `refresh_items`).
 
 - It applies to every item kind.
 - A description the owner typed is never touched.
@@ -95,21 +97,18 @@ item as saved, in the same transaction.
 
 `app/serial_patterns.py` derives Star, Solid, Binary, Trinary, Radar,
 Super Radar, Repeater, Super Repeater, Bookends, Flipper, Rotator, Double
-Quad, Ladder, Quad, 5 to 7 in a row, 5 and 6 of a Kind, Birthday, Low
-Serial, High Serial and Fancy Serial from a note's serial. Each is a derived link (`derived_by`
+Quad, Ladder, Scattered and Partial Ladder, Quad, 5 to 7 in a row, 5 and 6
+of a Kind, Birthday, Low Serial, High Serial and Fancy Serial from a note's
+serial, and Duplicate Serial (below). Each is a derived link (`derived_by`
 `serial_pattern`), which a person may remove and which then stays removed.
+The same module derives ZIP Code and District ZIP.
 
-**On every save.** Every save of an item -- the editor's, bulk edit, item
-creation -- derives its designations in the save's own transaction
-(`serial_patterns.derive`, called from `classifier_defaults.refresh_items`).
-
-- It runs after the note's class is filled, so Duplicate Serial reads a note
-  type the same save set.
-- It takes back what it added and the note no longer earns.
-- It leaves alone what a person set or removed.
-
-For the records already stored, the same rules run by hand over every note:
-`python -m app.serial_patterns`, then `--commit` (section 5).
+Every save of an item derives them in the save's own transaction, taking
+back what the note no longer earns, and a batch pass runs the same rules
+over the records already stored (section 5). How and when they are derived,
+and the eight-digit rule, are in
+[Item attributes](item-attributes-design.md#2-item-attributes), under
+*Derived links*. The definitions below are those the labels print.
 
 **Ladder is three attributes.** The owner's definitions, checked against the
 Banknote Serial Checker guide
@@ -169,9 +168,9 @@ row -- five in a row is 5 in a row, not 5 of a Kind.
 - The super forms stack with the plain ones: a Super Radar is a Radar too.
 - A Rotator is always a Flipper too; both are recorded.
 
-Flipper and Bookends were first made by hand in the console, so they
-are seeded under those codes and labels, and a seed load leaves the
-hand-made rows as they are.
+Flipper and Bookends are seeded under the codes and labels of rows the
+owner made by hand in the console; a seed load leaves those rows as they
+are.
 
 All eleven are digit patterns, so each adds Fancy Serial. They are seeded in
 `backend/data/reference/attribute.json` in the `serial` group, `applies_to`
@@ -241,22 +240,22 @@ never reads them.
 | Button | Shown | Opens |
 |---|---|---|
 | **Check serial** | the serial has eight digits | `https://www.mycurrencycollection.com/reference/fancy-serial-number-checker/{the eight digits}` |
-| **Star note lookup** | the serial has a `*` | `https://www.mycurrencycollection.com/reference/star-notes/lookup/{face value}/{series year}/{serial}` |
+| **Star note lookup** | the serial has a `*`, and the face value and series year are known | `https://www.mycurrencycollection.com/reference/star-notes/lookup/{face value}/{series year}/{serial}` |
 
 The owner's examples: `.../fancy-serial-number-checker/00003333`,
 `.../star-notes/lookup/1/2021/F01011010*`.
 
 How the address is built (`frontend/src/management/mcc-links.js`):
 
-- **Face value** is the denomination's whole-dollar amount (`1`).
+- **Face value** is the denomination's whole-dollar amount (`1`); a
+  fractional note has none.
 - **Series** is passed as its year digits alone (`2017` for 2017A, `1935`
   for 1935-D).
 - **Serial** is as recorded, letters and star included, spaces removed.
 
-Two questions are for the owner to confirm in a browser: whether the site
-answers for a lettered series given as its year, and for a star at the start
-of the serial (`*12345678A`, older notes). If the site cannot answer for some
-series, the button is still shown and the site says so.
+Where the site cannot answer -- possibly a lettered series given as its
+year, or a star at the start of the serial (`*12345678A`, older notes) --
+the button is still shown and the site says so.
 
 **Two fields on the note** (`currency_detail`). Each is typed by the owner,
 and each has help text:
@@ -351,7 +350,9 @@ Cut error · Ink smear
     `item_descriptions` already does;
   - Error Note, since line 4 is the errors;
   - Gift (the owner's ruling): it is how the note was acquired, a purchasing
-    matter, not something about the note.
+    matter, not something about the note;
+  - ZIP Code: more than half of all notes carry one, and it would push a
+    rarer attribute off the line's end.
 - **Line 4:** its errors.
 
 **Set** (SL564), the owner's list:
@@ -418,8 +419,8 @@ they exist and leaves every other row empty:
 `striped` lays white diagonal lines about 0.022" apart over the color, so a
 metal can share another's color and still be told from it (the owner's
 ruling: a colorized metal takes its base metal's color, striped). The bar
-line writes a striped metal as `#8c8c8c/striped`; a solid one reads as it
-did before patterns existed. The cost brackets are solid.
+line writes a striped metal as `#8c8c8c/striped` and a solid one as its
+color alone. The cost brackets are solid.
 
 **Cost per piece.** The item's `total_cost` (item, shipping and sales tax)
 divided by its `piece_count`, the owner's ruling: a lot is priced per coin,
@@ -468,8 +469,7 @@ names the two colors (`bar: <metal color> <cost color>`), which the page draws
 as the bar and does not print as text; the print batch and *To apply* show
 it as a small swatch beside the lines. So a corrected metal, a corrected cost
 or a bracket moved in Vocabulary marks the label *Needs a new label*, by the
-comparison already made. A label applied before the bar existed differs from
-every label now, and is offered again.
+same comparison of texts (*Knowing what is labeled*).
 
 ### Printing
 
@@ -640,16 +640,11 @@ last-changed time, so a form open on an item still saves.
   label once applied.
 - *Yes* on a run already recorded records nothing new.
 
-### Volume
-
-Received today: 4,522 coins, at most 29 sheets of SL597; 1,366 notes and
-775 sets, at most 2,141 labels, 21 sheets of SL564. Fewer once slabs, lots
-and items already sold are left out.
-
 ## 5. Reviewing the existing records
 
-Run once, with the owner's word and under the live-write procedure (dump,
-rehearsal, live, verify), in this order. The commands are in
+Three passes bring stored records up to the rules above. They are run with
+the owner's word and under the live-write procedure (dump, rehearsal, live,
+verify), in this order. The commands are in
 `docs/system-administration.md` (*Bringing records up to date*).
 
 1. **Serial attributes:** `python -m app.serial_patterns --commit` over every
@@ -672,11 +667,12 @@ rehearsal, live, verify), in this order. The commands are in
 
 - Every change follows the project's rules in `CLAUDE.md` and
   `docs/code-quality.md`; the gate (`scripts\ccweb_check.cmd`) passes.
-- The schema for all four pieces ships as Alembic migrations
-  `a4d7c2e9b1f6_holder_labels`, `b7e1d4a9c3f2_label_applied` (the
-  waiting label), `c3e8f1a5d7b9_coolness_two_places` and
-  `f4a8c1d6e2b7_label_color_bar` (the color bar's metal colors and cost
-  brackets) and `a7d3e9b2c5f1_label_bar_pattern` (a metal's pattern). Each is applied to live by the release procedure in
-  `docs/system-administration.md`.
+- The schema ships as Alembic migrations `a4d7c2e9b1f6_holder_labels`,
+  `b7e1d4a9c3f2_label_applied` (the waiting label),
+  `c3e8f1a5d7b9_coolness_two_places`, `d5a8c2e6f1b3_metal_label_name`,
+  `e6b9d3f2a8c4_label_printer_correction`, `f4a8c1d6e2b7_label_color_bar`
+  (the metal colors and cost brackets) and
+  `a7d3e9b2c5f1_label_bar_pattern` (a metal's pattern). Each is applied to
+  live by the release procedure in `docs/system-administration.md`.
 - Serial-rule tests use the synthetic serials already used in tests.
 - Help texts are in `frontend/src/management/fieldHelp.js`.

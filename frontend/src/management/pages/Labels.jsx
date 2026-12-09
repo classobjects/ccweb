@@ -260,15 +260,17 @@ function PrinterCorrection({ correction, onChange }) {
  * each label carried, as printed, and the server records them; No records
  * nothing, and the run can be printed again from any cell. Printed labels
  * then wait in To apply (`ToApply`) until each is marked on its holder. The
- * test page
- * prints the same layout with every cell outlined, for plain paper, and
- * asks nothing. **Test pages** print that outline for either sheet with a
- * made-up label in every cell (`sampleLabels`, numbered from 900001), so the
- * printer's placement and the text's size can be checked, and a label
- * scanned, with nothing chosen to print. Its **printer correction** undoes a printer that prints
- * the page a little small (or large): every label and test page is laid out
- * larger (or smaller) by it (`PrinterCorrection`, `correctedBox`). It is one
- * for the installation, read from the server and saved back as it is typed
+ * run's test page prints the same layout with every cell outlined, for plain
+ * paper, and asks nothing.
+ *
+ * **Test pages** print that outline for either sheet with a made-up label in
+ * every cell (`sampleLabels`, numbered from 900001), so the printer's
+ * placement and the text's size can be checked, and a label scanned, with
+ * nothing chosen to print; color swatches print each bar color named. The
+ * section's **printer correction** undoes a printer that prints the page a
+ * little small (or large): every label and test page is laid out larger (or
+ * smaller) by it (`PrinterCorrection`, `correctedBox`). It is one for the
+ * installation, read from the server and saved back as it is typed
  * (`correctionSaver`); until it has loaded, its boxes wait.
  */
 export default function Labels() {

@@ -50,8 +50,9 @@ logs/
 
 ## How the files rotate
 
-**Every type but `backup.log` and `initdb-test.log` keeps its last three
-files, and no file of those but `pg_stop.log` grows past 1 GiB.**
+**Every type but `backup.log`, `initdb-test.log` and `gate-times.json`
+keeps its last three files, and no file of those but `pg_stop.log` grows
+past 1 GiB** (the defaults; see *Settings*).
 
 - The current file always has the plain name. When a new one starts, the
   older files move up to `.1` and `.2`, and whatever was in `.2` is deleted.
@@ -76,8 +77,9 @@ files, and no file of those but `pg_stop.log` grows past 1 GiB.**
   `.rotating` file in as the newest older file. The exception: if a new
   current file already exists beside it, no new file is started, and the
   `[logpipe]` line names the `.rotating` file to move away by hand.
-- `pg_stop.log` holds a few lines from each stop. Shutdown rotates it before
-  each stop and never measures it.
+- `pg_stop.log` holds a few lines from each stop. It is a file of its own
+  because the running server holds `postgres.log`'s pipe. Shutdown rotates
+  it before each stop and never measures it.
 - `initdb-test.log` is written afresh each time `ccweb_testdb` builds the
   test cluster, and holds only that run.
 - `backup.log` is one file that every backup run adds to, each under a line
@@ -86,20 +88,13 @@ files, and no file of those but `pg_stop.log` grows past 1 GiB.**
 
 ## Settings
 
-The defaults need no settings. To change them, set them in either place:
+The defaults need no settings. Three settings change them: `CCWEB_LOG_DIR`
+moves the folder, `CCWEB_LOG_KEEP` sets how many files of each type are
+kept, and `CCWEB_LOG_MAX_BYTES` the size at which a file rolls over. Their
+defaults and the values they take are in
+[settings.md](../docs/settings.md#logs-and-backups).
 
-- `.env` -- they are listed, commented out at their defaults, in
-  `.env.example`;
-- the environment of the shell that runs the scripts, which wins over
-  `.env`.
-
-| Setting | Default | Effect |
-|---|---|---|
-| `CCWEB_LOG_DIR` | `logs` | where all of the above goes; a relative path is taken from the repo root |
-| `CCWEB_LOG_KEEP` | `3` | files kept per type, the current one included (at least 1) |
-| `CCWEB_LOG_MAX_BYTES` | `1073741824` (1 GiB) | the size at which a file rolls over (at least 1024) |
-
-For example, in `.env`:
+For example, in `.env` on Windows:
 
 ```
 CCWEB_LOG_DIR=D:\ccweb-logs
@@ -107,8 +102,8 @@ CCWEB_LOG_KEEP=5
 CCWEB_LOG_MAX_BYTES=104857600
 ```
 
-A nonsense value such as `CCWEB_LOG_KEEP=zero` is refused with a message
-naming the setting, not quietly replaced with the default.
+On Linux, the folder is a Linux path, such as
+`CCWEB_LOG_DIR=/var/tmp/ccweb-logs`.
 
 The settings are read when each program starts. A change reaches a running
 server only when it is restarted. PostgreSQL restarts only with a full

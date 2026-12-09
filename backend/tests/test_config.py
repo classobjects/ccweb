@@ -96,7 +96,7 @@ def test_cors_follows_the_frontend_port(monkeypatch: pytest.MonkeyPatch) -> None
 def test_cors_defaults_to_the_dev_servers_addresses(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Unset, the two addresses the dev server answers on, as before."""
+    """Unset, the two addresses the dev server answers on, at its default port."""
     from app.config import Settings
 
     monkeypatch.delenv("CORS_ORIGINS", raising=False)

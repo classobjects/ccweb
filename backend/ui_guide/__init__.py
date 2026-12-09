@@ -6,6 +6,7 @@
     python -m ui_guide all              build the demo database, take every picture
     python -m ui_guide seed             only build the demo database
     python -m ui_guide shots [NAME ...] take pictures (all, or the named ones)
+    python -m ui_guide serve            run the demo stack until Ctrl+C
     python -m ui_guide list             name every picture and its screen
 
 Run from `backend/`, with the test cluster running (scripts/ccweb_testdb).

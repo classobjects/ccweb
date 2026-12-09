@@ -27,8 +27,8 @@ The sections follow the life of an item:
 
 | § | Part of the business | Tables |
 |---|---|---|
-| 3 | **Buying** -- what was acquired, from whom, at what cost | `inventory_item`, `coin_detail`, `currency_detail`, `vendor`, `seller`, `purchase_order` |
-| 4 | **Vocabulary** -- the shared words every item is classified with | 33 classifier tables, `series_alias`, `series_year_range`, `note_issue`, `reference_alias`, `reference_merge` |
+| 3 | **Buying** -- what was acquired, from whom, at what cost | `inventory_item`, `coin_detail`, `currency_detail`, `item_set`, `vendor`, `seller`, `purchase_order` |
+| 4 | **Vocabulary** -- the shared words every item is classified with | 34 classifier tables, `series_alias`, `series_year_range`, `note_issue`, `reference_alias`, `reference_merge` |
 | 5 | **Identifying** -- certificates, errors, attributes, type catalogs | `item_certification`, `item_error`, `item_attribute_link`, `friedberg_number`, `pcgs_type` |
 | 6 | **Valuing** -- cost stored, worth computed | `composition`, `metal_price`, `valuation_snapshot` |
 | 7 | **Keeping track** -- status, location and who changed what | `item_status_history`, `storage_location`, `location_history`, `item_field_source`, `item_field_change` |
@@ -97,6 +97,7 @@ must change together, exactly one module writes them (§11).
       item_certification, item_error, item_attribute_link   (identification)
       item_status_history, location_history ── storage_location
       item_field_source, item_field_change  (per-field state)
+      item_set                              (notes grouped as a currency set)
       item_image ── image ── image_derivative
       valuation_snapshot                    composition, metal_price
 
@@ -155,6 +156,7 @@ thing.
 | `disposition_id` | fk | sales axis (§7) |
 | `storage_location_id` | fk null | where it physically is (§7) |
 | `parent_item_id` | fk null → `inventory_item` | the lot this piece was split from |
+| `item_set_id` | fk null → `item_set`, indexed, `ON DELETE SET NULL` | the currency set this note is grouped in. Grouping only: it changes nothing the row counts or costs |
 | `split_at` | timestamptz null | set on a lot when it is broken into pieces |
 | `deleted_at` | timestamptz null | soft delete: the row should never have existed |
 | `label_applied_at` | timestamptz null | when the label now on the holder was applied; null while the holder carries none |
@@ -253,6 +255,19 @@ value.
 A series letter (`1957-B`) and a mint mark (`1921-D`) look alike but mean
 different things. They are therefore separate columns on separate tables.
 
+### `item_set`
+
+A group of notes kept together: a matched serial set, a consecutive run
+([specs/currency-set-design.md](specs/currency-set-design.md)). Columns:
+`set_form_id` (fk, not null: a `currency` form, `set_form.for_kind`; a coin
+form is refused on write), `name`, `notes`, and the timestamps. Members
+point at it through `inventory_item.item_set_id`.
+
+It only groups. Each note stays an item with its own cost, label and note
+facts. The set holds no cost, purchase or status, so nothing that counts or
+adds money reads it. A coin set held as one object is an item of kind `set`
+with a `coin` form, not an `item_set`.
+
 ### `vendor`, `seller` and `purchase_order`
 
 Where things were bought.
@@ -312,7 +327,7 @@ in use cannot vanish.
 |---|---|---|
 | `item_kind` | coin, currency, bullion, set, medal, token, other, unknown | |
 | `bullion_form` | Silver Eagle, Silver Bar, Krugerrand, … | `metal_id`, `typical_fine_weight_ozt`, `typical_fineness` |
-| `set_form` | Mint Set, Proof Set, … | |
+| `set_form` | Mint Set, Proof Set, …; Matched Serial Set, … | `for_kind` (`coin` \| `currency`, check constraint, default `coin`): a coin form describes an item of kind `set`, a currency form an `item_set` |
 | `storage_form` | single, roll, tube, strap, brick, box, bag, album, … | `default_quantity` (a data-entry default only: choosing the form in the item editor fills Pieces with it while Pieces is 1 or the previous form's count) |
 | `currency` | USD, … | `symbol`, `minor_units` |
 | `country` | issuer | `iso_alpha2` |
@@ -330,7 +345,8 @@ in use cannot vanish.
 | `seal_color` | blue, red, brown, green, gold, … | `base_seal_color_id` (what a shade is read as) |
 | `fed_district` | A Boston … L San Francisco | `letter`, `city`, `number` |
 | `signature_combination` | Treasurer and Secretary; on a large-size note, Register and Treasurer -- a `secretary` or a `register`, never both | `treasurer`, `secretary`, `register`, `term_from`, `term_to` |
-| `metal` | silver, gold, platinum, palladium, copper, nickel, zinc, clad (copper-nickel), manganese brass (the golden dollars) | `symbol`, `label_name` (the short name a coin's holder label prints), `is_precious`, `base_metal_id` (what a plated metal is read as for a composition) |
+| `metal` | silver, gold, platinum, palladium, copper, nickel, zinc, clad (copper-nickel), manganese brass (the golden dollars) | `symbol`, `label_name` (the short name a coin's holder label prints), `label_color` (`#rrggbb` or empty, the top block of a holder label's color bar), `label_pattern` (empty for solid, or `striped`), `is_precious`, `base_metal_id` (what a plated metal is read as for a composition) |
+| `label_cost_band` | a cost bracket of a holder label's color bar | `lower_bound` numeric(12,2), unique, at least 0 (a piece falls in the bracket with the highest bound at or below its cost); `color` (`#rrggbb` or empty, the bottom block) |
 | `valuation_basis` | melt, numismatic, manual | |
 | `error_type` | mint or printing error | `applies_to` (`coin` \| `currency` \| `any`) |
 | `item_status` | acquisition axis (§7) | |
@@ -687,8 +703,11 @@ stored items*.
 **Who writes `item_field_change`:**
 
 - `PATCH /api/inventory/{id}` and the bulk edit;
-- the four passes run under a named person (`app.ebay_orders`,
-  `app.listing_links`, `app.bullion_weights`, `app.seller_titles`);
+- the five passes run under a named person (`app.ebay_orders`,
+  `app.listing_links`, `app.bullion_weights`, `app.seller_titles`,
+  `app.description_review`);
+- a currency set (`routers.item_sets`), which logs a note joining or
+  leaving one and a price shared across its notes;
 - a vocabulary merge (`app.reference_merge`), which logs each item whose
   classifier, attributes or errors it moved onto the surviving value;
 - three item actions, which log themselves: a delete records `deleted_at`,
@@ -938,7 +957,7 @@ superseded rather than edited, so a past order still shows where it went.
 **Shares are the one answer to "which items did this order carry".** A
 share is one item's part of an order line. A single-item line has one
 share, and a lot line one per member. Shares sum exactly to their line
-(`app.allocation`), so no cent is lost.
+(`app.allocation`, by largest remainder), so no cent is lost.
 
 Net payout is `total_amount − sum(sales_order_fee.amount)`, computed when
 asked and never stored.
@@ -1025,10 +1044,13 @@ are reference tables (§4).
 | `address_kind` | shipping, billing | `address` |
 | `sales_order_change_kind` | placed, line_added, line_removed, quantity, unit_price, customer, notes, status, total | `sales_order_change` |
 | `user_role` | manager, customer | `users` |
+| `user_theme` | auto, light, dark | `users` |
 
-Five short vocabularies are text columns with a check constraint instead:
-`pcgs_status`, `friedberg_status`, `size_class`, `printing_facility` and
-`series.applies_to` (`coin` or `currency`: a design belongs to one side).
+Seven short vocabularies are text columns with a check constraint instead:
+`pcgs_status`, `friedberg_status`, `size_class`, `printing_facility`,
+`series.applies_to` (`coin` or `currency`: a design belongs to one side),
+`set_form.for_kind` (`coin` or `currency`) and `metal.label_pattern`
+(empty or `striped`).
 
 **Foreign keys.**
 
@@ -1049,8 +1071,8 @@ Five short vocabularies are text columns with a check constraint instead:
 - `ck_currency_detail_coolness_index` (0 to 100) and
   `ck_currency_detail_star_run_size` (above 0).
 - Fineness a fraction; fine weight within gross.
-- The `pcgs_status`, `friedberg_status`, `size_class`,
-  `printing_facility` and `series.applies_to` vocabularies.
+- The seven text vocabularies above.
+- `metal.label_color` and `label_cost_band.color`: `#rrggbb` or empty.
 - `ck_listing_item_xor_lot` and `ck_listing_lot_quantity_one`.
 - `ck_listing_paused_by_only_when_paused`: only a paused listing names the
   offer that paused it.
@@ -1121,7 +1143,9 @@ as may a superuser.
 - Editing is a document edit, where a person can resolve a conflict. A row
   lock held across a form would therefore be wrong.
 - Every PATCH of these rows must send the version it was made against (an
-  item's may send `base` instead). One that sends none is a 422.
+  item's may send each field's `base` value instead, so unrelated
+  concurrent edits to one item merge). One that sends none is a 422. A
+  stale one is refused with 409 and the current state.
 - The order path decrements `listing.quantity_available` under a row lock
   it has just re-read, so its own UPDATE never meets a stale version. The
   decrement does move the version, so a listing form opened before a sale
@@ -1135,19 +1159,24 @@ deadlock. See [lock-order-design.md](specs/lock-order-design.md). Tests
 drive these paths from real threads, because a test that serializes its
 requests passes with the lock removed.
 
-**Single writers.**
+**Single writers.** Writers flush and never commit; the router commits
+once.
 
 | Module | Only writer of |
 |---|---|
 | `app.lifecycle_writes` | `inventory_item.status_id`, `storage_location_id`, `item_status_history`, `location_history` |
-| `app.offering_writes` | `listing.status`, `listing.ended_at`, `offer_claim`, `listing_status_history`, `sales_lot.status`, `sales_lot_item.released_at`, and the dispositions they cause |
+| `app.offering_writes` | `listing.status`, `listing.ended_at`, `offer_claim`, `listing_status_history`, `sales_lot.status`, `sales_lot_item.released_at`, and the dispositions they cause; it also holds the shop rule and the lock order |
 | `app.lot_writes` | lot membership while `assembling` |
-| `app.image_links` | `item_image` |
-| `app.auctions` | auction transitions (`auction.status`, custody, `auction_lot` rows) |
-| `app.order_writes` | order lines, share rows and amounts; stock decrements |
+| `app.image_links` | `item_image`: an item's photographs, their order and the one primary |
+| `app.auctions` | auction transitions (`auction.status`, custody, settlement, `auction_lot` rows) |
+| `app.order_writes` | sales orders of every origin (shop, on behalf, platform sales, settlements): order lines with their item snapshots, share rows and amounts; stock decrements |
 | `app.sales_writes` | `sales_order_fee`, share `fee_amount` |
 | `app.field_sources` | `item_field_source` |
 | `app.field_changes` | `item_field_change` |
+
+Two changes are made in a router: a listing's price and wording, by
+`routers/offers.py` directly; and an order's status, by
+`routers/orders.py`, which records the change through `order_writes`.
 
 **Migrations.** Their requirements:
 
@@ -1302,9 +1331,10 @@ Seed files hold facts only, never a catalog publisher's numbering or prices
   `docs/specs/theme-preference-design.md`;
 - `token_version`, `created_at`.
 
-Managers run the console and see cost basis; customers do not. Tokens are
-stateless JWTs carrying `token_version`. It is bumped on every password
-change, so a reset revokes every token issued before it.
+Managers run the console and see cost basis; customers do not.
+`token_version` is carried in every token; bumping it retires every token
+issued before. When it is bumped, and how passwords and tokens work, is in
+[Authentication](architecture.md#authentication).
 
 The table is referenced by `customer.user_id` and by the audit columns on
 history, catalog, error, attribute, merge and order rows, all `ON DELETE

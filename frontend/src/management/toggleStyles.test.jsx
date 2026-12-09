@@ -81,9 +81,9 @@ describe('text fields', () => {
   })
 
   it('take the width a class gives them', () => {
-    // The shared full-width rule outweighed `.alias-add input` while its
-    // exclusions counted toward its specificity, and every alias box spread
-    // across the cell (9rem is 144px at jsdom's 16px root).
+    // A shared full-width rule whose exclusions count toward its specificity
+    // outweighs `.alias-add input` and spreads every alias box across the
+    // cell (9rem is 144px at jsdom's 16px root).
     mount(`<div class="alias-add"><input type="text" /></div>`)
     expect(getComputedStyle(document.querySelector('input')).width).toBe('144px')
   })

@@ -156,7 +156,7 @@ describe('Auctions', () => {
     // A load failure must show an error, not take the page down. The page's
     // own shell (its heading) has to survive too -- a render that replaced
     // the whole page with a bare error paragraph would still pass an
-    // assertion on the error text alone. `Lots.jsx`'s identical-purpose test
+    // assertion on the error text alone. `Lots.test.jsx`'s identical-purpose test
     // asserts the same pairing.
     api.listAuctions.mockRejectedValue(new ApiError(500, 'boom', {}))
     renderWithProviders(<Auctions />, { strict: true })

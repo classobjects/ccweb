@@ -47,7 +47,8 @@ call sites call `lock_for_sale` itself: `offer` and `end_offer` here,
 `order_writes._lock_listings` (for `place_order`, `revise_order` and
 `return_stock`), `sales_writes.record_sale_lines`, `auctions.remove_lot`,
 `cancel` and `settle`, and `routers.inventory`'s `receive_items`,
-`update_item` and `_lock_offers_holding` (for `bulk_edit`). Others reach it
+`_lock_to_end_offers` (for `update_item`) and `_lock_offers_holding` (for
+`bulk_edit`). Others reach it
 through `offer` or `end_offer` while holding a row of their own:
 `splitting.split_item` holds the parent `inventory_item` row, the same
 shape as `offer`'s lot lock, and `auctions.add_lot` holds the `auction` row,
@@ -1251,10 +1252,10 @@ def offered_items(db: Session, listing: Listing) -> list[InventoryItem]:
     `_items_of`), `order_writes._after_stock_change` and `_sync_shares`,
     `sales_writes._shared_items`, `sale_snapshot.take`,
     `auctions._move_lot_items` (for `consign` and
-    `_return_from_consignment`), `auctions.settle` and `routers.inventory`
-    all ask here rather than each deciding for themselves, because several
-    answers to one
-    question are several places for a lot's members to be silently skipped.
+    `_return_from_consignment`), `auctions.settle`, `routers.inventory` and
+    `routers.offers` all ask here rather than each deciding for themselves,
+    because several answers to one question are several places for a lot's
+    members to be silently skipped.
 
     Deliberately *narrower* than `_affected_items`, which also carries the
     items of listings this one paused: moving a paused listing's item is
@@ -1587,8 +1588,7 @@ def end_offer(
             # every item `_still_offered` excluded. `_still_offered`
             # returning False means every `HELD_BY` claim on this item, if
             # any remain, is on a listing it did not count -- one that ended
-            # without releasing its claim (see `_holding_claims` and
-            # `test_a_withdrawn_store_listing_is_not_resurrected`). Nothing
+            # without releasing its claim (see `_holding_claims`). Nothing
             # legitimately holds a `listed` item once this decides it is
             # `held` again, so a stray claim does not either -- leaving it
             # `active`/`paused` forever is exactly the shape

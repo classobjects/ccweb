@@ -91,16 +91,17 @@ The vocabulary is seeded from `backend/data/reference/attribute.json`:
 
 | Group | Attributes | For |
 |---|---|---|
-| `serial` | Star, Fancy Serial, Consecutive, Low / High Serial, Solid, Radar, Repeater, Binary, Trinary, Birthday, Ladder, Double Quad, Quad, 5 to 7 in a row, 5 and 6 of a Kind, Super Radar, Super Repeater, Bookends, Flipper, Rotator, District ZIP, ZIP Code | notes |
-| `variety` | Error, Web Press, Specimen, Proof; No Motto, Motto, Mule, Gift (any); Wide / Narrow, Type 1 / Type 2, R / S Experimental | mostly notes |
+| `serial` | Star, Fancy Serial, Consecutive, Low / High Serial, Solid, Radar, Repeater, Binary, Trinary, Birthday, Ladder, Scattered / Partial Ladder, Double Quad, Quad, 5 to 7 in a row, 5 and 6 of a Kind, Super Radar, Super Repeater, Bookends, Flipper, Rotator, District ZIP, ZIP Code | notes |
+| `variety` | Error, Web Press, Duplicate Serial, Specimen, Proof; No Motto, Motto, Mule, Gift (any); Wide / Narrow, Type 1 / Type 2, R / S Experimental | mostly notes |
 | `release` | First Strike (PCGS), Early Releases / First Releases (NGC), First Day of Issue, First Delivery (CACG) | coins |
 | `release` | First Print (PCGS Banknote) | notes |
 | `verification` | CAC (green sticker), CAC Gold | coins |
 | `qualifier` | Details, Genuine, Star (NGC/PMG eye appeal -- not a star note) | any |
 | `qualifier` | NET (PMG) | notes |
 
-Aliases: Godless and No God (No Motto), Early Release, First Release, FDI,
-First Day of Delivery, CAC Green, Gold CAC.
+Aliases: Broken Ladder (Scattered Ladder), Godless and No God (No Motto),
+Early Release, First Release, FDI, First Day of Delivery, CAC Green, Gold
+CAC.
 
 Each attribute keeps the service's own term. The release pedigrees are kept
 apart rather than merged into one "early release", because each service
@@ -117,8 +118,8 @@ pattern is listed first -- the owner's rule.
 How unique a pattern is was measured, not judged: every eight-digit serial,
 00000000 to 99999999, was put through the rules of `app.serial_patterns`
 (`_pattern_designations` and `_positional_designations`, and ZIP Code's
-test), counting the serials that earn each designation. Patterns as rare as one another keep
-the order they had before.
+test), counting the serials that earn each designation. Patterns equally
+rare keep their earlier relative order.
 
 District ZIP depends on the note's district as well as its serial. It is
 counted for each of the twelve districts, from one serial in 11.5 (San
@@ -158,8 +159,7 @@ The counts check where they can be worked by hand: a Solid is one of 10, a
 Flipper uses only the five digits that turn (5^8), a Rotator is fixed by its
 first four (5^4), a Radar by its first four (10^4).
 
-**Not measured by the serial,** and listed after those in the order they
-had before:
+**Not measured by the serial,** and listed after those:
 
 | Sort | Attribute | Why it is not measured |
 |---|---|---|
@@ -204,7 +204,9 @@ with its rule in `derived_by`:
     list follows the serial and Reserve Bank as typed, through the preview.
   - Every save derives them for the items saved: the editor, bulk edit and
     item creation. The call is `serial_patterns.derive`, made last in
-    `classifier_defaults.refresh_items`, in the save's transaction.
+    `classifier_defaults.refresh_items`, in the save's transaction. It runs
+    after the note's class is filled, so Duplicate Serial reads a note type
+    the same save set.
   - A batch pass applies the same rules to every note
     (`python -m app.serial_patterns`, `--commit` to write).
   - Patterns need a full eight-digit serial. A shorter one is reported as
@@ -246,10 +248,14 @@ straight back.
 **Console.** `AttributesField`, in the item editor, shows chips and a picker
 of the attributes that fit the item's kind. A chip a rule made is marked
 *read*, with the rule in the tooltip. Changing an item across note and coin
-drops the attributes that no longer fit (`kindChange.js`).
+drops the attributes that no longer fit (`kindChange.js`). An attribute not
+yet in the vocabulary is added from the picker by its label and group
+([Adding a value while entering](vocabulary-and-errors-design.md#adding-a-value-while-entering)).
 
 **The chips follow the editor's preview** (`POST
-/api/inventory/{id}/preview`), which runs Save's rules on the unsaved edit.
+/api/inventory/{id}/preview`), which runs Save's rules on the unsaved edit
+(how the preview and **Suggest description** work:
+[Console](entry-panels-design.md#console) in the entry panels).
 
 - A serial typed as a radar shows Radar Serial (and Fancy Serial), marked
   *read*, before it is saved. A serial corrected away from it drops the chip.

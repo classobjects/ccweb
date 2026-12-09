@@ -7,8 +7,9 @@ import { useMemo, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 // Only the calls the pages routed to below make on mount: Order lookup,
-// Photos, Lots, Auctions and Reports. Every other case renders at '/nowhere', which mounts
-// no page at all, so this mock does not have to grow into the full surface
+// Photos, Lots, Auctions and Reports. Every other case mounts no page at all
+// -- it renders at '/nowhere' or '/login', or for someone the guard keeps
+// out -- so this mock does not have to grow into the full surface
 // the note below warns about -- and without it those cases would reach the
 // real fetch.
 vi.mock('./api', () => ({

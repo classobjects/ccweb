@@ -293,8 +293,8 @@ export default function Listings() {
   /** Whether a row's platform is the web store itself.
    *
    * `is_own_store` from the platform list, not the code `store`. A platform
-   * this page could not match reads as false --
-   * see the Record sale guard below for why that direction.
+   * this page could not match reads as false -- see the Record sale guard
+   * below for why that direction.
    */
   function isStore(listing) {
     return venues.find((v) => v.code === listing.venue)?.is_own_store === true
@@ -481,10 +481,10 @@ export default function Listings() {
                       in-person sale of a shop item is an order on the
                       customer's behalf, from the Sales page. An unmatched
                       platform (the venue list failed to load, and the table
-                      still shows) reads as
-                      "not the store", the same way `isAuctionHouse` below
-                      reads an unmatched one as "not an auction house":
-                      guessing the other way would hide the button on every
+                      still shows) reads as "not the store", the same way
+                      `isAuctionHouse` below reads an unmatched one as "not
+                      an auction house": guessing the other way would hide
+                      the button on every
                       row that legitimately has one. */}
                     {l.status === 'active' && !isStore(l) && l.auction_id == null && (
                       <button

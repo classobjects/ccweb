@@ -78,8 +78,8 @@ def allocate(total: Decimal, weights: list[Decimal]) -> list[Decimal]:
         for position in range(pennies):
             shares[order[position % len(order)]] += CENT
 
-    # 3. The invariant this module exists for. An assertion rather than a
-    #    comment, because a silent penny leak is exactly the kind of thing
+    # 3. The invariant this module exists for. Checked and raised rather than
+    #    left to a comment, because a silent penny leak is exactly the kind of thing
     #    that survives review.
     if sum(shares, Decimal(0)) != total:
         raise AllocationError(

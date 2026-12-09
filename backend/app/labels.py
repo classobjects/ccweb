@@ -145,7 +145,8 @@ def sheet_for(kind_code: str) -> str:
     return SHEET_FOR_KIND.get(kind_code, SHEET_FOR_KIND["coin"])
 
 
-#: Parts of one line, and of lines 3 and 4, are joined with these.
+#: The parts of a note's first line are joined with `_PART_GAP`; the lists
+#: on a note's lines 3 and 4, and a set's line 3, with `_LIST_JOIN`.
 _PART_GAP = "  "
 _LIST_JOIN = " · "
 

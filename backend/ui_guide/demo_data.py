@@ -945,8 +945,8 @@ PURCHASES: tuple[tuple[Any, ...], ...] = (
     ),
 )
 
-#: Each item's history begins `ordered`; these purchases arrived (all but
-#: the ones named in `NEVER_ARRIVED`).
+#: Items recorded as never arriving, by key, with the outcome each is given.
+#: Every other item of a purchase with no arrival day stays `ordered`.
 NEVER_ARRIVED = {"frn2003": "missing"}
 
 

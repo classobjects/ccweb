@@ -58,12 +58,11 @@ it: `coins` or `currency`. A number no item has -- a test page's samples
 are numbered from 900001 -- is said on the page, looked up once, and
 reading goes on.
 
-**Opening.** `GET /api/labels/lookup-url` gives `LABEL_LOOKUP_URL`, with
-`{item_code}` (required; the item's code, CC-002427) and `{view}` filled
-in. An address under `/management` opens in the console; any other, another
-site's included, opens as a page of its own. The default is the item on its
-inventory screen, `/management/inventory/{view}?item_code={item_code}`,
-which the inventory screens already open as one item.
+**Opening.** `GET /api/labels/lookup-url` gives `LABEL_LOOKUP_URL`
+([its placeholders, default and where it opens](../settings.md#the-shop-and-purchases)),
+and the page fills in `{item_code}` and `{view}` from what Finding read. The
+default works because the inventory screens already open
+`?item_code=` as one item.
 
 **The reader's files.** Tesseract.js 5.1.1, its worker, the LSTM engine
 compiled to WebAssembly (SIMD and plain) and the English model,

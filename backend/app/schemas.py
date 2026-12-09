@@ -1459,7 +1459,7 @@ class ItemCreate(BaseModel):
     variety: str | None = Field(default=None, max_length=128)
 
     #: Currency detail. Refused with a 422 for every `item_kind` but
-    #: `currency`.
+    #: `currency` -- except `serial_number`, which bullion takes too.
     serial_number: str | None = Field(default=None, max_length=64)
     series_year: SeriesYear | None = None
     series_letter: str | None = Field(default=None, max_length=4)
@@ -2615,10 +2615,8 @@ class SettleIn(BaseModel):
         `routers.auctions` builds from this list, because a `dict` keyed on
         the literal strings keeps both. An **exact** repeat of one spelling
         would not: building that `Mapping` from this list would let the second
-        entry silently overwrite the first, which is the "a lookup miss must not default
-        silently" hazard for a write instead of a read. Caught here, before
-        that `Mapping` is ever built, rather than let one buyer's fees
-        vanish.
+        entry silently overwrite the first. Caught here, before that
+        `Mapping` is ever built, rather than let one buyer's fees vanish.
         """
         seen: set[str | None] = set()
         duplicated: list[str] = []
@@ -3452,7 +3450,7 @@ class ItemSetMemberOut(BaseModel):
     serial_number: str | None
     #: The Federal Reserve district's code, A through L, where the note has one.
     fed_district: str | None
-    #: FW or DC, where recorded.
+    #: `dc` or `fw`, where recorded.
     printing_facility: str | None
     purchase_order_id: int | None
     order_number: str | None

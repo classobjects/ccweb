@@ -34,7 +34,7 @@ SCRIPTS = REPO_ROOT / "scripts"
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="runs cmd.exe")
 
-#: The values the scripts once wrote out, which now come from settings.
+#: Default values of settings, which no script may write out itself.
 _LITERALS = ("5432", "5433", "8000", "5173", "9000", ".pgdata", "devpassword")
 
 #: Scripts whose every value comes from settings.
@@ -70,7 +70,7 @@ _CONTAINER_PORTS = re.compile(
     r"sonarqube:9000|(%SQPORT%|\$SQPORT):9000|(%DBNAME%|\$DBNAME):5432"
 )
 
-#: More of the scripts, each with what it alone used to write out.
+#: More of the scripts, each with the defaults it alone may not write out.
 _SETTLED_TOO = {
     "ccweb_backup": ("coins_backup", "20:00"),
     "ccweb_pgadmin": ("5050",),

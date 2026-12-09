@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Attributes that follow from a note's facts.
 
-docs/specs/item-attributes-design.md, section 2, "Attributes from facts".
+docs/specs/item-attributes-design.md, section 2, "Attributes from facts: No Motto".
 "In God We Trust" first appeared on paper money on some Series 1935G $1
 Silver Certificates (BEP, bep.gov/currency/faqs), so:
 

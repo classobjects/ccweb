@@ -41,8 +41,8 @@ const SAMPLE_ID = '123456789'
  * No letter is D, E or F: Chrome and Edge keep those for the address bar and
  * menus on Windows. Save is Ctrl+S, not a letter (`SaveButton.jsx`). Each
  * letter appears in its own label, so `AccessLabel` has something to
- * underline. Cancel has none -- Escape closes the dialog,
- * which `ModalDialog` already handles.
+ * underline. Cancel has none: Escape closes the dialog, which `ModalDialog`
+ * handles.
  */
 const KEYS = {
   name: 'n',

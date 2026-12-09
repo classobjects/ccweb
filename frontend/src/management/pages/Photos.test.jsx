@@ -47,10 +47,9 @@ function forSaleError(message = 'For sale -- listing #3 at 120.00.') {
   return err
 }
 
-// A row's search-and-pick sequence, factored out because the refusal tests
-// below all need it at least twice -- once before the refusal and once
-// after -- and repeating it inline would bury which row is being acted on
-// under boilerplate identical across every call site.
+// A row's search-and-pick sequence, shared by the refusal tests below:
+// repeated inline, it would bury which row is being acted on under
+// boilerplate identical across every call site.
 async function pickItem(user, row) {
   await user.type(within(row).getByLabelText('Item code'), 'C-100')
   await user.click(within(row).getByRole('button', { name: 'Find' }))
@@ -129,9 +128,9 @@ describe('Photos', () => {
   })
 
   it('a refused attach shows the server refusal for that row and keeps it listed', async () => {
-    // The first attempt never acknowledges -- see the module docstring: the
-    // question is asked only once the server has actually said there is
-    // one to ask. The assertions below hold it to exactly one call, and
+    // The first attempt never acknowledges -- see `Photos.jsx`'s module
+    // docstring: the question is asked only once the server has actually
+    // said there is one to ask. The assertions below hold it to exactly one call, and
     // that one carries acknowledgeForSale: false.
     const user = userEvent.setup()
     api.listUnattachedImages.mockResolvedValue([unattached({ image_id: 7 })])
@@ -155,8 +154,8 @@ describe('Photos', () => {
     })
     // `error` and `refusal` render the same verbatim text through different
     // elements, so the message alone does not say which branch produced it.
-    // The refusal block's "Link anyway" control is the ordinary-error branch's
-    // one visible difference -- its presence is what proves this came from
+    // The refusal block's "Link anyway" control is its one visible difference
+    // from the ordinary-error branch -- its presence is what proves this came from
     // the refusal path rather than the plain error path.
     expect(
       within(row).getByRole('button', { name: /link anyway/i }),

@@ -513,7 +513,7 @@ describe('Lists: sellers, vendors and storage locations', () => {
   })
 
   it('counts a location by the item records that name it, not by items', async () => {
-    // An item kept there now also has the move that put it there in its
+    // An item kept there also has the move that put it there in its
     // history: the count is records, and one item can be two of them.
     open('locations')
     await screen.findByText('20l')

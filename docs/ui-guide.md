@@ -1,6 +1,6 @@
 # A tour of the screens
 
-Last revised: 2026-11-16.
+Last revised: 2026-12-08.
 
 This guide shows what each screen looks like and how it is used. It is for
 someone deciding whether to run this software, or learning to.
@@ -31,9 +31,19 @@ and customers, so only a manager can sign in to it. (Its address is
 
 ### Getting around
 
-The menu across the top groups the pages by the work they are for:
-**Inventory**, **Procurement**, **Selling**, **Reports** and **Settings**. The
-group holding the page you are on is underlined.
+The menu across the top groups the pages by the work they are for. Each
+group opens a list of its pages:
+
+| Group | Pages |
+|---|---|
+| **Inventory** | Coins, Currency, Labels, Scan a label, Photos, Order lookup |
+| **Procurement** | Purchases, Receive |
+| **Selling** | Listings, Lots, Auctions, Sales, Platforms, Spot prices |
+| **Settings** | People, Vocabularies, Lists |
+
+**Reports** is a single page, so it is a plain link between Selling and
+Settings. A group's list closes when you choose a page, press Escape, or
+click elsewhere. The group holding the page you are on is underlined.
 
 **Theme** sits beside your sign-in name, at the right of the header, in the
 console and in the shop. It shows the pages light or dark, or choose
@@ -43,14 +53,14 @@ every computer and phone you sign in on shows the same.
 The band at the bottom of the window explains whichever field has focus, on
 every page. In this guide, each form is followed by a table of its fields with
 that explanation, word for word. A field explained once is referred back to
-after that.
+after that. When a form shows an error, the band repeats it in red, so it is
+seen however far down a long page you are; the × beside it hides the error,
+to show the field help again.
 
-Keyboard shortcuts:
-
-- An underlined letter in a label is a shortcut: Alt plus the letter goes to
-  that field.
-- In a window whose button shows "Ctrl+S", Ctrl+S saves it.
-- Escape closes a dialog.
+An underlined letter in a label is a shortcut: Alt plus the letter goes to
+that field. A window whose button shows "Ctrl+S" saves on Ctrl+S, and Escape
+closes a dialog. The full rules are in
+[system-administration.md](system-administration.md#the-keyboard-in-edit-windows).
 
 ![The Selling group open in the console's menu](images/ui-guide/menu.png)
 
@@ -71,18 +81,15 @@ serial, seal and district.
 
 ![The Currency page, last rows](images/ui-guide/currency_2.png)
 
-- **Search** matches a title, description, rating, item code or order number.
-  It also matches the names of what an item is: `mercury` finds Winged Liberty
-  Head dimes whose listing never says Mercury. **Search tips**, under the box,
-  gives examples.
-- **The dropdowns** narrow the result. Each lists only the values held by the
-  items the other filters found, with a count, most common first. On Coins,
-  Denomination is listed by face value instead -- Half Cent, Cent, Two Cents,
-  Dime and on up.
-- **A column heading** sorts the table by that column. A second click reverses
-  the order. Until one is clicked, the newest items come first: Code, highest
-  first.
-- **An item code** opens that item in the editor.
+Type in **Search**, narrow with the dropdowns, and click a column heading to
+sort; an item code opens that item in the editor. What the search matches,
+how the dropdowns list their values and how sorting works are in
+[system-administration.md](system-administration.md#finding-items).
+
+Every field but Seller's item id, Error and Attribute has an Alt+letter
+shortcut, underlined in its label: Alt+S the search box, Alt+H the tips,
+Alt+C clear, Alt+Y and Alt+O the years, Alt+P the coins' **Strike type**. A
+shortcut on a disabled dropdown does nothing.
 
 ##### Search and filters (Coins and Currency)
 
@@ -90,7 +97,7 @@ The search and filters, as the help band explains each one:
 
 | Field | Shown | What it is |
 |---|---|---|
-| **Search** |  | Finds items whose title, description, rating, item code or purchase order number contain what you type, ignoring case, and items whose series, mint, strike, designation, note type or attribute is called that. Several words are one phrase, in that order. % stands for any run of characters and _ for exactly one. Press Enter or leave the box to search. |
+| **Search** |  | Finds items whose title, description, rating, item code, purchase order number or seller's name contain what you type, ignoring case, and items whose series, mint, strike, designation, note type or attribute is called that. Several words are one phrase, in that order. % stands for any run of characters and _ for exactly one. Press Enter or leave the box to search. |
 | **Search tips** |  | Worked examples of the search box; click one to run it. |
 | **Denomination** |  | The face value printed on the note or coin -- $1, $5, a half dollar. |
 | **Series** |  | The one design this piece was struck or printed in, as collectors name it: Morgan Dollar, Walking Liberty Half Dollar, or for a note Funnyback. Each design is distinct, and an item has at most one. Price guides and population reports are organized by it, and for a coin it can decide the metal and weights. On a note it is not the series year printed on the face: in "SERIES 1935 A", 1935 is the series year. A private round or bar has no design series; say what it is with Bullion form. |
@@ -105,26 +112,27 @@ The search and filters, as the help band explains each one:
 | **Series year** | Currency | The year after the word SERIES on the face, near the signatures -- "SERIES 1963 A" is 1963. It is the year the design was adopted, not the year the note was printed: notes of one series are often printed for years afterwards. |
 | **Status** |  | Shows only the items at this point in buying: ordered (bought, not yet arrived), received (in hand), canceled (the order was called off), returned (sent back to the seller), missing (paid for, never arrived) or unknown. Any shows every status. |
 | **Disposition** |  | What has become of the item once it is yours: held, listed, sold, shipped, delivered, returned. Status says whether it has arrived; disposition says where it stands in selling. |
-| **Label** |  | Narrows to items by their holder label: Labeled (on the holder, and it still reads the same), Printed, not applied (printed and waiting to go on the holder), Not labeled (nothing on the holder) or Needs a new label (on the holder, but the item has changed since). Items that are sold or not in the collection are never labeled, so no state includes them. |
+| **Label** |  | Narrows to items by their holder label: labeled (on the holder, and it still reads the same), printed, not applied (printed and waiting to go on the holder), not labeled (nothing on the holder) or needs a new label (on the holder, but the item has changed since). Items that are sold or not in the collection are never labeled, so no state includes them. |
 | **Error** |  | Only items with this printing or minting error recorded on them. The list is of the errors the matching items carry, each with how many. |
 | **Attribute** |  | Only items carrying this attribute: Star Note, Radar, First Strike, CAC and the like. The list is of the attributes the matching items carry, each with how many. |
 | **Serial number** |  | All or part of a serial, anywhere in it. _ stands for exactly one character, so B1234567_ finds a run of consecutive notes; % for any run. On coins it is a bar's, round's or Goldback's own serial. |
 | **Item code** |  | All or part of an item code: CC-000412, or 412. |
-| **From item** |  | The first item number of a range, as on its label (004521) or with the prefix (CC-004521). With To item, every item numbered from one to the other, both included; alone, every item from it on. |
-| **To item** |  | The last item number of a range, included. Alone, every item up to it. |
+| **From item** |  | The first item number of a range, as on its label (004521) or with the prefix (CC-004521). With To item, every item numbered from one to the other, both included; alone, every item from it on. Add all matching to label batch then queues their labels. |
+| **To item** |  | The last item number of a range, included, typed as 004521 or CC-004521. Alone, every item up to it. |
 | **Seller's item id** |  | All or part of the seller's id for the listing an item was bought from -- eBay's item number. Every piece split from one listing keeps it, so one number can find several items. |
 | **Order number** |  | The seller's order or invoice number, from the receipt, email or packing slip. When searching, part of it is enough: "4452" finds order 114-4452-X, upper or lower case alike, and the dashes may be left out: "1144452X" finds it too. |
 | **Grade** |  | A grade or a range of grades: 65 is exactly 65, 64+ exactly 64+, and 55% both 55 and 55+. PR69 names the strike too. BU is 60-62, BU+ 63-64, BU++ 65-66 and BU% all three. Coins and notes each use their own scale. |
 | **Year from** |  | Only items dated this year or later. Leave blank for no lower limit. |
 | **Year to** |  | Only items dated this year or earlier. Leave blank for no upper limit. |
 | **A data-quality chip, such as no year (12)** |  | Ready-made lists of items needing attention, with how many each finds: no grade, no cost, and so on. Click one to show only those items; click it again to go back. Only checks with something to find are shown. |
+| **Missing** | after following a report's link | Only items with this field left empty -- usually set by following a link from a report. Click it to remove it and show the rest again. |
+| **Only these items** | after following a report's link | The list is narrowed to items a report named -- the notes of one set of matching serial numbers. Click it to remove it and show the rest again. |
 | **Clear filters** |  | Empties the search box and every filter, showing everything in this view. |
 | **Select this page (table heading)** |  | Ticks every item on this page -- this page only, not every match -- to act on them together: edit them in bulk, offer them for sale or group them into a lot. |
 | **A row's tick box** |  | Tick items to act on them together: edit them in bulk, offer them for sale or group them into a lot. |
 
-The rounded chips are data-quality checks. Each shows how many items it finds.
-Click one to list those items, and click it again to go back. This one shows
-the items with no grade:
+The rounded chips are data-quality checks. This one shows the items with no
+grade:
 
 ![Coins narrowed to the items with no grade, first rows](images/ui-guide/coins_issue_1.png)
 
@@ -152,7 +160,7 @@ The bulk bar's fields:
 | **New value: Storage location** |  | Where the piece is kept -- a safe, a bank box, home. Optional: choose it when it is known, and change it whenever the piece moves; every move is kept in the item's history. It never shows to a buyer. |
 | **Group into lot: Lot** |  | Where the selected items go: a new lot, or one still being assembled. A lot is offered and sold as one thing. Grouping changes nothing else about an item, which stays in stock. |
 | **Group into lot: Title** | a new lot | What the new lot is called: the Lots page lists it by this, and its offer starts from it. |
-| **Mark label applied** |  | Records that the printed labels of the selected items are now on their holders, and says "N marked applied". Only an item with a printed label waiting is marked; the bar names any other and leaves it as it was. |
+| **Mark label applied** |  | Records that the printed labels of the ticked items are now on their holders. Only an item with a printed label waiting is marked; the bar names any other and leaves it as it was. |
 | **Add to label batch** |  | Puts every selected item on the list of labels to print next, and says "N added". All or none: if any item is sold or otherwise takes no label, nothing is added and the refusal names each such item. The Labels page prints the batch. |
 
 A search that finds a single item opens it in the editor straight away. If you
@@ -183,8 +191,10 @@ Everything recorded about one item is here. Changes are held until **Save**.
   you.
 - **Photographs** adds pictures from a file or a web address, and sets which is
   primary.
-- **Offers** shows where the item has been offered, and **History** shows who
-  changed what and when.
+- **Offers** shows where the item has been offered, ended offers included.
+  **History** shows who changed what and when, with the item's status and
+  location moves, newest first: 20 at a time, with **Show all** for the rest,
+  read again after every save.
 - A banner warns when the item is for sale, because buyers see a change at once.
   Tick **Change it anyway** to save.
 
@@ -202,6 +212,7 @@ an order suited to each.
 | Field | Shown | What it is |
 |---|---|---|
 | **Purchase (link in the heading)** | the item is on a purchase | The purchase this item was bought on: its order number and vendor. The order number belongs to the purchase, not the item: this opens the purchase in a new tab, where Edit details changes its number, date, web address, seller or notes. |
+| **Move to another purchase** | the item is on a purchase | For an item entered on the wrong purchase. Type part of the right one's order number, vendor, seller or date, pick it, and Move. The item's cost goes with it, and a split lot moves whole: the lot and every piece. The move is kept in the item's History. |
 | **Seller's title** |  | What the seller called it, as written in the listing or invoice -- kept as the seller's words. The title a buyer sees is set when it is offered for sale. |
 | **Listing web address** |  | The web address of the listing this was bought from -- the eBay, HiBid or Whatnot page. Pieces entered one after another keep it, since a lot comes from one listing. Shown as "Listing" in the item editor, which opens it in a new tab. |
 | **Seller's item id** |  | The seller's own number for the listing this was bought from -- eBay's item number. Every piece split from one listing keeps it, so a lot stays traceable. Where it is an eBay item number, the editor's heading shows it as a link that opens the listing on eBay in a new tab. |
@@ -224,8 +235,10 @@ an order suited to each.
 | **Series year** | a note | As under *Search and filters (Coins and Currency)*. |
 | **Series letter** | a note | The letter after the series year -- the A in "SERIES 1963 A". It marks a later printing of the same series, usually because a new Treasurer or Secretary signed it. Leave it blank when the series has no letter, as SERIES 1995 does. It is not the letter in the seal: that is the Reserve Bank. If no note of that value was issued in that series, Receiving says so and lists the series that were. |
 | **Serial number** | a note | The number printed twice on the face, with a letter before and after. On most Federal Reserve Notes the first letter is the Reserve Bank (B for New York); on $5 and higher from Series 1996 the first letter marks the series and the second the bank. A star in place of the last letter marks a replacement note. |
-| **Coolness index** | a note | Beside the *Check serial* button, under the serial number. A percentage from 0 to 100 with one decimal place, copied from the Coolness Index that mycurrencycollection.com's *Check serial* page shows. It is CoolNumbers.com's for-fun score, which the site says does not measure value. You type it; nothing fills it in. |
-| **Star run size** | a note | Beside the *Star note lookup* button, under the serial number. How many notes were printed in the star note's run, a whole number above 0, copied from mycurrencycollection.com's *Star note lookup* page. You type it; nothing fills it in. |
+| **Check serial** | a note | Opens mycurrencycollection.com's fancy serial number checker for this serial in a new tab; its Coolness Index goes in the Coolness index box. Ask about the site’s data at dave@mycurrencycollection.com (published at https://www.mycurrencycollection.com/contact under Anything else). |
+| **Coolness index** | a note | A percentage from 0 to 100 with up to two decimal places, copied from the 'Coolness Index' that mycurrencycollection.com's Check serial page shows. It is CoolNumbers.com's for-fun score for how interesting a serial number is; the site says it does not measure value. Typed by you, never filled in. Ask about the site's data at dave@mycurrencycollection.com, the address it publishes under Anything else on https://www.mycurrencycollection.com/contact. |
+| **Star note lookup** | a note | Opens mycurrencycollection.com's star note lookup for this note in a new tab, using the face value, the series year (digits only) and the serial as recorded; the run size goes in the Star run size box. The site may not answer for every series. Ask about the site’s data at dave@mycurrencycollection.com (published at https://www.mycurrencycollection.com/contact under Anything else). |
+| **Star run size** | a note | How many notes were printed in this star note’s run, a whole number above 0, copied from mycurrencycollection.com's Star note lookup page. Typed by you, never filled in. Ask about the site’s data at dave@mycurrencycollection.com, the address it publishes under Anything else on https://www.mycurrencycollection.com/contact. For reading only, a price guide for star notes is at https://www.uscurrencyauctions.com/us-currency-star-notes-value-price-guide.html. |
 | **Face plate** | a note | The small plate number on the front, beside the check letter: a letter and digits (E82), or digits alone on older notes (153). A note printed in Fort Worth has FW before it (FW E82) -- that is what sets Printed at. With the back plate, it is how a mule is found. |
 | **Back plate** | a note | The plate number printed on the back, digits only (1234). A face and back plate from different eras make a mule; the Friedberg web search asks about both and answers with an m suffix when it is one. |
 | **Printed at** | a note | Where the note was printed: Washington, DC or Fort Worth, TX. Read from the face plate when there is one (FW before it is Fort Worth); choose it here only for a note whose face plate is not recorded. It tells some Friedberg numbers apart: the two printings of one series and denomination can each have a number of their own. |
@@ -238,7 +251,7 @@ an order suited to each.
 | **Grade designation** |  | A qualifier the grader adds to the grade, such as DCAM (Deep Cameo) on a proof, RD (Red) on copper, or EPQ (Exceptional Paper Quality) on a note. Only the ones that fit the item's kind are offered. |
 | **Grading service** |  | The company that graded and sealed it in a holder ("slab") -- PCGS, NGC, PMG and others. Leave blank for an ungraded ("raw") item. |
 | **Bullion form** | not a note | What shape a piece of bullion takes: bar, round and so on. A bar or a round has no face value, so it is recorded here and Denomination is left blank. A new bullion item saved with no form is a Round, shown as filled by a rule; choose its real form here when you know it. A value that is missing can be added here by its name. |
-| **Set form** | not a note | What kind of set this is: proof set, mint set, mixed sets and so on. Leave Denomination blank for a set of several face values -- a denomination is one face value. A value that is missing can be added here by its name. |
+| **Set form** | not a note | What kind of set this is: proof set, mint set, mixed sets and so on. Leave Denomination blank for a set of several face values -- a denomination is one face value. A value that is missing can be added here by its name. A set of notes is not entered here: enter each note as Currency and group them in its Set panel. |
 | **Storage form** |  | How the pieces are packed: single, roll, tube, strap and so on. Choosing one with a usual count fills Pieces with it -- 50 for a roll -- unless Pieces already holds a count of its own; change Pieces when this one holds more or fewer. |
 | **Country** |  | As under *Search and filters (Coins and Currency)*. |
 | **Status** |  | Where the item stands in buying: ordered (bought, not yet arrived), received (in hand), canceled (the order was called off), returned (sent back to the seller), missing (paid for, never arrived) or unknown. Receiving moves an item forward; this is where a status recorded in error is put back, and the change is kept in the item's history. Whether it is held, listed or sold is a separate question. |
@@ -246,8 +259,9 @@ an order suited to each.
 | **Serial number** | bullion | The number stamped or printed on this bar, round or Goldback, exactly as it reads, letters and leading zeros included. It tells this piece from every other of its kind, so it is what to give the police or an insurer if the piece is stolen. |
 | **Certificate no.** |  | The certification number printed on the holder's label, used to look it up on the grader's site. Separate several with commas. A number added here is recorded as graded by the grading service above. |
 | **Pieces** |  | How many pieces this one entry stands for: 1 for a single coin or note, more for a roll, a set or a lot bought as one. Split into pieces, below, makes each piece an item of its own. |
-| **Attributes** |  | What makes this piece special beyond its grade: Star Note, Radar, First Strike, CAC and the like. Type in Find to narrow the list, choose one to add it, and use its x to remove it. Only those that fit the item's kind are offered. What the serial number earns -- Star Note, Radar, Binary, Trinary, Ladder, Scattered Ladder and the rest -- is added as the serial is typed, marked "read", before you save; one you remove stays removed. ZIP Code Serial is among them: five digits at the start or end of the serial that are a US ZIP code. More than half of all serials have one. District ZIP Serial is one of those ZIP codes lying in the note's own Reserve Bank district: about one serial in 18, and named in the description. |
-| **Serial ZIP** |  | The ZIP codes the serial starts or ends with, where each lies and its Reserve Bank district. One in the note's own district earns District ZIP Serial, which a description names; ZIP Code Serial alone it does not. **Add to description** writes the ZIP code and its county there. Shown only for a serial that has one. |
+| **Attributes** |  | What makes this piece special beyond its grade: Star Note, Radar, First Strike, CAC and the like. Type in Find to narrow the list, choose one to add it, and use its x to remove it. Only those that fit the item's kind are offered. What the serial number earns -- Star Note, Radar, Binary, Trinary, Ladder, Scattered Ladder and the rest -- is added as the serial is typed, marked "read", before you save; one you remove stays removed. |
+| **Serial ZIP** | a serial with a ZIP code | The ZIP codes the serial starts or ends with, where each lies and its Reserve Bank district. One in the note's own district earns District ZIP Serial, which a description names; ZIP Code Serial alone it does not. Add to description writes the ZIP code and its county there. |
+| **Set** | a note | A currency set groups notes kept together -- a matched serial set, a consecutive run. Each note stays its own item with its own price and label. Start a set with other notes by their item codes, or join the set of another note. Share price divides what notes from one purchase cost together evenly; change a share for a note of better or worse quality. Changes here save at once. |
 | **Errors** |  | Printing or minting errors recorded on the item, each with a note of where and how -- an offset's direction, a miscut's size. |
 | **An error's details** |  | A note on this error: where and how -- "Back to Front", "left margin", "3 o'clock, 4mm". Clearing it removes only the note; to remove the error, use its Remove button. |
 | **Description** |  | Anything else worth keeping about this item: the seller's full description, notes on condition or where it came from. |
@@ -262,6 +276,11 @@ an order suited to each.
 | **Mule (Friedberg lookup)** | a note | A note printed from a face plate and a back plate made for different series. A mule has its own Friedberg number, with an m (3007-Em), so Yes offers only mules and No leaves them out. Yes when the note carries the Mule attribute; Not known offers both. |
 | **Add to label batch** |  | Puts this item on the list of labels to print next, as last saved. The Labels page prints the batch. An item that is sold or not in the collection is refused. |
 | **Delete item...** |  | Removes an item that should never have been entered -- one purchase recorded twice. It asks first. An item with pieces split from it, one that has ever been offered, or one in a sales lot cannot be deleted, and the reason is shown. |
+
+Among the attributes a serial earns, **ZIP Code Serial** means five digits at
+its start or end are a US ZIP code; more than half of all serials have one.
+**District ZIP Serial** means that ZIP code lies in the note's own Reserve
+Bank district -- about one serial in 18 -- and the description names it.
 
 **Split into pieces...** turns a lot bought as one item into one item per
 piece. Each piece gets its share of the cost. A split cannot be undone.
@@ -284,7 +303,8 @@ The split dialog's fields:
 
 Prints holder labels on sheets of labels from sheetlabels.com: SL597 for
 coins, SL564 for notes and sets. A run can start at any cell, so a sheet partly
-used can be finished.
+used can be finished. Which items take a label, and the rules behind the
+page, are in [system-administration.md](system-administration.md#holder-labels).
 
 **What to print** is one of three sources:
 
@@ -304,31 +324,44 @@ shaded. The line under the sheet says where the run ends. A run that needs
 further sheets goes onto them, and those always start at cell 1.
 
 **Printing.** **Print** opens the browser's print dialog on the labels alone,
-one page per sheet. Print at 100% -- "Actual size", not "Fit to page" -- with
-headers and footers turned off. When the dialog closes, the page asks **Did
-these labels print correctly?**
+one page per sheet. In it:
+
+- Print at 100%: Scale "Actual size" or 100, never "Fit to page" or "Shrink
+  to fit", which moves every label off its cell.
+- Turn headers and footers off.
+- Leave Margins at Default: the page sets its own, none.
+
+When the dialog closes, the page asks **Did these labels print correctly?**
 
 - **Yes** records every label in the run as printed, with the text on it,
   waiting in **To apply**. It also empties the batch of what printed.
 - **No** records nothing, and the run can be printed again from any cell.
 
-**Print a test page** prints the same layout on plain paper, with every
-cell's outline, to hold against a sheet. It asks nothing afterwards.
-**Test pages**, below the runs, prints a blank outlined sheet of either
-product -- **Test page: Coin, SL597** or **Test page: Note and set, SL564** --
-with nothing chosen to print, each cell a sample label with a color bar.
-**Color swatches** prints each bar color on a label of its own, named, to
-check on the label stock. The bar is the item's metal above and what one
-piece cost below, all in, black under $10 through violet for $1,000 and
-over; the colors are set in Vocabulary. Its **Printer correction** is for a printer
-that prints the page a little small, so the top row lands low and the bottom
-row high -- or a little large, the other way round. Measure the printed grid and enter what the printer printed,
-**Prints at __% across and __% down**: measured ÷ intended × 100. The SL564
-grid is 8.000" across and 10.625" from the top of the first row to the
-bottom of the last. Labels and test pages are then laid out that much
-larger (or smaller), and the printer brings them back to size. 100 is no
-correction. It is saved as you type, once for the installation: every
-computer and browser prints with it.
+**Test pages.** Before the first run on a new printer, or whenever labels
+seem to drift, print a test page on plain paper and hold it against a sheet
+of labels, up to the light: every cell's outline should sit on a label's
+edges.
+
+- **Print a test page**, beside a run, prints that run's layout with every
+  cell's outline. It asks nothing afterwards.
+- **Test pages**, below the runs, prints an outlined sheet of either product
+  -- **Test page: Coin, SL597** or **Test page: Note and set, SL564** -- with
+  nothing chosen to print. Each cell holds a sample label numbered from
+  900001 (no real item has such a number), showing how large the text
+  prints, with a color bar taking each metal and cost color in turn.
+- **Color swatches: Coin, SL597** (or Note and set, SL564) prints each bar
+  color on an outlined label of its own, named: the metal colors, then the
+  cost brackets. Print it on the label stock before relying on the colors,
+  and check each can be told from the next. The bar is the item's metal
+  above and what one piece cost below; the colors are set in Vocabularies.
+- **Printer correction**, under Test pages, is for a printer that prints the
+  page a little small, so the top row lands low and the bottom row high --
+  or a little large, the other way round. Measure a test page's grid with a
+  ruler and enter what the printer printed, **Prints at __% across and __%
+  down**. 100 is no correction; 90 to 110 are taken. It is saved as you
+  type, for every computer and browser. Print a test page again to check.
+  How the figure is worked out:
+  [system-administration.md](system-administration.md#holder-labels).
 
 **To apply**, under the sheets, lists the labels printed and not yet on their
 holders. There is one list per print and sheet, newest first, with the labels
@@ -341,6 +374,9 @@ ticked, since finding the coins can take days.
 - **Not used** returns the ticked labels -- spoiled, lost or set aside -- so
   the next run prints them again.
 - Unticked labels stay.
+
+For stragglers, the inventory's Label filter on *Printed, not applied* and
+the bulk bar's **Mark label applied** do the same as Applied.
 
 **The print batch**, under To apply, lists its items with a **Remove** beside
 each. To add an item, type its number in **Item number** and press **Add to
@@ -357,11 +393,47 @@ Its fields:
 | **To apply** | Labels printed and not yet on their holders, one list per print, newest first, in the order they are on the sheet. Tick each label once it is on its holder -- Select all and Deselect all tick or clear a whole list -- then Applied. Not used returns the ticked labels so the next run prints them again; unticked labels stay here. |
 | **Item number** | The number of an item to add to the print batch, as on its label (004521) or with the prefix (CC-004521). Press Add to batch or Enter. Only an item that takes a holder label can be added. |
 
+#### Scan a label
+
+Opens the item a holder label names. Press **Start the camera**, allow the
+camera when the browser asks, and point a phone's or laptop's camera at the
+label with its number inside the white box. The item opens as soon as two
+frames read the same number. A number no item has is said on the page, and
+reading goes on. Or type the number, with or without its zeros or the `CC-`,
+and press **Open**.
+
+- The picture is read in the browser and never sent anywhere. The reader,
+  about 7 MB, is fetched once, in the background after the console opens,
+  and then kept by the browser.
+- A camera works only on the site's https address (or on the computer the
+  console is served from). Elsewhere the page offers only the typed number.
+- A found item opens on its Coins or Currency screen. To open it somewhere
+  else -- another site's record, say -- set `LABEL_LOOKUP_URL`
+  ([settings.md](settings.md#the-shop-and-purchases)) and restart the API.
+- Light helps: on a phone that has one, **Light** turns on its flashlight.
+- Hold a phone a hand's width or more from the label: where the camera can,
+  the page zooms in 2x and keeps focusing, so the label still fills the box
+  from there. Closer than the camera can focus, nothing reads.
+- A test page's sample labels (900001 on) scan as numbers no item has: a
+  quick check that the camera reads the type.
+
+How it works: [label-scan-design.md](specs/label-scan-design.md).
+
+Its one field:
+
+| Field | What it is |
+|---|---|
+| **Or type the number** | The item's number as its holder label prints it (002427), the whole code (CC-002427), or the number without its leading zeros (2427). Open shows the item as a scanned label would. |
+
 #### Photos
 
 Photographs not yet filed against an item wait here. They usually come from a
 bulk import whose file names could not be matched. To file one, enter an item
 code, use **Find** to check it, then **Link**.
+
+Here and in the item editor's photographs, clicking a picture opens it
+enlarged in a window of its own. **Cancel** or Escape closes that window and
+leaves the editor beneath it open.
 
 ![Two unattached photographs waiting to be filed](images/ui-guide/photos.png)
 
@@ -374,9 +446,11 @@ Its one field:
 #### Order lookup
 
 Finds a purchase from what you remember of it: part of an order number, a vendor
-or a seller, a range of dates, or whether anything is still to arrive. The page
-says how many purchases match and what they cost together. An order number
-opens that purchase.
+or a seller, a range of dates, or whether anything is still to arrive. Each
+purchase shows its seller, how many items it holds and how many are not yet
+received, and its cost; any column sorts. The page says how many purchases
+match and what they cost together. An order number opens that purchase on
+the Purchases page.
 
 ![Order lookup listing every purchase](images/ui-guide/order_lookup.png)
 
@@ -405,16 +479,25 @@ and pick it from the list:
 
 ![Choosing an existing purchase](images/ui-guide/purchase_existing.png)
 
-An open purchase lists its items as Coins and Currency do: year, mint, series,
-grade and the description for a coin; serial, series and seal for a note. They
-are in item-code order until a column heading is clicked to sort by it.
+An open purchase lists its items as Coins and Currency do, a table for each
+kind it holds: year, mint, denomination, series, grade and metal for a coin;
+serial, Fr#, series, grade and seal for a note; and for both, status and
+cost, with the description under each -- the seller's title where there is
+none yet. They are in item-code order until a column heading is clicked to
+sort by it, and an item's code opens it in the editor.
 
 Under the items is their total: item cost, shipping, tax and what was paid in
 all. What was paid in all is the figure Order lookup shows as its Cost.
 
 To add an item, use **New item**. A kind and a title make the item and open it
-in the editor. **Add another like** starts the next one from what items on the
-same order usually share.
+in the editor. **Add another like**, shown whenever the purchase has an item,
+starts the next one from what items on the same order usually share. **Clone
+this purchase** copies a whole purchase as a repeat order from the same
+seller: the same vendor, seller, web address and notes. Its button stays
+disabled until the new order number is typed, and the new purchase then
+opens, its tax boxes set as the copied items were taxed. **Start another
+purchase** returns to the start. The rules behind the page are in
+[system-administration.md](system-administration.md#entering-a-purchase).
 
 To receive what arrived:
 
@@ -443,6 +526,8 @@ The fields of a purchase and of its New item form:
 | **Tax rate** | a purchase open | The sales tax rate charged on this purchase, as a decimal: 0.0635 for 6.35%. Leave it blank to use the configured default. Every item entered below is stamped with it. |
 | **No sales tax charged** | a purchase open | As under *The item editor*. |
 | **Tax on shipping** | a purchase open | Whether the tax was charged on shipping as well as on the price. States differ; "As configured" uses the default setting. |
+| **Total** | a purchase open | What the purchase's items cost, their shipping and sales tax, and what was paid in all: the same figure Order lookup shows as its Cost. A deleted item is not counted. |
+| **Clone this purchase** | a purchase open | A repeat order from the same seller: type its order number, then Clone this purchase. The purchase and every item on it are copied, dated today, each item with a new code, Ordered, and the same tax. Serial numbers, grading certificates, the listing's web address and the seller's item id are left blank, and descriptions are written again. |
 | **New item: Kind** | a purchase open | As under *Search and filters (Coins and Currency)*. |
 | **New item: Storage form** | a purchase open | As under *The item editor*. |
 | **New item: Seller's title** | a purchase open | As under *The item editor*. |
@@ -483,12 +568,17 @@ The search's fields:
 
 Click a line to open it:
 
-1. Confirm the facts that identify the piece.
+1. Confirm the facts that identify the piece: a note's series year and
+   letter, denomination, serial and plates, or a coin's year, mint and
+   denomination. They are saved only with Receive.
 2. Give the arrival date, storage location, any note and photographs.
 3. Choose one of **Receive**, **Missing**, **Returned** or **Canceled**.
 
-The date and location carry to the next item, so a parcel going into one box
-needs the box picked only once.
+The dialog also holds the "Confirm or correct fields" pane and the errors
+panel, and for a note the Friedberg lookup. After each receipt the search
+runs again, so what arrived drops off the list. The date and location carry
+to the next item, so a parcel going into one box needs the box picked only
+once.
 
 ![Receiving one coin](images/ui-guide/receive_dialog.png)
 
@@ -514,8 +604,11 @@ Photo:
 | **Photo** | one item | Pictures of the piece as it arrived: choose files, drag them onto the box, or paste one with Ctrl+V. They are added to the item after the receipt is recorded, and only when one item is being received. |
 
 When the whole parcel came, **Receive all** records every line still ordered in
-one step. On a purchase opened here it is offered only while two or more
-lines are still ordered; with one left, receive that line. It is offered:
+one step, with one arrival date, location and note. Photographs and the
+Friedberg lookup are off there, and lines already received or closed out as
+missing are left out. On a purchase opened here it is offered only while two
+or more lines are still ordered; with one left, receive that line. It is
+offered:
 
 - on the purchase itself;
 - on a purchase opened with **Receive these**;
@@ -534,10 +627,15 @@ An item is offered in one place at a time, so it can never be sold twice.
 
 #### Listings
 
-Every offer, in the web store and elsewhere, with its price, cost and margin.
+Every offer, in the web store and elsewhere, with its price, cost, margin,
+status and a link to the platform's own page. The item editor's **Offers**
+panel shows the same rows for one item, ended ones included. The rules
+behind offering are in
+[system-administration.md](system-administration.md#selling).
 
 - **Edit** changes the wording or price.
-- **End** withdraws the offer.
+- **End** withdraws the offer, after confirming, naming the listing, item and
+  platform.
 - **Record sale...** enters a sale made on another platform.
 
 ![Listings across the web store, eBay and an auction house, first rows](images/ui-guide/listings_1.png)
@@ -577,7 +675,8 @@ The offer dialog's fields:
 | **Listing number (each row)** | The platform's own number for this listing, where it has one. Leave it empty if there is none yet. |
 
 Recording an outside sale takes the price, the buyer, the platform's order
-number and the fees it actually charged. It ends the listing:
+number and the fees it actually charged, and shows gross, fees, net and
+margin. It ends the listing:
 
 ![Recording a sale made on eBay](images/ui-guide/record_sale.png)
 
@@ -592,12 +691,18 @@ Its fields:
 
 #### Lots
 
-A sales lot is a group of items sold as one thing. The items stay individually
-owned, costed and reportable.
+A sales lot is a group of items sold as one thing -- not a lot bought as one
+([project-purpose.md](project-purpose.md#three-meanings-of-lot-kept-apart)).
+The rules are in [system-administration.md](system-administration.md#sales-lots).
 
 To make a lot, select the items on Coins or Currency and choose **Group into
-lot...**. They appear here to be worded and offered. Offering freezes the lot.
-Ending the offer dissolves it, and **Re-offer as a lot** starts it again.
+lot...**: start a new lot with a title, or add to one still assembling. They
+appear here to be worded and offered. Each assembling lot shows its items
+with their cost and value, and the group's running cost basis and value,
+saying how many items are **Not yet valued**; each item has **Remove**, and
+the lot **Edit wording...**, **Discard...** and **Offer for sale...**.
+Offering freezes the lot. Ending the offer dissolves it, and **Re-offer as a
+lot** starts it again.
 
 ![An assembling lot, and the lots already offered, sold or dissolved, first rows](images/ui-guide/lots_1.png)
 
@@ -614,7 +719,8 @@ Ending the offer dissolves it, and **Re-offer as a lot** starts it again.
 
 The platform runs the bidding; this page runs everything around it. An auction
 moves from draft to scheduled, then to closed and settled. Between scheduled
-and closed it may, optionally, be consigned at an auction house.
+and closed it may, optionally, be consigned at an auction house. The rules
+are in [system-administration.md](system-administration.md#auctions).
 
 ![The list of auctions](images/ui-guide/auctions.png)
 
@@ -642,6 +748,9 @@ The fields of **New auction...**, **Add lot...**, the lot table, **Mark consigne
 | **Consigned on** | Mark consigned, an auction house | The day the items went to the auction house. They are recorded as at the house from then on, until they are sold or come back. |
 | **Return items to** | Cancel or Remove, once consigned | Where the items are put away now they are back from the auction house. Asked for because the auction was consigned: the items left the premises, and something must say where they are now. |
 
+Each picker of where returned items go lists the storage locations and
+offers "+ Add a location..." for one not yet recorded.
+
 Once the auction is closed, enter each lot's result, hammer price and buyer.
 **Settle** then makes one order per buyer. Unsold lots come back:
 
@@ -659,8 +768,11 @@ The settlement grid, shown once the auction is closed:
 
 #### Sales
 
-Every order, whatever its source. No money moves here: orders are settled
-outside the system.
+Every order, whatever its source, newest first: when it was placed, the
+customer and who entered it when that was someone else, its lines at the
+price paid, its total and status. No money moves here: orders are settled
+outside the system. What canceling, refunding and revising do is in
+[system-administration.md](system-administration.md#sales).
 
 Change an order's status from its row. It goes through pending, paid, packed,
 shipped and delivered, or canceled and refunded. **Edit** revises an order
@@ -692,9 +804,12 @@ The fields of the Sales page and of an order, new or edited:
 
 #### Platforms
 
-Where items are sold, with each account's default fees. Those fees are only for
-estimating a price. The software comes with none, so enter them from your own
-account, with the date you read them.
+Where items are sold: each platform's kind, the purchase source of the same
+name, your account there, its listing link and its default fees. Those fees
+are only for estimating a price. The software comes with none, so enter them
+from your own account, with the date you read them. A purchase source not
+yet recorded is added from its picker's "+ Add a vendor...". The rules are in
+[system-administration.md](system-administration.md#sales-platforms).
 
 ![The Platforms page](images/ui-guide/platforms.png)
 
@@ -718,9 +833,15 @@ The fields of **Add platform** and **Edit**:
 
 #### Spot prices
 
-The price of a troy ounce of each metal, the fine ounces held, and what they
-melt for. To record a price, type it and press **Record**. A price is never
-edited: a new one becomes the current one, and the old one is kept.
+The price of a troy ounce of each metal and when it was recorded, the fine
+ounces held, and what they melt for. The metal with the most fine ounces held
+is first, and those with none held are last, so the prices that matter are
+at the top; a retired metal stays while any of it is held. To record a price,
+type it in the metal's **New price** box and press **Record** or Enter. An
+empty box, or something that is not a price, says what to type and records
+nothing. A price is never edited: a new one becomes the current one, and the
+old one is kept. What counts as held, and how melt value is worked out, are
+in [system-administration.md](system-administration.md#spot-prices).
 
 ![Spot prices with holdings and melt value](images/ui-guide/spot_prices.png)
 
@@ -740,9 +861,24 @@ Collection, Data quality, Purchasing and receiving, Selling and Money.
 
 ![The Reports page before a report is chosen, last rows](images/ui-guide/reports_2.png)
 
-Set any parameters and press **Run**. **Export workbook** downloads the same
-result as a spreadsheet, and **Print** prints it. A linked cell opens the items
-it counts.
+Set any parameters and press **Run**; pressed again on an unchanged form, it
+runs the report again, and the time beside it ("Ran ...") is when the answer
+on screen was run. The help band explains Run, Export workbook and Print
+while the pointer is over them. A linked cell opens the items it counts. The
+rules for parameters and links, the list of every report, and running them
+from the command line are in
+[system-administration.md](system-administration.md#reports).
+
+- **Export workbook** downloads the same result as an `.xlsx`: the report's
+  title and the parameters it ran with above the table (an empty From or To
+  reads "any"), a totals row below in bold, then any notes.
+- **Print** prints the report as shown, the same rows, sort and parameters.
+  The menu, help band and parameter form are hidden on paper, and a heading
+  printed only on paper names the report, its parameters in words, when it
+  ran and its row count. The header row repeats on every page, a row is
+  never split across pages, and a report of more than six columns prints
+  landscape. Nothing is carried by color alone: an overdue row reads
+  "Overdue" in its own cell.
 
 ![Holdings: what the collection is made of, first rows](images/ui-guide/report_cb_holdings_1.png)
 
@@ -801,7 +937,9 @@ photograph, a grade or weight, a location and a cost.
 #### People
 
 **Accounts** are the people who can sign in, as a manager or a customer. An
-account is deactivated, never deleted.
+account is deactivated, never deleted. The rules for roles, passwords and
+the last manager are in
+[system-administration.md](system-administration.md#accounts).
 
 **Customers** are the people who have bought, with their contact details and
 addresses. They include buyers recorded from other platforms.
@@ -832,9 +970,17 @@ The fields of both tabs:
 #### Vocabularies
 
 The values the pickers offer: grades, denominations, series, storage forms and
-the rest. Choose a vocabulary to add a value, or to give one another name. That
-other name is an alias, which search and the pickers then recognize. The ⋮
-menu on a row renames, retires, merges or edits it.
+the rest. Choose a vocabulary, from a list in alphabetical order, to add a
+value, or to give one another name. That other name is an alias, which search
+and the pickers then recognize. The ⋮ menu on a row renames, retires, merges
+or edits it. What each of those does to the records is in
+[system-administration.md](system-administration.md#reference-vocabularies).
+
+A value can also be added while entering an item: every descriptive
+vocabulary's picker opens with "+ Add a new value...", under "--". An arrow
+key on a closed picker steps over it to the next value, so its form opens
+only when chosen from the open list. Choosing it puts the cursor in the label
+box; Escape cancels the form and leaves the editor open.
 
 ![The storage form vocabulary with a row's menu open, first rows](images/ui-guide/vocab_storage_form_1.png)
 
@@ -877,7 +1023,11 @@ The other lists:
 
 ![Lists: storage locations](images/ui-guide/lists_locations.png)
 
-Each list has a **Search** box, and its fields appear when a row is added or edited:
+Each list shows how many records use each row, and has a **Search** box.
+**Add** opens a form for a new row, **Edit** changes one in place, and
+**Delete** is offered only for a row nothing uses
+([system-administration.md](system-administration.md#lists-friedberg-numbers-sellers-vendors-storage-locations)).
+The fields appear when a row is added or edited:
 
 | Field | Shown | What it is |
 |---|---|---|

@@ -675,8 +675,9 @@ def _received_children_totals(
 
     One grouped query over every parent this report's own transitions named,
     not one query per parent: `InventoryItem.parent_item_id` is indexed, and
-    the `IN` list is bounded by how many split parents were ever received,
-    not by the collection's size.
+    the parents are sent as one array parameter (`among`), whose length is
+    bounded by how many split parents were ever received, not by the
+    collection's size.
     """
     if not parent_ids:
         return {}

@@ -40,7 +40,7 @@ script in `scripts/` exists as a `.cmd` for Windows and a `.sh` for Linux.
    ```
 
    `ccweb_check fix` applies the formatters first. Every gate is at zero, so
-   anything it reports is new.
+   anything it reports is new ([docs/code-quality.md](docs/code-quality.md)).
 4. Open a pull request against `main`. Explain what changed and why.
 
 ## Conventions
@@ -53,7 +53,8 @@ The binding conventions are written down. The most important:
   about. Money is `Decimal`, never a float.
 - **Data.** The database is the system of record. Anything that changes a
   table with a history goes through that table's single writer module
-  ([docs/architecture.md](docs/architecture.md)).
+  (*Single writers* in
+  [docs/database-design.md](docs/database-design.md#11-constraints-indexes-and-conventions)).
 - **Scripts.** A change to `scripts/X.cmd` comes with the same change to
   `scripts/X.sh` (same modes, wording and exit codes). No script names a
   port, host or folder of its own; each comes from
@@ -67,9 +68,6 @@ The binding conventions are written down. The most important:
   ([docs/reference-data.md](docs/reference-data.md)).
 - **Test data.** Use `example.com` addresses, fictional names and synthetic
   identifiers. Friedberg numbers in tests are in the 9900s.
-
-[docs/code-quality.md](docs/code-quality.md) explains the gates and their
-few exceptions.
 
 ## License
 
