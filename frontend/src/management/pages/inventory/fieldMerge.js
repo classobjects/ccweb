@@ -18,8 +18,9 @@
 import { FIELD_HELP } from '../../fieldHelp'
 
 //: The fields whose values are numbers, and so compare as numbers. Every
-//: other field is text: an identifier `0123` is not `123`. Kept equal to
-//: `NUMERIC_FIELDS` in `backend/app/field_changes.py`.
+//: other field is text: an identifier `0123` is not `123`. Equal to
+//: `NUMERIC_FIELDS` in `backend/app/field_changes.py`; a test reads that
+//: file and fails when the two differ.
 export const NUMERIC_FIELDS = new Set([
   'item_cost',
   'shipping_cost',
@@ -31,6 +32,8 @@ export const NUMERIC_FIELDS = new Set([
   'year_start',
   'year_end',
   'series_year',
+  'coolness_index',
+  'star_run_size',
   'piece_count',
   'storage_location_id',
 ])

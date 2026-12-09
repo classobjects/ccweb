@@ -1,9 +1,19 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 
-import { baseFor, conflictsOf, fieldValue, rebase, sameValue } from './fieldMerge'
+import {
+  NUMERIC_FIELDS,
+  baseFor,
+  conflictsOf,
+  fieldValue,
+  rebase,
+  sameValue,
+} from './fieldMerge'
 
 describe('sameValue', () => {
   it('treats blank and null alike', () => {
@@ -71,6 +81,35 @@ describe('merging a change made elsewhere', () => {
     expect(conflictsOf({ ...base, version: 2, item_cost: '84' }, base, draft)).toEqual(
       [],
     )
+  })
+
+  it('compares the coolness index and star run size as numbers too', () => {
+    // Both are numbers to the server, so 84 against 84.00 is no conflict
+    // there; a form judging them as text would show one the server never saw.
+    const draft = { coolness_index: '90', star_run_size: '640000' }
+    const base = { ...opened, coolness_index: '84.00', star_run_size: '320000' }
+    const theirs = {
+      ...base,
+      version: 2,
+      coolness_index: '84',
+      star_run_size: '320000.0',
+    }
+    expect(conflictsOf(theirs, base, draft)).toEqual([])
+  })
+
+  it('treats as numbers exactly the fields app.field_changes does', () => {
+    // The server's NUMERIC_FIELDS, read from its source, so the two sets
+    // cannot drift apart unnoticed.
+    const here = dirname(expect.getState().testPath)
+    const source = readFileSync(
+      resolve(here, '../../../../../backend/app/field_changes.py'),
+      'utf8',
+    )
+    const block = source.match(/^NUMERIC_FIELDS[^=]*=\s*frozenset\(\s*\{([^}]*)\}/m)
+    expect(block).not.toBeNull()
+    const server = [...block[1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort()
+    expect(server.length).toBeGreaterThan(0)
+    expect([...NUMERIC_FIELDS].sort()).toEqual(server)
   })
 
   it('does not flag the same change made twice', () => {
