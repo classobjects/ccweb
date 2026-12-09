@@ -83,9 +83,11 @@ from .serial_patterns import DIGIT_PATTERNS
 
 __all__ = [
     "FANCY_SERIAL",
+    "NOTE_TYPE_WORDS",
     "UNDESCRIBED_ATTRIBUTES",
     "Features",
     "fancy_is_redundant",
+    "note_type_words",
     "saved_errors_of",
     "saved_features",
     "suggested_description",
@@ -116,6 +118,12 @@ class Features:
 
 #: Words a note grade is written shorter in: "Superb Gem Unc 67".
 _SHORT_GRADE_WORDS = ((re.compile(r"\bUncirculated\b"), "Unc"),)
+
+#: Note types a description names as PMG's certified holders do, not by the
+#: BEP class name the editor and pickers show: "FRBN Blue Seal" for a Federal
+#: Reserve Bank Note, "Legal Tender Red Seal" for a United States Note. Any
+#: other type is written by its label. Keyed by `note_type.code`.
+NOTE_TYPE_WORDS: dict[str, str] = {"frbn": "FRBN", "us_note": "Legal Tender"}
 
 #: The noun a digit pattern's label ends in ("Radar Serial"). A label ending
 #: otherwise ("Solid Serial Number", "Star Note") is written whole.
@@ -348,7 +356,7 @@ def _class_and_seal(
     """A note's type and its seal's color, as far as they are known."""
     words: list[str] = []
     if note_type is not None:
-        words.append(note_type.label)
+        words.append(note_type_words(note_type))
     if detail.seal_color_id is not None:
         seal = db.get(SealColor, detail.seal_color_id)
         if seal is not None:
@@ -380,8 +388,13 @@ def _design(
         )
     repeats = {_plain(designation or "")}
     if note_type is not None:
-        repeats.add(_plain(note_type.label))
+        repeats |= {_plain(note_type.label), _plain(note_type_words(note_type))}
     return name if name and _plain(name) not in repeats else None
+
+
+def note_type_words(note_type: NoteType) -> str:
+    """How a description names a note's type: ``FRBN``, ``Silver Certificate``."""
+    return NOTE_TYPE_WORDS.get(note_type.code, note_type.label)
 
 
 def _amount_and_unit(face: str | None) -> tuple[str, str]:

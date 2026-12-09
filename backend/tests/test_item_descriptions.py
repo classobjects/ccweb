@@ -113,6 +113,22 @@ def test_a_note_reads_as_the_owner_writes_it(db: Session) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("code", "words"), [("frbn", "FRBN"), ("us_note", "Legal Tender")]
+)
+def test_a_note_type_is_named_as_pmg_names_it(
+    db: Session, code: str, words: str
+) -> None:
+    """FRBN and Legal Tender, as on a PMG holder; the type keeps its label."""
+    item = _note(db)
+    assert item.currency_detail is not None
+    item.currency_detail.note_type_id = code_id(db, NoteType, code)
+    db.flush()
+    text = suggested_description(db, item)
+    assert text.endswith(f"S/N F12344321R. {words} {_label(db, SealColor, 'green')}.")
+    assert _label(db, NoteType, code) not in text
+
+
 def test_a_note_from_abroad_names_its_country(db: Session) -> None:
     item = _note(db, country_id=code_id(db, Country, "CA"))
     canada = _label(db, Country, "CA")
