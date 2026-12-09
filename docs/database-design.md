@@ -1123,9 +1123,9 @@ There is no full-text, trigram or `attributes` index:
   purchase's order number and another on its seller's name. An OR with a
   subquery arm cannot become a bitmap scan, so pg_trgm GIN indexes go
   unused there.
-- Measured on a synthetic table: about 15 ms for 8,500 items with or
-  without them, and 140 ms for 85,000. Dropping the `EXISTS` arm would let
-  the indexes cut the larger case to 9 ms.
+- Measured on the live collection (8,450 items, December 2026), a whole
+  search -- the page, its count and the name lookup -- takes 17 to 65 ms, so
+  no index is needed for the search box at this size.
 
 **Extension.** The baseline enables `fuzzystrmatch`, for `levenshtein()`.
 The data-quality check that finds a serial one character off another in

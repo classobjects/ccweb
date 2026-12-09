@@ -35,7 +35,7 @@ set "MODE=%~1"
 if "%MODE%"=="" set "MODE=start"
 rem  A mode is checked before anything is put in play, as in the bash twin.
 for %%M in (start use stop status) do if /i "%MODE%"=="%%M" goto :mode_ok
-echo usage: ccweb_testdb.cmd [start ^| stop ^| status]
+echo usage: ccweb_testdb.cmd [start ^| use ^| stop ^| status]
 exit /b 2
 :mode_ok
 if /i "%MODE%"=="use" if defined TEST_DATABASE_URL exit /b 0

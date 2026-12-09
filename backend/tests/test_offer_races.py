@@ -773,11 +773,10 @@ def test_offering_a_lot_races_offering_one_of_its_members(
     `AssertionError: ['stale', 'won']`.
 
     That mutation is a race about which thread gets to its disposition
-    write first, so it reproduces in *some* runs, about one in four, rather
-    than in all of them. The
-    guarantee itself is not probabilistic -- what varies is only whether
-    the two threads overlap closely enough for the missing lock to matter
-    on a given run.
+    write first, so it fails in nearly every run (29 of 30 when measured)
+    rather than in all of them. The guarantee itself is not probabilistic
+    -- what varies is only whether the two threads overlap closely enough
+    for the missing lock to matter on a given run.
 
     **Not** `uq_offer_claim_active`. With that index removed and the item
     lock left in, this still passes: the lock serializes the two writers,
@@ -878,9 +877,9 @@ def test_two_checkouts_race_for_one_lot(
     Survives: removing `.with_for_update(...)` from **both** statements
     `offering_writes._acquire` locks with -- `_lock_rows`, which takes the
     lot's row and then the members', and `_lock_listing_rows` -- makes this
-    fail in some runs, about one in twelve: both checkouts then decide on a
-    `quantity_available` they read before the other committed, and the loser
-    dies on `Listing.version` rather than being told what is left:
+    fail in nearly every run (29 of 30 when measured): both checkouts then
+    decide on a `quantity_available` they read before the other committed,
+    and the loser dies on `Listing.version` rather than being told what is left:
     `AssertionError: ['stale', 'won']`.
 
     `order_writes._lock_listings` reaches the listing lock through

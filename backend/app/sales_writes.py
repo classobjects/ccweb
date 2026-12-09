@@ -153,9 +153,11 @@ def money_problem(amount: Decimal, what: str) -> str | None:
     price the settlement accepted becomes one `record_sale_lines` refuses
     half way through a settlement that has already written orders.
 
-    Sub-cent is refused, not rounded, because PostgreSQL's rounding of
-    `Numeric(12, 2)` and `allocate`'s `ROUND_HALF_EVEN` do not agree on a
-    half cent: a row and the shares split from it would differ by a cent.
+    Sub-cent is refused, not rounded, because the two roundings disagree on
+    a half cent: PostgreSQL stores 1.005 in `Numeric(12, 2)` as 1.01 (half
+    away from zero), while `allocate` rounds the total it splits to 1.00
+    (`Decimal.quantize`'s half-to-even), so a row and the shares split
+    from it would differ by a cent.
     """
     if amount < 0:
         return f"{what} cannot be negative, not {amount}"

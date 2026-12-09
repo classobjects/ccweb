@@ -9,7 +9,9 @@ currency forms are added (a form of one of their codes already made by hand
 becomes a currency form). `item_set` is the group, and
 `inventory_item.item_set_id` puts a note in one. A set only groups: nothing
 that counts or costs reads it (docs/specs/currency-set-design.md). A
-downgrade drops the set table, the link, the three forms and the column.
+downgrade drops the set table, the link and the column, and deletes every
+currency form: the three added here, one made by hand that this converted,
+and any added since.
 
 Revision ID: b8e4c2f7a1d3
 Revises: a7d3e9b2c5f1

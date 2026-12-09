@@ -40,7 +40,7 @@ _ccweb_testdb_main() {
         return 2
     fi
     case "$mode" in start|use|stop|status) ;; *)
-        echo "usage: ccweb_testdb.sh [start | stop | status]"
+        echo "usage: ccweb_testdb.sh [start | use | stop | status]"
         return 2 ;;
     esac
     [ "$mode" = "use" ] && [ -n "${TEST_DATABASE_URL:-}" ] && return 0
