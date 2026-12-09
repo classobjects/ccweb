@@ -46,7 +46,10 @@ Its helpers:
 
 `PATCH /api/inventory/{id}`, `POST /api/inventory/bulk` and the receive
 endpoint all change status through `set_status`. So a correction is recorded
-too, and "when did this actually arrive" survives it.
+too, and "when did this actually arrive" survives it. An edit or bulk edit
+that moves an item from Ordered to Received dates its arrival today, in the
+local zone (`app.clock.local_today`), since it has none to ask for; any other
+move an edit makes records no arrival date.
 
 Two flushing details:
 

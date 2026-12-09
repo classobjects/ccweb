@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from app.clock import local_today
 from app.lifecycle_writes import record_initial_status, set_location, set_status
 from app.models import (
     Country,
@@ -184,6 +185,59 @@ def test_a_status_changed_in_the_editor_is_shown_once(
     # The field log still holds it, for the editor's "who changed this".
     last = client.get(f"/api/inventory/{edited.id}", headers=admin_headers).json()
     assert "status" in last["last_changes"]
+
+
+def test_an_edit_from_ordered_to_received_dates_the_arrival_today(
+    client: TestClient, admin_headers: dict[str, str], admin_user: User, db: Session
+) -> None:
+    """Ordered to Received in the editor or a bulk edit: received today.
+
+    Any other move records no arrival date: an item marked missing has not
+    arrived, and one received from missing is not this rule's case.
+    """
+    ordered = code_id(db, ItemStatus, "ordered")
+    edited, bulk, lost = (build_bare_item(db, status_id=ordered) for _ in range(3))
+    for item in (edited, bulk, lost):
+        record_initial_status(db, item, user_id=admin_user.id)
+    db.commit()
+
+    saved = patch_current(
+        client,
+        f"/api/inventory/{edited.id}",
+        json={"status": "received"},
+        headers=admin_headers,
+    )
+    assert saved.status_code == 200, saved.text
+    moved = client.post(
+        "/api/inventory/bulk",
+        json={"ids": [bulk.id], "changes": {"status": "received"}},
+        headers=admin_headers,
+    )
+    assert moved.status_code == 200, moved.text
+    missing = patch_current(
+        client,
+        f"/api/inventory/{lost.id}",
+        json={"status": "missing"},
+        headers=admin_headers,
+    )
+    assert missing.status_code == 200, missing.text
+    found = patch_current(
+        client,
+        f"/api/inventory/{lost.id}",
+        json={"status": "received"},
+        headers=admin_headers,
+    )
+    assert found.status_code == 200, found.text
+
+    today = local_today().isoformat()
+    for item in (edited, bulk):
+        latest = _history(client, admin_headers, item.id)[0]
+        assert (latest["new_value"], latest["arrived_on"]) == ("Received", today)
+    assert [
+        (e["new_value"], e["arrived_on"])
+        for e in _history(client, admin_headers, lost.id)
+        if e["kind"] == "status"
+    ] == [("Received", None), ("Missing", None), ("Ordered", None)]
 
 
 def test_attributes_are_shown_by_label_and_a_vanished_code_as_logged(

@@ -43,6 +43,7 @@ from .. import (
 from ..attribute_rules import ALWAYS, NEVER
 from ..auction_holding import auction_ids_by_listing
 from ..classifier_defaults import refresh_items
+from ..clock import local_today
 from ..config import settings
 from ..deps import AdminUser, DbSession
 from ..field_sources import (
@@ -3031,7 +3032,35 @@ def _set_years_and_status(
         if pair != (None, None) or _is_note_after(item, data):
             item.no_date = False
     if status_id is not None:
-        set_status(db, item, status_id, user_id=user_id)
+        set_status(
+            db,
+            item,
+            status_id,
+            user_id=user_id,
+            arrived_on=_arrival_on_receipt(db, item, status_id),
+        )
+
+
+def _arrival_on_receipt(
+    db: Session, item: InventoryItem, to_status_id: int
+) -> date | None:
+    """Today, when an edit moves an item from Ordered to Received; else None.
+
+    The Receive screen asks for the date a parcel arrived. An edit that
+    marks an ordered item received says it is in hand now, so its received
+    date is today, in the local zone (`app.clock`): left empty, the item
+    would show no received date at all. Any other move -- to Missing, or
+    Received from some other status -- records no arrival.
+    """
+    if item.status_id is None or item.status_id == to_status_id:
+        return None
+    before = db.get(ItemStatus, item.status_id)
+    after = db.get(ItemStatus, to_status_id)
+    if before is None or after is None:
+        return None
+    if (before.code, after.code) != ("ordered", "received"):
+        return None
+    return local_today()
 
 
 def _move_if_elsewhere(
@@ -3406,7 +3435,13 @@ def _set_classifiers(
             resolved = code_to_id(db, model, value, field, keep=held)
         if field == "status":
             assert resolved is not None
-            set_status(db, item, resolved, user_id=user_id)
+            set_status(
+                db,
+                item,
+                resolved,
+                user_id=user_id,
+                arrived_on=_arrival_on_receipt(db, item, resolved),
+            )
         else:
             setattr(item, f"{field}_id", resolved)
 
