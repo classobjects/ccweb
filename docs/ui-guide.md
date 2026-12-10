@@ -218,6 +218,7 @@ an order suited to each.
 | **Seller's item id** |  | The seller's own number for the listing this was bought from -- eBay's item number. Every piece split from one listing keeps it, so a lot stays traceable. Where it is an eBay item number, the editor's heading shows it as a link that opens the listing on eBay in a new tab. |
 | **Item cost** |  | What was paid for this item, in dollars, before shipping and tax. On an order of several items, the price of this one. |
 | **Shipping** |  | This item's share of the shipping charged on the order, in dollars. |
+| **Target price** |  | What you mean to sell this item for, in dollars. The offer dialog shows it beside the cost, and the reports count it as the value of an item valued as numismatic. Each change is kept in the history. Empty it to clear it. |
 | **No sales tax charged** |  | Tick when the seller charged no sales tax at all -- the items are stamped with a rate of zero rather than the default. |
 | **Kind** |  | As under *Search and filters (Coins and Currency)*. |
 | **Denomination** |  | As under *Search and filters (Coins and Currency)*. |

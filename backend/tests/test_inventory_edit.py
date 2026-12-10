@@ -311,6 +311,60 @@ def test_the_detail_carries_the_numismatic_value(
     assert body["numismatic_value"] == "245.00"
 
 
+def test_the_editor_sets_and_clears_the_target_price(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """The target price is `numismatic_value`; each change is logged.
+
+    Its history is the field-change log, so lowering an inflated value keeps
+    the one it replaced. Null clears it: an item nobody has priced has none.
+    """
+    item = build_bare_item(db, numismatic_value=Decimal("245.00"))
+
+    set_it = patch_current(
+        client,
+        f"/api/inventory/{item.id}",
+        json={"numismatic_value": "150.00"},
+        headers=admin_headers,
+    )
+    assert set_it.status_code == 200, set_it.text
+    detail = f"/api/inventory/{item.id}"
+    assert client.get(detail, headers=admin_headers).json()["numismatic_value"] == (
+        "150.00"
+    )
+    logged = db.scalars(
+        select(ItemFieldChange).where(
+            ItemFieldChange.inventory_item_id == item.id,
+            ItemFieldChange.field_name == "numismatic_value",
+        )
+    ).all()
+    assert [(c.old_value, c.new_value) for c in logged] == [("245.00", "150.00")]
+
+    cleared = patch_current(
+        client,
+        f"/api/inventory/{item.id}",
+        json={"numismatic_value": None},
+        headers=admin_headers,
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert client.get(detail, headers=admin_headers).json()["numismatic_value"] is None
+
+
+def test_a_negative_target_price_is_refused(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = build_bare_item(db)
+
+    response = patch_current(
+        client,
+        f"/api/inventory/{item.id}",
+        json={"numismatic_value": "-1.00"},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 422
+
+
 def test_a_banknote_cannot_be_given_a_metal(
     client: TestClient, admin_headers: dict[str, str], db: Session
 ) -> None:

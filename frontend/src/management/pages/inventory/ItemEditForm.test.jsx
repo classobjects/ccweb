@@ -112,6 +112,39 @@ async function expectSaveRefused(reason) {
 }
 
 describe('ItemEditForm', () => {
+  it('edits the target price, and an emptied box clears it', async () => {
+    const user = userEvent.setup()
+    api.getInventoryItem.mockResolvedValue({
+      ...item,
+      numismatic_value: '245.00',
+      version: 3,
+    })
+    api.updateInventoryItem.mockResolvedValue({})
+    render(<ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />)
+    const box = await screen.findByRole('textbox', { name: /target price/i })
+    expect(box).toHaveValue('245.00')
+
+    await user.clear(box)
+    await user.type(box, '120')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() =>
+      expect(api.updateInventoryItem).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({ numismatic_value: '120' }),
+      ),
+    )
+
+    api.updateInventoryItem.mockClear()
+    await user.clear(box)
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() =>
+      expect(api.updateInventoryItem).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({ numismatic_value: null }),
+      ),
+    )
+  })
+
   it('loads the item it was given', async () => {
     render(<ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />)
     await screen.findByDisplayValue('Mercury Dime')

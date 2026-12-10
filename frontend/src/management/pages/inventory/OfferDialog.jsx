@@ -97,8 +97,8 @@ function subjectsFor(items, lot) {
     title: item.source_title ?? '',
     description: item.description ?? '',
     cost: item.total_cost,
-    // What it is worth to a collector, as recorded -- the other number a
-    // price is set against. A search row and the item detail both carry it.
+    // The target price the item editor records -- the other number a price
+    // is set against. A search row and the item detail both carry it.
     value: item.numismatic_value ?? null,
   }))
 }
@@ -432,7 +432,7 @@ export default function OfferDialog({
             <th>Description</th>
             <th>Listing number</th>
             <th>Cost</th>
-            <th>Value</th>
+            <th>Target</th>
             <th>Fees</th>
             <th>Net</th>
             <th>Margin</th>
@@ -491,7 +491,7 @@ export default function OfferDialog({
                   />
                 </td>
                 <td data-label="Cost">{subject.cost ?? UNKNOWN}</td>
-                <td data-label="Value">{subject.value ?? UNKNOWN}</td>
+                <td data-label="Target">{subject.value ?? UNKNOWN}</td>
                 {/* Blank rather than zero when nobody has recorded what this
                     platform charges: "free" and "not looked up" are
                     different facts. */}

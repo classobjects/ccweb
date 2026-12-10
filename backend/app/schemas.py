@@ -1081,9 +1081,9 @@ class ItemDetailOut(InventoryItemOut):
     gross_weight_ozt: Decimal | None = None
     fine_weight_ozt: Decimal | None = None
     weight_note: str | None = None
-    #: What the item is worth to a collector, as last recorded -- the
-    #: "value" column the offer dialog shows beside cost when pricing.
-    #: Read-only here: nothing in the editor sets it yet.
+    #: The target price, as last recorded: what the owner means to sell the
+    #: item for. The item editor sets it, and the offer dialog shows it
+    #: beside cost when pricing.
     numismatic_value: Decimal | None = None
     tax_rate: Decimal
     tax_includes_shipping: bool
@@ -1236,6 +1236,9 @@ class InventoryItemUpdate(BaseModel):
     piece_count: int | None = Field(default=None, ge=1, le=2**31 - 1)
     item_cost: Money | None = None
     shipping_cost: Money | None = None
+    #: The target price: what the owner means to sell the item for. Null
+    #: clears it; its earlier values are in the field-change log.
+    numismatic_value: Money | None = None
     #: A fraction, not a percentage: 0.0635 is 6.35%. Zero records a purchase
     #: that was charged no sales tax. Bounded, so 6.35 typed for 6.35% is a
     #: 422 rather than a cost multiplied by 7.35.

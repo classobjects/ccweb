@@ -222,6 +222,13 @@ export const FIELD_HELP = {
       'What was paid for this item, in dollars, before shipping and tax. On an ' +
       'order of several items, the price of this one.',
   },
+  numismatic_value: {
+    title: 'Target price',
+    text:
+      'What you mean to sell this item for, in dollars. The offer dialog shows it ' +
+      'beside the cost, and the reports count it as the value of an item valued as ' +
+      'numismatic. Each change is kept in the history. Empty it to clear it.',
+  },
   shipping_cost: {
     title: 'Shipping',
     text: "This item's share of the shipping charged on the order, in dollars.",

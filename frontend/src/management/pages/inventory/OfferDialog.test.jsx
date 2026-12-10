@@ -237,7 +237,7 @@ describe('OfferDialog', () => {
     expect(screen.getByLabelText('Title for CC-000009')).toHaveValue('Also suggested')
   })
 
-  it('shows each item’s recorded value beside its cost', async () => {
+  it('shows each item’s target price beside its cost', async () => {
     renderWithProviders(
       <OfferDialog
         items={[{ ...ITEMS[0], numismatic_value: '245.00' }, ITEMS[1]]}
@@ -247,13 +247,13 @@ describe('OfferDialog', () => {
     )
     await screen.findByRole('option', { name: 'eBay' })
 
-    expect(screen.getByRole('columnheader', { name: 'Value' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Target' })).toBeInTheDocument()
     expect(within(rowFor('CC-000007')).getByText('245.00')).toBeInTheDocument()
-    // No value recorded: blank-with-a-mark, not zero.
+    // No target recorded: blank-with-a-mark, not zero.
     const cells = within(rowFor('CC-000009')).getAllByRole('cell')
     const valueColumn = screen
       .getAllByRole('columnheader')
-      .findIndex((header) => header.textContent === 'Value')
+      .findIndex((header) => header.textContent === 'Target')
     expect(cells[valueColumn]).not.toHaveTextContent('0')
   })
 

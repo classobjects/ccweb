@@ -2129,6 +2129,7 @@ EDITABLE_SCALARS: tuple[str, ...] = (
     "piece_count",
     "item_cost",
     "shipping_cost",
+    "numismatic_value",
     "tax_rate",
     "tax_includes_shipping",
     "sellers_item_id",

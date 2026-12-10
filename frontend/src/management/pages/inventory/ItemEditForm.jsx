@@ -1613,6 +1613,20 @@ export default function ItemEditForm({
             {claim(key)}
           </label>
         ))}
+        {/* What the owner means to sell it for (`numismatic_value`). Emptied,
+            it is cleared: an item nobody has priced has no target. No
+            Alt+letter: every letter of its name is taken, or is D, E or F. */}
+        <label className="field" data-help="numismatic_value">
+          <span>Target price</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={value('numismatic_value')}
+            onChange={setOrClear('numismatic_value')}
+          />
+          <span />
+          <span />
+        </label>
 
         {item.tax_rate !== undefined && (
           <div className="field">
