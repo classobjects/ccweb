@@ -490,3 +490,46 @@ describe('Inventory with no sort asked for', () => {
     await waitFor(() => expect(code).toHaveAttribute('aria-sort', 'ascending'))
   })
 })
+
+describe('Inventory search in progress', () => {
+  // A first search on a cold server can take seconds. Until it answers, the
+  // table is empty, and an empty table reads as "nothing found" unless the
+  // page says it is still looking.
+  it('says it is searching where the results will be, until they come', async () => {
+    let answer
+    api.searchInventory.mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    )
+    renderWithProviders(<InventoryCurrency />, {
+      auth: adminAuth(),
+      route: '/inventory/currency',
+    })
+
+    expect(await screen.findByRole('status', { name: '' })).toHaveTextContent(
+      'Searching...',
+    )
+    expect(screen.queryByText('Nothing matches those filters.')).toBeNull()
+
+    answer({ rows, total: 900, facets: {}, issues: {}, sortable: [] })
+    await screen.findByRole('button', { name: 'CC-000007' })
+    expect(screen.queryByRole('status', { name: '' })).toBeNull()
+  })
+
+  it('keeps the last results up, under the notice, while a new search runs', async () => {
+    renderWithProviders(<InventoryCurrency />, {
+      auth: adminAuth(),
+      route: '/inventory/currency',
+    })
+    await screen.findByRole('button', { name: 'CC-000007' })
+    api.searchInventory.mockReturnValueOnce(new Promise(() => {}))
+
+    const box = screen.getByRole('textbox', { name: /Serial number/ })
+    fireEvent.change(box, { target: { value: 'K32223333C' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+
+    expect(await screen.findByRole('status', { name: '' })).toHaveTextContent(
+      'Searching...',
+    )
+    expect(screen.getByRole('button', { name: 'CC-000007' })).toBeInTheDocument()
+  })
+})

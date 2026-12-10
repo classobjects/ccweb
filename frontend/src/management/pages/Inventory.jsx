@@ -151,6 +151,15 @@ function InventoryView({ config }) {
           onClear={() => setSelected([])}
         />
       </HelpScope>
+      {/* Where the results go, so an empty table is never read as "nothing
+          found" while a search -- a first one on a cold server can take
+          seconds -- is still out. A newer search replaces it, so the filters
+          stay live. */}
+      {busy && (
+        <p className="notice" role="status">
+          Searching...
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
       {linked.problem && <p className="error">{linked.problem}</p>}
       {!busy && !error && total === 0 && (
