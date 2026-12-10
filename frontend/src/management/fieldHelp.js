@@ -250,6 +250,14 @@ export const FIELD_HELP = {
       "on the grader's site. Separate several with commas. A number added here is " +
       'recorded as graded by the grading service above.',
   },
+  cert_population: {
+    title: 'Population',
+    text:
+      "For each saved certificate, the grading service's population as its cert " +
+      'page shows it: how many it has graded at this grade, how many higher, and ' +
+      'the day you read them. Typing a count dates it today. Each row saves on its ' +
+      'own, with Save population.',
+  },
   strike_type: {
     title: 'Strike type',
     text:

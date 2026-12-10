@@ -130,6 +130,8 @@ from ..references import code_of, code_to_id, require_code
 from ..schemas import (
     RECEIVE_OUTCOMES,
     BulkEditRequest,
+    CertificationOut,
+    CertPopulationIn,
     FieldChangeOut,
     ForSaleRefusedOut,
     InventoryItemOut,
@@ -160,6 +162,7 @@ from ..serial_pairs import serial_pairs
 from ..splitting import SplitError, SplitPiece, split_item
 from ..years import YEAR_FIELDS, backwards, refuse_backwards, resolve_years
 from ._resolve import (
+    found_or_404,
     get_or_404,
     get_or_422,
     refuse_future,
@@ -1492,6 +1495,7 @@ def item_detail(
         **coin,
         **note,
         cert_numbers=_cert_numbers(db, item.id),
+        certifications=_certifications(db, item.id),
         grade_display=grades.display_item(item),
         default_tax_rate=settings.sales_tax_rate,
         parent_item_code=parent_code,
@@ -1632,6 +1636,64 @@ def _cert_numbers(db: Session, item_id: int) -> list[str]:
             .order_by(ItemCertification.id)
         )
     )
+
+
+def _certification_out(db: Session, row: ItemCertification) -> CertificationOut:
+    """One certificate for the wire, its grading service by code."""
+    service = (
+        db.get(GradingService, row.grading_service_id)
+        if row.grading_service_id is not None
+        else None
+    )
+    return CertificationOut(
+        cert_number=row.cert_number,
+        grading_service=service.code if service is not None else None,
+        pop_at_grade=row.pop_at_grade,
+        pop_higher=row.pop_higher,
+        pop_as_of=row.pop_as_of,
+    )
+
+
+def _certifications(db: Session, item_id: int) -> list[CertificationOut]:
+    """The item's certificates with their populations, as recorded in order."""
+    rows = db.scalars(
+        select(ItemCertification)
+        .where(ItemCertification.inventory_item_id == item_id)
+        .order_by(ItemCertification.id)
+    )
+    return [_certification_out(db, row) for row in rows]
+
+
+@router.put("/{item_id}/certifications/{cert_number}/population")
+def set_cert_population(
+    item_id: int,
+    cert_number: str,
+    payload: CertPopulationIn,
+    db: DbSession,
+    _admin: AdminUser,
+) -> CertificationOut:
+    """Record a certificate's population: at grade, higher, and when read.
+
+    The owner reads them off the grading service's cert page; nothing here
+    fetches them (docs/reference-data.md). The three are one reading, so
+    all three are replaced. The item's own version is left alone: no field
+    the item editor saves changes, so an open editor is not made stale.
+    """
+    _get_item(db, item_id)
+    row = found_or_404(
+        db.scalar(
+            select(ItemCertification).where(
+                ItemCertification.inventory_item_id == item_id,
+                ItemCertification.cert_number == cert_number,
+            )
+        ),
+        "No such certificate on this item",
+    )
+    row.pop_at_grade = payload.pop_at_grade
+    row.pop_higher = payload.pop_higher
+    row.pop_as_of = payload.pop_as_of
+    db.commit()
+    return _certification_out(db, row)
 
 
 def _set_certifications(db: Session, item: InventoryItem, numbers: list[str]) -> bool:

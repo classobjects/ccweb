@@ -1035,6 +1035,33 @@ class ItemHistoryEventOut(BaseModel):
     arrived_on: date | None = None
 
 
+class CertificationOut(BaseModel):
+    """One grading certificate of an item, with its recorded population."""
+
+    cert_number: str
+    #: A `grading_service` code, or null when none was recorded.
+    grading_service: str | None = None
+    #: How many the service has graded at this grade, and higher, as read
+    #: off the cert page on `pop_as_of`. Typed by the owner, never fetched.
+    pop_at_grade: int | None = None
+    pop_higher: int | None = None
+    pop_as_of: date | None = None
+
+
+class CertPopulationIn(BaseModel):
+    """A certificate's population, all three fields replaced together.
+
+    Together because they are one reading: a count kept beside the date of a
+    different reading would say something nobody read. Null clears a field.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    pop_at_grade: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    pop_higher: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    pop_as_of: date | None = None
+
+
 class ItemDetailOut(InventoryItemOut):
     """One item, with everything the edit form needs in one round trip.
 
@@ -1111,6 +1138,9 @@ class ItemDetailOut(InventoryItemOut):
     #: The holder's certificate numbers, oldest first. Usually one; a lot
     #: of certified pieces carries several.
     cert_numbers: list[str] = Field(default_factory=list)
+    #: The same certificates, with the population the owner recorded for
+    #: each (`PUT .../certifications/{cert_number}/population`).
+    certifications: list[CertificationOut] = Field(default_factory=list)
     metal: str | None = None
     series: str | None = None
     storage_form: str | None = None

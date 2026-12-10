@@ -215,9 +215,9 @@ describe('Every field has help', () => {
       <OfferDialog {...subject} onOffered={vi.fn()} onClose={vi.fn()} />,
     )
     await screen.findByLabelText('Platform')
-    // Platform, format, margin, and a price, title, description and listing
-    // number for the row.
-    expect(container.querySelectorAll('input, select, textarea')).toHaveLength(7)
+    // Platform, format, margin, and a price, minimum offer (fixed price is
+    // the default format), title, description and listing number for the row.
+    expect(container.querySelectorAll('input, select, textarea')).toHaveLength(8)
     expect(uncovered(container)).toEqual([])
   })
 

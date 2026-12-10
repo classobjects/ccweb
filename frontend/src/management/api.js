@@ -109,6 +109,13 @@ export const api = {
       method: 'PUT',
       body: { errors, base, acknowledge_for_sale: acknowledgeForSale },
     }),
+  // A certificate's population -- at grade, higher, and when read -- all
+  // three replaced together. The number is encoded whole: it can hold a dash.
+  setCertPopulation: (id, certNumber, population) =>
+    send(
+      `/api/inventory/${id}/certifications/${encodeURIComponent(certNumber)}/population`,
+      { method: 'PUT', body: population },
+    ),
   // The star note of a note's serial number already in the collection, or a
   // star note's plain twin. `serial` is the one typed, saved or not.
   getSerialPairs: (id, serial) =>

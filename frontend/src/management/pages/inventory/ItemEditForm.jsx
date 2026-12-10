@@ -23,6 +23,7 @@ import ForSaleNotice from '../ForSaleNotice'
 import ErrorsPanel from './ErrorsPanel'
 import LocationSelect from '../../LocationSelect'
 import AttributesField from './AttributesField'
+import CertPopulation from './CertPopulation'
 import SerialZipCodes from './SerialZipCodes'
 import ConflictList from './ConflictList'
 import {
@@ -1715,6 +1716,13 @@ export default function ItemEditForm({
           {side('cert_numbers', 'cert_numbers')}
           <span />
         </label>
+        {/* The saved certificates' populations, saved row by row. Keyed by
+            the numbers, so a save that adds or drops one starts it afresh. */}
+        <CertPopulation
+          key={(item.certifications ?? []).map((c) => c.cert_number).join(',')}
+          itemId={item.id}
+          certifications={item.certifications ?? []}
+        />
 
         {NUMBER_FIELDS.map(([label, key, letter]) => (
           <label key={key} className="field" data-help={key}>
