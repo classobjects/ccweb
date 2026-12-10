@@ -13,7 +13,15 @@ import RecordSaleDialog from './RecordSaleDialog'
 import Pager from '../Pager'
 import { accel, useSaveShortcut } from '../shortcuts'
 import { isMoney } from '../../shared/cents'
-import { FORMATS, STATUSES, UNKNOWN, labelFor, subjectOf } from './listing-labels'
+import {
+  FORMATS,
+  STATUSES,
+  UNKNOWN,
+  labelFor,
+  otherPrices,
+  priceLabel,
+  subjectOf,
+} from './listing-labels'
 import SubjectCell from './SubjectCell'
 import { marginPercent } from './platform-rates'
 import { date } from '../../shared/format'
@@ -51,6 +59,7 @@ import { SaveButton } from '../SaveButton'
  */
 const KEYS = {
   price: 'r',
+  other: 'o',
   title: 't',
   description: 'i',
   externalId: 'n',
@@ -68,9 +77,19 @@ const PAGE_SIZE = 100
  * offering it again -- two writes the claim table is built around, and not
  * something a field assignment can express.
  */
-function ListingForm({ listing, onSaved, onLateSaved, onClose }) {
+function ListingForm({ listing, supportsBuyNow, onSaved, onLateSaved, onClose }) {
+  const auction = listing.format === 'auction'
+  // The price this format carries beside its own: an auction's Buy It Now,
+  // where its platform offers one, or a fixed-price listing's minimum offer.
+  const other = auction
+    ? supportsBuyNow || listing.buy_now_price
+      ? ['buy_now_price', 'Buy It Now']
+      : null
+    : ['minimum_offer', 'Minimum offer']
   const [form, setForm] = useState({
     price: listing.price,
+    buy_now_price: listing.buy_now_price ?? '',
+    minimum_offer: listing.minimum_offer ?? '',
     title: listing.title,
     description: listing.description,
     external_id: listing.external_id ?? '',
@@ -89,12 +108,25 @@ function ListingForm({ listing, onSaved, onLateSaved, onClose }) {
       // Said here rather than left to the API, whose refusal for a blank
       // price is a schema complaint about a Decimal -- true, and no help to
       // someone who cleared the field.
-      setError('Price must be an amount like 189.00.')
+      setError(`${priceLabel(listing.format)} must be an amount like 189.00.`)
       return
+    }
+    const extra = {}
+    if (other) {
+      const [key, name] = other
+      const typed = String(form[key]).trim()
+      if (typed !== '' && !isMoney(typed)) {
+        setError(`${name} must be an amount like 189.00, or empty.`)
+        return
+      }
+      // Sent only when changed; emptied, it is cleared and the listing then
+      // has no such price.
+      if (typed !== (listing[key] ?? '')) extra[key] = typed === '' ? null : typed
     }
     await send(() =>
       api.updateListing(listing.id, {
         price,
+        ...extra,
         title: form.title.trim(),
         // Sent as typed, including empty. `description` is NOT NULL on the
         // row and the API refuses an explicit null for it; an empty string is
@@ -118,7 +150,7 @@ function ListingForm({ listing, onSaved, onLateSaved, onClose }) {
       <HelpScope>
         <div className="filter-grid">
           <label data-help="listing_price">
-            <AccessLabel text="Price" accessKey={KEYS.price} />
+            <AccessLabel text={priceLabel(listing.format)} accessKey={KEYS.price} />
             {/* Text, not number: money crosses the API as a decimal string and
               a number input hands back a float. */}
             <input
@@ -128,6 +160,17 @@ function ListingForm({ listing, onSaved, onLateSaved, onClose }) {
               {...accel(KEYS.price)}
             />
           </label>
+          {other && (
+            <label data-help={other[0]}>
+              <AccessLabel text={other[1]} accessKey={KEYS.other} />
+              <input
+                inputMode="decimal"
+                value={form[other[0]]}
+                onChange={set(other[0])}
+                {...accel(KEYS.other)}
+              />
+            </label>
+          )}
           <label data-help="listing_title">
             <AccessLabel text="Title" accessKey={KEYS.title} />
             <input value={form.title} onChange={set('title')} {...accel(KEYS.title)} />
@@ -409,6 +452,7 @@ export default function Listings() {
                 <td data-label="Format">{labelFor(FORMATS, l.format)}</td>
                 <td data-label="Price">
                   {l.price} {l.currency}
+                  {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
                 </td>
                 <td data-label="Cost">{l.cost_basis ?? UNKNOWN}</td>
                 <td data-label="Margin">{margin === '' ? UNKNOWN : `${margin}%`}</td>
@@ -510,6 +554,9 @@ export default function Listings() {
       {open !== null && (
         <ListingForm
           listing={open}
+          supportsBuyNow={
+            venues.find((v) => v.code === open.venue)?.supports_buy_now ?? false
+          }
           onSaved={saved}
           // A save that lands after Cancel still happened: the row takes the
           // saved version, or its next edit is refused as stale.

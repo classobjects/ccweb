@@ -167,6 +167,53 @@ describe('OfferDialog', () => {
     await waitFor(() => expect(onOffered).toHaveBeenCalledWith([LISTING]))
   })
 
+  it('sends a minimum offer typed on a fixed-price row, and none left empty', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillIn(user)
+    await user.type(screen.getByLabelText('Minimum offer for CC-000007'), '150.00')
+    await user.click(offerButton())
+
+    const { items } = api.createOffers.mock.calls[0][0]
+    expect(items[0].minimum_offer).toBe('150.00')
+    expect('minimum_offer' in items[1]).toBe(false)
+  })
+
+  it('asks an auction for a starting bid and, where offered, Buy It Now', async () => {
+    const user = userEvent.setup()
+    api.listSalesVenues.mockResolvedValue(
+      VENUES.map((v) => (v.code === 'ebay' ? { ...v, supports_buy_now: true } : v)),
+    )
+    renderDialog()
+    await screen.findByRole('option', { name: 'eBay' })
+    await user.selectOptions(screen.getByLabelText('Platform'), 'ebay')
+    await user.selectOptions(screen.getByLabelText('Format'), 'auction')
+
+    expect(
+      screen.getByRole('columnheader', { name: 'Starting bid' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Minimum offer' })).toBeNull()
+    await user.type(screen.getByLabelText('Starting bid for CC-000007'), '10.00')
+    await user.type(screen.getByLabelText('Starting bid for CC-000009'), '5.00')
+    await user.type(screen.getByLabelText('Buy It Now for CC-000007'), '150.00')
+    await user.click(offerButton())
+
+    const body = api.createOffers.mock.calls[0][0]
+    expect(body.format).toBe('auction')
+    expect(body.items[0]).toMatchObject({ price: '10.00', buy_now_price: '150.00' })
+    expect('buy_now_price' in body.items[1]).toBe(false)
+  })
+
+  it('asks no Buy It Now on a platform without it', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await screen.findByRole('option', { name: 'eBay' })
+    await user.selectOptions(screen.getByLabelText('Platform'), 'ebay')
+    await user.selectOptions(screen.getByLabelText('Format'), 'auction')
+
+    expect(screen.queryByRole('columnheader', { name: 'Buy It Now' })).toBeNull()
+  })
+
   it('sends an edited title, wording and listing number as typed', async () => {
     const user = userEvent.setup()
     renderDialog()

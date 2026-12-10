@@ -942,9 +942,15 @@ export const FIELD_HELP = {
   },
   offer_price: {
     title: 'Price',
-    text:
-      "What it is offered for. Beside it are the platform's recorded fees on " +
-      'that price, what is left after them, and the margin over cost.',
+    text: "What it is offered for. On an auction, the starting bid. Beside it are the platform's recorded fees on that price, what is left after them, and the margin over cost.",
+  },
+  buy_now_price: {
+    title: 'Buy It Now',
+    text: "An auction's Buy It Now: the price at which a buyer can end it at once. Above the starting bid; empty for an auction by bidding only. Offered only on a platform marked Supports Buy It Now.",
+  },
+  minimum_offer: {
+    title: 'Minimum offer',
+    text: 'The lowest offer you will accept on a fixed-price listing, below its price -- which may be set high to invite offers. Empty when no offer floor is set.',
   },
   offer_title: {
     title: 'Title',
@@ -1299,6 +1305,10 @@ export const FIELD_HELP = {
   platform_notes: {
     title: 'Notes',
     text: 'Anything about the platform or the account there.',
+  },
+  platform_supports_buy_now: {
+    title: 'Supports Buy It Now',
+    text: "Tick when this platform's auctions can carry a Buy It Now price, as eBay's can. Only then is a Buy It Now price asked for.",
   },
   platform_retired: {
     title: 'Retired',

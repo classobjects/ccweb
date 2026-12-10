@@ -58,6 +58,7 @@ const KEYS = {
   termsAsOf: 'o',
   notes: 't',
   retired: 'i',
+  buyNow: 'u',
 }
 
 /** Whether a fee was given at all. A fee of zero was. */
@@ -95,6 +96,7 @@ const BLANK = {
   terms_as_of: '',
   notes: '',
   is_active: true,
+  supports_buy_now: false,
 }
 
 /**
@@ -116,6 +118,7 @@ function toForm(v) {
     terms_as_of: v.terms_as_of ?? '',
     notes: v.notes ?? '',
     is_active: v.is_active,
+    supports_buy_now: v.supports_buy_now ?? false,
   }
 }
 
@@ -138,6 +141,7 @@ function toPayload(form) {
     terms_as_of: orNull(form.terms_as_of),
     notes: orNull(form.notes),
     is_active: form.is_active,
+    supports_buy_now: form.supports_buy_now,
   }
 }
 
@@ -196,6 +200,8 @@ function PlatformForm({
       if (isStore) {
         delete payload.kind
         delete payload.is_active
+        // The web store sells at a fixed price only, so never by auction.
+        delete payload.supports_buy_now
       }
       return api.updateSalesVenue(venue.code, { ...payload, version: venue.version })
     })
@@ -325,6 +331,21 @@ function PlatformForm({
             <AccessLabel text="Notes" accessKey={KEYS.notes} />
             <input value={form.notes} onChange={set('notes')} {...accel(KEYS.notes)} />
           </label>
+          {/* Not for the web store, which sells at a fixed price only. */}
+          {!isStore && (
+            <label data-help="platform_supports_buy_now">
+              <input
+                type="checkbox"
+                checked={form.supports_buy_now}
+                onChange={(e) => {
+                  const checked = e.target.checked
+                  setForm((current) => ({ ...current, supports_buy_now: checked }))
+                }}
+                {...accel(KEYS.buyNow)}
+              />
+              <AccessLabel text="Supports Buy It Now" accessKey={KEYS.buyNow} />
+            </label>
+          )}
           {!isStore && !adding && (
             <label data-help="platform_retired">
               <input

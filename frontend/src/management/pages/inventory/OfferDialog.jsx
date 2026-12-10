@@ -10,7 +10,7 @@ import ModalDialog from '../../ModalDialog'
 import { accel, useSaveShortcut } from '../../shortcuts'
 import { isMoney } from '../../../shared/cents'
 import { orNull } from '../../../shared/text'
-import { FORMATS, UNKNOWN } from '../listing-labels'
+import { FORMATS, UNKNOWN, priceLabel } from '../listing-labels'
 import {
   estimatedFees,
   hasDefaultFees,
@@ -112,6 +112,7 @@ function subjectsFor(items, lot) {
  */
 const draftFor = (subject) => ({
   price: '',
+  other: '',
   title: subject.title,
   startedAs: subject.title,
   description: subject.description,
@@ -194,6 +195,15 @@ export default function OfferDialog({
   useSaveShortcut(offer, !offering)
 
   const chosen = venues.find((v) => v.code === venue) ?? null
+  // The price this format carries beside its own (`app.listing_prices`): an
+  // auction's Buy It Now, where the platform offers one, or a fixed-price
+  // listing's minimum offer. Its key and the column's heading.
+  const other =
+    format === 'auction'
+      ? chosen?.supports_buy_now
+        ? ['buy_now_price', 'Buy It Now']
+        : null
+      : ['minimum_offer', 'Minimum offer']
   const subjects = subjectsFor(items, lot)
   // The draft for one subject. An item this dialog was handed after it opened
   // has none yet, and reading through `undefined` would take the whole editor
@@ -260,12 +270,31 @@ export default function OfferDialog({
     const unpriced = subjects.filter((subject) => !isMoney(rowFor(subject).price))
     if (unpriced.length > 0) {
       setOfferError(
-        `Price must be an amount like 189.00: ${unpriced
+        `${priceLabel(format)} must be an amount like 189.00: ${unpriced
           .map((subject) => subject.label)
           .join(', ')}`,
       )
       return
     }
+    // The other price may be left empty, but what is typed must be money.
+    const misPriced = other
+      ? subjects.filter((subject) => {
+          const typed = rowFor(subject).other.trim()
+          return typed !== '' && !isMoney(typed)
+        })
+      : []
+    if (misPriced.length > 0) {
+      setOfferError(
+        `${other[1]} must be an amount like 189.00, or empty: ${misPriced
+          .map((subject) => subject.label)
+          .join(', ')}`,
+      )
+      return
+    }
+    // Sent only where this format carries it and something was typed: left
+    // out, the listing has no such price.
+    const otherOf = (draft) =>
+      other && draft.other.trim() !== '' ? { [other[0]]: draft.other.trim() } : {}
     // The web store sells at a fixed price through checkout: an auction there
     // could neither be bought in the shop nor recorded as sold, and the
     // server refuses it.
@@ -304,6 +333,7 @@ export default function OfferDialog({
               // coerce "7" and answers 422.
               lot_id: lot.id,
               price: rowFor(subjects[0]).price.trim(),
+              ...otherOf(rowFor(subjects[0])),
               title: rowFor(subjects[0]).title.trim(),
               description: rowFor(subjects[0]).description,
               external_id: orNull(rowFor(subjects[0]).external_id),
@@ -318,6 +348,7 @@ export default function OfferDialog({
                   // not coerce "7" and answers 422.
                   item_id: subject.itemId,
                   price: draft.price.trim(),
+                  ...otherOf(draft),
                   title: draft.title.trim(),
                   // Sent as typed, including empty: `description` is NOT
                   // NULL on the row, and an empty string is how the wording
@@ -427,7 +458,8 @@ export default function OfferDialog({
         <thead>
           <tr>
             <th>{lot ? 'Lot' : 'Item'}</th>
-            <th>Price</th>
+            <th>{priceLabel(format)}</th>
+            {other && <th>{other[1]}</th>}
             <th>Title</th>
             <th>Description</th>
             <th>Listing number</th>
@@ -457,16 +489,26 @@ export default function OfferDialog({
                     {subject.label}
                   </td>
                 )}
-                <td data-help="offer_price" data-label="Price">
+                <td data-help="offer_price" data-label={priceLabel(format)}>
                   {/* Text, not number: money crosses the API as a decimal
                       string and a number input hands back a float. */}
                   <input
                     inputMode="decimal"
-                    aria-label={`Price for ${subject.label}`}
+                    aria-label={`${priceLabel(format)} for ${subject.label}`}
                     value={price}
                     onChange={set(subject, 'price')}
                   />
                 </td>
+                {other && (
+                  <td data-help={other[0]} data-label={other[1]}>
+                    <input
+                      inputMode="decimal"
+                      aria-label={`${other[1]} for ${subject.label}`}
+                      value={draft.other}
+                      onChange={set(subject, 'other')}
+                    />
+                  </td>
+                )}
                 <td data-help="offer_title" data-label="Title">
                   <input
                     aria-label={`Title for ${subject.label}`}

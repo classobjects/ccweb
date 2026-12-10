@@ -291,6 +291,33 @@ describe('Listings', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('sets and clears a fixed-price offer’s minimum offer', async () => {
+    const user = userEvent.setup()
+    api.updateListing.mockResolvedValue({
+      ...EBAY,
+      minimum_offer: '150.00',
+      version: 4,
+    })
+    renderPage()
+    let dialog = await openEditor(user)
+    await user.type(within(dialog).getByLabelText('Minimum offer'), '150.00')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(api.updateListing).toHaveBeenLastCalledWith(
+      14,
+      expect.objectContaining({ minimum_offer: '150.00' }),
+    )
+    expect(await screen.findByText('min offer 150.00')).toBeInTheDocument()
+
+    api.updateListing.mockResolvedValue({ ...EBAY, version: 5 })
+    dialog = await openEditor(user)
+    await user.clear(within(dialog).getByLabelText('Minimum offer'))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(api.updateListing).toHaveBeenLastCalledWith(
+      14,
+      expect.objectContaining({ minimum_offer: null }),
+    )
+  })
+
   it('sends a blank listing number as null, not as an empty string', async () => {
     const user = userEvent.setup()
     api.updateListing.mockResolvedValue(EBAY)
@@ -339,7 +366,7 @@ describe('Listings', () => {
       el.getAttribute('accesskey'),
     )
     // Save is Ctrl+S, not a letter.
-    expect(letters).toHaveLength(4)
+    expect(letters).toHaveLength(5)
     expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveAttribute(
       'aria-keyshortcuts',
       'Control+S',

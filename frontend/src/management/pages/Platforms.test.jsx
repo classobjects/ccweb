@@ -233,6 +233,7 @@ describe('Platforms', () => {
       listing_fee: null,
       terms_as_of: null,
       notes: null,
+      supports_buy_now: false,
     })
   })
 
@@ -353,6 +354,28 @@ describe('Platforms', () => {
       }),
     )
     expect(await screen.findByRole('row', { name: /eBay US/ })).toBeInTheDocument()
+  })
+
+  it('says whether a platform offers Buy It Now', async () => {
+    const user = userEvent.setup()
+    api.updateSalesVenue.mockResolvedValue({
+      ...EBAY,
+      supports_buy_now: true,
+      version: 2,
+    })
+    renderPage()
+    const row = await screen.findByRole('row', { name: /eBay/ })
+    await user.click(within(row).getByRole('button', { name: 'Edit' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit eBay' })
+    const box = within(dialog).getByLabelText('Supports Buy It Now')
+    expect(box).not.toBeChecked()
+    await user.click(box)
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(api.updateSalesVenue).toHaveBeenCalledWith(
+      'ebay',
+      expect.objectContaining({ supports_buy_now: true }),
+    )
   })
 
   it('does not let the web store change kind or be retired', async () => {

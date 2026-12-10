@@ -650,7 +650,9 @@ The filters above the list, and the fields of **Edit**:
 | **Platform** | the filters | Shows only the offers on one platform, or on all of them. |
 | **Format** | the filters | Shows only fixed-price offers, or only auction listings, or both. |
 | **Status** | the filters | On offer shows what is active or paused: a paused store listing is one set aside while the item is offered elsewhere. Active, Paused and Ended show only that status; All, including ended, shows every offer ever made. |
-| **Price** | Edit | What it is offered for, as an amount like 189.00. A change shows at once where the offer is listed in the web store; on another platform, change it there too. |
+| **Price** | Edit | What it is offered for, as an amount like 189.00; on an auction, the starting bid. A change shows at once where the offer is listed in the web store; on another platform, change it there too. |
+| **Buy It Now** | Edit, an auction | An auction's Buy It Now: the price at which a buyer can end it at once. Above the starting bid; empty for an auction by bidding only. Offered only on a platform marked Supports Buy It Now. |
+| **Minimum offer** | Edit, a fixed-price listing | The lowest offer you will accept on a fixed-price listing, below its price -- which may be set high to invite offers. Empty when no offer floor is set. |
 | **Title** | Edit | What a buyer sees it called. |
 | **Description** | Edit | The wording that goes with the title. It may be left empty. |
 | **Listing number** | Edit | The platform's own number for this listing, where it has one: the eBay item number, the lot number on an auction site. Leave it empty if there is none. |
@@ -670,7 +672,9 @@ The offer dialog's fields:
 | **Platform** | Where these are offered: the web store, or an outside platform. One platform for everything in this window. An item is offered in one place at a time: offering one that is in the web store pauses its store listing: it comes back if this offer ends unsold, and ends with it if the item sells. |
 | **Format** | Fixed price, or Auction for a listing sold by bidding. The bidding is run where it is listed, never here. One format for everything in this window. |
 | **Margin after fees, %** | The share of the price to be left once the platform's recorded fees and the cost are taken out, as a percentage. Fill blank prices sets each empty price to the lowest that leaves it. A price already typed is not touched, and one with no cost recorded is left blank. |
-| **Price (each row)** | What it is offered for. Beside it are the platform's recorded fees on that price, what is left after them, and the margin over cost. |
+| **Price (each row)** | What it is offered for. On an auction, the starting bid. Beside it are the platform's recorded fees on that price, what is left after them, and the margin over cost. |
+| **Buy It Now (each row)** | An auction's Buy It Now: the price at which a buyer can end it at once. Above the starting bid; empty for an auction by bidding only. Offered only on a platform marked Supports Buy It Now. |
+| **Minimum offer (each row)** | The lowest offer you will accept on a fixed-price listing, below its price -- which may be set high to invite offers. Empty when no offer floor is set. |
 | **Title (each row)** | What a buyer sees it called. An item starts with a title written from its record, not the seller's wording from the purchase; a lot starts with its own. Change it here before offering. |
 | **Description (each row)** | The wording that goes with the title. It starts as the description on record, and may be left empty. |
 | **Listing number (each row)** | The platform's own number for this listing, where it has one. Leave it empty if there is none yet. |
@@ -830,6 +834,7 @@ The fields of **Add platform** and **Edit**:
 | **Fee $ per listing** |  | What it costs to list one item, whether it sells or not. Used only to estimate fees. |
 | **Fees as of** |  | The day you read these fees from your account. Terms change, so the Platforms page shows the date beside them. |
 | **Notes** |  | Anything about the platform or the account there. |
+| **Supports Buy It Now** | not the web store | Tick when this platform's auctions can carry a Buy It Now price, as eBay's can. Only then is a Buy It Now price asked for. |
 | **Retired** | editing, not the web store | Tick when nothing more will be sold here. A retired platform is not offered for new offers or auctions; everything sold there stays on record. A platform is never deleted. |
 
 #### Spot prices

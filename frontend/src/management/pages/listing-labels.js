@@ -80,3 +80,19 @@ export function subjectOf(listing) {
   if (count === null || count === undefined) return listing.item_title
   return `${listing.item_title} (${count} ${count === 1 ? 'item' : 'items'})`
 }
+
+/**
+ * What `listing.price` is called on this format: an auction's is its
+ * starting bid.
+ */
+export const priceLabel = (format) => (format === 'auction' ? 'Starting bid' : 'Price')
+
+/**
+ * The prices a listing carries beside its own, as a few words for a table
+ * cell: "Buy It Now 150.00", "min offer 120.00", or nothing.
+ */
+export function otherPrices(listing) {
+  if (listing.buy_now_price) return `Buy It Now ${listing.buy_now_price}`
+  if (listing.minimum_offer) return `min offer ${listing.minimum_offer}`
+  return ''
+}

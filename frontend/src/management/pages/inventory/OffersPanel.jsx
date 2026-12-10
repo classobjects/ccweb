@@ -12,6 +12,7 @@ import {
   UNKNOWN,
   isLot,
   labelFor,
+  otherPrices,
 } from '../listing-labels'
 import SubjectCell from '../SubjectCell'
 import OfferDialog from './OfferDialog'
@@ -182,6 +183,7 @@ export default function OffersPanel({ item, onChanged }) {
                 <SubjectCell listing={l} />
                 <td data-label="Price">
                   {l.price} {l.currency}
+                  {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
                 </td>
                 <td data-label="Format">{labelFor(FORMATS, l.format)}</td>
                 <td data-label="Status">{labelFor(STATUSES, l.status)}</td>
