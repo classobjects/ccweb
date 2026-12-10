@@ -55,6 +55,7 @@ def _out(db: Session, venue: SalesVenue) -> SalesVenueOut:
         terms_as_of=venue.terms_as_of,
         notes=venue.notes,
         is_active=venue.is_active,
+        supports_buy_now=venue.supports_buy_now,
         version=venue.version,
     )
 
@@ -77,7 +78,7 @@ def _kind_id(db: Session, code: str) -> int:
 #: Columns that are `NOT NULL` on `SalesVenue` but optional on `SalesVenueUpdate`
 #: -- omitting one leaves it alone, but an explicit null is a client mistake,
 #: not a request to clear a column that cannot be cleared.
-_REQUIRED_ON_UPDATE = frozenset({"name", "is_active"})
+_REQUIRED_ON_UPDATE = frozenset({"name", "is_active", "supports_buy_now"})
 
 
 def _check_vendor(db: Session, vendor_id: int | None, venue_id: int | None) -> None:
@@ -138,7 +139,7 @@ def update_sales_venue(
     )
 
     # exclude_unset: an omitted field is left alone, an explicit null clears it
-    # -- except name and is_active, which are NOT NULL columns and are refused
+    # -- except the NOT NULL columns in _REQUIRED_ON_UPDATE, which are refused
     # by refuse_null_required below rather than silently left unchanged.
     data: dict[str, Any] = payload.model_dump(exclude_unset=True)
     refuse_stale_version(data.pop("version", None), venue.version, _STALE)

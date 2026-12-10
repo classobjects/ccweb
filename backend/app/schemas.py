@@ -2039,6 +2039,8 @@ class SalesVenueOut(BaseModel):
     terms_as_of: date | None = None
     notes: str | None = None
     is_active: bool
+    #: Whether an auction here can carry a Buy It Now price.
+    supports_buy_now: bool
     version: int
 
 
@@ -2070,6 +2072,7 @@ class SalesVenueCreate(_SalesVenueFields):
     code: str = Field(min_length=1, max_length=64, pattern=_VENUE_CODE)
     name: str = Field(min_length=1, max_length=255)
     kind: str = Field(min_length=1, max_length=64)
+    supports_buy_now: bool = False
 
 
 class SalesVenueUpdate(_SalesVenueFields):
@@ -2078,6 +2081,7 @@ class SalesVenueUpdate(_SalesVenueFields):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     kind: str | None = Field(default=None, min_length=1, max_length=64)
     is_active: bool | None = None
+    supports_buy_now: bool | None = None
     #: The version the form loaded; a mismatch is a 409. Required: an
     #: edit made against nothing would overwrite another's unseen.
     version: int
@@ -2095,6 +2099,10 @@ class OfferItemIn(BaseModel):
     #: raise `DataError` -- which is not `IntegrityError` and is caught
     #: nowhere. Both become a 422 here instead.
     price: Money
+    #: An auction's Buy It Now, and a fixed-price listing's minimum offer
+    #: (`app.listing_prices`). Each only on its own format.
+    buy_now_price: Money | None = None
+    minimum_offer: Money | None = None
     title: str = Field(default="", max_length=500)
     description: str = ""
     external_id: str | None = Field(default=None, max_length=128)
@@ -2103,7 +2111,14 @@ class OfferItemIn(BaseModel):
 #: The lot half of `OfferIn`: what a lot listing is priced and worded as.
 #: Meaningless on a batch of items, which carries a row per item instead, so
 #: `OfferIn._one_subject` refuses them together rather than ignoring these.
-_LOT_ONLY_FIELDS = ("price", "title", "description", "external_id")
+_LOT_ONLY_FIELDS = (
+    "price",
+    "buy_now_price",
+    "minimum_offer",
+    "title",
+    "description",
+    "external_id",
+)
 
 
 class OfferIn(BaseModel):
@@ -2147,6 +2162,9 @@ class OfferIn(BaseModel):
     #: The lot's price. The precision limits of `OfferItemIn.price`, for the
     #: same two reasons. Required with `lot_id`, refused without it.
     price: Money | None = None
+    #: The lot's other prices, as `OfferItemIn` carries an item's.
+    buy_now_price: Money | None = None
+    minimum_offer: Money | None = None
     #: The lot's wording, as `OfferItemIn` carries an item's.
     title: str = Field(default="", max_length=500)
     description: str = ""
@@ -2220,7 +2238,10 @@ class ListingOut(BaseModel):
     venue_name: str
     format: str
     status: str
+    #: What is asked; an auction's starting bid.
     price: Decimal
+    buy_now_price: Decimal | None = None
+    minimum_offer: Decimal | None = None
     currency: str
     quantity_available: int
     title: str
@@ -2280,6 +2301,9 @@ class ListingUpdate(BaseModel):
 
     #: The precision limits of `OfferItemIn.price`, for the same two reasons.
     price: Money | None = None
+    #: Null clears either; each only on its own format (`app.listing_prices`).
+    buy_now_price: Money | None = None
+    minimum_offer: Money | None = None
     title: str | None = Field(default=None, max_length=500)
     description: str | None = None
     external_id: str | None = Field(default=None, max_length=128)

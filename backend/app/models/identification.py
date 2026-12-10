@@ -20,12 +20,13 @@ against them is a **proposal**, never a derivation -- see
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Computed,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -79,10 +80,24 @@ class ItemCertification(TimestampMixin, Base):
     )
     #: Text, always -- certificate serials carry leading zeros and letters.
     cert_number: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    #: The grading service's population for this grade -- how many it has
+    #: graded at it, and higher -- as the owner read them off the cert page
+    #: on `pop_as_of`. Typed, never fetched (docs/reference-data.md).
+    pop_at_grade: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pop_higher: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pop_as_of: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     __table_args__ = (
         UniqueConstraint(
             "inventory_item_id", "cert_number", name="uq_item_certification_item_number"
+        ),
+        CheckConstraint(
+            "pop_at_grade IS NULL OR pop_at_grade >= 0",
+            name="ck_item_certification_pop_at_grade_non_negative",
+        ),
+        CheckConstraint(
+            "pop_higher IS NULL OR pop_higher >= 0",
+            name="ck_item_certification_pop_higher_non_negative",
         ),
     )
 

@@ -199,6 +199,11 @@ class SalesVenue(VersionedMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true")
     )
+    #: Whether an auction here can carry a Buy It Now price
+    #: (`app.listing_prices`). Set by the owner on the Platforms page.
+    supports_buy_now: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
 
     kind: Mapped[SalesVenueKind] = relationship()
     vendor: Mapped[Vendor | None] = relationship()
@@ -262,7 +267,14 @@ class Listing(VersionedMixin, TimestampMixin, Base):
     sales_lot_id: Mapped[int | None] = mapped_column(
         ForeignKey("sales_lot.id", ondelete="RESTRICT"), index=True, nullable=True
     )
+    #: What is asked on a fixed-price listing; the starting bid on an auction.
     price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    #: An auction's Buy It Now, which ends it at once; null when bid-only.
+    #: Above `price` (`app.listing_prices`, `ck_listing_buy_now_price`).
+    buy_now_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    #: The lowest offer a fixed-price listing accepts, below its `price`,
+    #: which may be set high to invite offers (`ck_listing_minimum_offer`).
+    minimum_offer: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     currency_id: Mapped[int] = mapped_column(
         ForeignKey("currency.id", ondelete="RESTRICT"), nullable=False
     )
@@ -349,6 +361,19 @@ class Listing(VersionedMixin, TimestampMixin, Base):
         CheckConstraint(
             "status = 'paused'::listing_status OR paused_by_listing_id IS NULL",
             name="ck_listing_paused_by_only_when_paused",
+        ),
+        # The prices beside `price` (`app.listing_prices`, which says why
+        # in words before either check is met).
+        CheckConstraint(
+            "buy_now_price IS NULL OR "
+            "(format = 'auction'::listing_format AND buy_now_price > price)",
+            name="ck_listing_buy_now_price",
+        ),
+        CheckConstraint(
+            "minimum_offer IS NULL OR "
+            "(format = 'fixed_price'::listing_format AND minimum_offer >= 0 "
+            "AND minimum_offer < price)",
+            name="ck_listing_minimum_offer",
         ),
         # The public catalog reads only active listings, so the index that
         # serves it excludes everything else.

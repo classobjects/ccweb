@@ -78,6 +78,7 @@ from decimal import Decimal
 from sqlalchemy import ColumnElement, Select, and_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from .listing_prices import refuse_bad_prices
 from .models import (
     ClaimState,
     Currency,
@@ -1145,8 +1146,13 @@ def offer(
     description: str,
     external_id: str | None,
     quantity: int = 1,
+    buy_now_price: Decimal | None = None,
+    minimum_offer: Decimal | None = None,
 ) -> Listing:
     """Offer one item, or one lot, on one platform. Raises OfferRefused.
+
+    Prices that break `app.listing_prices`'s rules raise its
+    `ListingPricesRefused` before anything is locked or written.
 
     Exactly one of `item` and `lot`. Passing both or neither is a
     `ValueError`, not an `OfferRefused`: `OfferRefused` names an item code a
@@ -1162,6 +1168,14 @@ def offer(
     """
     if item is not None and lot is not None:
         raise ValueError("offer() takes exactly one of item= and lot=, not both")
+    refuse_bad_prices(
+        listing_format=listing_format,
+        price=price,
+        buy_now_price=buy_now_price,
+        minimum_offer=minimum_offer,
+        venue_name=venue.name,
+        supports_buy_now=venue.supports_buy_now,
+    )
     if lot is not None:
         members = _lot_members(db, lot)
     elif item is not None:
@@ -1195,6 +1209,8 @@ def offer(
         inventory_item_id=item.id if item is not None else None,
         sales_lot_id=lot.id if lot is not None else None,
         price=price,
+        buy_now_price=buy_now_price,
+        minimum_offer=minimum_offer,
         currency_id=require_code(db, Currency, OFFER_CURRENCY, "currency"),
         # A lot is one thing however many coins are in it, which is also what
         # `ck_listing_lot_quantity_one` enforces.

@@ -37,6 +37,7 @@ from .. import lot_writes, offering_writes, order_writes, sales_writes
 from .. import offer_titles as offer_titles_module
 from ..auction_holding import auction_ids_by_listing
 from ..deps import AdminUser, DbSession
+from ..listing_prices import ListingPricesRefused, refuse_bad_prices
 from ..models import (
     InventoryItem,
     Listing,
@@ -196,6 +197,8 @@ def listing_out(listing: Listing) -> ListingOut:
         format=listing.format.value,
         status=listing.status.value,
         price=listing.price,
+        buy_now_price=listing.buy_now_price,
+        minimum_offer=listing.minimum_offer,
         currency=listing.currency.code,
         quantity_available=listing.quantity_available,
         title=listing.title,
@@ -294,6 +297,8 @@ def _offer_lot(
         venue=venue,
         listing_format=listing_format,
         price=price,
+        buy_now_price=payload.buy_now_price,
+        minimum_offer=payload.minimum_offer,
         title=payload.title,
         description=payload.description,
         external_id=payload.external_id,
@@ -427,6 +432,11 @@ def create_offers(
                     venue=venue,
                     listing_format=listing_format,
                 )
+            except ListingPricesRefused as bad:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"lot #{payload.lot_id}: {bad}",
+                ) from bad
             except OfferRefused as refused:
                 # One member cannot be offered, so the lot cannot: a lot is
                 # all or nothing by construction, and the member's own code
@@ -481,11 +491,20 @@ def create_offers(
                     venue=venue,
                     listing_format=listing_format,
                     price=line.price,
+                    buy_now_price=line.buy_now_price,
+                    minimum_offer=line.minimum_offer,
                     title=line.title,
                     description=line.description,
                     external_id=line.external_id,
                     quantity=payload.quantity,
                 )
+            except ListingPricesRefused as bad:
+                # Bad input rather than a conflict, so a 422 for the whole
+                # batch, naming the item whose figures are wrong.
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"{item_code}: {bad}",
+                ) from bad
             except OfferRefused as refused:
                 refusals.append(
                     OfferRefusalOut(item_code=refused.item_code, reason=refused.reason)
@@ -657,6 +676,31 @@ def _refuse_rewriting_an_ended_offer(listing: Listing, data: dict[str, Any]) -> 
         )
 
 
+def _refuse_bad_prices_after(listing: Listing, data: dict[str, Any]) -> None:
+    """422 if the listing's prices, with this edit applied, break a rule.
+
+    Judged on the prices as they would stand, not on the edit alone: a lower
+    price with the minimum offer left as it was can be what breaks it.
+    """
+    prices = ("price", "buy_now_price", "minimum_offer")
+    if not any(field in data for field in prices):
+        return
+    after = {field: data.get(field, getattr(listing, field)) for field in prices}
+    try:
+        refuse_bad_prices(
+            listing_format=listing.format,
+            price=after["price"],
+            buy_now_price=after["buy_now_price"],
+            minimum_offer=after["minimum_offer"],
+            venue_name=listing.sales_venue.name,
+            supports_buy_now=listing.sales_venue.supports_buy_now,
+        )
+    except ListingPricesRefused as bad:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(bad)
+        ) from bad
+
+
 @router.patch("/listings/{listing_id}")
 def update_listing(
     listing_id: int, payload: ListingUpdate, db: DbSession, _admin: AdminUser
@@ -677,6 +721,7 @@ def update_listing(
     refuse_null_required(data, _REQUIRED_ON_UPDATE)
     _refuse_rewriting_an_ended_offer(listing, data)
     _refuse_untitled_shop_lot(listing, data)
+    _refuse_bad_prices_after(listing, data)
 
     for field, value in data.items():
         setattr(listing, field, value)
