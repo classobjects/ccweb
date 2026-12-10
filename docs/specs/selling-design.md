@@ -238,7 +238,9 @@ only, and never stored on a sale.
 | `inventory_item_id` / `sales_lot_id` | nullable FKs; `ck_listing_item_xor_lot` requires **exactly one** |
 | `paused_by_listing_id` | FK `listing`: the offer this store listing is paused for, and so which ending resumes it |
 | `external_id`, `external_url` | the platform's id and page. Nothing writes `external_url`, so the page shown is always derived from the platform's URL template and `external_id` |
-| `price` | for an auction listing, the **starting bid** (0 if none) |
+| `price` | what is asked; for an auction listing, the **starting bid** (0 if none) |
+| `buy_now_price` | an auction's Buy It Now, which ends it at once: above the starting bid, and only on a platform marked `supports_buy_now`. Null when it is bid-only |
+| `minimum_offer` | a fixed-price listing's floor: the lowest offer that will be accepted, below `price`, which may be set high to invite offers. Null when there is none |
 | `quantity_available` | an offer opens at 1: an item is one record with one cost, and gain reporting counts that cost against every order line's share, so several units of one item would count it several times. Never above 1 on a lot listing (`ck_listing_lot_quantity_one`) |
 | `title`, `description` | the public wording of the offer |
 | `listed_at`, `ended_at` | when it opened and ended |

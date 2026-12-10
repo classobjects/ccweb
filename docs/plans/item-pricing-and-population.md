@@ -55,7 +55,7 @@ Tests: `test_the_editor_sets_and_clears_the_target_price` and
 
 **Interfaces:**
 - `listing_prices.ListingPricesRefused(ValueError)`.
-- `listing_prices.refuse_bad_prices(*, listing_format: ListingFormat, price: Decimal, buy_now_price: Decimal | None, minimum_offer: Decimal | None, supports_buy_now: bool) -> None`.
+- `listing_prices.refuse_bad_prices(*, listing_format: ListingFormat, price: Decimal, buy_now_price: Decimal | None, minimum_offer: Decimal | None, venue_name: str, supports_buy_now: bool) -> None`.
 - `Listing.buy_now_price` and `Listing.minimum_offer`: `Decimal | None`. `SalesVenue.supports_buy_now: bool`.
 - API fields:
   - `OfferItemIn` gains `buy_now_price` and `minimum_offer`, both `Money | None`.

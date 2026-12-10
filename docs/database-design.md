@@ -450,7 +450,7 @@ are kept apart:
 
 | Table | Key and columns | Notes |
 |---|---|---|
-| `item_certification` | `id`; `inventory_item_id`, `grading_service_id`, `cert_number` (indexed) | one to many: a lot may hold several certified pieces; unique `(inventory_item_id, cert_number)` |
+| `item_certification` | `id`; `inventory_item_id`, `grading_service_id`, `cert_number` (indexed); `pop_at_grade`, `pop_higher` (integer null, never negative), `pop_as_of` (date null) | one to many: a lot may hold several certified pieces; unique `(inventory_item_id, cert_number)`. The population is the grading service's count at this grade and higher, typed by the owner from the cert page on `pop_as_of`, never fetched |
 | `item_error` | `id`; `inventory_item_id`, `error_type_id`, `details`, `source`, `noted_by_id`, `noted_at` | unique `(inventory_item_id, error_type_id)`: a miscut and an overprint on one bill are two rows, the same error twice is one |
 | `item_attribute_link` | pk `(inventory_item_id, item_attribute_id)`; `source`, `derived_by`, `noted_by_id`, `noted_at`, `removed_at` | many to many; `derived_by` names the rule (`serial_pattern`, `attribute_rule`, `no_cost`) |
 
@@ -826,6 +826,7 @@ house. Its rows are installation data, not shipped reference data.
 | `processing_fixed`, `listing_fee` | numeric(12,2), non-negative |
 | `terms_as_of` | date the default fees were read |
 | `notes`, `is_active`, `version` | |
+| `supports_buy_now` | boolean, default false: whether an auction here can carry a Buy It Now price. Set by the owner |
 
 The fee columns are **defaults for estimating** a sale's net. They are
 never stored per sale; what was actually charged is in `sales_order_fee`.
@@ -837,7 +838,9 @@ What is offered, where, and at what price.
 | Column | Notes |
 |---|---|
 | `inventory_item_id` / `sales_lot_id` | exactly one is set (`ck_listing_item_xor_lot`) |
-| `price`, `currency_id`, `quantity_available` | a lot listing has quantity ≤ 1 (`ck_listing_lot_quantity_one`) |
+| `price`, `currency_id`, `quantity_available` | `price` is what is asked, or an auction's starting bid; a lot listing has quantity ≤ 1 (`ck_listing_lot_quantity_one`) |
+| `buy_now_price` | numeric(12,2) null: an auction's Buy It Now, above `price` (`ck_listing_buy_now_price`) |
+| `minimum_offer` | numeric(12,2) null: the lowest offer a fixed-price listing accepts, from 0 to below `price` (`ck_listing_minimum_offer`) |
 | `sales_venue_id` | not null: every offer is attributable to a platform |
 | `format` | `fixed_price` \| `auction` |
 | `status` | `active` \| `paused` \| `ended` |
@@ -1076,6 +1079,10 @@ Seven short vocabularies are text columns with a check constraint instead:
 - `ck_listing_item_xor_lot` and `ck_listing_lot_quantity_one`.
 - `ck_listing_paused_by_only_when_paused`: only a paused listing names the
   offer that paused it.
+- `ck_listing_buy_now_price` and `ck_listing_minimum_offer`: each only on
+  its own format, on the right side of `price` (`app.listing_prices`
+  says which rule broke, in words, before either check is met).
+- `item_certification` populations never negative.
 - Address validity ordered.
 
 **Partial and special unique indexes.**
