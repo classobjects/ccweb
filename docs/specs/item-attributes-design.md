@@ -195,7 +195,9 @@ with its rule in `derived_by`:
     owner's ruling). A ZIP code crossing a district line lies in both. The
     same file gives each ZIP code's districts, from its counties. About one
     serial in 18 earns it: it is described and printed, and does not make a
-    serial Fancy. A note recording no Reserve Bank -- a Silver Certificate,
+    serial Fancy. It says all that ZIP Code says, so a note that earns it
+    no longer earns ZIP Code too (the owner's ruling); a ZIP Code the rule
+    added is taken back on the next save or derivation run. A note recording no Reserve Bank -- a Silver Certificate,
     a United States Note -- never earns it.
   - The item editor lists the ZIP codes a serial carries under its
     attributes (**Serial ZIP**): each one's county, its districts and

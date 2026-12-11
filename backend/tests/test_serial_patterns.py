@@ -311,12 +311,24 @@ def test_district_zip_is_a_zip_code_in_the_note_s_own_district(
         serial, note_type=None, face=None, series_year=None, district=district
     )
     assert ("district_zip" in found) is earned
+    # District ZIP says all ZIP Code does, and more: never both.
+    if earned:
+        assert "zip_code" not in found
 
 
 def test_no_district_no_district_zip() -> None:
     """A Silver Certificate names no Bank: nothing to match."""
     found = designations(
         "B10001234B", note_type=None, face=None, series_year=None, district=None
+    )
+    assert "zip_code" in found
+    assert "district_zip" not in found
+
+
+def test_a_zip_code_outside_the_district_is_still_a_zip_code() -> None:
+    """Only a ZIP code in the note's own district stands in for ZIP Code."""
+    found = designations(
+        "B10001234B", note_type=None, face=None, series_year=None, district="L"
     )
     assert "zip_code" in found
     assert "district_zip" not in found
@@ -641,6 +653,8 @@ def test_the_note_s_district_decides_district_zip_on_save(
     _patch(client, admin_headers, note, {"fed_district": "B"})
     db.expire_all()
     assert ("district_zip", "serial_pattern") in _links(db, note)
+    # ZIP Code, which this rule added, is taken back: District ZIP says it.
+    assert "zip_code" not in {code for code, _ in _links(db, note)}
 
     _patch(client, admin_headers, note, {"fed_district": "L"})
     db.expire_all()

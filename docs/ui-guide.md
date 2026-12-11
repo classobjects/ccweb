@@ -283,6 +283,8 @@ Among the attributes a serial earns, **ZIP Code Serial** means five digits at
 its start or end are a US ZIP code; more than half of all serials have one.
 **District ZIP Serial** means that ZIP code lies in the note's own Reserve
 Bank district -- about one serial in 18 -- and the description names it.
+It takes the place of ZIP Code Serial: a note has one or the other, never
+both.
 
 **Split into pieces...** turns a lot bought as one item into one item per
 piece. Each piece gets its share of the cost. A split cannot be undone.

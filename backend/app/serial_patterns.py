@@ -438,7 +438,8 @@ def designations(
     Duplicate Serial needs the note's class. District ZIP needs `district`,
     the letter of the Reserve Bank that issued it: a ZIP code at either end
     lying in that district. Neither is a digit pattern, so neither adds
-    Fancy Serial.
+    Fancy Serial. District ZIP says all that ZIP Code says, and more, so a
+    note that earns it no longer earns ZIP Code too (the owner's ruling).
     """
     if not serial:
         return set()
@@ -447,6 +448,7 @@ def designations(
         found.add("duplicate_serial")
     if district and any(district in z.districts for z in serial_zip_codes(serial)):
         found.add("district_zip")
+        found.discard("zip_code")
     return found
 
 
