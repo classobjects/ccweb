@@ -1,0 +1,485 @@
+"""Checkout pays through PayPal: create, capture, abandon (PayPal faked)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from app import paypal
+from app.config import settings
+from app.models import (
+    Customer,
+    Listing,
+    OutboundMail,
+    Payment,
+    PaymentStatus,
+    SalesOrder,
+    SalesOrderChange,
+    SalesOrderChangeKind,
+    SalesOrderStatus,
+    SavedPaymentMethod,
+    User,
+)
+from app.paypal import PayPalError, VaultRequest
+from fastapi.testclient import TestClient
+from httpx import Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from tests.builders import post_order
+
+
+class FakePayPal:
+    """Stands in for `paypal.client()`: records calls, answers as scripted."""
+
+    def __init__(self) -> None:
+        """Script the defaults: a completed PayPal-balance capture."""
+        self.created: list[dict[str, Any]] = []
+        self.captured: list[tuple[str, str]] = []
+        self.create_error: PayPalError | None = None
+        self.capture_error: PayPalError | None = None
+        self.capture_status = "COMPLETED"
+        self.payment_source: dict[str, Any] = {
+            "paypal": {"email_address": "buyer@example.com"}
+        }
+
+    def create_order(self, **kwargs: object) -> dict[str, Any]:
+        """Record the call; fail when scripted to."""
+        if self.create_error is not None:
+            raise self.create_error
+        self.created.append(kwargs)
+        return {"id": f"PP-ORDER-{len(self.created)}"}
+
+    def capture_order(self, order_id: str, *, request_id: str) -> dict[str, Any]:
+        """Record the call; answer with one capture of the scripted status."""
+        self.captured.append((order_id, request_id))
+        if self.capture_error is not None:
+            raise self.capture_error
+        capture: dict[str, Any] = {"status": self.capture_status}
+        if self.capture_status == "COMPLETED":
+            capture["id"] = f"CAP-{len(self.captured)}"
+        return {
+            "id": order_id,
+            "status": "COMPLETED",
+            "payment_source": self.payment_source,
+            "purchase_units": [{"payments": {"captures": [capture]}}],
+        }
+
+
+@pytest.fixture
+def pp(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakePayPal]:
+    """Payments on, and PayPal faked."""
+    fake = FakePayPal()
+    monkeypatch.setattr(settings, "paypal_client_id", "cid")
+    monkeypatch.setattr(paypal, "client", lambda: fake)
+    yield fake
+
+
+def _checkout(
+    client: TestClient,
+    headers: dict[str, str],
+    listing: Listing,
+    quantity: int = 1,
+    **extra: object,
+) -> Response:
+    """POST /payments/checkout for one listing."""
+    return client.post(
+        "/api/payments/checkout",
+        json={
+            "items": [{"listing_id": listing.id, "quantity": quantity}],
+            **extra,
+        },
+        headers=headers,
+    )
+
+
+def _status(db: Session, order_id: int) -> str:
+    """The order's status code, read fresh."""
+    db.expire_all()
+    order = db.get_one(SalesOrder, order_id)
+    return db.get_one(SalesOrderStatus, order.sales_order_status_id).code
+
+
+def test_checkout_creates_the_order_and_the_paypal_order(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    response = _checkout(client, customer_headers, listing)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["paypal_order_id"] == "PP-ORDER-1"
+    order = db.get_one(SalesOrder, body["order_id"])
+    payment = db.scalars(select(Payment)).one()
+    assert payment.sales_order_id == order.id
+    assert payment.status == PaymentStatus.created
+    assert payment.amount == order.total_amount
+    assert payment.paypal_order_id == "PP-ORDER-1"
+    call = pp.created[0]
+    assert call["request_id"] == f"order-{payment.id}"
+    assert call["reference"] == f"ccweb-{order.id}"
+    assert call["vault"] is None
+    assert call["total"].total == order.total_amount
+    assert _status(db, order.id) == "pending"
+
+
+def test_payments_off_is_503(
+    client: TestClient, listing: Listing, customer_headers: dict[str, str]
+) -> None:
+    response = _checkout(client, customer_headers, listing)
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Payments are not set up"
+
+
+def test_a_paypal_failure_writes_nothing(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    before = listing.quantity_available
+    pp.create_error = PayPalError("boom", status=500)
+    response = _checkout(client, customer_headers, listing)
+    assert response.status_code == 502
+    assert response.json()["detail"] == (
+        "PayPal could not start the payment; nothing was charged"
+    )
+    assert db.scalars(select(SalesOrder)).all() == []
+    assert db.scalars(select(Payment)).all() == []
+    db.refresh(listing)
+    assert listing.quantity_available == before
+
+
+def _start(
+    client: TestClient,
+    headers: dict[str, str],
+    listing: Listing,
+    **extra: object,
+) -> int:
+    """Check out one listing and return the order id."""
+    response = _checkout(client, headers, listing, **extra)
+    assert response.status_code == 200, response.text
+    return int(response.json()["order_id"])
+
+
+def _capture(client: TestClient, headers: dict[str, str], order_id: int) -> Response:
+    """POST the capture."""
+    return client.post(f"/api/payments/checkout/{order_id}/capture", headers=headers)
+
+
+def test_capture_marks_paid_and_mails_both_sides(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    monkeypatch: pytest.MonkeyPatch,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    monkeypatch.setattr(settings, "shop_owner_email", "owner@example.com")
+    order_id = _start(client, customer_headers, listing)
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "paid"
+    assert response.json()["paid_by_paypal"] is True
+    payment = db.scalars(select(Payment)).one()
+    assert payment.status == PaymentStatus.captured
+    assert payment.capture_id == "CAP-1"
+    assert payment.method is not None
+    assert payment.method.value == "paypal"
+    assert payment.captured_at is not None
+    assert pp.captured == [("PP-ORDER-1", f"capture-{payment.id}")]
+    kinds = {
+        c.change
+        for c in db.scalars(
+            select(SalesOrderChange).where(SalesOrderChange.sales_order_id == order_id)
+        )
+    }
+    assert SalesOrderChangeKind.payment in kinds
+    assert SalesOrderChangeKind.status in kinds
+    mails = db.scalars(select(OutboundMail)).all()
+    assert {m.to_address for m in mails} == {
+        "customer@example.com",
+        "owner@example.com",
+    }
+    receipt = next(m for m in mails if m.to_address == "customer@example.com")
+    assert str(order_id) in receipt.body
+    assert "buyer@example.com" in receipt.body
+
+
+def test_capture_twice_is_harmless(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    assert _capture(client, customer_headers, order_id).status_code == 200
+    mails = len(db.scalars(select(OutboundMail)).all())
+    again = _capture(client, customer_headers, order_id)
+    assert again.status_code == 200
+    assert again.json()["status"] == "paid"
+    assert len(pp.captured) == 1
+    assert len(db.scalars(select(OutboundMail)).all()) == mails
+
+
+def test_a_declined_capture_leaves_the_order_pending(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_status = "DECLINED"
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 422
+    assert _status(db, order_id) == "pending"
+    assert db.scalars(select(Payment)).one().status == PaymentStatus.denied
+
+
+def test_an_instrument_declined_error_is_422_and_stays_pending(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_error = PayPalError("no", status=422, issue="INSTRUMENT_DECLINED")
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": "That payment method was declined. Choose another.",
+        "issue": "INSTRUMENT_DECLINED",
+    }
+    assert _status(db, order_id) == "pending"
+    assert db.scalars(select(Payment)).one().status == PaymentStatus.created
+
+
+def test_a_pending_capture_is_202_and_changes_nothing(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_status = "PENDING"
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 202
+    assert response.json()["status"] == "pending"
+    assert db.scalars(select(Payment)).one().status == PaymentStatus.created
+    assert _status(db, order_id) == "pending"
+
+
+def test_save_during_purchase_keeps_the_token(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(
+        client, customer_headers, listing, save_method=True, method="card"
+    )
+    vault = pp.created[0]["vault"]
+    assert vault == VaultRequest("card", None)
+    pp.payment_source = {
+        "card": {
+            "brand": "VISA",
+            "last_digits": "4242",
+            "attributes": {
+                "vault": {
+                    "id": "TOKEN-1",
+                    "status": "VAULTED",
+                    "customer": {"id": "PPCUST-1"},
+                }
+            },
+        }
+    }
+    assert _capture(client, customer_headers, order_id).status_code == 200
+    saved = db.scalars(select(SavedPaymentMethod)).one()
+    assert saved.paypal_token_id == "TOKEN-1"
+    assert saved.display_hint == "Visa ending 4242"
+    assert saved.kind.value == "card"
+    assert saved.is_default is True
+    customer = db.scalars(select(Customer)).one()
+    assert customer.paypal_customer_id == "PPCUST-1"
+    assert db.scalars(select(Payment)).one().method.value == "card"  # type: ignore[union-attr]
+
+
+def test_a_token_that_is_not_vaulted_is_not_kept(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(
+        client, customer_headers, listing, save_method=True, method="card"
+    )
+    pp.payment_source = {
+        "card": {
+            "brand": "VISA",
+            "last_digits": "4242",
+            "attribute": {"vault": {"id": "T", "status": "APPROVED"}},
+        }
+    }
+    assert _capture(client, customer_headers, order_id).status_code == 200
+    assert db.scalars(select(SavedPaymentMethod)).all() == []
+
+
+def test_saving_paypal_during_purchase_is_refused(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    response = _checkout(client, customer_headers, listing, save_method=True)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Save PayPal or Venmo from your Account page"
+    assert db.scalars(select(SalesOrder)).all() == []
+
+
+def test_abandon_returns_the_stock(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    before = listing.quantity_available
+    order_id = _start(client, customer_headers, listing, quantity=2)
+    db.refresh(listing)
+    assert listing.quantity_available == before - 2
+    response = client.post(
+        f"/api/payments/checkout/{order_id}/abandon", headers=customer_headers
+    )
+    assert response.status_code == 204
+    db.refresh(listing)
+    assert listing.quantity_available == before
+    assert _status(db, order_id) == "canceled"
+    assert db.scalars(select(Payment)).one().status == PaymentStatus.voided
+
+
+def test_abandon_leaves_a_paid_order_alone(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    _capture(client, customer_headers, order_id)
+    response = client.post(
+        f"/api/payments/checkout/{order_id}/abandon", headers=customer_headers
+    )
+    assert response.status_code == 204
+    assert _status(db, order_id) == "paid"
+
+
+def test_another_buyers_order_is_404(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    make_other_buyer: Callable[[], dict[str, str]],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    other = make_other_buyer()
+    assert _capture(client, other, order_id).status_code == 404
+    abandon = client.post(f"/api/payments/checkout/{order_id}/abandon", headers=other)
+    assert abandon.status_code == 404
+
+
+@pytest.fixture
+def make_other_buyer(client: TestClient, db: Session) -> Callable[[], dict[str, str]]:
+    """Sign in a second customer."""
+    from app.security import hash_password
+
+    def make() -> dict[str, str]:
+        user = User(
+            email="other@example.com",
+            hashed_password=hash_password("otherpassword"),
+        )
+        db.add(user)
+        db.commit()
+        login = client.post(
+            "/api/auth/login",
+            data={"username": "other@example.com", "password": "otherpassword"},
+        )
+        return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    return make
+
+
+def test_buyers_cannot_skip_payment(
+    client: TestClient,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    response = post_order(client, customer_headers, listing.id, 1)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Pay at checkout with PayPal"
+
+
+def test_managers_still_place_orders_when_payments_are_on(
+    client: TestClient,
+    pp: FakePayPal,
+    listing: Listing,
+    admin_headers: dict[str, str],
+) -> None:
+    response = post_order(client, admin_headers, listing.id, 1)
+    assert response.status_code != 409 or "Pay at checkout" not in response.text
+
+
+def test_payments_off_keeps_release_one_checkout(
+    client: TestClient, listing: Listing, customer_headers: dict[str, str]
+) -> None:
+    response = post_order(client, customer_headers, listing.id, 1)
+    assert response.status_code == 201
+    assert response.json()["status"] == "pending"
+
+
+def test_checkout_refuses_a_total_the_buyer_did_not_see(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    before = listing.quantity_available
+    response = _checkout(
+        client, customer_headers, listing, expected_total=str(Decimal("0.01"))
+    )
+    assert response.status_code == 409
+    assert "The total has changed" in response.json()["detail"]
+    assert pp.created == []
+    db.refresh(listing)
+    assert listing.quantity_available == before
+
+
+def test_an_incomplete_account_is_the_release_one_409(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_user: User,
+    customer_headers: dict[str, str],
+) -> None:
+    customer = db.scalars(select(Customer)).one()
+    customer.phone = None
+    db.commit()
+    response = _checkout(client, customer_headers, listing)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Complete your account first"
+    assert "phone" in response.json()["missing"]

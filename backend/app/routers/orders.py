@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..account_state import missing_for_checkout, ship_to_out, us_ship_to
+from ..config import settings
 from ..deps import AdminUser, CurrentUser, DbSession
 from ..models import (
     Address,
@@ -38,11 +39,7 @@ from ..order_writes import (
     Line,
     captured_order_ids,
     change_status,
-    customer_for_user,
-    money,
     payment_adjustment_due,
-    place_order,
-    refuse_too_many_pending,
     refuse_unplaceable_in_shop,
     revise_order,
     totals_for,
@@ -54,6 +51,11 @@ from ..schemas import (
     OrderRevision,
     OrderStatusUpdate,
     QuoteOut,
+)
+from ..store_checkout import (
+    CheckoutIncomplete,
+    incomplete_response,
+    place_checkout_order,
 )
 from ._paging import DEFAULT_LIMIT, TOTAL_HEADER, Limit, Offset, page
 from ._resolve import found_or_404, get_or_404, get_or_422
@@ -267,39 +269,16 @@ def create_order(
     a listing repriced since is refused, 409, rather than charged unseen.
     The same holds for the order's `expected_total`.
     """
-    # A customer's account must be complete first -- verified, with a phone
-    # and a US address to price shipping and tax from. Asked before anything
-    # is written, so there is nothing to roll back. A manager browsing the
-    # shop has no store account (`routers.account`) and is not asked.
-    missing = missing_for_checkout(db, user)
-    if missing:
-        return JSONResponse(
-            status_code=status.HTTP_409_CONFLICT,
-            content={"detail": "Complete your account first", "missing": missing},
-        )
-    customer = customer_for_user(db, user)
-    refuse_too_many_pending(db, customer)
-    order = place_order(
-        db,
-        customer,
-        [
-            Line(line.listing_id, line.quantity, expected_price=line.expected_price)
-            for line in payload.items
-        ],
-        placed_by=user,
-        ship_to=us_ship_to(db, customer),
-    )
-    # Compared on the order as priced under the row locks, so a total that
-    # moved after the buyer's page loaded is refused rather than charged.
-    if payload.expected_total is not None and order.total_amount != (
-        payload.expected_total
-    ):
-        now_total = money(order.total_amount)
-        db.rollback()
+    # With payments on, a shopper pays through PayPal (`routers.payments`); an
+    # unpaid order is only for a manager placing one in the console.
+    if settings.payments_on and user.role is not UserRole.manager:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"The total has changed to {now_total}; review your cart",
+            status_code=status.HTTP_409_CONFLICT, detail="Pay at checkout with PayPal"
         )
+    try:
+        order = place_checkout_order(db, user, payload.items, payload.expected_total)
+    except CheckoutIncomplete as incomplete:
+        return incomplete_response(incomplete)
     db.commit()
     return order_out(db, order.id, for_admin=user.role is UserRole.manager)
 

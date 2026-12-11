@@ -1,0 +1,234 @@
+"""Shop checkout: placing an order, and recording what PayPal captured for it.
+
+`place_checkout_order` is the one place a buyer's cart becomes a pending
+order; the unpaid route (`routers.orders`) and the PayPal route
+(`routers.payments`) both use it. `record_capture` is the one place a
+captured payment is written down; the capture route, the sweeper and the
+webhook all use it, so none of them can record one differently.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from decimal import Decimal
+from typing import Any
+
+from fastapi import HTTPException, status
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import paypal
+from .account_state import missing_for_checkout, us_ship_to
+from .config import settings
+from .mail import queue_mail, shop_link
+from .models import (
+    Customer,
+    Payment,
+    PaymentMethodKind,
+    PaymentStatus,
+    SalesOrder,
+    SalesOrderChangeKind,
+    SalesOrderStatus,
+    SavedPaymentMethod,
+    User,
+)
+from .models.base import utcnow
+from .order_writes import (
+    Line,
+    _change,
+    change_status,
+    customer_for_user,
+    money,
+    place_order,
+    refuse_too_many_pending,
+)
+from .schemas import OrderLineIn
+
+_VAULTED = "VAULTED"
+
+
+class CheckoutIncomplete(Exception):
+    """The buyer's account lacks something checkout needs."""
+
+    def __init__(self, missing: list[str]) -> None:
+        """Keep what is missing: `email_verified`, `phone`, `shipping_address`."""
+        super().__init__("Complete your account first")
+        self.missing = missing
+
+
+def incomplete_response(exc: CheckoutIncomplete) -> JSONResponse:
+    """The 409 a buyer with an incomplete account is answered with."""
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={"detail": "Complete your account first", "missing": exc.missing},
+    )
+
+
+def place_checkout_order(
+    db: Session,
+    user: User,
+    items: Sequence[OrderLineIn],
+    expected_total: Decimal | None,
+) -> SalesOrder:
+    """Place a buyer's cart as a pending order, flushed and not committed.
+
+    Raises `CheckoutIncomplete` for an account that cannot check out yet, and
+    HTTPException (after a rollback) for a cart the shop will not sell: too
+    many unpaid orders, a listing gone or repriced, too little stock, or a
+    total other than the one the buyer was shown.
+    """
+    # Asked before anything is written, so there is nothing to roll back.
+    missing = missing_for_checkout(db, user)
+    if missing:
+        raise CheckoutIncomplete(list(missing))
+    customer = customer_for_user(db, user)
+    refuse_too_many_pending(db, customer)
+    order = place_order(
+        db,
+        customer,
+        [
+            Line(line.listing_id, line.quantity, expected_price=line.expected_price)
+            for line in items
+        ],
+        placed_by=user,
+        ship_to=us_ship_to(db, customer),
+    )
+    # Compared on the order as priced under the row locks, so a total that
+    # moved after the buyer's page loaded is refused rather than charged.
+    if expected_total is not None and order.total_amount != expected_total:
+        now_total = money(order.total_amount)
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"The total has changed to {now_total}; review your cart",
+        )
+    return order
+
+
+def status_code_of(db: Session, order: SalesOrder) -> str:
+    """The code of the order's status."""
+    return db.get_one(SalesOrderStatus, order.sales_order_status_id).code
+
+
+def _capture_of(paypal_order: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The capture of a PayPal order: `purchase_units[0].payments.captures[0]`."""
+    try:
+        capture = paypal_order["purchase_units"][0]["payments"]["captures"][0]
+    except (KeyError, IndexError, TypeError):
+        return {}
+    return capture if isinstance(capture, dict) else {}
+
+
+def capture_status(paypal_order: Mapping[str, Any]) -> str | None:
+    """`COMPLETED`, `DECLINED`, `FAILED`, `PENDING`...: the capture's status."""
+    value = _capture_of(paypal_order).get("status")
+    return value if isinstance(value, str) else None
+
+
+def _keep_vaulted_method(
+    db: Session, customer: Customer, kind: str, source: Mapping[str, Any], hint: str
+) -> None:
+    """Save the token PayPal vaulted with the purchase, when it did vault one."""
+    vault_id, vault_status, paypal_customer = paypal.vault_from(source.get(kind) or {})
+    if vault_status != _VAULTED or not vault_id:
+        return
+    if paypal_customer and customer.paypal_customer_id is None:
+        customer.paypal_customer_id = paypal_customer
+    known = db.scalar(
+        select(SavedPaymentMethod.id).where(
+            SavedPaymentMethod.paypal_token_id == vault_id
+        )
+    )
+    if known is not None:
+        return
+    has_default = db.scalar(
+        select(SavedPaymentMethod.id).where(
+            SavedPaymentMethod.customer_id == customer.id,
+            SavedPaymentMethod.is_default.is_(True),
+        )
+    )
+    db.add(
+        SavedPaymentMethod(
+            customer_id=customer.id,
+            paypal_token_id=vault_id,
+            kind=PaymentMethodKind(kind),
+            display_hint=hint,
+            is_default=has_default is None,
+        )
+    )
+
+
+def _queue_mails(db: Session, order: SalesOrder, hint: str) -> None:
+    """The buyer's receipt, and a notice to the shop's owner when one is set."""
+    figures = (
+        f"Items: {money(order.subtotal_amount)}\n"
+        f"Shipping: {money(order.shipping_amount)}\n"
+        f"Tax: {money(order.tax_amount)}\n"
+        f"Total: {money(order.total_amount)}"
+    )
+    if order.customer.email:
+        queue_mail(
+            db,
+            order.customer.email,
+            f"Your order #{order.id} is paid",
+            f"Thank you. We received your payment for order #{order.id}.\n\n"
+            f"{figures}\n"
+            f"Paid with: {hint}\n\n"
+            f"See your order: {shop_link('/orders')}\n",
+        )
+    if settings.shop_owner_email:
+        queue_mail(
+            db,
+            settings.shop_owner_email,
+            f"Order #{order.id} was paid",
+            f"{order.customer.display_name} paid for order #{order.id} "
+            f"through PayPal ({hint}).\n\n{figures}\n",
+        )
+
+
+def record_capture(
+    db: Session,
+    order: SalesOrder,
+    payment: Payment,
+    paypal_order: Mapping[str, Any],
+    by: User | None,
+) -> None:
+    """Write down a completed PayPal capture. Flushes; never commits.
+
+    Idempotent: a payment already `captured` is left alone, so the capture
+    route, the sweeper and the webhook may each report the same capture. The
+    payment row is re-read under its lock first for that reason. Records the
+    capture id, the method used and its hint, moves the order to paid (by
+    PayPal's word, `from_paypal`), writes the `payment` history row, keeps a
+    vaulted method the buyer asked to save, and queues both mails.
+
+    The caller commits, or rolls back when the status move is refused.
+    """
+    db.refresh(payment, with_for_update=True)
+    if payment.status == PaymentStatus.captured:
+        return
+    capture_id = _capture_of(paypal_order).get("id")
+    if not isinstance(capture_id, str) or not capture_id:
+        raise ValueError("The PayPal order has no completed capture")
+    source = paypal_order.get("payment_source") or {}
+    kind, hint = paypal.display_hint(source)
+    payment.capture_id = capture_id
+    payment.method = PaymentMethodKind(kind)
+    payment.status = PaymentStatus.captured
+    payment.captured_at = utcnow()
+    db.flush()
+    change_status(db, order.id, "paid", by, from_paypal=True)
+    db.add(
+        _change(
+            order.id,
+            by,
+            SalesOrderChangeKind.payment,
+            after=f"{money(payment.amount)} by {hint or kind}",
+        )
+    )
+    if payment.save_method:
+        customer = db.get_one(Customer, order.customer_id)
+        _keep_vaulted_method(db, customer, kind, source, hint)
+    _queue_mails(db, order, hint or kind)
+    db.flush()

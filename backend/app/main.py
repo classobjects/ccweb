@@ -44,6 +44,7 @@ from .routers import (
     metal_prices,
     offers,
     orders,
+    payments,
     reference,
     reports,
     sales_venues,
@@ -127,6 +128,7 @@ app.include_router(item_sets.router, prefix=settings.api_prefix)
 app.include_router(reference.router, prefix=settings.api_prefix)
 app.include_router(defaults.router, prefix=settings.api_prefix)
 app.include_router(orders.router, prefix=settings.api_prefix)
+app.include_router(payments.router, prefix=settings.api_prefix)
 app.include_router(users.router, prefix=settings.api_prefix)
 app.include_router(customers.router, prefix=settings.api_prefix)
 app.include_router(acquisitions.vendors_router, prefix=settings.api_prefix)

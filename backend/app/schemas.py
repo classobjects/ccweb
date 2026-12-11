@@ -760,6 +760,24 @@ class OrderCreate(BaseModel):
         return items
 
 
+class CheckoutPayIn(OrderCreate):
+    """A cart to pay for through PayPal, and how the buyer means to pay.
+
+    `save_method` asks PayPal to keep the method for next time; during a
+    purchase that is for a card only.
+    """
+
+    save_method: bool = False
+    method: Literal["paypal", "venmo", "card"] = "paypal"
+
+
+class CheckoutOut(BaseModel):
+    """The order placed and the PayPal order the buyer approves."""
+
+    order_id: int
+    paypal_order_id: str
+
+
 class QuoteOut(BaseModel):
     """What an order would cost, and what the account still lacks to place it."""
 
