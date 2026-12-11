@@ -231,7 +231,7 @@ def test_refund_and_vault_calls() -> None:
     c.refund_capture("CAP", amount=Decimal("5"), request_id="r2")
     full, part = _calls(seen)
     assert full.url.path == "/v2/payments/captures/CAP/refund"
-    assert full.content == b""
+    assert full.content == b"{}"
     assert json.loads(part.content) == {
         "amount": {"currency_code": "USD", "value": "5.00"}
     }
@@ -418,3 +418,31 @@ def test_a_malformed_id_is_refused_without_a_request(bad: str) -> None:
         assert err.value.issue == "INVALID_ID"
         assert bad not in str(err.value) or bad == ""
     assert seen == []
+
+
+def test_empty_posts_are_json() -> None:
+    """Capture and a full refund send a JSON content type and body {}."""
+    c, seen = _make(_ok)
+    c.capture_order("ORD1", request_id="r1")
+    c.refund_capture("CAP1", amount=None, request_id="r2")
+    for req in _calls(seen):
+        assert req.headers["content-type"] == "application/json"
+        assert json.loads(req.content) == {}
+
+
+def test_a_capture_retried_after_a_401_keeps_its_request_id() -> None:
+    """The retry of a money-moving POST carries the same PayPal-Request-Id."""
+    state = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        state["n"] += 1
+        if state["n"] == 1:
+            return httpx.Response(401, json={"name": "AUTHENTICATION_FAILURE"})
+        return httpx.Response(200, json={"id": "ORD1"})
+
+    c, seen = _make(handler)
+    c.capture_order("ORD1", request_id="same-id")
+    first, second = _calls(seen)
+    assert first.headers["paypal-request-id"] == "same-id"
+    assert second.headers["paypal-request-id"] == "same-id"
+    assert first.headers["authorization"] != second.headers["authorization"]

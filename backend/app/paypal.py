@@ -204,12 +204,16 @@ class PayPalClient:
             content: bytes | None = None
             if raw is not None:
                 content = raw.encode("utf-8")
+            elif method == "POST":
+                # An empty POST (capture, full refund) still needs a JSON body:
+                # without a Content-Type PayPal answers 415.
+                content = json.dumps({} if body is None else body).encode("utf-8")
+            if content is not None:
                 headers["Content-Type"] = "application/json"
             request = self._http.build_request(
                 method,
                 f"{self._base}{path}",
                 headers=headers,
-                json=body if raw is None else None,
                 content=content,
                 timeout=_TIMEOUT,
             )
