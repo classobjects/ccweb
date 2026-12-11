@@ -176,8 +176,9 @@ def capture_checkout(
 ) -> OrderOut | JSONResponse:
     """Take the money for an order the buyer approved at PayPal.
 
-    PayPal is asked before any order row is locked. Captured twice, the second
-    call returns the order as it is. A capture PayPal reports as pending is a
+    The order and payment rows are locked and judged first, and the locks are
+    released before PayPal is asked. Captured twice, the second call returns
+    the order as it is. A capture PayPal reports as pending is a
     202: nothing is recorded yet.
     """
     order = _own_order(db, order_id, user)

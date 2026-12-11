@@ -8,29 +8,47 @@ from typing import Any
 
 import pytest
 from app import paypal
+from app.account_state import add_shipping_address
 from app.config import settings
 from app.models import (
+    Authenticity,
+    Currency,
     Customer,
+    Disposition,
+    InventoryItem,
+    ItemKind,
+    ItemStatus,
     Listing,
     OutboundMail,
     Payment,
+    PaymentMethodKind,
     PaymentStatus,
     SalesOrder,
     SalesOrderChange,
     SalesOrderChangeKind,
+    SalesOrderItem,
     SalesOrderStatus,
     SavedPaymentMethod,
+    StorageForm,
     User,
+    UserRole,
+    ValuationBasis,
+    utcnow,
 )
-from app.order_writes import change_status
+from app.order_writes import change_status, customer_for_user
 from app.paypal import PayPalError, VaultRequest
-from app.store_checkout import LATE_CAPTURE_ATTENTION
+from app.sales_venues import store_venue_id
+from app.schemas import OrderLineIn, OrderOut, ShipToIn
+from app.security import hash_password
+from app.store_checkout import LATE_CAPTURE_ATTENTION, place_checkout_order
+from fastapi import Response as FastResponse
 from fastapi.testclient import TestClient
 from httpx import Response
-from sqlalchemy import event, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import event, select
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
 
-from tests.builders import post_order
+from tests.builders import code_id, post_order
 
 
 class FakePayPal:
@@ -505,38 +523,132 @@ def _payment_lines(db: Session, order_id: int) -> list[str]:
     ]
 
 
+RACE_TITLE = "PAYRACE Item"
+RACE_EMAIL = "payrace@example.com"
+
+
+@pytest.fixture
+def committed(engine: Engine) -> Iterator[sessionmaker[Session]]:
+    """Real, committing sessions (as `tests/test_concurrency.py`); cleans up."""
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    yield factory
+    with factory() as cleanup:
+        cleanup.query(Payment).delete()
+        cleanup.query(OutboundMail).delete()
+        cleanup.query(SalesOrderChange).delete()
+        cleanup.query(SalesOrderItem).delete()
+        cleanup.query(SalesOrder).delete()
+        cleanup.query(Customer).delete()
+        cleanup.query(Listing).delete()
+        cleanup.query(InventoryItem).filter(
+            InventoryItem.source_title == RACE_TITLE
+        ).delete(synchronize_session=False)
+        cleanup.query(User).filter(User.email == RACE_EMAIL).delete(
+            synchronize_session=False
+        )
+        cleanup.commit()
+
+
+def _seed_open_payment(factory: sessionmaker[Session]) -> tuple[int, int, int]:
+    """Commit a buyer with a pending order and a `created` payment.
+
+    Returns the user id, the order id and the payment id.
+    """
+    with factory() as session:
+        item = InventoryItem(
+            source_title=RACE_TITLE,
+            item_kind_id=code_id(session, ItemKind, "coin"),
+            storage_form_id=code_id(session, StorageForm, "single"),
+            authenticity_id=code_id(session, Authenticity, "unverified"),
+            status_id=code_id(session, ItemStatus, "received"),
+            disposition_id=code_id(session, Disposition, "listed"),
+            valuation_basis_id=code_id(session, ValuationBasis, "numismatic"),
+        )
+        session.add(item)
+        session.flush()
+        session.add(
+            Listing(
+                inventory_item_id=item.id,
+                price=Decimal("100.00"),
+                currency_id=code_id(session, Currency, "USD"),
+                sales_venue_id=store_venue_id(session),
+                quantity_available=3,
+            )
+        )
+        user = User(
+            email=RACE_EMAIL,
+            hashed_password=hash_password("racepassword"),
+            role=UserRole.customer,
+            email_verified_at=utcnow(),
+        )
+        session.add(user)
+        session.commit()
+        customer = customer_for_user(session, user)
+        customer.phone = "860-555-0100"
+        session.flush()
+        add_shipping_address(
+            session,
+            customer,
+            ShipToIn(line1="1 Main St", city="Albany", state="NY", postal_code="12207"),
+        )
+        session.commit()
+        listing_id = session.scalars(select(Listing.id)).one()
+        order = place_checkout_order(
+            session, user, [OrderLineIn(listing_id=listing_id, quantity=1)], None
+        )
+        payment = Payment(
+            sales_order_id=order.id,
+            paypal_order_id="PP-RACE-1",
+            amount=order.total_amount,
+            status=PaymentStatus.created,
+        )
+        session.add(payment)
+        session.commit()
+        return user.id, order.id, payment.id
+
+
 def test_capture_does_not_void_a_payment_captured_meanwhile(
-    client: TestClient,
-    db: Session,
+    committed: sessionmaker[Session],
     pp: FakePayPal,
     monkeypatch: pytest.MonkeyPatch,
-    listing: Listing,
-    customer_headers: dict[str, str],
 ) -> None:
+    """Another request captures after this one's first read; this one yields.
+
+    Real commits from a second session, the route called directly on its own
+    session (as `tests/test_concurrency.py`): the route's payment object is
+    genuinely stale (`created`), so only re-reading it under the lock stops
+    the route from voiding a captured payment.
+    """
     from app.routers import payments
 
-    order_id = _start(client, customer_headers, listing)
+    user_id, order_id, payment_id = _seed_open_payment(committed)
     real = payments._latest_payment
 
     def read_then_get_captured(session: Session, oid: int) -> Payment | None:
         found = real(session, oid)
         assert found is not None
-        # Captured by another request after this one read the row.
-        session.execute(
-            update(Payment)
-            .where(Payment.id == found.id)
-            .values(status=PaymentStatus.captured, capture_id="CAP-X", method="paypal")
-        )
-        change_status(session, oid, "paid", None, from_paypal=True)
-        session.commit()
+        assert found.status == PaymentStatus.created
+        with committed() as other:
+            row = other.get_one(Payment, payment_id)
+            row.status = PaymentStatus.captured
+            row.capture_id = "CAP-OTHER"
+            row.method = PaymentMethodKind.paypal
+            other.flush()
+            change_status(other, oid, "paid", None, from_paypal=True)
+            other.commit()
         return found
 
     monkeypatch.setattr(payments, "_latest_payment", read_then_get_captured)
-    response = _capture(client, customer_headers, order_id)
-    assert response.status_code == 200, response.text
-    assert response.json()["status"] == "paid"
-    db.expire_all()
-    assert db.scalars(select(Payment)).one().status == PaymentStatus.captured
+    with committed() as route_db:
+        route_db.autoflush = False
+        user = route_db.get_one(User, user_id)
+        out = payments.capture_checkout(order_id, route_db, user, FastResponse())
+        assert isinstance(out, OrderOut)
+        assert out.status == "paid"
+    with committed() as check:
+        payment = check.get_one(Payment, payment_id)
+        assert payment.status == PaymentStatus.captured
+        assert payment.capture_id == "CAP-OTHER"
     assert pp.captured == []
 
 
