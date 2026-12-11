@@ -29,6 +29,7 @@ _BASE_URLS = {
 _TIMEOUT = 10.0
 _TOKEN_MARGIN = 60.0
 _CURRENCY = "USD"
+MAX_WEBHOOK_BODY = 256 * 1024
 
 Kind = Literal["paypal", "venmo", "card"]
 
@@ -77,15 +78,37 @@ def _safe_id(value: str) -> str:
     return value
 
 
+def _refuse_constant(name: str) -> Any:  # noqa: ANN401
+    """Refuse NaN and Infinity, which are not JSON."""
+    raise ValueError(f"constant {name} is not JSON")
+
+
+def _refuse_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build an object, refusing a repeated key (parsers disagree on which wins)."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key")
+        result[key] = value
+    return result
+
+
 def _single_json_object(raw_body: bytes) -> str | None:
-    """The body as text if it is exactly one JSON object, else None.
+    """The body as text if it is exactly one plain JSON object, else None.
 
     Splicing anything else into the verify request could add sibling keys.
+    The body is unauthenticated, so it is also bounded in size and depth, and
+    refused when it has NaN/Infinity or a repeated key at any depth.
     """
+    if len(raw_body) > MAX_WEBHOOK_BODY:
+        return None
+    decoder = json.JSONDecoder(
+        parse_constant=_refuse_constant, object_pairs_hook=_refuse_duplicates
+    )
     try:
         text = raw_body.decode("utf-8").strip()
-        value, end = json.JSONDecoder().raw_decode(text)
-    except ValueError:  # UnicodeDecodeError and JSONDecodeError are both
+        value, end = decoder.raw_decode(text)
+    except (ValueError, RecursionError):  # includes UnicodeDecodeError
         return None
     if not isinstance(value, dict) or text[end:].strip():
         return None

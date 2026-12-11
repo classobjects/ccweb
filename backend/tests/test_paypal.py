@@ -385,13 +385,6 @@ def test_verify_refuses_a_body_that_is_not_one_object(raw: bytes) -> None:
     assert seen == []
 
 
-def test_verify_refuses_trailing_injection() -> None:
-    """A body closing the object early and adding keys is refused."""
-    c, seen = _make(_ok)
-    assert c.verify_webhook({}, b'{}, "webhook_id": "ATTACKER"') is False
-    assert seen == []
-
-
 def test_verify_accepts_surrounding_whitespace() -> None:
     """Whitespace around the one object is harmless."""
     c, seen = _make(
@@ -446,3 +439,33 @@ def test_a_capture_retried_after_a_401_keeps_its_request_id() -> None:
     assert first.headers["paypal-request-id"] == "same-id"
     assert second.headers["paypal-request-id"] == "same-id"
     assert first.headers["authorization"] != second.headers["authorization"]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"a": "' + b"x" * (paypal.MAX_WEBHOOK_BODY + 1) + b'"}',
+        b'{"a": ' + b"[" * 100000 + b"}",
+        b'{"a": NaN}',
+        b'{"a": -Infinity}',
+        b'{"a": Infinity}',
+        b'{"a": 1, "a": 2}',
+        b'{"a": {"b": 1, "b": 2}}',
+        b'{"a": [{"b": 1, "b": 2}]}',
+    ],
+    ids=[
+        "oversize",
+        "deeply-nested",
+        "nan",
+        "minus-infinity",
+        "infinity",
+        "duplicate-top-level",
+        "duplicate-nested",
+        "duplicate-in-array",
+    ],
+)
+def test_verify_refuses_hostile_bodies(raw: bytes) -> None:
+    """Oversize, runaway nesting, NaN/Infinity and repeated keys send nothing."""
+    c, seen = _make(_ok)
+    assert c.verify_webhook(_VERIFY_HEADERS, raw) is False
+    assert seen == []
