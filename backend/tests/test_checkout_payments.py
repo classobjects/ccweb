@@ -1180,12 +1180,19 @@ def test_abandon_voids_the_payment_in_the_same_commit_as_the_cancel(
     order_id = _start(client, customer_headers, listing)
     seen: list[PaymentStatus] = []
 
-    def watching(session: Session, *args: object, **kwargs: object) -> SalesOrder:
+    def watching(
+        session: Session,
+        order_id: int,
+        new_status: str,
+        by: User | None,
+        *,
+        from_paypal: bool = False,
+    ) -> SalesOrder:
         # `change_status` commits: the void must already be in that commit.
         seen.extend(
             p.status for p in session.new | session.dirty if isinstance(p, Payment)
         )
-        return change_status(session, *args, **kwargs)
+        return change_status(session, order_id, new_status, by, from_paypal=from_paypal)
 
     monkeypatch.setattr(payments, "change_status", watching)
     response = client.post(

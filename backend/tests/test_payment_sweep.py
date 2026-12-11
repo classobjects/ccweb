@@ -22,6 +22,7 @@ from app.models import (
     SalesOrderChange,
     SalesOrderChangeKind,
     SalesOrderStatus,
+    User,
     utcnow,
 )
 from app.payment_sweep import SweepResult, sweep_once
@@ -470,7 +471,14 @@ def test_the_sweep_voids_in_the_same_commit_as_the_cancel(
     order_id, _payment = _checkout_aged(client, db, customer_headers, listing, 31)
     seen: list[PaymentStatus] = []
 
-    def watching(session: Session, *args: object, **kwargs: object) -> SalesOrder:
+    def watching(
+        session: Session,
+        order_id: int,
+        new_status: str,
+        by: User | None,
+        *,
+        from_paypal: bool = False,
+    ) -> SalesOrder:
         # `change_status` commits: the void and its note must be in it.
         seen.extend(p.status for p in session.dirty if isinstance(p, Payment))
         seen.extend(
@@ -478,7 +486,7 @@ def test_the_sweep_voids_in_the_same_commit_as_the_cancel(
             for c in session.new
             if isinstance(c, SalesOrderChange) and c.to_value == "Checkout abandoned"
         )
-        return change_status(session, *args, **kwargs)
+        return change_status(session, order_id, new_status, by, from_paypal=from_paypal)
 
     monkeypatch.setattr(payment_sweep, "change_status", watching)
     assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(1, 0)
