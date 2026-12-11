@@ -107,21 +107,36 @@ def refund_request_prefix(payment_id: int) -> str:
     return f"refund-{payment_id}-"
 
 
-def refund_request_id(payment: Payment) -> str:
-    """The request id of the payment's next console refund.
+def refund_request_id(payment_id: int, attempt: int) -> str:
+    """The request id of a console refund: the payment and the attempt index.
 
-    Ends in `refund_attempts`, which moves only when PayPal has answered a
-    refund for certain (`count_refund_attempt`, `record_refund`). A call
-    PayPal never answered leaves it, so the retry sends the same id and
-    PayPal answers with the refund it may already have made, never a second.
+    The index is `payment.refund_attempts` as read when the refund was
+    judged. It moves only when PayPal has answered a refund for certain
+    (`count_refund_attempt`, `record_refund`). A call PayPal never answered
+    leaves it, so the retry sends the same id and PayPal answers with the
+    refund it may already have made, never a second.
     """
-    return f"{refund_request_prefix(payment.id)}{payment.refund_attempts}"
+    return f"{refund_request_prefix(payment_id)}{attempt}"
 
 
-def count_refund_attempt(db: Session, order_id: int, payment_id: int) -> None:
-    """Count a refund PayPal refused for certain, under the locks. Commits."""
+def _past_attempt(payment: Payment, attempt: int) -> None:
+    """Move the payment's attempt counter past the index that was sent.
+
+    `max`, not `+= 1`: two consoles that sent the same index, both answered,
+    count it once, and an answer for an older index never winds it back.
+    """
+    payment.refund_attempts = max(payment.refund_attempts, attempt + 1)
+
+
+def count_refund_attempt(
+    db: Session, order_id: int, payment_id: int, attempt: int
+) -> None:
+    """Count a refund PayPal refused for certain, under the locks. Commits.
+
+    `attempt` is the index the refused request id carried.
+    """
     _order, payment = lock_order_and_payment(db, order_id, payment_id)
-    payment.refund_attempts += 1
+    _past_attempt(payment, attempt)
     db.commit()
 
 
@@ -152,17 +167,18 @@ def _write_refund(
     *,
     pending: bool,
     asked: Decimal | None,
-    count_attempt: bool,
+    attempt: int | None,
 ) -> tuple[SalesOrder, bool] | None:
     """Lock order then payment and write the refund and its history.
 
-    `count_attempt` counts the console's answered refund attempt first,
-    whatever follows. None when the refund id is already stored. Otherwise
-    the order, and whether nothing is left to refund. Flushes; never commits.
+    `attempt`, the index of the console's answered request id, is counted
+    first (`_past_attempt`), whatever follows. None when the refund id is
+    already stored. Otherwise the order, and whether nothing is left to
+    refund. Flushes; never commits.
     """
     order, payment = lock_order_and_payment(db, order_id, payment_id)
-    if count_attempt:
-        payment.refund_attempts += 1
+    if attempt is not None:
+        _past_attempt(payment, attempt)
     known = db.scalar(
         select(PaymentRefund.id).where(PaymentRefund.paypal_refund_id == refund_id)
     )
@@ -192,12 +208,12 @@ def refund_differs(refunded: Decimal, asked: Decimal) -> str:
     return f"PayPal refunded {money(refunded)} ({money(asked)} was asked)"
 
 
-def _end_unwritten(db: Session, *, count_attempt: bool) -> bool:
+def _end_unwritten(db: Session, *, counted: bool) -> bool:
     """End a transaction that found the refund already stored; False.
 
     The counted attempt, when there is one, is kept; nothing else was written.
     """
-    if count_attempt:
+    if counted:
         db.commit()
     else:
         db.rollback()
@@ -238,14 +254,14 @@ def record_refund(
     by: User | None,
     pending: bool,
     asked: Decimal | None = None,
-    count_attempt: bool = False,
+    attempt: int | None = None,
 ) -> bool:
     """Record a refund PayPal has made, and what follows from it. Commits.
 
     `amount` is what PayPal says it refunded; `asked`, when given and
-    different, is noted beside it (`refund_differs`). `count_attempt` (the
-    console) counts the answered attempt in the same transaction, even when
-    the refund turns out to be stored already.
+    different, is noted beside it (`refund_differs`). `attempt` (the
+    console's request id index) is counted in the same transaction, even
+    when the refund turns out to be stored already.
 
     False, with nothing else written, when the refund id is already stored. A
     refund that leaves nothing to refund moves the order to `refunded`: from
@@ -272,12 +288,12 @@ def record_refund(
             by,
             pending=pending,
             asked=asked,
-            count_attempt=count_attempt,
+            attempt=attempt,
         )
 
     written = write()
     if written is None:
-        return _end_unwritten(db, count_attempt=count_attempt)
+        return _end_unwritten(db, counted=attempt is not None)
     order, full = written
     _refund_mail(db, order, amount, source)
     if not full:
@@ -304,7 +320,7 @@ def record_refund(
         )
         written = write()
         if written is None:
-            return _end_unwritten(db, count_attempt=count_attempt)
+            return _end_unwritten(db, counted=attempt is not None)
         order, _full = written
         where = " on PayPal" if on_paypal else ""
         flag_attention(

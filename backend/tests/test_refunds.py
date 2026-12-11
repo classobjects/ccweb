@@ -42,6 +42,8 @@ class RefundPayPal(FakePayPal):
         self.refund_error: PayPalError | None = None
         #: With `refund_error`: PayPal made the refund, and the answer was lost.
         self.made_before_error = False
+        #: PayPal answers without the refund's amount.
+        self.omit_amount = False
         self.during_refund: Callable[[dict[str, Any]], None] | None = None
         self.verified = True
         self.verify_calls = 0
@@ -62,8 +64,9 @@ class RefundPayPal(FakePayPal):
             answer = {
                 "id": f"RF-{len(self.answered) + 1}",
                 "status": self.refund_status,
-                "amount": {"currency_code": "USD", "value": f"{amount:.2f}"},
             }
+            if not self.omit_amount:
+                answer["amount"] = {"currency_code": "USD", "value": f"{amount:.2f}"}
         call = {
             "capture_id": capture_id,
             "amount": amount,
@@ -397,7 +400,7 @@ def test_a_paypal_error_records_nothing(
     admin_headers: dict[str, str],
 ) -> None:
     order_id, payment = paid_order(client, db, customer_headers, listing)
-    pp.refund_error = PayPalError("no", status=422, issue="REFUND_NOT_ALLOWED")
+    pp.refund_error = PayPalError("no", status=422, issue="REFUND_AMOUNT_EXCEEDED")
 
     response = refund(client, admin_headers, order_id)
 
@@ -407,6 +410,147 @@ def test_a_paypal_error_records_nothing(
     )
     assert refunds_of(db, payment.id) == []
     assert _status(db, order_id) == "paid"
+    db.expire_all()
+    assert db.get_one(Payment, payment.id).refund_attempts == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "issue"),
+    [
+        (422, "PAYPAL_REQUEST_ID_PREVIOUSLY_USED"),
+        (409, "PREVIOUS_REQUEST_IN_PROGRESS"),
+        (409, None),
+        (429, "RATE_LIMIT_REACHED"),
+        (401, "AUTHENTICATION_FAILURE"),
+    ],
+)
+def test_an_uncertain_paypal_error_is_not_counted(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    status: int,
+    issue: str | None,
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    pp.refund_error = PayPalError("unsure", status=status, issue=issue)
+
+    response = refund(client, admin_headers, order_id)
+
+    assert response.status_code == 502, response.text
+    assert response.json()["detail"] == (
+        "PayPal did not answer; the refund may have been made. "
+        "Reload the order before trying again."
+    )
+    assert refunds_of(db, payment.id) == []
+    db.expire_all()
+    assert db.get_one(Payment, payment.id).refund_attempts == 0
+
+
+def test_a_completed_answer_without_an_amount_records_nothing(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    pp.omit_amount = True
+
+    response = refund(client, admin_headers, order_id, "10.00")
+
+    assert response.status_code == 502, response.text
+    assert response.json()["detail"] == (
+        "PayPal did not answer; the refund may have been made. "
+        "Reload the order before trying again."
+    )
+    assert refunds_of(db, payment.id) == []
+    db.expire_all()
+    assert db.get_one(Payment, payment.id).refund_attempts == 0
+    assert _status(db, order_id) == "paid"
+
+
+def test_the_attempt_counter_moves_past_the_index_sent_only(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    """Two consoles both sent index 0 and both were answered with one refund.
+
+    The second records nothing and must not move the counter a second time;
+    an answer for an older index never winds it back.
+    """
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+
+    def answered(refund_id: str, attempt: int) -> bool:
+        return paypal_events.record_refund(
+            db,
+            order_id=order_id,
+            payment_id=payment.id,
+            refund_id=refund_id,
+            amount=Decimal("10.00"),
+            source=PaymentRefundSource.console,
+            by=None,
+            pending=False,
+            asked=Decimal("10.00"),
+            attempt=attempt,
+        )
+
+    def attempts() -> int:
+        db.expire_all()
+        return db.get_one(Payment, payment.id).refund_attempts
+
+    assert answered("RF-A", 0) is True
+    assert attempts() == 1
+    assert answered("RF-A", 0) is False
+    assert attempts() == 1
+    paypal_events.count_refund_attempt(db, order_id, payment.id, 0)
+    assert attempts() == 1
+    assert answered("RF-B", 3) is True
+    assert attempts() == 4
+    assert [r.paypal_refund_id for r in refunds_of(db, payment.id)] == [
+        "RF-A",
+        "RF-B",
+    ]
+
+
+def test_an_answer_already_recorded_says_nothing_new_was_refunded(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    """The lost answer's refund reached us by webhook before the retry."""
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    assert payment.capture_id is not None
+    pp.refund_error = PayPalError("timeout", status=0)
+    pp.made_before_error = True
+    assert refund(client, admin_headers, order_id, "40.00").status_code == 502
+    pp.refund_error = None
+    lost = pp.refunds[0]
+    paypal_events.receive(
+        db,
+        refund_event(
+            lost["id"], lost["amount"], payment.capture_id, custom_id=lost["custom_id"]
+        ),
+    )
+
+    retry = refund(client, admin_headers, order_id, "40.00")
+
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["refund_note"] == (
+        "PayPal returned an earlier refund of 40.00; nothing new was refunded."
+    )
+    assert [r.amount for r in refunds_of(db, payment.id)] == [Decimal("40.00")]
+    db.expire_all()
+    assert db.get_one(Payment, payment.id).refund_attempts == 1
 
 
 @pytest.mark.parametrize("status", [0, 500, 503])
@@ -552,6 +696,11 @@ def test_our_own_refund_reported_before_paypal_answers_is_recorded_once(
 
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "refunded"
+    # Recorded once, by the webhook: the console's answer adds nothing.
+    assert response.json()["refund_note"] == (
+        f"PayPal returned an earlier refund of {payment.amount:.2f}; "
+        "nothing new was refunded."
+    )
     rows = refunds_of(db, payment.id)
     assert [(r.paypal_refund_id, r.source) for r in rows] == [
         ("RF-1", PaymentRefundSource.console)
