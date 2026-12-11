@@ -53,6 +53,36 @@ describe('OrderHistory', () => {
     )
   })
 
+  it('shows the figures and ship-to address of a shipped order', async () => {
+    api.listOrderChanges.mockResolvedValue([])
+    render(
+      <OrderHistory
+        order={{
+          id: 12,
+          status: 'shipped',
+          subtotal_amount: '378.00',
+          shipping_amount: '8.50',
+          tax_amount: '31.20',
+          total_amount: '417.70',
+          shipping_address: {
+            line1: '1 Main St',
+            line2: null,
+            city: 'Springfield',
+            state: 'IL',
+            postal_code: '62701',
+            country: 'US',
+          },
+        }}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Sales tax').nextSibling).toHaveTextContent('$31.20')
+    expect(screen.getByText('Total').nextSibling).toHaveTextContent('$417.70')
+    expect(screen.getByText('1 Main St')).toBeInTheDocument()
+    expect(screen.getByText('Springfield, IL 62701')).toBeInTheDocument()
+    expect(await screen.findByText('No recorded changes.')).toBeInTheDocument()
+  })
+
   it('groups one save into one entry', async () => {
     api.listOrderChanges.mockResolvedValue([
       row(3, 'total', { from_value: '378.00', to_value: '567.00' }),

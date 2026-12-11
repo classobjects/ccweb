@@ -4,6 +4,8 @@
 import { dateTime } from '../../../shared/format'
 import { useRequest } from '../../../shared/useRequest'
 import { api } from '../../api'
+import HelpScope from '../../HelpScope'
+import OrderFigures from './OrderFigures'
 import { describeChange } from './describeChange'
 
 /**
@@ -34,6 +36,9 @@ export default function OrderHistory({ order, onClose }) {
           Close
         </button>
       </div>
+      <HelpScope>
+        <OrderFigures order={order} />
+      </HelpScope>
       {error && <p className="error">{error}</p>}
       {rows && groups.length === 0 && <p className="muted">No recorded changes.</p>}
       <ul>

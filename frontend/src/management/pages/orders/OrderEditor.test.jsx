@@ -86,7 +86,7 @@ describe('OrderEditor', () => {
       '189.00',
     )
     expect(screen.getByText(/this order is paid/i)).toBeInTheDocument()
-    expect(screen.getByText('Total $378.00')).toBeInTheDocument()
+    expect(screen.getByText('Items total $378.00')).toBeInTheDocument()
   })
 
   it('shows the four figures and the ship-to address of an order', async () => {
@@ -155,7 +155,7 @@ describe('OrderEditor', () => {
     const price = screen.getByRole('textbox', { name: 'Price of Morgan' })
     await user.clear(price)
     await user.type(price, '150')
-    expect(screen.getByText('Total $450.00')).toBeInTheDocument()
+    expect(screen.getByText('Items total $450.00')).toBeInTheDocument()
     expect(screen.getByText('listing price $189.00')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Save order' }))
