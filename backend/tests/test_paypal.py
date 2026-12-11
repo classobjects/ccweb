@@ -361,3 +361,60 @@ def test_vault_from_reads_either_key_spelling() -> None:
     )
     assert paypal.vault_from({"attribute": {"vault": vault}}) == ("V1", "VAULTED", "C1")
     assert paypal.vault_from({"email_address": "a@b.c"}) == (None, None, None)
+
+
+_VERIFY_HEADERS = {"paypal-transmission-id": "tid"}
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{}, "webhook_id": "ATTACKER"',
+        b'{"a":1} {"b":2}',
+        b"[1, 2]",
+        b'"text"',
+        b"",
+        b"\xff\xfe{}",
+    ],
+    ids=["injection", "two-objects", "array", "string", "empty", "bad-utf8"],
+)
+def test_verify_refuses_a_body_that_is_not_one_object(raw: bytes) -> None:
+    """Injection, non-objects and invalid UTF-8 are False with no request."""
+    c, seen = _make(_ok)
+    assert c.verify_webhook(_VERIFY_HEADERS, raw) is False
+    assert seen == []
+
+
+def test_verify_refuses_trailing_injection() -> None:
+    """A body closing the object early and adding keys is refused."""
+    c, seen = _make(_ok)
+    assert c.verify_webhook({}, b'{}, "webhook_id": "ATTACKER"') is False
+    assert seen == []
+
+
+def test_verify_accepts_surrounding_whitespace() -> None:
+    """Whitespace around the one object is harmless."""
+    c, seen = _make(
+        lambda r: httpx.Response(200, json={"verification_status": "SUCCESS"})
+    )
+    assert c.verify_webhook({}, b' \n{"a": 1.10}\n') is True
+    assert b'"webhook_event": {"a": 1.10}}' in _calls(seen)[0].content
+
+
+@pytest.mark.parametrize("bad", ["../v1/x", "a/b", "a?b", "", "a" * 65, "a b", "a#b"])
+def test_a_malformed_id_is_refused_without_a_request(bad: str) -> None:
+    """Ids bound for a URL path are validated; the value stays out of the error."""
+    c, seen = _make(_ok)
+    calls = [
+        lambda: c.get_order(bad),
+        lambda: c.capture_order(bad, request_id="r"),
+        lambda: c.delete_payment_token(bad),
+        lambda: c.refund_capture(bad, amount=None, request_id="r"),
+    ]
+    for call in calls:
+        with pytest.raises(PayPalError) as err:
+            call()
+        assert err.value.status == 0
+        assert err.value.issue == "INVALID_ID"
+        assert bad not in str(err.value) or bad == ""
+    assert seen == []

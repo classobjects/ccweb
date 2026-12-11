@@ -8,6 +8,7 @@ a log line. Amounts are strings with two decimals, never floats.
 
 import base64
 import json
+import re
 import threading
 import time
 from collections.abc import Mapping
@@ -64,6 +65,31 @@ class VaultRequest:
 
     kind: Kind
     paypal_customer_id: str | None = None
+
+
+_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def _safe_id(value: str) -> str:
+    """An id fit for a URL path; anything else is refused before any request."""
+    if not _ID_PATTERN.fullmatch(value):
+        raise PayPalError("PayPal id is malformed", status=0, issue="INVALID_ID")
+    return value
+
+
+def _single_json_object(raw_body: bytes) -> str | None:
+    """The body as text if it is exactly one JSON object, else None.
+
+    Splicing anything else into the verify request could add sibling keys.
+    """
+    try:
+        text = raw_body.decode("utf-8").strip()
+        value, end = json.JSONDecoder().raw_decode(text)
+    except ValueError:  # UnicodeDecodeError and JSONDecodeError are both
+        return None
+    if not isinstance(value, dict) or text[end:].strip():
+        return None
+    return text
 
 
 def _money(value: Decimal) -> dict[str, str]:
@@ -251,12 +277,14 @@ class PayPalClient:
 
     def get_order(self, order_id: str) -> dict[str, Any]:
         """Read an order."""
-        return self._request("GET", f"/v2/checkout/orders/{order_id}")
+        return self._request("GET", f"/v2/checkout/orders/{_safe_id(order_id)}")
 
     def capture_order(self, order_id: str, *, request_id: str) -> dict[str, Any]:
         """Capture an approved order."""
         return self._request(
-            "POST", f"/v2/checkout/orders/{order_id}/capture", request_id=request_id
+            "POST",
+            f"/v2/checkout/orders/{_safe_id(order_id)}/capture",
+            request_id=request_id,
         )
 
     def create_setup_token(
@@ -291,7 +319,9 @@ class PayPalClient:
 
     def delete_payment_token(self, token_id: str) -> None:
         """Delete a saved payment token; one already gone (404) counts as done."""
-        self._request("DELETE", f"/v3/vault/payment-tokens/{token_id}", ok=(404,))
+        self._request(
+            "DELETE", f"/v3/vault/payment-tokens/{_safe_id(token_id)}", ok=(404,)
+        )
 
     def refund_capture(
         self, capture_id: str, *, amount: Decimal | None, request_id: str
@@ -300,7 +330,7 @@ class PayPalClient:
         body = None if amount is None else {"amount": _money(amount)}
         return self._request(
             "POST",
-            f"/v2/payments/captures/{capture_id}/refund",
+            f"/v2/payments/captures/{_safe_id(capture_id)}/refund",
             body=body,
             request_id=request_id,
         )
@@ -318,7 +348,10 @@ class PayPalClient:
         fields = {name: lowered.get(header, "") for name, header in _WEBHOOK_HEADERS}
         fields["webhook_id"] = webhook_id
         head = json.dumps(fields)[:-1]
-        raw = f'{head}, "webhook_event": {raw_body.decode("utf-8")}}}'
+        event = _single_json_object(raw_body)
+        if event is None:
+            return False
+        raw = f'{head}, "webhook_event": {event}}}'
         result = self._request(
             "POST", "/v1/notifications/verify-webhook-signature", raw=raw
         )
