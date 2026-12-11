@@ -10,6 +10,7 @@ import { lineCents, useCart } from '../cart-context'
 import { fromCents } from '../../shared/cents'
 import { money } from '../../shared/format'
 import { useRequest } from '../../shared/useRequest'
+import PayPanel from '../PayPanel'
 
 /** A line's amount, shown as the cart's total reckons it (`lineCents`). */
 function lineMoney(line) {
@@ -108,7 +109,24 @@ export default function Cart() {
     () => api.quoteOrder(items),
   )
   const quoted = quote.data
+  // Payments are on when the shop names a PayPal client; until the shop has
+  // answered, nothing to pay with is offered.
+  const shop = useRequest('shop', () => api.getShop())
+  const clientId = shop.data?.paypal_client_id || ''
   const incomplete = quoted ? quoted.missing.length > 0 : false
+
+  /** The order is paid, or PayPal holds it pending: on to the orders. */
+  function paid(order) {
+    clear()
+    navigate('/orders', {
+      state: {
+        notice:
+          order.status === 'paid'
+            ? 'Paid. Thank you.'
+            : "Payment pending at PayPal. We'll email you when it clears.",
+      },
+    })
+  }
 
   async function checkout() {
     setBusy(true)
@@ -219,16 +237,30 @@ export default function Cart() {
 
       {error && <p className="error">{error}</p>}
       {quote.error && <p className="error">{quote.error}</p>}
+      {shop.error && <p className="error">{shop.error}</p>}
 
       {user ? (
         incomplete ? (
           <p>
             <Link to="/account">Complete your account to check out</Link>
           </p>
+        ) : clientId ? (
+          quoted && (
+            <PayPanel
+              clientId={clientId}
+              items={items}
+              expectedTotal={quoted.total}
+              onPaid={paid}
+              onStale={quote.reload}
+            />
+          )
         ) : (
-          <button onClick={checkout} disabled={busy || !quoted}>
-            {busy ? 'Placing order...' : 'Place order'}
-          </button>
+          !shop.busy &&
+          !shop.error && (
+            <button onClick={checkout} disabled={busy || !quoted}>
+              {busy ? 'Placing order...' : 'Place order'}
+            </button>
+          )
         )
       ) : (
         <p className="muted">

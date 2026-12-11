@@ -8,10 +8,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../shared/api', async (importOriginal) => ({
   ApiError: (await importOriginal()).ApiError,
-  api: { createOrder: vi.fn(), quoteOrder: vi.fn() },
+  api: {
+    createOrder: vi.fn(),
+    quoteOrder: vi.fn(),
+    getShop: vi.fn(),
+    startCheckout: vi.fn(),
+    captureCheckout: vi.fn(),
+    abandonCheckout: vi.fn(),
+  },
 }))
+vi.mock('../paypal', () => ({ loadPayPal: vi.fn() }))
 
 import { ApiError, api } from '../../shared/api'
+import { loadPayPal } from '../paypal'
 import Cart from './Cart'
 import {
   adminAuth,
@@ -19,6 +28,7 @@ import {
   emptyCart,
   renderWithProviders,
 } from '../../test/helpers'
+import { fakePayPal } from '../../test/paypal-fake'
 
 const QUOTE = {
   subtotal: '20.00',
@@ -31,6 +41,11 @@ const QUOTE = {
 beforeEach(() => {
   vi.clearAllMocks()
   api.quoteOrder.mockResolvedValue(QUOTE)
+  api.getShop.mockResolvedValue({
+    open: true,
+    paypal_client_id: null,
+    paypal_env: 'sandbox',
+  })
 })
 
 const COIN = {
@@ -253,5 +268,241 @@ describe('Cart totals', () => {
     renderCart({ auth: customerAuth() })
 
     expect(await screen.findByText('Only 1 of listing 7 remain')).toBeInTheDocument()
+  })
+})
+
+describe('Cart paying through PayPal', () => {
+  const ITEMS = [{ listing_id: 7, quantity: 2, expected_price: '10.00' }]
+  let sdk
+
+  /** Stands in for the orders page: shows the notice it was sent with. */
+  function OrdersPage() {
+    return <p>orders: {useLocation().state?.notice}</p>
+  }
+
+  /** Render the cart with payments on, the SDK loaded; the cart's actions. */
+  async function renderPaying() {
+    const cart = emptyCart({
+      lines: [{ coin: COIN, quantity: 2 }],
+      count: 2,
+      total: '20.00',
+    })
+    renderWithProviders(
+      <Routes>
+        <Route path="/cart" element={<Cart />} />
+        <Route path="/orders" element={<OrdersPage />} />
+      </Routes>,
+      { cart, auth: customerAuth(), route: '/cart' },
+    )
+    await waitFor(() => expect(sdk.buttons.length).toBeGreaterThan(0))
+    return cart
+  }
+
+  /** The newest PayPal or Venmo button the page made. */
+  const button = (source) =>
+    sdk.buttons.findLast((b) => b.options.fundingSource === source)
+
+  beforeEach(() => {
+    sdk = fakePayPal()
+    loadPayPal.mockResolvedValue(sdk)
+    api.getShop.mockResolvedValue({
+      open: true,
+      paypal_client_id: 'CLIENT',
+      paypal_env: 'sandbox',
+    })
+    api.startCheckout.mockResolvedValue({ order_id: 42, paypal_order_id: 'PP-1' })
+    api.abandonCheckout.mockResolvedValue(null)
+  })
+
+  it('offers PayPal, Venmo and card fields instead of Place order', async () => {
+    await renderPaying()
+
+    expect(loadPayPal).toHaveBeenCalledWith({ clientId: 'CLIENT', purpose: 'checkout' })
+    expect(button('paypal')).toBeDefined()
+    expect(button('venmo')).toBeDefined()
+    expect(sdk.cardFields).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Place order' })).toBeNull()
+    expect(screen.getByText('Total')).toBeInTheDocument()
+    expect(screen.getByText('Sales tax')).toBeInTheDocument()
+    expect(screen.getByLabelText('Save this card for next time')).not.toBeChecked()
+  })
+
+  it('places the order for the button used and never saves PayPal or Venmo', async () => {
+    await renderPaying()
+
+    await expect(button('paypal').options.createOrder({}, {})).resolves.toBe('PP-1')
+    expect(api.startCheckout).toHaveBeenLastCalledWith(ITEMS, '26.50', {
+      method: 'paypal',
+      saveMethod: false,
+    })
+    await button('venmo').options.createOrder({}, {})
+    expect(api.startCheckout).toHaveBeenLastCalledWith(ITEMS, '26.50', {
+      method: 'venmo',
+      saveMethod: false,
+    })
+  })
+
+  it('saves a card only when the box beside the card fields is checked', async () => {
+    const user = userEvent.setup()
+    await renderPaying()
+    const card = sdk.cardFields[0]
+
+    await card.options.createOrder()
+    expect(api.startCheckout).toHaveBeenLastCalledWith(ITEMS, '26.50', {
+      method: 'card',
+      saveMethod: false,
+    })
+    await user.click(screen.getByLabelText('Save this card for next time'))
+    await card.options.createOrder()
+    expect(api.startCheckout).toHaveBeenLastCalledWith(ITEMS, '26.50', {
+      method: 'card',
+      saveMethod: true,
+    })
+    // Not offered for a button's payment, even with the box checked.
+    await button('paypal').options.createOrder({}, {})
+    expect(api.startCheckout).toHaveBeenLastCalledWith(ITEMS, '26.50', {
+      method: 'paypal',
+      saveMethod: false,
+    })
+  })
+
+  it('submits the card fields from Pay by card', async () => {
+    const user = userEvent.setup()
+    await renderPaying()
+
+    const pay = screen.getByRole('button', { name: 'Pay by card' })
+    await waitFor(() => expect(pay).toBeEnabled())
+    await user.click(pay)
+
+    expect(sdk.cardFields[0].submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('captures an approved payment, clears the cart and goes to Orders', async () => {
+    api.captureCheckout.mockResolvedValue({ id: 42, status: 'paid' })
+    const cart = await renderPaying()
+    await button('paypal').options.createOrder({}, {})
+
+    await button('paypal').options.onApprove({ orderID: 'PP-1' }, {})
+
+    expect(api.captureCheckout).toHaveBeenCalledWith(42)
+    expect(cart.clear).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('orders: Paid. Thank you.')).toBeInTheDocument()
+  })
+
+  it('does not say Paid when PayPal holds the payment pending', async () => {
+    api.captureCheckout.mockResolvedValue({ id: 42, status: 'pending' })
+    const cart = await renderPaying()
+    await button('paypal').options.createOrder({}, {})
+
+    await button('paypal').options.onApprove({ orderID: 'PP-1' }, {})
+
+    expect(cart.clear).toHaveBeenCalledTimes(1)
+    expect(
+      await screen.findByText(
+        "orders: Payment pending at PayPal. We'll email you when it clears.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('restarts PayPal and shows the message when the method is declined', async () => {
+    const message = 'That payment method was declined. Choose another.'
+    api.captureCheckout.mockRejectedValue(
+      new ApiError(422, message, { detail: message, issue: 'INSTRUMENT_DECLINED' }),
+    )
+    const cart = await renderPaying()
+    await button('paypal').options.createOrder({}, {})
+    const actions = { restart: vi.fn() }
+
+    await button('paypal').options.onApprove({ orderID: 'PP-1' }, actions)
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(actions.restart).toHaveBeenCalledTimes(1)
+    expect(api.abandonCheckout).not.toHaveBeenCalled()
+    expect(cart.clear).not.toHaveBeenCalled()
+  })
+
+  it('abandons a payment declined outright and draws the buttons afresh', async () => {
+    const message = 'That payment method was declined. Choose another.'
+    api.captureCheckout.mockRejectedValue(
+      new ApiError(422, message, { detail: message, issue: 'PAYMENT_DENIED' }),
+    )
+    const cart = await renderPaying()
+    await button('paypal').options.createOrder({}, {})
+    const drawn = sdk.buttons.length
+    const actions = { restart: vi.fn() }
+
+    await button('paypal').options.onApprove({ orderID: 'PP-1' }, actions)
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(api.abandonCheckout).toHaveBeenCalledWith(42)
+    expect(actions.restart).not.toHaveBeenCalled()
+    await waitFor(() => expect(sdk.buttons.length).toBeGreaterThan(drawn))
+    expect(cart.clear).not.toHaveBeenCalled()
+    // The next attempt is a new checkout.
+    await button('paypal').options.createOrder({}, {})
+    expect(api.startCheckout).toHaveBeenCalledTimes(2)
+  })
+
+  it('abandons the order when the buyer closes PayPal', async () => {
+    await renderPaying()
+    await button('paypal').options.createOrder({}, {})
+
+    await button('paypal').options.onCancel({ orderID: 'PP-1' })
+
+    expect(api.abandonCheckout).toHaveBeenCalledWith(42)
+  })
+
+  it('abandons the order and says so when PayPal reports an error', async () => {
+    await renderPaying()
+    await button('paypal').options.createOrder({}, {})
+
+    await button('paypal').options.onError(new Error('boom'))
+
+    expect(api.abandonCheckout).toHaveBeenCalledWith(42)
+    expect(await screen.findByText('boom')).toBeInTheDocument()
+  })
+
+  it('shows why the order was refused and quotes again when the figures moved', async () => {
+    const message = 'The total has changed to $27.00; review your cart'
+    api.startCheckout.mockRejectedValue(new ApiError(409, message))
+    await renderPaying()
+
+    await expect(button('paypal').options.createOrder({}, {})).rejects.toThrow(message)
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    await waitFor(() => expect(api.quoteOrder).toHaveBeenCalledTimes(2))
+    expect(api.abandonCheckout).not.toHaveBeenCalled()
+  })
+
+  it('shows a script that could not load, with no buttons', async () => {
+    loadPayPal.mockRejectedValue(new Error('PayPal could not be loaded.'))
+    renderWithProviders(<Cart />, {
+      cart: emptyCart({
+        lines: [{ coin: COIN, quantity: 2 }],
+        count: 2,
+        total: '20.00',
+      }),
+      auth: customerAuth(),
+    })
+
+    expect(await screen.findByText('PayPal could not be loaded.')).toBeInTheDocument()
+  })
+
+  it('keeps release 1 Place order while payments are off', async () => {
+    api.getShop.mockResolvedValue({ open: true, paypal_client_id: null })
+    renderCart({ auth: customerAuth() })
+
+    expect(await screen.findByRole('button', { name: 'Place order' })).toBeEnabled()
+    expect(loadPayPal).not.toHaveBeenCalled()
+  })
+
+  it('offers no way to pay while the account lacks something', async () => {
+    api.quoteOrder.mockResolvedValue({ ...QUOTE, missing: ['phone'] })
+    renderCart({ auth: customerAuth() })
+
+    expect(
+      await screen.findByRole('link', { name: 'Complete your account to check out' }),
+    ).toBeInTheDocument()
+    expect(loadPayPal).not.toHaveBeenCalled()
   })
 })

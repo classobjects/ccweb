@@ -5,6 +5,7 @@ import { useState } from 'react'
 
 import { api } from '../../shared/api'
 import { useRequest } from '../../shared/useRequest'
+import PaymentMethods from '../PaymentMethods'
 
 //: What each thing a purchase still needs is called to the buyer. The codes
 //: are the server's (`missing_for_purchase`); they are never shown.
@@ -97,6 +98,8 @@ function refusal(err) {
  */
 export default function Account() {
   const { data, error, busy } = useRequest('account', () => api.getAccount())
+  // Saved payment methods are shown only while the shop takes payments.
+  const shop = useRequest('shop', () => api.getShop())
   // The latest answer from a save, which supersedes the one loaded.
   const [saved, setSaved] = useState(null)
   const account = saved ?? data
@@ -124,6 +127,9 @@ export default function Account() {
       {!account.email_verified && <ResendConfirmation />}
       <ContactForm account={account} onSaved={setSaved} />
       <AddressForm account={account} onSaved={setSaved} />
+      {shop.data?.paypal_client_id && (
+        <PaymentMethods clientId={shop.data.paypal_client_id} />
+      )}
     </section>
   )
 }

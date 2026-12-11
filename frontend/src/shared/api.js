@@ -451,4 +451,57 @@ export const api = {
   // Mine even for an administrator: in the shop they are a customer. Every
   // order, and changing status, are console tools in management/api.js.
   listMyOrders: () => send('/api/orders?mine=true'),
+
+  // paying through PayPal (only while the shop's `paypal_client_id` is set)
+  //
+  // Places the order and opens the PayPal order for it: {order_id,
+  // paypal_order_id}. `method` is "paypal", "venmo" or "card"; `saveMethod`
+  // keeps a card for next time and is refused (422) for the others.
+  startCheckout: (
+    items,
+    expectedTotal,
+    { method = 'paypal', saveMethod = false } = {},
+  ) =>
+    send('/api/payments/checkout', {
+      method: 'POST',
+      body: {
+        items,
+        expected_total: expectedTotal,
+        method,
+        save_method: saveMethod,
+      },
+    }),
+  // The order once paid; a payment PayPal holds as pending answers 202 with
+  // the order still pending. A declined one is a 422 whose body names the
+  // `issue`: INSTRUMENT_DECLINED (try another method) or PAYMENT_DENIED
+  // (closed; start again).
+  captureCheckout: (orderId) =>
+    send(`/api/payments/checkout/${orderId}/capture`, { method: 'POST' }),
+  // Cancels the buyer's own unpaid order; always 204.
+  abandonCheckout: (orderId) =>
+    send(`/api/payments/checkout/${orderId}/abandon`, { method: 'POST' }),
+
+  // saved payment methods
+  //
+  // The token PayPal's script needs to save a method without a purchase.
+  getPayPalIdToken: () => send('/api/account/paypal-id-token'),
+  listPaymentMethods: () => send('/api/account/payment-methods'),
+  createSetupToken: (kind) =>
+    send('/api/account/payment-methods/setup-token', {
+      method: 'POST',
+      body: { kind },
+    }),
+  savePaymentMethod: (setupTokenId) =>
+    send('/api/account/payment-methods', {
+      method: 'POST',
+      body: { setup_token_id: setupTokenId },
+    }),
+  // Answers the whole list, so the page shows the one default.
+  setDefaultPaymentMethod: (id) =>
+    send(`/api/account/payment-methods/${id}`, {
+      method: 'PATCH',
+      body: { is_default: true },
+    }),
+  removePaymentMethod: (id) =>
+    send(`/api/account/payment-methods/${id}`, { method: 'DELETE' }),
 }

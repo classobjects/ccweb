@@ -43,9 +43,9 @@ from ..models import (
 from ..order_writes import (
     ORDER_NOT_FOUND,
     Line,
-    captured_order_ids,
     change_status,
     money,
+    paid_with_by_order,
     payment_adjustment_due,
     refuse_unplaceable_in_shop,
     revise_order,
@@ -181,7 +181,7 @@ def _order_out(
     for_admin: bool,
     with_snapshot: bool = True,
     address: Address | None = None,
-    paid_by_paypal: bool = False,
+    paid_with: str | None = None,
 ) -> OrderOut:
     """Build the API view of one order.
 
@@ -192,8 +192,8 @@ def _order_out(
     list (`with_snapshot=False`): it is the whole item as sold, and a page
     of orders would carry one per line. `GET /orders/{id}` carries it.
     `address` is the row `order.shipping_address_id` names, read by the caller.
-    `paid_by_paypal` is whether the order has a captured payment, also read by
-    the caller (one query for a page, `captured_order_ids`).
+    `paid_with` is what a captured payment was made with, None when the order
+    has none, read by the caller (`paid_with_by_order`, once for a page).
     """
     placed_by_email: str | None = None
     if for_admin and order.placed_by:
@@ -229,7 +229,8 @@ def _order_out(
         notes=order.notes if for_admin else None,
         placed_by_email=placed_by_email,
         payment_adjustment_due=payment_adjustment_due(status_code, order.changes),
-        paid_by_paypal=paid_by_paypal,
+        paid_by_paypal=paid_with is not None,
+        paid_with=paid_with,
     )
 
 
@@ -296,7 +297,7 @@ def order_out(db: Session, order_id: int, *, for_admin: bool) -> OrderOut:
         _status_code(db, order),
         for_admin=for_admin,
         address=_shipped_to(order, _addresses(db, [order])),
-        paid_by_paypal=bool(captured_order_ids(db, [order.id])),
+        paid_with=paid_with_by_order(db, [order.id]).get(order.id),
     )
 
 
@@ -435,7 +436,7 @@ def list_orders(
         db.scalars(paged.options(*_ORDER_DETAIL).order_by(SalesOrder.id.desc())).all()
     )
     addresses = _addresses(db, orders)
-    captured = captured_order_ids(db, [o.id for o in orders])
+    paid_with = paid_with_by_order(db, [o.id for o in orders])
     return [
         _order_out(
             db,
@@ -444,7 +445,7 @@ def list_orders(
             for_admin=is_admin,
             with_snapshot=False,
             address=_shipped_to(order, addresses),
-            paid_by_paypal=order.id in captured,
+            paid_with=paid_with.get(order.id),
         )
         for order in orders
     ]
@@ -478,7 +479,7 @@ def get_order(order_id: int, db: DbSession, user: CurrentUser) -> OrderOut:
         _status_code(db, order),
         for_admin=user.role is UserRole.manager,
         address=_shipped_to(order, _addresses(db, [order])),
-        paid_by_paypal=bool(captured_order_ids(db, [order.id])),
+        paid_with=paid_with_by_order(db, [order.id]).get(order.id),
     )
 
 

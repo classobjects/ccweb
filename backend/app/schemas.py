@@ -908,6 +908,8 @@ class OrderOut(BaseModel):
     #: PayPal has captured a payment for the order. The console offers Refund
     #: instead of Paid, Refunded and Canceled for it.
     paid_by_paypal: bool = False
+    #: What the captured payment was made with: its hint, else its kind's name.
+    paid_with: str | None = None
 
 
 class OrderRevisionLineIn(BaseModel):

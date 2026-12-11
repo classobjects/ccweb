@@ -191,3 +191,41 @@
 .seal {
   margin-top: 12px;
 }
+
+/* --- paying ------------------------------------------------------------- */
+.pay-panel {
+  max-width: 480px;
+  min-width: 0;
+}
+
+.card-fields {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin: 12px 0;
+  min-width: 0;
+}
+
+.methods {
+  list-style: none;
+  padding: 0;
+}
+
+.methods li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.methods .cell-scroll {
+  flex: 1 1 12rem;
+}
+
+.notice {
+  display: block;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}

@@ -2,7 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../shared/api', async (importOriginal) => ({
@@ -12,12 +12,22 @@ vi.mock('../../shared/api', async (importOriginal) => ({
     updateAccount: vi.fn(),
     setShippingAddress: vi.fn(),
     resendVerification: vi.fn(),
+    getShop: vi.fn(),
+    getPayPalIdToken: vi.fn(),
+    listPaymentMethods: vi.fn(),
+    createSetupToken: vi.fn(),
+    savePaymentMethod: vi.fn(),
+    setDefaultPaymentMethod: vi.fn(),
+    removePaymentMethod: vi.fn(),
   },
 }))
+vi.mock('../paypal', () => ({ loadPayPal: vi.fn() }))
 
 import { ApiError, api } from '../../shared/api'
+import { loadPayPal } from '../paypal'
 import Account from './Account'
 import { customerAuth, renderWithProviders } from '../../test/helpers'
+import { fakePayPal } from '../../test/paypal-fake'
 
 const NEW_ACCOUNT = {
   full_name: 'Buyer',
@@ -31,6 +41,7 @@ const NEW_ACCOUNT = {
 beforeEach(() => {
   vi.clearAllMocks()
   api.getAccount.mockResolvedValue(NEW_ACCOUNT)
+  api.getShop.mockResolvedValue({ open: true, paypal_client_id: null })
 })
 
 /** Fill the address form with a valid address, leaving the state to the caller. */
@@ -163,5 +174,170 @@ describe('Account', () => {
 
     expect(await screen.findByText('Too many requests; try again later')).toBeVisible()
     expect(screen.queryByText('Sent')).toBeNull()
+  })
+})
+
+describe('Account payment methods', () => {
+  const CARD = {
+    id: 1,
+    kind: 'card',
+    display_hint: 'Visa ending 4242',
+    is_default: true,
+  }
+  const PAYPAL = {
+    id: 2,
+    kind: 'paypal',
+    display_hint: 'buyer@example.com',
+    is_default: false,
+  }
+  let sdk
+
+  beforeEach(() => {
+    sdk = fakePayPal()
+    loadPayPal.mockResolvedValue(sdk)
+    api.getShop.mockResolvedValue({ open: true, paypal_client_id: 'CLIENT' })
+    api.listPaymentMethods.mockResolvedValue([CARD, PAYPAL])
+    api.getPayPalIdToken.mockResolvedValue({ id_token: 'ID-TOKEN' })
+  })
+
+  it('is hidden while payments are off', async () => {
+    api.getShop.mockResolvedValue({ open: true, paypal_client_id: null })
+    renderWithProviders(<Account />, { auth: customerAuth() })
+
+    await screen.findByText('Shipping address')
+    expect(screen.queryByText('Payment methods')).toBeNull()
+    expect(api.listPaymentMethods).not.toHaveBeenCalled()
+  })
+
+  it('lists the methods with their hints and which is the default', async () => {
+    renderWithProviders(<Account />, { auth: customerAuth() })
+
+    expect(await screen.findByText('Visa ending 4242')).toBeInTheDocument()
+    expect(screen.getByText('PayPal buyer@example.com')).toBeInTheDocument()
+    expect(screen.getByText('Default')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Make default' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2)
+  })
+
+  it('makes a method the default and shows the list the server answered', async () => {
+    const user = userEvent.setup()
+    api.setDefaultPaymentMethod.mockResolvedValue([
+      { ...CARD, is_default: false },
+      { ...PAYPAL, is_default: true },
+    ])
+    renderWithProviders(<Account />, { auth: customerAuth() })
+
+    await user.click(await screen.findByRole('button', { name: 'Make default' }))
+
+    expect(api.setDefaultPaymentMethod).toHaveBeenCalledWith(2)
+    expect(
+      await screen.findByRole('button', { name: 'Make default' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Default').closest('li')).toHaveTextContent('PayPal')
+  })
+
+  it('removes a method only after the buyer confirms', async () => {
+    const user = userEvent.setup()
+    api.removePaymentMethod.mockResolvedValue(null)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
+    renderWithProviders(<Account />, { auth: customerAuth() })
+    await screen.findByText('Visa ending 4242')
+    const [, removePayPal] = screen.getAllByRole('button', { name: 'Remove' })
+
+    await user.click(removePayPal)
+    expect(api.removePaymentMethod).not.toHaveBeenCalled()
+
+    confirm.mockReturnValueOnce(true)
+    await user.click(removePayPal)
+    expect(api.removePaymentMethod).toHaveBeenCalledWith(2)
+    await waitFor(() =>
+      expect(screen.queryByText(/^PayPal buyer@example.com/)).toBeNull(),
+    )
+    expect(screen.getByText('Visa ending 4242')).toBeInTheDocument()
+  })
+
+  it('shows why a change was refused', async () => {
+    const user = userEvent.setup()
+    api.setDefaultPaymentMethod.mockRejectedValue(new ApiError(404, 'Not found'))
+    renderWithProviders(<Account />, { auth: customerAuth() })
+
+    await user.click(await screen.findByRole('button', { name: 'Make default' }))
+
+    expect(await screen.findByText('Not found')).toBeInTheDocument()
+  })
+
+  it('loads PayPal in vault mode with a fresh id token, offering no Venmo', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Account />, { auth: customerAuth() })
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Add a payment method' }),
+    )
+
+    await waitFor(() => expect(sdk.buttons).toHaveLength(1))
+    expect(api.getPayPalIdToken).toHaveBeenCalledTimes(1)
+    expect(loadPayPal).toHaveBeenCalledWith({
+      clientId: 'CLIENT',
+      purpose: 'vault',
+      idToken: 'ID-TOKEN',
+    })
+    expect(sdk.buttons[0].options.fundingSource).toBeUndefined()
+    expect(sdk.cardFields).toHaveLength(1)
+  })
+
+  it('saves a PayPal account through a setup token, then refreshes the list', async () => {
+    const user = userEvent.setup()
+    api.createSetupToken.mockResolvedValue({ setup_token_id: 'SETUP-1' })
+    api.savePaymentMethod.mockResolvedValue(PAYPAL)
+    renderWithProviders(<Account />, { auth: customerAuth() })
+    await user.click(
+      await screen.findByRole('button', { name: 'Add a payment method' }),
+    )
+    await waitFor(() => expect(sdk.buttons).toHaveLength(1))
+    api.listPaymentMethods.mockResolvedValue([CARD, PAYPAL, { ...PAYPAL, id: 3 }])
+
+    await expect(sdk.buttons[0].options.createVaultSetupToken()).resolves.toBe(
+      'SETUP-1',
+    )
+    expect(api.createSetupToken).toHaveBeenCalledWith('paypal')
+    await sdk.buttons[0].options.onApprove({ vaultSetupToken: 'SETUP-1' })
+
+    expect(api.savePaymentMethod).toHaveBeenCalledWith('SETUP-1')
+    await waitFor(() =>
+      expect(screen.getAllByText(/^PayPal buyer@example.com/)).toHaveLength(2),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Add a payment method' }),
+    ).toBeInTheDocument()
+  })
+
+  it('saves a card through its own setup token', async () => {
+    const user = userEvent.setup()
+    api.createSetupToken.mockResolvedValue({ setup_token_id: 'SETUP-2' })
+    renderWithProviders(<Account />, { auth: customerAuth() })
+    await user.click(
+      await screen.findByRole('button', { name: 'Add a payment method' }),
+    )
+    await waitFor(() => expect(sdk.cardFields).toHaveLength(1))
+
+    await sdk.cardFields[0].options.createVaultSetupToken()
+    expect(api.createSetupToken).toHaveBeenCalledWith('card')
+    const save = screen.getByRole('button', { name: 'Save card' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    expect(sdk.cardFields[0].submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows why the id token could not be had', async () => {
+    const user = userEvent.setup()
+    api.getPayPalIdToken.mockRejectedValue(new ApiError(502, 'PayPal is unavailable'))
+    renderWithProviders(<Account />, { auth: customerAuth() })
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Add a payment method' }),
+    )
+
+    expect(await screen.findByText('PayPal is unavailable')).toBeInTheDocument()
+    expect(loadPayPal).not.toHaveBeenCalled()
   })
 })

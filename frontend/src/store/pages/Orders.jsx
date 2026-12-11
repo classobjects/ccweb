@@ -1,6 +1,8 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
+import { useLocation } from 'react-router-dom'
+
 import { api } from '../../shared/api'
 import { date, money } from '../../shared/format'
 import { useRequest } from '../../shared/useRequest'
@@ -25,12 +27,15 @@ function Figure({ label, value }) {
 export default function Orders() {
   const { data, error, busy } = useRequest('mine', () => api.listMyOrders())
   const orders = data ?? []
+  // What the page the buyer came from has to say, such as that a payment went through.
+  const notice = useLocation().state?.notice
 
   if (busy) return <p className="muted">Loading...</p>
 
   return (
     <section>
       <h1>Your orders</h1>
+      {notice && <output className="notice">{notice}</output>}
       {error && <p className="error">{error}</p>}
       {!error && orders.length === 0 && <p className="muted">No orders yet.</p>}
 
@@ -43,6 +48,7 @@ export default function Orders() {
             <span className="grow" />
             <strong>{money(order.total_amount)}</strong>
           </header>
+          {order.paid_with && <p className="muted small">Paid by {order.paid_with}</p>}
 
           <table className="table">
             <thead>

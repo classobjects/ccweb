@@ -83,4 +83,25 @@ describe('Orders', () => {
     renderWithProviders(<Orders />, { auth: customerAuth() })
     expect(await screen.findByText('service unavailable')).toBeInTheDocument()
   })
+
+  it('says what a paid order was paid with, and nothing for an unpaid one', async () => {
+    api.listMyOrders.mockResolvedValue([
+      { ...ORDER, id: 42, paid_with: 'Visa ending 4242' },
+      { ...ORDER, id: 43, paid_with: null },
+    ])
+    renderWithProviders(<Orders />, { auth: customerAuth() })
+
+    expect(await screen.findByText('Paid by Visa ending 4242')).toBeInTheDocument()
+    expect(screen.getAllByText(/^Paid by /)).toHaveLength(1)
+  })
+
+  it('shows the notice a payment left on its way here', async () => {
+    api.listMyOrders.mockResolvedValue([ORDER])
+    renderWithProviders(<Orders />, {
+      auth: customerAuth(),
+      route: { pathname: '/orders', state: { notice: 'Paid. Thank you.' } },
+    })
+
+    expect(await screen.findByText('Paid. Thank you.')).toBeInTheDocument()
+  })
 })

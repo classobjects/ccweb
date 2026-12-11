@@ -1654,6 +1654,51 @@ def captured_order_ids(db: Session, order_ids: Sequence[int]) -> set[int]:
     )
 
 
+_KIND_LABELS = {"paypal": "PayPal", "venmo": "Venmo", "card": "Card"}
+
+
+def paid_with_by_order(db: Session, order_ids: Sequence[int]) -> dict[int, str]:
+    """What each captured order was paid with, by order id.
+
+    The payment's display hint ("Visa ending 4242", a PayPal email) when the
+    history row written at capture holds one, else the kind's name. Orders
+    with no captured payment are left out.
+    """
+    if not order_ids:
+        return {}
+    captured = db.execute(
+        select(Payment.sales_order_id, Payment.method)
+        .where(
+            Payment.sales_order_id.in_(list(order_ids)),
+            Payment.status == PaymentStatus.captured,
+        )
+        .order_by(Payment.id)
+    ).all()
+    rows = db.execute(
+        select(SalesOrderChange.sales_order_id, SalesOrderChange.to_value)
+        .where(
+            SalesOrderChange.sales_order_id.in_([row[0] for row in captured]),
+            SalesOrderChange.change == SalesOrderChangeKind.payment,
+            SalesOrderChange.to_value.like("% by %"),
+            SalesOrderChange.to_value.not_like("Declined%"),
+        )
+        .order_by(SalesOrderChange.id)
+    ).all()
+    hints: dict[int, str] = {}
+    for order_id, text in rows:
+        hint = (text or "").split(" by ", 1)[1].removesuffix(" (order was canceled)")
+        hints[order_id] = hint.strip()
+    result: dict[int, str] = {}
+    for order_id, method in captured:
+        kind = _KIND_LABELS.get(method.value, "") if method is not None else ""
+        label = hints.get(order_id, "")
+        # The history text falls back to the kind's lower-case value.
+        if label.lower() in _KIND_LABELS:
+            label = _KIND_LABELS[label.lower()]
+        result[order_id] = label or kind or "PayPal"
+    return result
+
+
 def has_capture(db: Session, order_id: int) -> bool:
     """Whether PayPal has captured a payment for this order."""
     return order_id in captured_order_ids(db, [order_id])

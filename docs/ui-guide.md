@@ -1075,12 +1075,26 @@ An item's page shows its primary photograph, price, description and details:
 
 ![An item's page in the shop](images/ui-guide/shop_detail.png)
 
-The cart holds what a customer means to buy. **Place order** records the order.
-Payment is arranged outside the system.
+The cart holds what a customer means to buy. Where the shop takes payments
+through PayPal, the cart shows the subtotal, shipping, sales tax and total, then
+PayPal's buttons (PayPal, and Venmo where PayPal offers it) and card fields.
+Paying places the order and takes the money, and the customer lands on
+**Orders** with "Paid. Thank you." A payment PayPal holds as pending says so
+instead and is mailed when it clears. A card can be kept for next time with
+**Save this card for next time**, beside the card fields. Closing PayPal's
+window, or a failed payment, cancels the unpaid order and returns its stock.
+Where the shop takes no payments, **Place order** records the order and payment
+is arranged outside the system.
 
 ![The shop's cart](images/ui-guide/shop_cart.png)
 
-**Orders** lists the signed-in customer's own orders and their status:
+**Account**, where the shop takes payments, lists the customer's saved payment
+methods with **Default**, **Make default** and **Remove** (which asks first),
+and **Add a payment method**, which saves a PayPal account or a card without a
+purchase. Venmo cannot be saved from there.
+
+**Orders** lists the signed-in customer's own orders and their status; a paid
+order says "Paid by" the card or account used:
 
 ![A customer's orders](images/ui-guide/shop_orders.png)
 

@@ -212,6 +212,7 @@ def test_capture_marks_paid_and_mails_both_sides(
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "paid"
     assert response.json()["paid_by_paypal"] is True
+    assert response.json()["paid_with"] == "buyer@example.com"
     payment = db.scalars(select(Payment)).one()
     assert payment.status == PaymentStatus.captured
     assert payment.capture_id == "CAP-1"
@@ -301,6 +302,10 @@ def test_a_declined_capture_leaves_the_order_pending(
     pp.capture_status = "DECLINED"
     response = _capture(client, customer_headers, order_id)
     assert response.status_code == 422
+    assert response.json() == {
+        "detail": "That payment method was declined. Choose another.",
+        "issue": "PAYMENT_DENIED",
+    }
     assert _status(db, order_id) == "pending"
     assert db.scalars(select(Payment)).one().status == PaymentStatus.denied
 
@@ -855,3 +860,42 @@ def test_a_capture_that_lands_after_cancel_is_recorded_and_flagged(
         )
     }
     assert SalesOrderChangeKind.payment in kinds
+
+
+def test_a_card_payment_is_paid_with_its_hint_and_listed_so(
+    client: TestClient,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    pp.payment_source = {"card": {"brand": "VISA", "last_digits": "4242"}}
+    order_id = _start(client, customer_headers, listing)
+    captured = _capture(client, customer_headers, order_id)
+    assert captured.json()["paid_with"] == "Visa ending 4242"
+    shown = client.get(f"/api/orders/{order_id}", headers=customer_headers)
+    assert shown.json()["paid_with"] == "Visa ending 4242"
+    listed = client.get("/api/orders", headers=customer_headers).json()
+    assert [o["paid_with"] for o in listed] == ["Visa ending 4242"]
+
+
+def test_a_payment_with_no_hint_is_paid_with_its_kind(
+    client: TestClient,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    pp.payment_source = {"paypal": {}}
+    order_id = _start(client, customer_headers, listing)
+    captured = _capture(client, customer_headers, order_id)
+    assert captured.json()["paid_with"] == "PayPal"
+
+
+def test_an_unpaid_order_has_no_paid_with(
+    client: TestClient,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    shown = client.get(f"/api/orders/{order_id}", headers=customer_headers)
+    assert shown.json()["paid_with"] is None

@@ -51,11 +51,16 @@ _COULD_NOT_CAPTURE = "PayPal could not complete the payment. Try again."
 _PLACEHOLDER = "pending-"
 
 
-def _declined() -> JSONResponse:
-    """The 422 for a payment method PayPal refused."""
+def _declined(issue: str) -> JSONResponse:
+    """The 422 for a refused payment.
+
+    `INSTRUMENT_DECLINED`: the method was refused and the payment is still
+    open, so the buyer may choose another. `PAYMENT_DENIED`: the capture was
+    declined and the payment is closed; the next try is a new checkout.
+    """
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        content={"detail": _DECLINED, "issue": "INSTRUMENT_DECLINED"},
+        content={"detail": _DECLINED, "issue": issue},
     )
 
 
@@ -226,14 +231,14 @@ def capture_checkout(
         if error.issue == "INSTRUMENT_DECLINED":
             # A new try must not carry the id PayPal stored this decline under.
             _close_attempt(db, order_id, payment_id, user, declined=False)
-            return _declined()
+            return _declined("INSTRUMENT_DECLINED")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=_COULD_NOT_CAPTURE
         ) from None
     outcome = capture_status(result)
     if outcome in DECLINED_STATUSES:
         _close_attempt(db, order_id, payment_id, user, declined=True, result=result)
-        return _declined()
+        return _declined("PAYMENT_DENIED")
     if outcome != "COMPLETED":
         response.status_code = status.HTTP_202_ACCEPTED
         return order_out(db, order_id, for_admin=for_admin)
