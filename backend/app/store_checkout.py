@@ -12,13 +12,16 @@ webhook all use it, so none of them can record one differently.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
-from decimal import Decimal
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from fastapi import HTTPException, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import paypal
@@ -41,16 +44,29 @@ from .order_writes import (
     Line,
     _change,
     change_status,
+    clear_attention,
     customer_for_user,
+    flag_attention,
     money,
     place_order,
     refuse_too_many_pending,
 )
 from .schemas import OrderLineIn
 
+_log = logging.getLogger(__name__)
+
 _VAULTED = "VAULTED"
+_CURRENCY = "USD"
 #: Capture statuses meaning PayPal refused the money.
 DECLINED_STATUSES = frozenset({"DECLINED", "FAILED"})
+#: Capture statuses meaning PayPal took the money, whatever it has given back
+#: since: a capture refunded before the shop heard of it was still taken.
+MONEY_TAKEN_STATUSES = frozenset({"COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED"})
+#: The `payment` history line, written once, for a capture PayPal holds.
+CAPTURE_PENDING = "Capture pending at PayPal"
+#: The attention a capture PayPal holds as PENDING leaves on its order, until
+#: the capture completes or fails.
+PENDING_CAPTURE_ATTENTION = "Payment pending at PayPal: do not cancel"
 
 
 class CheckoutIncomplete(Exception):
@@ -119,9 +135,9 @@ def status_code_of(db: Session, order: SalesOrder) -> str:
 def _capture_of(paypal_order: Mapping[str, Any]) -> Mapping[str, Any]:
     """The capture that decides a PayPal order, or `{}` when it has none.
 
-    Every capture of every purchase unit is looked at: a COMPLETED one wins
-    (money taken, whatever attempts came before it); otherwise the last one
-    listed, the most recent attempt.
+    Every capture of every purchase unit is looked at: one whose money was
+    taken (`MONEY_TAKEN_STATUSES`) wins, whatever attempts came before it;
+    otherwise the last one listed, the most recent attempt.
     """
     captures: list[Mapping[str, Any]] = []
     try:
@@ -132,7 +148,7 @@ def _capture_of(paypal_order: Mapping[str, Any]) -> Mapping[str, Any]:
     except (KeyError, TypeError, AttributeError):
         return {}
     for capture in captures:
-        if capture.get("status") == "COMPLETED":
+        if capture.get("status") in MONEY_TAKEN_STATUSES:
             return capture
     return captures[-1] if captures else {}
 
@@ -141,6 +157,80 @@ def capture_status(paypal_order: Mapping[str, Any]) -> str | None:
     """`COMPLETED`, `DECLINED`, `FAILED`, `PENDING`...: the capture's status."""
     value = _capture_of(paypal_order).get("status")
     return value if isinstance(value, str) else None
+
+
+def paypal_amount(resource: Mapping[str, Any]) -> Decimal | None:
+    """A PayPal resource's positive `amount.value`, or None."""
+    amount = resource.get("amount")
+    value = amount.get("value") if isinstance(amount, dict) else None
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = Decimal(value)
+    except InvalidOperation:
+        return None
+    return parsed if parsed.is_finite() and parsed > 0 else None
+
+
+def _taken(capture: Mapping[str, Any], total: Decimal) -> tuple[Decimal | None, str]:
+    """What PayPal took, in dollars when it can be counted so, and any mismatch.
+
+    The first is the amount in dollars (None when PayPal named none, or
+    another currency); the second, empty when the capture matches the order's
+    total or names no amount, the attention text saying it does not.
+    """
+    value = paypal_amount(capture)
+    if value is None:
+        return None, ""
+    raw = capture.get("amount")
+    currency = raw.get("currency_code") if isinstance(raw, dict) else None
+    if currency not in (None, _CURRENCY):
+        return (
+            None,
+            f"PayPal took {value} {currency}; the order total is {money(total)}",
+        )
+    if value == total:
+        return value, ""
+    return value, f"PayPal took {money(value)}; the order total is {money(total)}"
+
+
+def _flag_appended(db: Session, order: SalesOrder, text: str, by: User | None) -> None:
+    """Flag the order with `text`, after whatever attention it already carries."""
+    flag_attention(
+        db, order, text if order.attention is None else f"{order.attention}; {text}", by
+    )
+
+
+def clear_pending_attention(db: Session, order: SalesOrder) -> None:
+    """Clear `PENDING_CAPTURE_ATTENTION`, when that is still the order's note."""
+    if order.attention == PENDING_CAPTURE_ATTENTION:
+        clear_attention(db, order, None)
+
+
+def mark_capture_pending(
+    db: Session, order_id: int, payment_id: int, by: User | None
+) -> bool:
+    """Record, once, that PayPal holds the payment's capture as PENDING. Commits.
+
+    Sets the payment's `capture_pending_at`, writes the `CAPTURE_PENDING`
+    history line and flags the order `PENDING_CAPTURE_ATTENTION` unless it
+    already carries a note. False, with nothing written, for a payment no
+    longer `created` or already marked: the capture route and the sweep may
+    each see the same pending capture many times.
+    """
+    order, payment = lock_order_and_payment(db, order_id, payment_id)
+    if (
+        payment.status != PaymentStatus.created
+        or payment.capture_pending_at is not None
+    ):
+        db.rollback()
+        return False
+    payment.capture_pending_at = utcnow()
+    note_payment(db, order_id, by, CAPTURE_PENDING)
+    if order.attention is None:
+        flag_attention(db, order, PENDING_CAPTURE_ATTENTION, by)
+    db.commit()
+    return True
 
 
 def _keep_vaulted_method(
@@ -174,6 +264,30 @@ def _keep_vaulted_method(
             is_default=has_default is None,
         )
     )
+
+
+def _keep_vaulted_quietly(
+    db: Session, customer_id: int, kind: str, source: Mapping[str, Any], hint: str
+) -> None:
+    """`_keep_vaulted_method` in a savepoint: a collision loses the token only.
+
+    Another request that saved the same token, or the same buyer's first
+    default, at the same moment trips a unique constraint. The token is a
+    convenience; the capture around it is money, so the collision is logged
+    and the savepoint alone rolled back.
+    """
+    customer = db.get_one(Customer, customer_id)
+    # Flushed outside the savepoint, so a failure of the capture's own rows
+    # is never mistaken for the token's.
+    db.flush()
+    try:
+        with db.begin_nested():
+            _keep_vaulted_method(db, customer, kind, source, hint)
+            db.flush()
+    except IntegrityError as exc:
+        _log.warning(
+            "Saved payment method not kept for customer %s: %s", customer_id, exc
+        )
 
 
 def _queue_mails(db: Session, order: SalesOrder, hint: str) -> None:
@@ -231,35 +345,55 @@ def note_payment(db: Session, order_id: int, by: User | None, text: str) -> None
     db.add(_change(order_id, by, SalesOrderChangeKind.payment, after=text))
 
 
+@dataclass(frozen=True)
+class _Capture:
+    """What a completed capture says: its id, the method and hint, the money.
+
+    `amount` is what PayPal took in dollars (the payment's own amount when
+    PayPal named none, or another currency); `mismatch` the attention text
+    when that is not the order's total, else empty.
+    """
+
+    capture_id: str
+    kind: str
+    hint: str
+    amount: Decimal
+    mismatch: str
+
+
+def _set_captured(payment: Payment, capture: _Capture) -> None:
+    """Mark the payment captured with what the capture says."""
+    payment.capture_id = capture.capture_id
+    payment.method = PaymentMethodKind(capture.kind)
+    payment.display_hint = capture.hint[:64] or None
+    payment.amount = capture.amount
+    payment.status = PaymentStatus.captured
+    payment.captured_at = utcnow()
+
+
 def _record_late_capture(
-    db: Session,
-    order_id: int,
-    payment_id: int,
-    capture_id: str,
-    kind: str,
-    hint: str,
-    amount: Decimal,
-    by: User | None,
+    db: Session, order_id: int, payment_id: int, capture: _Capture, by: User | None
 ) -> None:
     """In a fresh transaction, record money PayPal took for an unpayable order.
 
     The payment is `captured`, the history says so, the order (left as it is)
-    carries an `attention` note, and the owner is mailed when one is set.
-    Commits: nothing here may be lost to the caller's own rollback.
+    carries `LATE_CAPTURE_ATTENTION` (and the amount's mismatch, if any), and
+    the owner is mailed when one is set. Commits: nothing here may be lost to
+    the caller's own rollback.
     """
     order, payment = lock_order_and_payment(db, order_id, payment_id)
-    payment.capture_id = capture_id
-    payment.method = PaymentMethodKind(kind)
-    payment.display_hint = hint[:64] or None
-    payment.status = PaymentStatus.captured
-    payment.captured_at = utcnow()
-    order.attention = LATE_CAPTURE_ATTENTION
+    _set_captured(payment, capture)
+    text = LATE_CAPTURE_ATTENTION
+    if capture.mismatch:
+        text = f"{text}; {capture.mismatch}"
+    flag_attention(db, order, text, by)
     db.add(
         _change(
             order_id,
             by,
             SalesOrderChangeKind.payment,
-            after=f"{money(amount)} by {hint or kind} (order was canceled)",
+            after=f"{money(capture.amount)} by {capture.hint or capture.kind} "
+            "(order was canceled)",
         )
     )
     if settings.shop_owner_email:
@@ -267,8 +401,8 @@ def _record_late_capture(
             db,
             settings.shop_owner_email,
             f"Order #{order_id} was paid after it was canceled",
-            f"PayPal took {money(amount)} for order #{order_id} after it was "
-            f"canceled (capture {capture_id}). Refund it.\n",
+            f"PayPal took {money(capture.amount)} for order #{order_id} after it "
+            f"was canceled (capture {capture.capture_id}). Refund it.\n",
         )
     db.commit()
 
@@ -283,60 +417,69 @@ def record_capture(
     paypal_order: Mapping[str, Any],
     by: User | None,
 ) -> None:
-    """Write down a completed PayPal capture. Flushes; never commits.
+    """Write down a completed PayPal capture. Commits, through `change_status`.
 
-    Idempotent: a payment already `captured` is left alone, so the capture
-    route, the sweeper and the webhook may each report the same capture. The
-    payment row is re-read under its lock first for that reason. Records the
-    capture id, the method used and its hint, moves the order to paid (by
-    PayPal's word, `from_paypal`), writes the `payment` history row, keeps a
-    vaulted method the buyer asked to save, and queues both mails.
+    Idempotent: a payment already `captured` is left alone (and nothing is
+    committed), so the capture route, the sweeper and the webhook may each
+    report the same capture. The payment row is re-read under its lock first
+    for that reason.
 
-    The caller commits. When the order can no longer be paid (it was canceled
-    while PayPal took the money) the money is still recorded, never dropped:
-    the failed transaction is rolled back and `_record_late_capture` commits
-    the payment as captured with the order flagged for a refund, then the
-    refusal (409) is raised for the caller to pass on.
+    Records the capture id, the method used and its hint, writes the
+    `payment` history row, keeps a vaulted method the buyer asked to save,
+    queues both mails, clears `PENDING_CAPTURE_ATTENTION`, and then moves the
+    order to paid (by PayPal's word, `from_paypal`): `change_status` commits
+    all of it together, or none of it. The method is kept in a savepoint, so
+    a token another request saved at the same moment costs the token only.
+
+    What PayPal took is compared with the order's total. Taken in dollars,
+    it becomes the payment's amount, which is what may be refunded; either
+    way a mismatch is recorded, never refused, and the order flagged with it
+    after any note it already carries.
+
+    When the order can no longer be paid (it was canceled while PayPal took
+    the money) the money is still recorded, never dropped: the refused
+    transaction is rolled back and `_record_late_capture` commits the payment
+    as captured with the order flagged for a refund, then the refusal (409)
+    is raised for the caller to pass on.
     """
     # The order row first, then the payment: the house lock order, which
     # `change_status` and the abandon route follow too.
     lock_order_and_payment(db, order.id, payment.id)
     if payment.status == PaymentStatus.captured:
         return
-    capture_id = _capture_of(paypal_order).get("id")
+    found = _capture_of(paypal_order)
+    capture_id = found.get("id")
     if not isinstance(capture_id, str) or not capture_id:
         raise ValueError("The PayPal order has no completed capture")
     source = paypal_order.get("payment_source") or {}
     kind, hint = paypal.display_hint(source)
+    taken, mismatch = _taken(found, order.total_amount)
+    capture = _Capture(
+        capture_id, kind, hint, payment.amount if taken is None else taken, mismatch
+    )
     order_id, payment_id = order.id, payment.id
-    amount = payment.amount
-    payment.capture_id = capture_id
-    payment.method = PaymentMethodKind(kind)
-    payment.display_hint = hint[:64] or None
-    payment.status = PaymentStatus.captured
-    payment.captured_at = utcnow()
+    _set_captured(payment, capture)
+    db.add(
+        _change(
+            order_id,
+            by,
+            SalesOrderChangeKind.payment,
+            after=f"{money(capture.amount)} by {hint or kind}",
+        )
+    )
+    clear_pending_attention(db, order)
+    if mismatch:
+        _flag_appended(db, order, mismatch, by)
+    if payment.save_method:
+        _keep_vaulted_quietly(db, order.customer_id, kind, source, hint)
+    _queue_mails(db, order, hint or kind)
     db.flush()
     try:
         change_status(db, order_id, "paid", by, from_paypal=True)
     except HTTPException:
         db.rollback()
-        _record_late_capture(
-            db, order_id, payment_id, capture_id, kind, hint, amount, by
-        )
+        _record_late_capture(db, order_id, payment_id, capture, by)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This order was canceled; the owner will refund your payment.",
         ) from None
-    db.add(
-        _change(
-            order.id,
-            by,
-            SalesOrderChangeKind.payment,
-            after=f"{money(payment.amount)} by {hint or kind}",
-        )
-    )
-    if payment.save_method:
-        customer = db.get_one(Customer, order.customer_id)
-        _keep_vaulted_method(db, customer, kind, source, hint)
-    _queue_mails(db, order, hint or kind)
-    db.flush()

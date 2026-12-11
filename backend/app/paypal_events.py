@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException
@@ -51,14 +51,17 @@ from .order_writes import (
     STOCK_KEPT_ATTENTION,
     _change,
     change_status,
+    clear_attention,
     flag_attention,
     money,
     stock_would_return,
 )
 from .routers._tx import UNIQUE_VIOLATION
 from .store_checkout import (
+    LATE_CAPTURE_ATTENTION,
     lock_order_and_payment,
     note_payment,
+    paypal_amount,
     record_capture,
     status_code_of,
 )
@@ -263,7 +266,12 @@ def record_refund(
     console's request id index) is counted in the same transaction, even
     when the refund turns out to be stored already.
 
-    False, with nothing else written, when the refund id is already stored. A
+    False, with nothing else written, when the refund id is already stored.
+
+    A refund on a `canceled` order (money PayPal took after the cancel) is
+    recorded with no status move: the order stays canceled, and a refund
+    leaving nothing to refund clears `LATE_CAPTURE_ATTENTION`; a partial one
+    leaves it. Otherwise a
     refund that leaves nothing to refund moves the order to `refunded`: from
     the console that returns the stock of an unshipped order; from PayPal's
     site (`source` paypal) it keeps the stock and flags the order. A buyer
@@ -296,6 +304,13 @@ def record_refund(
         return _end_unwritten(db, counted=attempt is not None)
     order, full = written
     _refund_mail(db, order, amount, source)
+    if status_code_of(db, order) == "canceled":
+        # Money PayPal took after the order was canceled: the order stays
+        # canceled, and once all of it is back the owner has nothing to do.
+        if full and order.attention == LATE_CAPTURE_ATTENTION:
+            clear_attention(db, order, by)
+        db.commit()
+        return True
     if not full:
         if on_paypal:
             flag_attention(db, order, PARTLY_REFUNDED_ATTENTION, by)
@@ -407,7 +422,11 @@ def _capture_completed(db: Session, resource: Mapping[str, Any]) -> None:
 
 
 def _capture_denied(db: Session, resource: Mapping[str, Any]) -> None:
-    """A capture PayPal denied: the open payment is denied and the order flagged."""
+    """A capture PayPal denied: the open payment is denied and the order flagged.
+
+    The order stays `pending`, for the owner to cancel or chase; the denial's
+    note replaces a `PENDING_CAPTURE_ATTENTION` it carried.
+    """
     payment = _capture_payment(db, resource)
     if payment is None:
         _log.warning("PayPal denied a capture that names no payment here")
@@ -425,19 +444,6 @@ def _capture_denied(db: Session, resource: Mapping[str, Any]) -> None:
         f"PayPal denied the payment of {money(payment.amount)} for order "
         f"#{order.id}. The order is still unpaid.\n",
     )
-
-
-def paypal_amount(resource: Mapping[str, Any]) -> Decimal | None:
-    """A PayPal resource's positive `amount.value`, or None."""
-    amount = resource.get("amount")
-    value = amount.get("value") if isinstance(amount, dict) else None
-    if not isinstance(value, str):
-        return None
-    try:
-        parsed = Decimal(value)
-    except InvalidOperation:
-        return None
-    return parsed if parsed.is_finite() and parsed > 0 else None
 
 
 def _refunded_capture(resource: Mapping[str, Any]) -> str | None:

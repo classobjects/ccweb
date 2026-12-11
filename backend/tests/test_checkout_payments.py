@@ -43,7 +43,11 @@ from app.paypal import PayPalError, VaultRequest
 from app.sales_venues import store_venue_id
 from app.schemas import OrderLineIn, OrderOut, ShipToIn
 from app.security import hash_password
-from app.store_checkout import LATE_CAPTURE_ATTENTION, place_checkout_order
+from app.store_checkout import (
+    LATE_CAPTURE_ATTENTION,
+    PENDING_CAPTURE_ATTENTION,
+    place_checkout_order,
+)
 from fastapi import Response as FastResponse
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -65,9 +69,12 @@ class FakePayPal:
         self.capture_error: PayPalError | None = None
         self.during_capture: Callable[[], None] | None = None
         self.capture_status = "COMPLETED"
+        #: The capture's `amount`, when PayPal is scripted to name one.
+        self.capture_amount: dict[str, str] | None = None
         self.payment_source: dict[str, Any] = {
             "paypal": {"email_address": "buyer@example.com"}
         }
+        self.read_orders: list[str] = []
 
     def create_order(self, **kwargs: object) -> dict[str, Any]:
         """Record the call; fail when scripted to."""
@@ -83,9 +90,20 @@ class FakePayPal:
             self.during_capture()
         if self.capture_error is not None:
             raise self.capture_error
+        return self._order(order_id, f"CAP-{len(self.captured)}")
+
+    def get_order(self, order_id: str) -> dict[str, Any]:
+        """Record the read; answer the order as the last capture left it."""
+        self.read_orders.append(order_id)
+        return self._order(order_id, f"CAP-{len(self.captured)}")
+
+    def _order(self, order_id: str, capture_id: str) -> dict[str, Any]:
+        """A completed PayPal order with one capture of the scripted status."""
         capture: dict[str, Any] = {"status": self.capture_status}
         if self.capture_status == "COMPLETED":
-            capture["id"] = f"CAP-{len(self.captured)}"
+            capture["id"] = capture_id
+        if self.capture_amount is not None:
+            capture["amount"] = self.capture_amount
         return {
             "id": order_id,
             "status": "COMPLETED",
@@ -330,7 +348,7 @@ def test_an_instrument_declined_error_is_422_and_stays_pending(
     assert db.scalars(select(Payment)).one().status == PaymentStatus.created
 
 
-def test_a_pending_capture_is_202_and_changes_nothing(
+def test_a_pending_capture_is_202_noted_once_and_flagged(
     client: TestClient,
     db: Session,
     pp: FakePayPal,
@@ -342,8 +360,118 @@ def test_a_pending_capture_is_202_and_changes_nothing(
     response = _capture(client, customer_headers, order_id)
     assert response.status_code == 202
     assert response.json()["status"] == "pending"
-    assert db.scalars(select(Payment)).one().status == PaymentStatus.created
+    assert response.json()["payment_pending"] is True
+    payment = db.scalars(select(Payment)).one()
+    assert payment.status == PaymentStatus.created
+    assert payment.capture_pending_at is not None
     assert _status(db, order_id) == "pending"
+    assert _payment_lines(db, order_id) == ["Capture pending at PayPal"]
+    assert db.get_one(SalesOrder, order_id).attention == PENDING_CAPTURE_ATTENTION
+    # Asked again, PayPal still holds it: nothing more is written.
+    assert _capture(client, customer_headers, order_id).status_code == 202
+    db.expire_all()
+    assert _payment_lines(db, order_id) == ["Capture pending at PayPal"]
+    attention_rows = db.scalars(
+        select(SalesOrderChange).where(
+            SalesOrderChange.sales_order_id == order_id,
+            SalesOrderChange.change == SalesOrderChangeKind.attention,
+        )
+    ).all()
+    assert len(attention_rows) == 1
+    shown = client.get(f"/api/orders/{order_id}", headers=customer_headers).json()
+    assert shown["payment_pending"] is True
+    assert shown["attention"] is None
+    assert shown["payments"] == []
+
+
+def test_a_pending_capture_keeps_an_attention_already_set(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    db.get_one(SalesOrder, order_id).attention = "Something else"
+    db.commit()
+    pp.capture_status = "PENDING"
+    assert _capture(client, customer_headers, order_id).status_code == 202
+    db.expire_all()
+    assert db.get_one(SalesOrder, order_id).attention == "Something else"
+    assert _payment_lines(db, order_id) == ["Capture pending at PayPal"]
+
+
+def test_a_hand_cancel_waits_for_a_pending_capture(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_status = "PENDING"
+    assert _capture(client, customer_headers, order_id).status_code == 202
+    version = client.get(f"/api/orders/{order_id}", headers=admin_headers).json()[
+        "version"
+    ]
+    refused = client.patch(
+        f"/api/orders/{order_id}",
+        json={"status": "canceled", "version": version},
+        headers=admin_headers,
+    )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == (
+        "Payment pending at PayPal; wait for it to clear or fail"
+    )
+    assert _status(db, order_id) == "pending"
+    # The buyer's own abandon leaves it too.
+    abandoned = client.post(
+        f"/api/payments/checkout/{order_id}/abandon", headers=customer_headers
+    )
+    assert abandoned.status_code == 204
+    assert _status(db, order_id) == "pending"
+
+
+def test_the_console_sees_a_pending_capture(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    before = client.get(f"/api/orders/{order_id}", headers=admin_headers).json()
+    assert before["payments"] == []
+    pp.capture_status = "PENDING"
+    assert _capture(client, customer_headers, order_id).status_code == 202
+    shown = client.get(f"/api/orders/{order_id}", headers=admin_headers).json()
+    assert shown["attention"] == PENDING_CAPTURE_ATTENTION
+    assert [(p["status"], p["pending"]) for p in shown["payments"]] == [
+        ("created", True)
+    ]
+    listed = client.get("/api/orders", headers=admin_headers).json()
+    assert [p["pending"] for p in listed[0]["payments"]] == [True]
+
+
+def test_a_completed_capture_clears_the_pending_attention(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_status = "PENDING"
+    assert _capture(client, customer_headers, order_id).status_code == 202
+    pp.capture_status = "COMPLETED"
+    done = _capture(client, customer_headers, order_id)
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "paid"
+    assert done.json()["payment_pending"] is False
+    db.expire_all()
+    assert db.get_one(SalesOrder, order_id).attention is None
 
 
 def test_save_during_purchase_keeps_the_token(
@@ -918,3 +1046,151 @@ def test_a_declined_then_captured_order_shows_the_captured_hint(
     captured = _capture(client, customer_headers, order_id)
     assert captured.json()["paid_with"] == "Visa ending 4242"
     assert db.scalars(select(Payment)).one().display_hint == "Visa ending 4242"
+
+
+def test_a_capture_of_the_order_total_flags_nothing(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    total = db.get_one(SalesOrder, order_id).total_amount
+    pp.capture_amount = {"currency_code": "USD", "value": f"{total:.2f}"}
+    assert _capture(client, customer_headers, order_id).status_code == 200
+    db.expire_all()
+    assert db.get_one(SalesOrder, order_id).attention is None
+
+
+@pytest.mark.parametrize(
+    ("amount", "took"),
+    [
+        ({"currency_code": "USD", "value": "1.00"}, "1.00"),
+        ({"currency_code": "EUR", "value": "200.00"}, "200.00 EUR"),
+    ],
+)
+def test_a_capture_of_another_amount_is_recorded_and_flagged(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    amount: dict[str, str],
+    took: str,
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    order = db.get_one(SalesOrder, order_id)
+    total = order.total_amount
+    order.attention = "Already here"
+    db.commit()
+    pp.capture_amount = amount
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "paid"
+    db.expire_all()
+    payment = db.scalars(select(Payment)).one()
+    assert payment.status == PaymentStatus.captured
+    # Money PayPal took in dollars is what may be refunded.
+    expected = Decimal(took) if amount["currency_code"] == "USD" else total
+    assert payment.amount == expected
+    assert db.get_one(SalesOrder, order_id).attention == (
+        f"Already here; PayPal took {took}; the order total is {total:.2f}"
+    )
+
+
+def test_a_late_capture_of_another_amount_says_both(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    admin_user: User,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    total = db.get_one(SalesOrder, order_id).total_amount
+    pp.capture_amount = {"currency_code": "USD", "value": "5.00"}
+    pp.during_capture = lambda: _cancel_by_owner(db, order_id, admin_user)
+    assert _capture(client, customer_headers, order_id).status_code == 409
+    db.expire_all()
+    assert db.get_one(SalesOrder, order_id).attention == (
+        f"{LATE_CAPTURE_ATTENTION}; PayPal took 5.00; the order total is {total:.2f}"
+    )
+    assert db.scalars(select(Payment)).one().amount == Decimal("5.00")
+
+
+def test_an_order_in_checkout_cannot_be_revised(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    shown = client.get(f"/api/orders/{order_id}", headers=admin_headers).json()
+    response = client.put(
+        f"/api/orders/{order_id}",
+        json={
+            "version": shown["version"],
+            "customer_id": shown["customer_id"],
+            "items": [{"listing_id": listing.id, "quantity": 1, "unit_price": "1.00"}],
+        },
+        headers=admin_headers,
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == "Checkout in progress"
+    db.expire_all()
+    assert db.get_one(SalesOrder, order_id).total_amount == Decimal(
+        shown["total_amount"]
+    )
+
+
+def test_an_order_already_captured_is_read_and_recorded(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    """The capture went through but its answer was lost; PayPal says so now."""
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_error = PayPalError(
+        "already", status=422, issue="ORDER_ALREADY_CAPTURED"
+    )
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "paid"
+    assert pp.read_orders == ["PP-ORDER-1"]
+    payment = db.scalars(select(Payment)).one()
+    assert payment.status == PaymentStatus.captured
+    assert payment.capture_id == "CAP-1"
+
+
+def test_abandon_voids_the_payment_in_the_same_commit_as_the_cancel(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    monkeypatch: pytest.MonkeyPatch,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    from app.routers import payments
+
+    order_id = _start(client, customer_headers, listing)
+    seen: list[PaymentStatus] = []
+
+    def watching(session: Session, *args: object, **kwargs: object) -> SalesOrder:
+        # `change_status` commits: the void must already be in that commit.
+        seen.extend(
+            p.status for p in session.new | session.dirty if isinstance(p, Payment)
+        )
+        return change_status(session, *args, **kwargs)
+
+    monkeypatch.setattr(payments, "change_status", watching)
+    response = client.post(
+        f"/api/payments/checkout/{order_id}/abandon", headers=customer_headers
+    )
+    assert response.status_code == 204
+    assert seen == [PaymentStatus.voided]
+    assert _status(db, order_id) == "canceled"

@@ -902,6 +902,9 @@ class PaymentOut(BaseModel):
     disputes: list[PaymentDisputeOut]
     #: What may still be refunded; zero unless the payment was captured.
     refundable: Decimal
+    #: A `created` payment whose capture PayPal holds as PENDING: money PayPal
+    #: may still take, so the order must not be canceled.
+    pending: bool = False
 
 
 class AttentionClear(BaseModel):
@@ -957,6 +960,9 @@ class OrderOut(BaseModel):
     #: The order's payments with their refunds and disputes. Console only:
     #: empty in a shopper's view.
     payments: list[PaymentOut] = Field(default_factory=list)
+    #: PayPal holds the order's capture as PENDING: paid for, not yet cleared.
+    #: Shown to the buyer too; it says nothing they did not do.
+    payment_pending: bool = False
 
 
 class OrderRevisionLineIn(BaseModel):

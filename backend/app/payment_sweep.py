@@ -5,10 +5,13 @@
 
 A payment still `created` past `shop_payment_timeout` minutes under a
 `pending` order is looked up at PayPal. What PayPal already took is recorded
-(never lost to a cancel); what it never got is voided and the order canceled,
-returning the stock. No PayPal call is made while a row lock is held, the
-order row is always locked before the payment row, and each candidate has its
-own transaction: one failure is logged and the sweep goes on.
+(never lost to a cancel), even a capture PayPal has refunded since; for an
+order canceled meanwhile it is recorded and the order flagged, not marked
+paid. A capture PayPal holds as PENDING is noted once and left open. What
+PayPal never got is voided and the order canceled, returning the stock.
+No PayPal call is made while a row lock is held, the order row is always
+locked before the payment row, and each candidate has its own
+transaction: one failure is logged and the sweep goes on.
 """
 
 from __future__ import annotations
@@ -33,8 +36,11 @@ from .order_writes import change_status
 from .paypal import PayPalError
 from .store_checkout import (
     DECLINED_STATUSES,
+    MONEY_TAKEN_STATUSES,
     capture_status,
+    clear_pending_attention,
     lock_order_and_payment,
+    mark_capture_pending,
     note_payment,
     record_capture,
     status_code_of,
@@ -119,8 +125,10 @@ def _is_gone(error: PayPalError) -> bool:
 def _abandon(db: Session, candidate: _Candidate, *, declined: bool = False) -> bool:
     """Close the payment and cancel the order, if both are still open. Commits.
 
-    The payment is `voided`, or `denied` when the sweep's own capture was
-    declined. Locks order first, after PayPal has answered.
+    The payment is `voided`, or `denied` when the capture was declined; a
+    `PENDING_CAPTURE_ATTENTION` the order carried goes. Locks order first,
+    after PayPal has answered. The payment, its note and the cancel are
+    written before `change_status`, which commits them together, or none.
     """
     order, payment = lock_order_and_payment(
         db, candidate.order_id, candidate.payment_id
@@ -129,14 +137,6 @@ def _abandon(db: Session, candidate: _Candidate, *, declined: bool = False) -> b
         "pending"
     ):
         db.rollback()
-        return False
-    try:
-        change_status(db, candidate.order_id, "canceled", None, from_paypal=True)
-    except HTTPException as refusal:
-        db.rollback()
-        _log.warning(
-            "sweep: order %s not canceled: %s", candidate.order_id, refusal.detail
-        )
         return False
     if declined:
         # The buyer is gone and cannot pick another method: the decline stays
@@ -149,6 +149,15 @@ def _abandon(db: Session, candidate: _Candidate, *, declined: bool = False) -> b
     else:
         payment.status = PaymentStatus.voided
         note_payment(db, candidate.order_id, None, "Checkout abandoned")
+    clear_pending_attention(db, order)
+    try:
+        change_status(db, candidate.order_id, "canceled", None, from_paypal=True)
+    except HTTPException as refusal:
+        db.rollback()
+        _log.warning(
+            "sweep: order %s not canceled: %s", candidate.order_id, refusal.detail
+        )
+        return False
     db.commit()
     return True
 
@@ -201,8 +210,12 @@ def _sweep_one(db: Session, candidate: _Candidate, client: PayPalReader) -> str 
         outcome = capture_status(found)
         if outcome in DECLINED_STATUSES:
             return "canceled" if _abandon(db, candidate, declined=True) else None
-        if outcome != "COMPLETED":
+        if outcome not in MONEY_TAKEN_STATUSES:
+            if outcome == "PENDING":
+                mark_capture_pending(db, candidate.order_id, candidate.payment_id, None)
             return None
+        # Taken, even if refunded since: recorded, so it stops being polled,
+        # and PayPal's refund notification then applies to it.
         return _record(db, candidate, found)
     if state in _NEVER_APPROVED:
         return "canceled" if _abandon(db, candidate) else None

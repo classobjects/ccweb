@@ -6,9 +6,10 @@
 Five tables (`payment`, `payment_refund`, `payment_dispute`,
 `saved_payment_method`, `paypal_webhook_event`), `customer.paypal_customer_id`,
 `sales_order.attention`, and four more `sales_order_change_kind` values
-(`payment`, `refund`, `dispute`, `attention`). A downgrade drops the tables
-and columns but leaves the four enum values: PostgreSQL cannot remove a value
-from an enum.
+(`payment`, `refund`, `dispute`, `attention`). A downgrade deletes the
+history rows of those four kinds, so the code before this revision can read
+every order's history again, then drops the tables and columns; it leaves the
+four enum values, unused: PostgreSQL cannot remove a value from an enum.
 
 Revision ID: e3b7d1a9c5f2
 Revises: d9a4e6b1c8f3
@@ -92,6 +93,7 @@ def upgrade() -> None:
             server_default=_now(),
         ),
         sa.Column("captured_at", sa.DateTime(timezone=True)),
+        sa.Column("capture_pending_at", sa.DateTime(timezone=True)),
         sa.Column(
             "save_method",
             sa.Boolean(),
@@ -228,11 +230,16 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop the tables and columns.
+    """Delete the history rows of the four new kinds, then drop the tables and columns.
 
-    The four `sales_order_change_kind` values stay: PostgreSQL cannot remove a
-    value from an enum, and nothing reads them once the tables are gone.
+    The rows go first: the code before this revision maps
+    `sales_order_change.change` to an enum without those four values, and one
+    such row would make every read of that order's history fail. The four
+    `sales_order_change_kind` values themselves stay, unused: PostgreSQL
+    cannot remove a value from an enum.
     """
+    kinds = ", ".join(f"'{kind}'" for kind in _NEW_CHANGE_KINDS)
+    op.execute(f"DELETE FROM sales_order_change WHERE change IN ({kinds})")
     op.drop_table("paypal_webhook_event")
     op.drop_table("saved_payment_method")
     op.drop_table("payment_dispute")

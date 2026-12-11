@@ -1002,6 +1002,12 @@ class Payment(Base):
     captured_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    #: When PayPal first answered that it holds the capture as PENDING; null
+    #: when it never did. A `created` payment with this set is money PayPal
+    #: may still take, so its order must not be canceled by hand.
+    capture_pending_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     #: The buyer asked to keep this payment method for next time.
     save_method: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False

@@ -26,7 +26,7 @@ from app.models import (
 )
 from app.payment_sweep import SweepResult, sweep_once
 from app.paypal import PayPalError
-from app.store_checkout import _capture_of, capture_status
+from app.store_checkout import PENDING_CAPTURE_ATTENTION, _capture_of, capture_status
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -371,6 +371,119 @@ def test_the_sweep_records_money_when_a_later_capture_completed(
     db.refresh(payment)
     assert payment.status == PaymentStatus.captured
     assert payment.capture_id == "CAP-GOOD"
+
+
+def _payment_lines(db: Session, order_id: int) -> list[str | None]:
+    """The order's `payment` history texts, oldest first."""
+    return list(
+        db.scalars(
+            select(SalesOrderChange.to_value)
+            .where(
+                SalesOrderChange.sales_order_id == order_id,
+                SalesOrderChange.change == SalesOrderChangeKind.payment,
+            )
+            .order_by(SalesOrderChange.id)
+        ).all()
+    )
+
+
+def test_a_pending_capture_is_noted_once_and_left_open(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    found = _completed(payment.paypal_order_id)
+    found["purchase_units"][0]["payments"]["captures"] = [{"status": "PENDING"}]
+    pp.answers[payment.paypal_order_id] = found
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 0)
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 0)
+    assert _order_status(db, order_id) == "pending"
+    assert _payment_lines(db, order_id) == ["Capture pending at PayPal"]
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.created
+    assert payment.capture_pending_at is not None
+    assert db.get_one(SalesOrder, order_id).attention == PENDING_CAPTURE_ATTENTION
+    # Then PayPal clears it: recorded, and the note goes.
+    pp.answers[payment.paypal_order_id] = _completed(payment.paypal_order_id)
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 1)
+    assert _order_status(db, order_id) == "paid"
+    assert db.get_one(SalesOrder, order_id).attention is None
+
+
+def test_a_pending_capture_that_fails_clears_the_note(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    found = _completed(payment.paypal_order_id)
+    found["purchase_units"][0]["payments"]["captures"] = [{"status": "PENDING"}]
+    pp.answers[payment.paypal_order_id] = found
+    sweep_once(db, now=utcnow(), paypal=pp)
+    found = _completed(payment.paypal_order_id)
+    found["purchase_units"][0]["payments"]["captures"][0]["status"] = "DECLINED"
+    pp.answers[payment.paypal_order_id] = found
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(1, 0)
+    assert _order_status(db, order_id) == "canceled"
+    assert db.get_one(SalesOrder, order_id).attention is None
+
+
+@pytest.mark.parametrize("refunded", ["REFUNDED", "PARTIALLY_REFUNDED"])
+def test_a_capture_already_refunded_is_money_taken(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    refunded: str,
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    found = _completed(payment.paypal_order_id)
+    found["purchase_units"][0]["payments"]["captures"][0]["status"] = refunded
+    pp.answers[payment.paypal_order_id] = found
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 1)
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.captured
+    assert payment.capture_id == "CAP-X"
+    assert _order_status(db, order_id) == "paid"
+    # No longer polled.
+    pp.read.clear()
+    sweep_once(db, now=utcnow(), paypal=pp)
+    assert pp.read == []
+
+
+def test_the_sweep_voids_in_the_same_commit_as_the_cancel(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    monkeypatch: pytest.MonkeyPatch,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    from app.order_writes import change_status
+
+    order_id, _payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    seen: list[PaymentStatus] = []
+
+    def watching(session: Session, *args: object, **kwargs: object) -> SalesOrder:
+        # `change_status` commits: the void and its note must be in it.
+        seen.extend(p.status for p in session.dirty if isinstance(p, Payment))
+        seen.extend(
+            PaymentStatus.voided
+            for c in session.new
+            if isinstance(c, SalesOrderChange) and c.to_value == "Checkout abandoned"
+        )
+        return change_status(session, *args, **kwargs)
+
+    monkeypatch.setattr(payment_sweep, "change_status", watching)
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(1, 0)
+    assert seen == [PaymentStatus.voided, PaymentStatus.voided]
+    assert _order_status(db, order_id) == "canceled"
 
 
 def test_one_failure_does_not_stop_the_sweep(

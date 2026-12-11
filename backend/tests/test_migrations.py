@@ -790,6 +790,50 @@ def before_payments() -> Iterator[str]:
         admin.dispose()
 
 
+def _history_of_every_kind(engine: Engine) -> None:
+    """Write one order with a `status` history row and one of each new kind."""
+    with engine.begin() as conn:
+        ids = {
+            table: conn.execute(
+                text(
+                    f"INSERT INTO {table} (code, label, sort_order, is_active, "
+                    "source) VALUES ('t', 't', 0, true, 'manual') RETURNING id"
+                )
+            ).scalar_one()
+            for table in ("sales_venue_kind", "sales_order_status")
+        }
+        venue = conn.execute(
+            text(
+                "INSERT INTO sales_venue (code, name, sales_venue_kind_id, "
+                "created_at, updated_at) VALUES ('t', 't', :kind, now(), now()) "
+                "RETURNING id"
+            ),
+            {"kind": ids["sales_venue_kind"]},
+        ).scalar_one()
+        customer = conn.execute(
+            text(
+                "INSERT INTO customer (display_name, created_at, updated_at) "
+                "VALUES ('Buyer', now(), now()) RETURNING id"
+            )
+        ).scalar_one()
+        order = conn.execute(
+            text(
+                "INSERT INTO sales_order (customer_id, sales_order_status_id, "
+                "sales_venue_id, placed_at, created_at, updated_at) "
+                "VALUES (:c, :s, :v, now(), now(), now()) RETURNING id"
+            ),
+            {"c": customer, "s": ids["sales_order_status"], "v": venue},
+        ).scalar_one()
+        for kind in ("status", "payment", "refund", "dispute", "attention"):
+            conn.execute(
+                text(
+                    "INSERT INTO sales_order_change (sales_order_id, changed_at, "
+                    "change, to_value) VALUES (:o, now(), :k, 'x')"
+                ),
+                {"o": order, "k": kind},
+            )
+
+
 def test_payments_downgrade_round_trips(before_payments: str) -> None:
     """A downgrade removes the tables and columns; the upgrade can be redone."""
     config = _config(before_payments)
@@ -803,6 +847,7 @@ def test_payments_downgrade_round_trips(before_payments: str) -> None:
             column["name"]: column for column in inspector.get_columns("payment")
         }
         assert payment_columns["display_hint"]["nullable"] is True
+        assert payment_columns["capture_pending_at"]["nullable"] is True
         for counter in ("capture_attempts", "refund_attempts"):
             assert payment_columns[counter]["nullable"] is False
             assert payment_columns[counter]["default"] == "0"
@@ -812,6 +857,7 @@ def test_payments_downgrade_round_trips(before_payments: str) -> None:
         assert "attention" in {
             column["name"] for column in inspector.get_columns("sales_order")
         }
+        _history_of_every_kind(engine)
     finally:
         engine.dispose()
 
@@ -821,6 +867,12 @@ def test_payments_downgrade_round_trips(before_payments: str) -> None:
     try:
         inspector = inspect(engine)
         assert not PAYMENT_TABLES & set(inspector.get_table_names())
+        # Only the release-1 kinds are left, so release-1 code reads them all.
+        with engine.connect() as conn:
+            left = conn.execute(
+                text("SELECT change::text FROM sales_order_change ORDER BY id")
+            ).scalars()
+            assert list(left) == ["status"]
         assert "paypal_customer_id" not in {
             column["name"] for column in inspector.get_columns("customer")
         }

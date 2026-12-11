@@ -26,10 +26,12 @@ from ..paypal import PayPalError, VaultRequest
 from ..schemas import CheckoutOut, CheckoutPayIn, OrderOut
 from ..store_checkout import (
     DECLINED_STATUSES,
+    MONEY_TAKEN_STATUSES,
     CheckoutIncomplete,
     capture_status,
     incomplete_response,
     lock_order_and_payment,
+    mark_capture_pending,
     note_payment,
     place_checkout_order,
     record_capture,
@@ -189,8 +191,11 @@ def capture_checkout(
 
     The order and payment rows are locked and judged first, and the locks are
     released before PayPal is asked. Captured twice, the second call returns
-    the order as it is. A capture PayPal reports as pending is a
-    202: nothing is recorded yet.
+    the order as it is; PayPal answering `ORDER_ALREADY_CAPTURED` (a first
+    answer lost) is read back and recorded. A capture PayPal holds as
+    PENDING is a 202: the payment stays open, and the first such answer
+    writes a history line and flags the order (`mark_capture_pending`), so
+    it is neither canceled by hand nor lost on reload.
     """
     order = _own_order(db, order_id, user)
     payment = _latest_payment(db, order_id)
@@ -226,7 +231,7 @@ def capture_checkout(
     request_id = f"capture-{payment_id}-{payment.capture_attempts}"
     db.rollback()
     try:
-        result = paypal.client().capture_order(paypal_order_id, request_id=request_id)
+        result = _capture_or_read(paypal_order_id, request_id)
     except PayPalError as error:
         if error.issue == "INSTRUMENT_DECLINED":
             # A new try must not carry the id PayPal stored this decline under.
@@ -239,7 +244,10 @@ def capture_checkout(
     if outcome in DECLINED_STATUSES:
         _close_attempt(db, order_id, payment_id, user, declined=True, result=result)
         return _declined("PAYMENT_DENIED")
-    if outcome != "COMPLETED":
+    if outcome not in MONEY_TAKEN_STATUSES:
+        # PayPal holds it: written down once, so nobody cancels a paid order.
+        if outcome == "PENDING":
+            mark_capture_pending(db, order_id, payment_id, user)
         response.status_code = status.HTTP_202_ACCEPTED
         return order_out(db, order_id, for_admin=for_admin)
     try:
@@ -251,6 +259,21 @@ def capture_checkout(
     return order_out(db, order_id, for_admin=for_admin)
 
 
+def _capture_or_read(paypal_order_id: str, request_id: str) -> dict[str, Any]:
+    """Capture the PayPal order; one PayPal says is captured already is read.
+
+    `ORDER_ALREADY_CAPTURED` answers a capture whose first answer was lost:
+    the money was taken, and the order as PayPal holds it says so.
+    """
+    client = paypal.client()
+    try:
+        return client.capture_order(paypal_order_id, request_id=request_id)
+    except PayPalError as error:
+        if error.issue != "ORDER_ALREADY_CAPTURED":
+            raise
+    return client.get_order(paypal_order_id)
+
+
 @router.post(
     "/checkout/{order_id}/abandon",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -259,8 +282,10 @@ def capture_checkout(
 def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
     """Cancel the buyer's own unpaid order now, returning its stock.
 
-    Only a `pending` order whose payments have none captured: anything else
-    is left exactly as it is, and the answer is the same 204.
+    Only a `pending` order whose payments have none captured and none held
+    as PENDING at PayPal: anything else is left exactly as it is, and the
+    answer is the same 204. The payments are voided before the cancel, so
+    `change_status` commits both together.
     """
     _own_order(db, order_id, user)
     # Locked, then judged: a capture that lands between the read and the
@@ -284,9 +309,12 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
         status_code_of(db, order) != "pending"
         or not open_payments
         or any(p.status == PaymentStatus.captured for p in payments)
+        or any(p.capture_pending_at is not None for p in open_payments)
     ):
         db.rollback()
         return
+    for payment in open_payments:
+        payment.status = PaymentStatus.voided
     try:
         change_status(db, order_id, "canceled", user, from_paypal=True)
     except HTTPException as refusal:
@@ -294,8 +322,6 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
         db.rollback()
         _log.warning("Abandon of order %s refused: %s", order_id, refusal.detail)
         return
-    for payment in open_payments:
-        payment.status = PaymentStatus.voided
     db.commit()
 
 

@@ -21,8 +21,11 @@ from app.models import (
     SalesOrder,
     SalesOrderChange,
     SalesOrderChangeKind,
+    User,
 )
+from app.order_writes import change_status
 from app.paypal import PayPalError
+from app.store_checkout import LATE_CAPTURE_ATTENTION
 from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import select
@@ -546,7 +549,7 @@ def test_an_answer_already_recorded_says_nothing_new_was_refunded(
 
     assert retry.status_code == 200, retry.text
     assert retry.json()["refund_note"] == (
-        "PayPal returned an earlier refund of 40.00; nothing new was refunded."
+        "Already recorded from PayPal's notification: 40.00; nothing new was refunded."
     )
     assert [r.amount for r in refunds_of(db, payment.id)] == [Decimal("40.00")]
     db.expire_all()
@@ -637,6 +640,66 @@ def test_a_refused_refund_moves_the_request_id_on(
     assert [r.paypal_refund_id for r in refunds_of(db, payment.id)] == ["RF-2"]
 
 
+def late_captured_order(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    headers: dict[str, str],
+    listing: Listing,
+    admin: User,
+) -> tuple[int, Payment]:
+    """An order canceled while PayPal took the money: captured and flagged."""
+    order_id = _start(client, headers, listing)
+
+    def cancel() -> None:
+        change_status(db, order_id, "canceled", admin)
+        db.commit()
+
+    pp.during_capture = cancel
+    assert _capture(client, headers, order_id).status_code == 409
+    pp.during_capture = None
+    db.expire_all()
+    payment = db.scalars(
+        select(Payment).where(Payment.sales_order_id == order_id)
+    ).one()
+    assert db.get_one(SalesOrder, order_id).attention == LATE_CAPTURE_ATTENTION
+    return order_id, payment
+
+
+def test_refunding_a_late_capture_keeps_it_canceled_and_clears_the_flag(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    admin_user: User,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = late_captured_order(
+        client, db, pp, customer_headers, listing, admin_user
+    )
+    left = stock(db, listing)
+
+    part = refund(client, admin_headers, order_id, "10.00")
+
+    assert part.status_code == 200, part.text
+    assert part.json()["status"] == "canceled"
+    assert part.json()["attention"] == LATE_CAPTURE_ATTENTION
+
+    rest = refund(client, admin_headers, order_id)
+
+    assert rest.status_code == 200, rest.text
+    assert rest.json()["status"] == "canceled"
+    assert rest.json()["attention"] is None
+    assert rest.json()["refund_note"] is None
+    assert sum(r.amount for r in refunds_of(db, payment.id)) == payment.amount
+    assert history(db, order_id, SalesOrderChangeKind.refund) == [
+        "10.00",
+        f"{payment.amount - Decimal('10.00'):.2f}",
+    ]
+    assert stock(db, listing) == left
+
+
 def refund_event(
     refund_id: str,
     amount: Decimal,
@@ -698,7 +761,7 @@ def test_our_own_refund_reported_before_paypal_answers_is_recorded_once(
     assert response.json()["status"] == "refunded"
     # Recorded once, by the webhook: the console's answer adds nothing.
     assert response.json()["refund_note"] == (
-        f"PayPal returned an earlier refund of {payment.amount:.2f}; "
+        f"Already recorded from PayPal's notification: {payment.amount:.2f}; "
         "nothing new was refunded."
     )
     rows = refunds_of(db, payment.id)

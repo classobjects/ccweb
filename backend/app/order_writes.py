@@ -1047,7 +1047,9 @@ def revise_order(
     because the settings did.
 
     An order that records a sale made on another platform takes no stock:
-    adding or growing a line on it is refused, 409.
+    adding or growing a line on it is refused, 409. So is any revision of an
+    order with a PayPal payment still `created`, "Checkout in progress":
+    PayPal holds the total the buyer approved.
 
     A line added here that buys a lot listing outright ends it as sold, the
     same as a checkout does (`_settle_sold_lots`). A line **removed** whose
@@ -1095,6 +1097,18 @@ def revise_order(
             f"Order #{order_id} was changed by someone else (you have version "
             f"{version}, current is {order.version}). Reload and reapply your changes.",
         )
+    # PayPal was asked for the total as it stood at checkout; a new total now
+    # would be charged the old one.
+    in_checkout = db.scalar(
+        select(Payment.id)
+        .where(
+            Payment.sales_order_id == order_id,
+            Payment.status == PaymentStatus.created,
+        )
+        .limit(1)
+    )
+    if in_checkout is not None:
+        _refuse(db, status.HTTP_409_CONFLICT, "Checkout in progress")
 
     current = {item.listing_id: item for item in order.items}
     desired = {line.listing_id: line for line in lines}
@@ -1499,8 +1513,10 @@ def change_status(
 
     An order with a captured payment is moved to `paid` or `refunded` only
     by PayPal's own flows (`from_paypal`), and canceled only once it is
-    refunded in full. `keep_stock` makes a move that would return stock
-    return none: a refund made on PayPal's site. That move flags the order
+    refunded in full. One whose capture PayPal holds as PENDING
+    (`pending_capture_order_ids`) is not canceled by hand at all, 409.
+    `keep_stock` makes a move that would return stock return none: a
+    refund made on PayPal's site. That move flags the order
     `STOCK_KEPT_ATTENTION`, with its history row, and the order may then
     be moved on: shipped, or canceled, which returns the stock then.
 
@@ -1548,6 +1564,13 @@ def change_status(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Paid through PayPal: refund it instead",
+            )
+        # PayPal may still take money it holds as PENDING: a cancel now
+        # would put goods back on sale that the buyer has paid for.
+        if new_status == "canceled" and pending_capture_order_ids(db, [order_id]):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Payment pending at PayPal; wait for it to clear or fail",
             )
 
     # Canceling or refunding an order that has not shipped returns its stock
@@ -1656,6 +1679,24 @@ def _captured_payments(db: Session, order_id: int) -> list[Payment]:
                 Payment.status == PaymentStatus.captured,
             )
         ).all()
+    )
+
+
+def pending_capture_order_ids(db: Session, order_ids: Sequence[int]) -> set[int]:
+    """Which of these orders have a capture PayPal holds as PENDING.
+
+    That is a payment still `created` whose `capture_pending_at` is set.
+    """
+    if not order_ids:
+        return set()
+    return set(
+        db.scalars(
+            select(Payment.sales_order_id).where(
+                Payment.sales_order_id.in_(list(order_ids)),
+                Payment.status == PaymentStatus.created,
+                Payment.capture_pending_at.is_not(None),
+            )
+        )
     )
 
 

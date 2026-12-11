@@ -16,15 +16,18 @@ from app import paypal, paypal_events, throttle
 from app.config import settings
 from app.main import app
 from app.models import (
+    Customer,
     Listing,
     OutboundMail,
     Payment,
     PaymentDispute,
+    PaymentMethodKind,
     PaymentRefundSource,
     PaymentStatus,
     PaypalWebhookEvent,
     SalesOrder,
     SalesOrderChangeKind,
+    SavedPaymentMethod,
 )
 from app.paypal import PayPalClient
 from app.store_checkout import LATE_CAPTURE_ATTENTION
@@ -94,16 +97,26 @@ def order(db: Session, order_id: int) -> SalesOrder:
 
 
 def capture_event(
-    paypal_order_id: str, capture_id: str, kind: str = "COMPLETED"
+    paypal_order_id: str,
+    capture_id: str,
+    kind: str = "COMPLETED",
+    value: Decimal | None = None,
 ) -> dict[str, Any]:
-    """A `PAYMENT.CAPTURE.<kind>` event for a capture of a PayPal order."""
+    """A `PAYMENT.CAPTURE.<kind>` event for a capture of a PayPal order.
+
+    `value` is what PayPal took; give the order's total for a capture that
+    matches it.
+    """
     return {
         "id": f"WH-{kind}-{capture_id}",
         "event_type": f"PAYMENT.CAPTURE.{kind}",
         "resource": {
             "id": capture_id,
             "status": kind,
-            "amount": {"currency_code": "USD", "value": "189.00"},
+            "amount": {
+                "currency_code": "USD",
+                "value": f"{value or Decimal('189.00'):.2f}",
+            },
             "supplementary_data": {"related_ids": {"order_id": paypal_order_id}},
         },
     }
@@ -429,8 +442,9 @@ def test_a_capture_for_a_canceled_order_is_recorded_and_flagged(
         f"/api/payments/checkout/{order_id}/abandon", headers=customer_headers
     )
     assert abandoned.status_code == 204
+    total = order(db, order_id).total_amount
 
-    response = post(client, capture_event("PP-ORDER-1", "CAP-LATE"))
+    response = post(client, capture_event("PP-ORDER-1", "CAP-LATE", value=total))
 
     assert response.status_code == 200, response.text
     assert _status(db, order_id) == "canceled"
@@ -440,17 +454,18 @@ def test_a_capture_for_a_canceled_order_is_recorded_and_flagged(
     assert len(events(db)) == 1
 
 
-def test_a_refund_the_order_cannot_take_is_still_recorded(
+def test_refunding_a_late_capture_on_paypal_keeps_it_canceled(
     client: TestClient,
     db: Session,
     pp: RefundPayPal,
     listing: Listing,
     customer_headers: dict[str, str],
 ) -> None:
-    """Paid after it was canceled, then refunded on PayPal: money first."""
+    """Paid after it was canceled, then refunded in full on PayPal."""
     order_id = _start(client, customer_headers, listing)
     client.post(f"/api/payments/checkout/{order_id}/abandon", headers=customer_headers)
-    post(client, capture_event("PP-ORDER-1", "CAP-LATE"))
+    total = order(db, order_id).total_amount
+    post(client, capture_event("PP-ORDER-1", "CAP-LATE", value=total))
     payment = db.scalars(select(Payment)).one()
     left = stock(db, listing)
 
@@ -459,11 +474,59 @@ def test_a_refund_the_order_cannot_take_is_still_recorded(
     assert response.status_code == 200, response.text
     assert [r.paypal_refund_id for r in refunds_of(db, payment.id)] == ["RF-SITE"]
     assert _status(db, order_id) == "canceled"
-    attention = order(db, order_id).attention
-    assert attention is not None
-    assert attention.startswith("Refunded in full on PayPal")
+    assert order(db, order_id).attention is None
+    assert history(db, order_id, SalesOrderChangeKind.refund) == [f"{total:.2f}"]
     assert stock(db, listing) == left
     assert len(events(db)) == 2
+
+
+def test_a_vault_save_that_collides_still_records_the_capture(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    monkeypatch: pytest.MonkeyPatch,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    """Another request saved the same token first: the money still counts."""
+    from app import store_checkout
+
+    order_id = _start(client, customer_headers, listing)
+    payment = db.scalars(select(Payment)).one()
+    payment.save_method = True
+    customer = db.get_one(Customer, order(db, order_id).customer_id)
+    db.add(
+        SavedPaymentMethod(
+            customer_id=customer.id,
+            paypal_token_id="TOKEN-DUP",
+            kind=PaymentMethodKind.card,
+            display_hint="Visa ending 4242",
+        )
+    )
+    db.commit()
+
+    def collide(session: Session, buyer: Customer, *_rest: object) -> None:
+        session.add(
+            SavedPaymentMethod(
+                customer_id=buyer.id,
+                paypal_token_id="TOKEN-DUP",
+                kind=PaymentMethodKind.card,
+                display_hint="Visa ending 4242",
+            )
+        )
+
+    monkeypatch.setattr(store_checkout, "_keep_vaulted_method", collide)
+    total = order(db, order_id).total_amount
+
+    response = post(client, capture_event("PP-ORDER-1", "CAP-HOOK", value=total))
+
+    assert response.status_code == 200, response.text
+    assert _status(db, order_id) == "paid"
+    payment = db.scalars(select(Payment)).one()
+    assert payment.status == PaymentStatus.captured
+    assert payment.capture_id == "CAP-HOOK"
+    assert len(history(db, order_id, SalesOrderChangeKind.payment)) == 1
+    assert len(db.scalars(select(SavedPaymentMethod)).all()) == 1
 
 
 def test_a_denied_capture_flags_the_order(

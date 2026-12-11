@@ -18,7 +18,7 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import paypal
@@ -48,6 +48,7 @@ from ..order_writes import (
     money,
     paid_with_by_order,
     payment_adjustment_due,
+    pending_capture_order_ids,
     refuse_unplaceable_in_shop,
     revise_order,
     totals_for,
@@ -55,7 +56,6 @@ from ..order_writes import (
 from ..paypal import PayPalError
 from ..paypal_events import (
     count_refund_attempt,
-    paypal_amount,
     record_refund,
     refund_differs,
     refund_request_id,
@@ -79,6 +79,7 @@ from ..store_checkout import (
     CheckoutIncomplete,
     incomplete_response,
     lock_order_and_payment,
+    paypal_amount,
     place_checkout_order,
 )
 from ._paging import DEFAULT_LIMIT, TOTAL_HEADER, Limit, Offset, page
@@ -115,7 +116,7 @@ def _definite_refusal(error: PayPalError) -> bool:
 def _earlier_refund(amount: Decimal) -> str:
     """The note for a refund PayPal answered with that was already recorded."""
     return (
-        f"PayPal returned an earlier refund of {money(amount)}; "
+        f"Already recorded from PayPal's notification: {money(amount)}; "
         "nothing new was refunded."
     )
 
@@ -188,6 +189,7 @@ def _order_out(
     address: Address | None = None,
     paid_with: str | None = None,
     payments: list[PaymentOut] | None = None,
+    payment_pending: bool = False,
 ) -> OrderOut:
     """Build the API view of one order.
 
@@ -202,6 +204,7 @@ def _order_out(
     has none, read by the caller (`paid_with_by_order`, once for a page).
     `attention` and `payments` (`payments_by_order`) are admin-only too: a
     shopper's view carries no note and no payment block.
+    `payment_pending` (`pending_capture_order_ids`) is for everyone.
     """
     placed_by_email: str | None = None
     if for_admin and order.placed_by:
@@ -241,16 +244,18 @@ def _order_out(
         paid_with=paid_with,
         attention=order.attention if for_admin else None,
         payments=payments if for_admin and payments else [],
+        payment_pending=payment_pending,
     )
 
 
 def payments_by_order(
     db: Session, order_ids: Sequence[int]
 ) -> dict[int, list[PaymentOut]]:
-    """Each order's captured or denied payments with refunds and disputes.
+    """Each order's captured, denied or pending payments with refunds and disputes.
 
     One query for the page. A payment only made out, or voided, never
-    reached the buyer's money and is left out.
+    reached the buyer's money and is left out; one made out whose capture
+    PayPal holds as PENDING (`capture_pending_at`) is in, `pending`.
     """
     if not order_ids:
         return {}
@@ -258,7 +263,13 @@ def payments_by_order(
         select(Payment)
         .where(
             Payment.sales_order_id.in_(list(order_ids)),
-            Payment.status.in_([PaymentStatus.captured, PaymentStatus.denied]),
+            or_(
+                Payment.status.in_([PaymentStatus.captured, PaymentStatus.denied]),
+                and_(
+                    Payment.status == PaymentStatus.created,
+                    Payment.capture_pending_at.is_not(None),
+                ),
+            ),
         )
         .options(selectinload(Payment.refunds), selectinload(Payment.disputes))
         .order_by(Payment.id)
@@ -290,6 +301,7 @@ def payments_by_order(
                     for d in payment.disputes
                 ],
                 refundable=payment.refundable,
+                pending=payment.status == PaymentStatus.created,
             )
         )
     return found
@@ -360,6 +372,7 @@ def order_out(db: Session, order_id: int, *, for_admin: bool) -> OrderOut:
         address=_shipped_to(order, _addresses(db, [order])),
         paid_with=paid_with_by_order(db, [order.id]).get(order.id),
         payments=payments_by_order(db, [order.id]).get(order.id) if for_admin else None,
+        payment_pending=bool(pending_capture_order_ids(db, [order.id])),
     )
 
 
@@ -508,6 +521,7 @@ def list_orders(
     addresses = _addresses(db, orders)
     paid_with = paid_with_by_order(db, [o.id for o in orders])
     payments = payments_by_order(db, [o.id for o in orders]) if is_admin else {}
+    pending = pending_capture_order_ids(db, [o.id for o in orders])
     return [
         _order_out(
             db,
@@ -518,6 +532,7 @@ def list_orders(
             address=_shipped_to(order, addresses),
             paid_with=paid_with.get(order.id),
             payments=payments.get(order.id),
+            payment_pending=order.id in pending,
         )
         for order in orders
     ]
@@ -557,6 +572,7 @@ def get_order(order_id: int, db: DbSession, user: CurrentUser) -> OrderOut:
             if user.role is UserRole.manager
             else None
         ),
+        payment_pending=bool(pending_capture_order_ids(db, [order.id])),
     )
 
 
@@ -751,10 +767,12 @@ def refund_order(
     (`paypal_events.record_refund`), with a note when that is not the
     amount asked; the answer carries both. A refund leaving nothing to
     refund marks the order `refunded`, returning an unshipped order's
-    stock. A refund already recorded -- by PayPal's webhook, or by another
-    console that sent the same id -- adds nothing, and the answer's note
-    says so. A refund PayPal refuses for certain (`FAILED`, `CANCELLED`, a
-    definite 4xx) is a 502 with nothing recorded.
+    stock; a canceled order (paid on PayPal after its cancel) stays
+    canceled, its late-capture note cleared. A refund already
+    recorded -- by PayPal's webhook, or by another console that sent
+    the same id -- adds nothing, and the answer's note says so. A refund
+    PayPal refuses for certain (`FAILED`, `CANCELLED`, a definite 4xx) is
+    a 502 with nothing recorded.
     """
     found_or_404(db.get(SalesOrder, order_id), _ORDER_NOT_FOUND)
     payment_id, capture_id, asked, attempt = _refundable_payment(
