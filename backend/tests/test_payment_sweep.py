@@ -414,6 +414,28 @@ def test_a_pending_capture_is_noted_once_and_left_open(
     assert db.get_one(SalesOrder, order_id).attention is None
 
 
+def test_a_pending_capture_is_not_canceled_on_a_paypal_404(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    found = _completed(payment.paypal_order_id)
+    found["purchase_units"][0]["payments"]["captures"] = [{"status": "PENDING"}]
+    pp.answers[payment.paypal_order_id] = found
+    sweep_once(db, now=utcnow(), paypal=pp)
+    pp.answers[payment.paypal_order_id] = PayPalError(
+        "gone", status=404, issue="RESOURCE_NOT_FOUND"
+    )
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 0)
+    assert _order_status(db, order_id) == "pending"
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.created
+    assert db.get_one(SalesOrder, order_id).attention == PENDING_CAPTURE_ATTENTION
+
+
 def test_a_pending_capture_that_fails_clears_the_note(
     client: TestClient,
     db: Session,

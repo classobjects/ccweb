@@ -29,6 +29,7 @@ from ..store_checkout import (
     MONEY_TAKEN_STATUSES,
     CheckoutIncomplete,
     capture_status,
+    clear_pending_attention,
     incomplete_response,
     lock_order_and_payment,
     mark_capture_pending,
@@ -165,12 +166,14 @@ def _close_attempt(
 
     `declined` False: PayPal refused the method; the payment stays open and
     the next try gets a new request id. True: the capture itself was declined
-    or failed, and the payment is denied.
+    or failed, and the payment is denied; a `PENDING_CAPTURE_ATTENTION` it
+    left goes, so the buyer may abandon the order.
     """
-    _order, payment = lock_order_and_payment(db, order_id, payment_id)
+    order, payment = lock_order_and_payment(db, order_id, payment_id)
     if payment.status == PaymentStatus.created:
         if declined:
             payment.status = PaymentStatus.denied
+            clear_pending_attention(db, order)
             source = (result or {}).get("payment_source") or {}
             _kind, hint = paypal.display_hint(source) if source else ("", "")
             text = (
@@ -309,7 +312,10 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
         status_code_of(db, order) != "pending"
         or not open_payments
         or any(p.status == PaymentStatus.captured for p in payments)
-        or any(p.capture_pending_at is not None for p in open_payments)
+        or any(
+            p.status == PaymentStatus.created and p.capture_pending_at is not None
+            for p in open_payments
+        )
     ):
         db.rollback()
         return
@@ -357,7 +363,9 @@ def paypal_webhook(
     200, even when the order refused what it said: what could be recorded
     was, the order is flagged, and PayPal must not resend it for ever. A
     failure that is not such a refusal is a 500 with nothing stored, so
-    PayPal resends it.
+    PayPal resends it. An event that arrived before the one it follows
+    (`paypal_events.RetryLater`, a refund before its capture) is a 503 with
+    nothing stored, for PayPal to resend once the first is recorded.
     """
     limit = throttle.WEBHOOK_FAILURES_BY_ADDRESS
     address = throttle.caller_address(request)
@@ -390,6 +398,13 @@ def paypal_webhook(
     limit.give_back(stamp, address)
     try:
         paypal_events.receive(db, event)
+    except paypal_events.RetryLater as early:
+        db.rollback()
+        _log.info("PayPal event held for a resend: %s", early)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Not ready for this event; send it again",
+        ) from None
     except Exception:
         db.rollback()
         raise

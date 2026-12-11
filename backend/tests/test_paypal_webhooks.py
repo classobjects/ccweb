@@ -30,13 +30,13 @@ from app.models import (
     SavedPaymentMethod,
 )
 from app.paypal import PayPalClient
-from app.store_checkout import LATE_CAPTURE_ATTENTION
+from app.store_checkout import LATE_CAPTURE_ATTENTION, PENDING_CAPTURE_ATTENTION
 from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tests.test_checkout_payments import _start, _status
+from tests.test_checkout_payments import _capture, _start, _status
 from tests.test_refunds import (
     RefundPayPal,
     history,
@@ -527,6 +527,58 @@ def test_a_vault_save_that_collides_still_records_the_capture(
     assert payment.capture_id == "CAP-HOOK"
     assert len(history(db, order_id, SalesOrderChangeKind.payment)) == 1
     assert len(db.scalars(select(SavedPaymentMethod)).all()) == 1
+
+
+def test_a_denial_replaces_the_pending_note(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_status = "PENDING"
+    assert _capture(client, customer_headers, order_id).status_code == 202
+    assert order(db, order_id).attention == PENDING_CAPTURE_ATTENTION
+
+    response = post(client, capture_event("PP-ORDER-1", "CAP-NO", "DENIED"))
+
+    assert response.status_code == 200, response.text
+    assert order(db, order_id).attention == "PayPal denied the payment"
+    assert _status(db, order_id) == "pending"
+
+
+def test_a_refund_before_its_capture_is_sent_again_later(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    """PayPal's refund notification overtook its capture notification."""
+    order_id = _start(client, customer_headers, listing)
+    total = order(db, order_id).total_amount
+    early = refund_event("RF-EARLY", total, "CAP-HOOK")
+    early["resource"]["supplementary_data"] = {
+        "related_ids": {"order_id": "PP-ORDER-1"}
+    }
+
+    refused = post(client, early)
+
+    assert refused.status_code == 503, refused.text
+    assert events(db) == []
+    assert _status(db, order_id) == "pending"
+    payment = db.scalars(select(Payment)).one()
+    assert refunds_of(db, payment.id) == []
+
+    captured = post(client, capture_event("PP-ORDER-1", "CAP-HOOK", value=total))
+    assert captured.status_code == 200, captured.text
+    again = post(client, early)
+
+    assert again.status_code == 200, again.text
+    assert [r.paypal_refund_id for r in refunds_of(db, payment.id)] == ["RF-EARLY"]
+    assert _status(db, order_id) == "refunded"
+    assert len(events(db)) == 2
 
 
 def test_a_denied_capture_flags_the_order(

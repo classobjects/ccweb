@@ -474,6 +474,30 @@ def test_a_completed_capture_clears_the_pending_attention(
     assert db.get_one(SalesOrder, order_id).attention is None
 
 
+def test_a_pending_capture_declined_later_can_be_abandoned(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    before = listing.quantity_available
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_status = "PENDING"
+    assert _capture(client, customer_headers, order_id).status_code == 202
+    pp.capture_status = "DECLINED"
+    assert _capture(client, customer_headers, order_id).status_code == 422
+    db.expire_all()
+    assert db.get_one(SalesOrder, order_id).attention is None
+    abandoned = client.post(
+        f"/api/payments/checkout/{order_id}/abandon", headers=customer_headers
+    )
+    assert abandoned.status_code == 204
+    assert _status(db, order_id) == "canceled"
+    db.refresh(listing)
+    assert listing.quantity_available == before
+
+
 def test_save_during_purchase_keeps_the_token(
     client: TestClient,
     db: Session,

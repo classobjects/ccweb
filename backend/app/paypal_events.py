@@ -83,6 +83,14 @@ _CAPTURE_PATH = "/v2/payments/captures/"
 Handler = Callable[[Session, Mapping[str, Any]], None]
 
 
+class RetryLater(Exception):
+    """The event came before the one it depends on; nothing is stored.
+
+    `receive` lets it through with nothing stored, and the webhook answers
+    503, so PayPal sends the event again later.
+    """
+
+
 def _text(value: object) -> str | None:
     """A non-empty string, or None for anything else."""
     return value if isinstance(value, str) and value else None
@@ -461,7 +469,11 @@ def _refunded_capture(resource: Mapping[str, Any]) -> str | None:
 
 
 def _capture_refunded(db: Session, resource: Mapping[str, Any]) -> None:
-    """A refund PayPal made: recorded unless already stored (`record_refund`)."""
+    """A refund PayPal made: recorded unless already stored (`record_refund`).
+
+    Raises `RetryLater` for a payment not yet captured here, and ignores one
+    for a payment denied or voided.
+    """
     refund_id = _short_id(resource.get("id"))
     amount = paypal_amount(resource)
     if refund_id is None or amount is None:
@@ -472,6 +484,18 @@ def _capture_refunded(db: Session, resource: Mapping[str, Any]) -> None:
     )
     if payment is None:
         _log.warning("PayPal refund %s names no payment here", refund_id)
+        return
+    if payment.status == PaymentStatus.created:
+        # The refund overtook its capture's notification: recorded only once
+        # the capture is, so PayPal is asked to send it again.
+        raise RetryLater(f"refund {refund_id} before its capture is recorded")
+    if payment.status != PaymentStatus.captured:
+        _log.warning(
+            "PayPal refund %s names payment %s, which is %s; ignored",
+            refund_id,
+            payment.id,
+            payment.status,
+        )
         return
     custom_id = _text(resource.get("custom_id"))
     ours = custom_id is not None and custom_id.startswith(
@@ -626,7 +650,8 @@ def receive(db: Session, event: Mapping[str, Any]) -> bool:
     A handler refused by the order (an HTTPException) has already rolled
     back and recorded what it could; the event is stored again and the
     answer is the same, so PayPal does not send it for ever. Any other
-    failure propagates with nothing stored, so PayPal delivers it again.
+    failure, `RetryLater` among them, propagates with nothing stored, so
+    PayPal delivers it again.
     """
     event_id = _short_id(event.get("id"))
     if event_id is None:

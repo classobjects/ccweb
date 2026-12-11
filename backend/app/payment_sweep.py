@@ -87,6 +87,8 @@ class _Candidate:
     payment_id: int
     paypal_order_id: str
     request_id: str
+    #: PayPal has answered that it holds the capture as PENDING.
+    capture_pending: bool = False
 
 
 def _stale_candidates(db: Session, now: datetime) -> list[_Candidate]:
@@ -109,6 +111,7 @@ def _stale_candidates(db: Session, now: datetime) -> list[_Candidate]:
             p.id,
             p.paypal_order_id,
             f"capture-{p.id}-{p.capture_attempts}",
+            p.capture_pending_at is not None,
         )
         for p in rows
     ]
@@ -187,6 +190,16 @@ def _sweep_one(db: Session, candidate: _Candidate, client: PayPalReader) -> str 
                 "sweep: PayPal order %s unreadable (%s); will retry",
                 candidate.paypal_order_id,
                 error,
+            )
+            return None
+        if candidate.capture_pending:
+            # PayPal said it holds money for this order: a 404 now is not
+            # proof it never will, so the order is left for the owner.
+            _log.warning(
+                "sweep: PayPal order %s not found, but its capture was "
+                "pending; order %s left as it is",
+                candidate.paypal_order_id,
+                candidate.order_id,
             )
             return None
         return "canceled" if _abandon(db, candidate) else None

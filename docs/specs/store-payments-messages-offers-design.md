@@ -282,6 +282,8 @@ Known limits, each documented for the owner in
 - A refund PayPal reports `PENDING` that later fails is not revisited.
 - `PAYMENT.CAPTURE.REVERSED` is not handled yet (stored and ignored): a
   follow-up.
+- `PAYMENT.CAPTURE.PENDING` is not subscribed yet: a follow-up. A pending
+  capture is known only from the capture route or the sweep.
 - A console refund that PayPal's notification records first shows no admin
   name.
 - A capture recorded from a notification shows its method as PayPal, with no

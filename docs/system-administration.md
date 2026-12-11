@@ -1598,8 +1598,13 @@ shows no PayPal buttons.
   order's Payment lists the payment as *Pending at PayPal*, and the
   buyer's order says *Payment pending*. Such an order cannot be canceled
   by hand ("Payment pending at PayPal; wait for it to clear or fail") or
-  abandoned by the buyer. The capture route and the sweep keep asking;
-  when PayPal completes or refuses the capture, the note goes.
+  abandoned by the buyer, and the sweep leaves it even if PayPal later
+  says it has no such order. The capture route and the sweep keep
+  asking. When the capture completes, the note goes and the order is
+  paid. When the buyer's retry or the sweep finds it declined, the note
+  goes: the buyer may then abandon the order, and the sweep cancels it.
+  When a notification reports it denied, the note becomes "PayPal
+  denied the payment" and the order stays `pending` for the owner.
 - **What PayPal took** is compared with the order's total. A difference
   is recorded, never refused: the payment carries what PayPal took and
   the order is flagged "PayPal took ...; the order total is ...", after
@@ -1619,9 +1624,12 @@ shows no PayPal buttons.
   before anything is read, and each is handled once. They record a capture
   the buyer's browser never reported, a denied capture, a refund, and a
   dispute. A denied capture leaves the order `pending` and flagged
-  "PayPal denied the payment", for the owner to cancel or follow up. A dispute, a refund made on PayPal's own site, and a payment that
-  came after the order was canceled flag the order **Needs attention** and
-  mail `SHOP_OWNER_EMAIL`. A refund made on PayPal's site cannot be refused:
+  "PayPal denied the payment", for the owner to cancel or follow up.
+  A dispute, a refund made on PayPal's own site, and a payment that came
+  after the order was canceled flag the order **Needs attention** and
+  mail `SHOP_OWNER_EMAIL`. A refund notification that arrives before
+  its capture's is answered "send it again" (503) and stored only once
+  the capture is recorded. A refund made on PayPal's site cannot be refused:
   its money is recorded and its stock is kept, and the owner decides about
   the stock. **Mark handled** in the order's Payment clears the flag.
 - **Saved payment methods** are PayPal's: the shop keeps only PayPal's token
@@ -1643,6 +1651,9 @@ shows no PayPal buttons.
 - `PAYMENT.CAPTURE.REVERSED` (PayPal taking money back, as on a
   chargeback) is not handled yet: a follow-up. It is stored and ignored;
   check the payment on PayPal.
+- `PAYMENT.CAPTURE.PENDING` is not subscribed yet: a follow-up. A
+  capture is known to be pending only when the buyer's checkout or the
+  sweep hears so from PayPal.
 - PayPal keeps a request id for a limited time. If a console refund keeps
   answering that it "may have been made", check the payment on PayPal and
   wait for its notification, which records the refund.
