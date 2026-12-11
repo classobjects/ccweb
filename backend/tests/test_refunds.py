@@ -1,0 +1,457 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
+"""Refunds from the console: sent to PayPal, recorded once, stock by the rules."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from app import paypal, paypal_events
+from app.config import settings
+from app.models import (
+    Listing,
+    OutboundMail,
+    Payment,
+    PaymentRefund,
+    PaymentRefundSource,
+    SalesOrder,
+    SalesOrderChange,
+    SalesOrderChangeKind,
+)
+from app.paypal import PayPalError
+from fastapi.testclient import TestClient
+from httpx import Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from tests.test_checkout_payments import FakePayPal, _capture, _start, _status
+
+
+class RefundPayPal(FakePayPal):
+    """Adds refunds and webhook checks to the checkout fake."""
+
+    def __init__(self) -> None:
+        """Refunds complete and every webhook is genuine unless scripted."""
+        super().__init__()
+        self.refunds: list[dict[str, Any]] = []
+        self.refund_status = "COMPLETED"
+        self.refund_error: PayPalError | None = None
+        self.during_refund: Callable[[dict[str, Any]], None] | None = None
+        self.verified = True
+        self.verify_calls = 0
+
+    def refund_capture(
+        self,
+        capture_id: str,
+        *,
+        amount: Decimal | None,
+        request_id: str,
+        custom_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Record the call; answer with a refund of the scripted status."""
+        call = {
+            "capture_id": capture_id,
+            "amount": amount,
+            "request_id": request_id,
+            "custom_id": custom_id,
+            "id": f"RF-{len(self.refunds) + 1}",
+        }
+        self.refunds.append(call)
+        if self.refund_error is not None:
+            raise self.refund_error
+        if self.during_refund is not None:
+            self.during_refund(call)
+        return {"id": call["id"], "status": self.refund_status}
+
+    def verify_webhook(self, headers: object, raw_body: bytes) -> bool:
+        """Count the call; answer as scripted."""
+        self.verify_calls += 1
+        return self.verified
+
+
+@pytest.fixture
+def pp(monkeypatch: pytest.MonkeyPatch) -> Iterator[RefundPayPal]:
+    """Payments on, the owner's address set, and PayPal faked."""
+    fake = RefundPayPal()
+    monkeypatch.setattr(settings, "paypal_client_id", "cid")
+    monkeypatch.setattr(settings, "shop_owner_email", "owner@example.com")
+    monkeypatch.setattr(paypal, "client", lambda: fake)
+    yield fake
+
+
+def paid_order(
+    client: TestClient, db: Session, headers: dict[str, str], listing: Listing
+) -> tuple[int, Payment]:
+    """Check out one unit of `listing` and capture it: a paid PayPal order."""
+    order_id = _start(client, headers, listing)
+    response = _capture(client, headers, order_id)
+    assert response.status_code == 200, response.text
+    db.expire_all()
+    payment = db.scalars(
+        select(Payment).where(Payment.sales_order_id == order_id)
+    ).one()
+    return order_id, payment
+
+
+def _version(client: TestClient, headers: dict[str, str], order_id: int) -> int:
+    """The order's version as the console reads it."""
+    return int(client.get(f"/api/orders/{order_id}", headers=headers).json()["version"])
+
+
+def refund(
+    client: TestClient,
+    headers: dict[str, str],
+    order_id: int,
+    amount: str | None = None,
+    version: int | None = None,
+) -> Response:
+    """POST the console's refund at the order's current version."""
+    if version is None:
+        version = _version(client, headers, order_id)
+    return client.post(
+        f"/api/orders/{order_id}/refund",
+        json={"amount": amount, "version": version},
+        headers=headers,
+    )
+
+
+def move(
+    client: TestClient, headers: dict[str, str], order_id: int, status: str
+) -> Response:
+    """Move an order from the console's status dropdown."""
+    return client.patch(
+        f"/api/orders/{order_id}",
+        json={"status": status, "version": _version(client, headers, order_id)},
+        headers=headers,
+    )
+
+
+def refunds_of(db: Session, payment_id: int) -> list[PaymentRefund]:
+    """The payment's refund rows, read fresh."""
+    db.expire_all()
+    return list(
+        db.scalars(
+            select(PaymentRefund)
+            .where(PaymentRefund.payment_id == payment_id)
+            .order_by(PaymentRefund.id)
+        )
+    )
+
+
+def history(db: Session, order_id: int, kind: SalesOrderChangeKind) -> list[str]:
+    """The `to_value` of the order's history rows of one kind, oldest first."""
+    return [
+        row.to_value or ""
+        for row in db.scalars(
+            select(SalesOrderChange)
+            .where(
+                SalesOrderChange.sales_order_id == order_id,
+                SalesOrderChange.change == kind,
+            )
+            .order_by(SalesOrderChange.id)
+        )
+    ]
+
+
+def stock(db: Session, listing: Listing) -> int:
+    """The listing's quantity available, read fresh."""
+    db.expire_all()
+    return db.get_one(Listing, listing.id).quantity_available
+
+
+def test_a_partial_refund_keeps_the_status(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    left = stock(db, listing)
+
+    response = refund(client, admin_headers, order_id, "50.00")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "paid"
+    assert pp.refunds[0]["capture_id"] == payment.capture_id
+    assert pp.refunds[0]["amount"] == Decimal("50.00")
+    rows = refunds_of(db, payment.id)
+    assert [(r.paypal_refund_id, r.amount, r.source) for r in rows] == [
+        ("RF-1", Decimal("50.00"), PaymentRefundSource.console)
+    ]
+    assert rows[0].refunded_by_id is not None
+    assert history(db, order_id, SalesOrderChangeKind.refund) == ["50.00"]
+    assert stock(db, listing) == left
+    buyer = db.scalars(
+        select(OutboundMail).where(OutboundMail.subject.contains("refund"))
+    ).all()
+    assert [m.to_address for m in buyer] == ["customer@example.com"]
+    assert "50.00" in buyer[0].body
+
+
+def test_a_full_refund_marks_refunded_and_returns_unshipped_stock(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    left = stock(db, listing)
+
+    response = refund(client, admin_headers, order_id)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "refunded"
+    assert pp.refunds[0]["amount"] == payment.amount
+    assert [r.amount for r in refunds_of(db, payment.id)] == [payment.amount]
+    assert stock(db, listing) == left + 1
+    db.expire_all()
+    assert db.get_one(SalesOrder, order_id).attention is None
+
+
+def test_a_refund_above_what_is_left_is_refused(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    assert refund(client, admin_headers, order_id, "100.00").status_code == 200
+
+    too_much = refund(client, admin_headers, order_id, "89.01")
+    nothing = refund(client, admin_headers, order_id, "0.00")
+
+    assert too_much.status_code == 422, too_much.text
+    assert nothing.status_code == 422, nothing.text
+    assert len(pp.refunds) == 1
+    assert len(refunds_of(db, payment.id)) == 1
+    assert _status(db, order_id) == "paid"
+
+
+def test_a_refund_after_shipping_returns_no_stock(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, _payment = paid_order(client, db, customer_headers, listing)
+    assert move(client, admin_headers, order_id, "shipped").status_code == 200
+    left = stock(db, listing)
+
+    response = refund(client, admin_headers, order_id)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "refunded"
+    assert stock(db, listing) == left
+
+
+def test_refund_request_ids_differ_per_refund(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+
+    assert refund(client, admin_headers, order_id, "10.00").status_code == 200
+    assert refund(client, admin_headers, order_id, "20.00").status_code == 200
+
+    assert [c["request_id"] for c in pp.refunds] == [
+        f"refund-{payment.id}-1",
+        f"refund-{payment.id}-2",
+    ]
+    assert [c["custom_id"] for c in pp.refunds] == [
+        f"refund-{payment.id}-1",
+        f"refund-{payment.id}-2",
+    ]
+
+
+def test_a_stale_version_is_refused_before_paypal_is_asked(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    stale = _version(client, admin_headers, order_id) - 1
+
+    response = refund(client, admin_headers, order_id, "10.00", version=stale)
+
+    assert response.status_code == 409, response.text
+    assert pp.refunds == []
+    assert refunds_of(db, payment.id) == []
+
+
+def test_an_order_without_a_capture_cannot_be_refunded(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+
+    response = refund(client, admin_headers, order_id)
+
+    assert response.status_code == 409, response.text
+    assert pp.refunds == []
+
+
+def test_a_buyer_cannot_refund(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, _payment = paid_order(client, db, customer_headers, listing)
+
+    response = client.post(
+        f"/api/orders/{order_id}/refund",
+        json={"amount": None, "version": 1},
+        headers=customer_headers,
+    )
+
+    assert response.status_code == 403, response.text
+    assert pp.refunds == []
+
+
+def test_a_pending_refund_is_recorded_and_says_so(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    pp.refund_status = "PENDING"
+
+    response = refund(client, admin_headers, order_id, "10.00")
+
+    assert response.status_code == 200, response.text
+    assert [r.amount for r in refunds_of(db, payment.id)] == [Decimal("10.00")]
+    assert "Refund pending at PayPal" in history(
+        db, order_id, SalesOrderChangeKind.payment
+    )
+
+
+@pytest.mark.parametrize("outcome", ["FAILED", "CANCELLED"])
+def test_a_failed_refund_records_nothing(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    outcome: str,
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    pp.refund_status = outcome
+
+    response = refund(client, admin_headers, order_id)
+
+    assert response.status_code == 502, response.text
+    assert refunds_of(db, payment.id) == []
+    assert _status(db, order_id) == "paid"
+
+
+def test_a_paypal_error_records_nothing(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    pp.refund_error = PayPalError("no", status=500)
+
+    response = refund(client, admin_headers, order_id)
+
+    assert response.status_code == 502, response.text
+    assert refunds_of(db, payment.id) == []
+    assert _status(db, order_id) == "paid"
+
+
+def refund_event(
+    refund_id: str,
+    amount: Decimal,
+    capture_id: str,
+    *,
+    custom_id: str | None = None,
+    event_id: str | None = None,
+) -> dict[str, Any]:
+    """A `PAYMENT.CAPTURE.REFUNDED` event as PayPal sends it."""
+    resource: dict[str, Any] = {
+        "id": refund_id,
+        "status": "COMPLETED",
+        "amount": {"currency_code": "USD", "value": f"{amount:.2f}"},
+        "links": [
+            {
+                "href": f"https://api.paypal.com/v2/payments/refunds/{refund_id}",
+                "rel": "self",
+            },
+            {
+                "href": f"https://api.paypal.com/v2/payments/captures/{capture_id}",
+                "rel": "up",
+            },
+        ],
+    }
+    if custom_id is not None:
+        resource["custom_id"] = custom_id
+    return {
+        "id": event_id or f"WH-{refund_id}",
+        "event_type": "PAYMENT.CAPTURE.REFUNDED",
+        "resource": resource,
+    }
+
+
+def test_our_own_refund_reported_before_paypal_answers_is_recorded_once(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    """The webhook for a console refund lands before the console records it."""
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    left = stock(db, listing)
+    capture_id = payment.capture_id
+    assert capture_id is not None
+
+    def webhook_first(call: dict[str, Any]) -> None:
+        event = refund_event(
+            call["id"], call["amount"], capture_id, custom_id=call["custom_id"]
+        )
+        paypal_events.receive(db, event)
+
+    pp.during_refund = webhook_first
+
+    response = refund(client, admin_headers, order_id)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "refunded"
+    rows = refunds_of(db, payment.id)
+    assert [(r.paypal_refund_id, r.source) for r in rows] == [
+        ("RF-1", PaymentRefundSource.console)
+    ]
+    assert stock(db, listing) == left + 1
+    assert db.get_one(SalesOrder, order_id).attention is None

@@ -1,18 +1,19 @@
-"""Paying for a shop order through PayPal: start, capture, abandon."""
+"""Paying for a shop order through PayPal: start, capture, abandon; webhooks."""
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Mapping
-from typing import Any
+from typing import Annotated, Any
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import paypal
+from .. import paypal, paypal_events, throttle
 from ..config import settings
 from ..deps import CurrentUser, DbSession
 from ..models import Customer, Payment, PaymentStatus, SalesOrder, User
@@ -36,6 +37,8 @@ from .orders import order_out
 
 _log = logging.getLogger(__name__)
 router = APIRouter(prefix="/payments", tags=["payments"])
+#: PayPal's own calls to the shop: no sign-in, PayPal's signature instead.
+webhook_router = APIRouter(prefix="/paypal", tags=["payments"])
 
 _DECLINED = "That payment method was declined. Choose another."
 _COULD_NOT_START = "PayPal could not start the payment; nothing was charged"
@@ -286,3 +289,79 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
     for payment in open_payments:
         payment.status = PaymentStatus.voided
     db.commit()
+
+
+def _caller_address(request: Request) -> str:
+    """The calling address, as uvicorn sees it behind Caddy."""
+    return request.client.host if request.client else "unknown"
+
+
+async def _webhook_body(request: Request) -> bytes | None:
+    """The raw body, or None past `paypal.MAX_WEBHOOK_BODY`, read no further."""
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > paypal.MAX_WEBHOOK_BODY:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@webhook_router.post("/webhook", response_class=Response)
+def paypal_webhook(
+    request: Request,
+    db: DbSession,
+    body: Annotated[bytes | None, Depends(_webhook_body)],
+) -> Response:
+    """Take one event from PayPal, verified by PayPal before anything is read.
+
+    An event PayPal does not vouch for -- a bad signature, no
+    `PAYPAL_WEBHOOK_ID`, a body too big or not one JSON object -- is a 400
+    with nothing stored and nothing parsed. Each such failure counts against
+    the caller's address (`throttle.WEBHOOK_FAILURES_BY_ADDRESS`), checked
+    before PayPal is asked, so a flood of forgeries cannot make the shop call
+    PayPal without end; a verified event never counts. PayPal unreachable is
+    a 503 that counts nothing, and PayPal sends the event again.
+
+    A verified event is handled once (`paypal_events.receive`) and answered
+    200, even when the order refused what it said: what could be recorded
+    was, the order is flagged, and PayPal must not resend it for ever. A
+    failure that is not such a refusal is a 500 with nothing stored, so
+    PayPal resends it.
+    """
+    limit = throttle.WEBHOOK_FAILURES_BY_ADDRESS
+    address = _caller_address(request)
+    stamp = limit.take(address)
+    verified = False
+    if body is not None:
+        try:
+            verified = paypal.client().verify_webhook(request.headers, body)
+        except PayPalError as error:
+            if error.status == 0 or error.status >= 500:
+                limit.give_back(stamp, address)
+                _log.warning("PayPal webhook check unavailable: %s", error)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="PayPal could not check the event",
+                ) from None
+            _log.warning("PayPal webhook check refused: %s", error)
+    event: object = None
+    if verified and body is not None:
+        # PayPal's check passed only one plain JSON object (`paypal.py`);
+        # parsed only now, after it.
+        try:
+            event = json.loads(body)
+        except ValueError:
+            event = None
+    if not isinstance(event, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Event not verified"
+        )
+    limit.give_back(stamp, address)
+    try:
+        paypal_events.receive(db, event)
+    except Exception:
+        db.rollback()
+        raise
+    return Response(status_code=status.HTTP_200_OK)

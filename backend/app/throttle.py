@@ -182,9 +182,16 @@ REGISTRATIONS_BY_ADDRESS = Limit(attempts=5, window_seconds=60 * 60)
 #: to whoever holds the address, so the count is the account's, not the caller's.
 VERIFICATION_MAILS_BY_USER = Limit(attempts=3, window_seconds=60 * 60)
 
+#: PayPal webhooks from one address that failed verification. Each one costs
+#: a call to PayPal's verify endpoint, so a flood of forged deliveries is
+#: stopped here, before PayPal is asked. A verified delivery is never counted:
+#: PayPal sends in bursts, and a genuine event must not wait.
+WEBHOOK_FAILURES_BY_ADDRESS = Limit(attempts=30, window_seconds=15 * 60)
+
 ALL_LIMITS = (
     SIGN_IN_FAILURES_BY_ADDRESS,
     SIGN_IN_FAILURES_BY_ACCOUNT,
     REGISTRATIONS_BY_ADDRESS,
     VERIFICATION_MAILS_BY_USER,
+    WEBHOOK_FAILURES_BY_ADDRESS,
 )

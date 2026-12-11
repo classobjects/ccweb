@@ -953,6 +953,17 @@ class OrderStatusUpdate(BaseModel):
     version: int
 
 
+class RefundIn(BaseModel):
+    """A refund from the console, sent to PayPal against the order's capture."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: How much to give back; None gives back all that is left.
+    amount: Money | None = None
+    #: The version the order was read at; a mismatch is a 409.
+    version: int
+
+
 class OrderChangeOut(BaseModel):
     """One row of an order's history, with who made it and which line."""
 

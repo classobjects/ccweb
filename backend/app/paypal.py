@@ -351,10 +351,23 @@ class PayPalClient:
         )
 
     def refund_capture(
-        self, capture_id: str, *, amount: Decimal | None, request_id: str
+        self,
+        capture_id: str,
+        *,
+        amount: Decimal | None,
+        request_id: str,
+        custom_id: str | None = None,
     ) -> dict[str, Any]:
-        """Refund a capture; no amount means the full amount."""
-        body = None if amount is None else {"amount": _money(amount)}
+        """Refund a capture; no amount means the full amount.
+
+        `custom_id` comes back on the refund in PayPal's webhook, which is how
+        a refund this shop made is told from one made on PayPal's own site.
+        """
+        body: dict[str, Any] | None = None
+        if amount is not None:
+            body = {"amount": _money(amount)}
+        if custom_id is not None:
+            body = {**(body or {}), "custom_id": custom_id}
         return self._request(
             "POST",
             f"/v2/payments/captures/{_safe_id(capture_id)}/refund",

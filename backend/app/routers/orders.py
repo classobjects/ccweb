@@ -11,7 +11,9 @@ need two nullable foreign keys and a constraint saying exactly one is set.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Annotated, cast
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
@@ -19,6 +21,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from .. import paypal
 from ..account_state import missing_for_checkout, ship_to_out, us_ship_to
 from ..config import settings
 from ..deps import AdminUser, CurrentUser, DbSession
@@ -27,6 +30,9 @@ from ..models import (
     Customer,
     Listing,
     ListingStatus,
+    Payment,
+    PaymentRefundSource,
+    PaymentStatus,
     SalesOrder,
     SalesOrderChange,
     SalesOrderItem,
@@ -39,11 +45,14 @@ from ..order_writes import (
     Line,
     captured_order_ids,
     change_status,
+    money,
     payment_adjustment_due,
     refuse_unplaceable_in_shop,
     revise_order,
     totals_for,
 )
+from ..paypal import PayPalError
+from ..paypal_events import record_refund, refund_request_prefix, refund_state
 from ..schemas import (
     OrderChangeOut,
     OrderCreate,
@@ -51,17 +60,24 @@ from ..schemas import (
     OrderRevision,
     OrderStatusUpdate,
     QuoteOut,
+    RefundIn,
 )
 from ..store_checkout import (
     CheckoutIncomplete,
     incomplete_response,
+    lock_order_and_payment,
     place_checkout_order,
 )
 from ._paging import DEFAULT_LIMIT, TOTAL_HEADER, Limit, Offset, page
 from ._resolve import found_or_404, get_or_404, get_or_422
 from ._tx import commit
 
+_log = logging.getLogger(__name__)
 router = APIRouter(prefix="/orders", tags=["orders"])
+
+#: The refund statuses PayPal answers with for a refund it has made.
+_REFUND_MADE = frozenset({"COMPLETED", "PENDING"})
+_REFUND_NOT_MADE = "PayPal did not make the refund; nothing was refunded"
 
 _ORDER_NOT_FOUND = ORDER_NOT_FOUND
 
@@ -503,4 +519,118 @@ def revise(
         by=admin,
     )
     commit(db, f"Order #{order_id} was changed while saving. Reload and retry.")
+    return order_out(db, order_id, for_admin=True)
+
+
+def _refundable_payment(
+    db: Session, order_id: int, version: int, wanted: Decimal | None
+) -> tuple[int, str, Decimal, str]:
+    """Judge a refund on the locked order and payment, then let the locks go.
+
+    Returns the payment id, the capture id, the amount and the PayPal
+    request id. The order row, then the payment row, are locked; `version`
+    is the order's, or a 409. The locks are released before returning,
+    whatever the outcome, so PayPal is never asked while they are held.
+    """
+    payment_id = db.scalar(
+        select(Payment.id)
+        .where(
+            Payment.sales_order_id == order_id,
+            Payment.status == PaymentStatus.captured,
+        )
+        .order_by(Payment.id.desc())
+        .limit(1)
+    )
+    if payment_id is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This order has no PayPal payment to refund",
+        )
+    order, payment = lock_order_and_payment(db, order_id, payment_id)
+    try:
+        if version != order.version:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Order #{order_id} was changed by someone else (you have "
+                f"version {version}, current is {order.version}). Reload and "
+                "refund again.",
+            )
+        capture_id = payment.capture_id
+        if payment.status != PaymentStatus.captured or capture_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This order has no PayPal payment to refund",
+            )
+        refundable, count = refund_state(db, payment)
+        amount = refundable if wanted is None else wanted
+        if amount <= 0 or amount > refundable:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"A refund must be more than 0.00 and at most "
+                f"{money(refundable)}, what is left to refund",
+            )
+    finally:
+        db.rollback()
+    request_id = f"{refund_request_prefix(payment_id)}{count + 1}"
+    return payment_id, capture_id, amount, request_id
+
+
+@router.post("/{order_id}/refund")
+def refund_order(
+    order_id: int, payload: RefundIn, db: DbSession, admin: AdminUser
+) -> OrderOut:
+    """Give money back to the buyer through PayPal, against the order's capture.
+
+    `amount` None refunds all that is left. Judged on the order and payment
+    rows as locked (`_refundable_payment`), then PayPal is asked with the
+    locks released, under a request id counting this payment's refunds, so
+    a retried request is never a second refund. What PayPal made is then
+    recorded (`paypal_events.record_refund`): a refund leaving nothing to
+    refund marks the order `refunded`, returning an unshipped order's stock.
+    PayPal's webhook for the same refund, arriving first, has recorded it
+    already and nothing more is written. A refund PayPal reports `FAILED` or
+    `CANCELLED`, or a call that fails, is a 502 with nothing recorded.
+    """
+    found_or_404(db.get(SalesOrder, order_id), _ORDER_NOT_FOUND)
+    payment_id, capture_id, amount, request_id = _refundable_payment(
+        db, order_id, payload.version, payload.amount
+    )
+    try:
+        result = paypal.client().refund_capture(
+            capture_id, amount=amount, request_id=request_id, custom_id=request_id
+        )
+    except PayPalError as error:
+        _log.warning(
+            "PayPal refund %s of order %s failed: %s (debug id %s)",
+            request_id,
+            order_id,
+            error,
+            error.debug_id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=_REFUND_NOT_MADE
+        ) from None
+    refund_id = result.get("id")
+    outcome = result.get("status")
+    if not isinstance(refund_id, str) or not refund_id or outcome not in _REFUND_MADE:
+        _log.warning(
+            "PayPal refund %s of order %s was not made: %s",
+            request_id,
+            order_id,
+            outcome,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=_REFUND_NOT_MADE
+        )
+    record_refund(
+        db,
+        order_id=order_id,
+        payment_id=payment_id,
+        refund_id=refund_id,
+        amount=amount,
+        source=PaymentRefundSource.console,
+        by=admin,
+        pending=outcome == "PENDING",
+    )
     return order_out(db, order_id, for_admin=True)
