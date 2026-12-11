@@ -767,6 +767,82 @@ def test_gross_fees_net_basis_and_gain_are_known_amounts(
     assert result.rows[0]["gain"] == Decimal("80.43")
 
 
+def _charge(order: SalesOrder, shipping: str, tax: str) -> None:
+    """Give a recorded order shipping and tax charged on top of its items."""
+    order.shipping_amount = Decimal(shipping)
+    order.tax_amount = Decimal(tax)
+    order.total_amount = (
+        order.subtotal_amount + order.shipping_amount + order.tax_amount
+    )
+
+
+def test_shipping_charged_raises_net_and_tax_and_gross_do_not(
+    db: Session, make_item: ItemFactory, admin_user: User
+) -> None:
+    venue = _venue(db, "ebay")
+    item = priced_item(make_item, "Coin", Decimal("40.00"))
+    order = _sold(
+        db, item, venue, admin_user, price=Decimal("133.75"), fee=Decimal("13.32")
+    )
+    _charge(order, "5.00", "1.00")
+    db.commit()
+
+    result = SL_SALES.run(db, SalesParams())
+    row = result.rows[0]
+    assert row["gross"] == Decimal("133.75")
+    assert row["net"] == Decimal("125.43")
+    assert row["gain"] == Decimal("85.43")
+    assert result.totals is not None
+    assert result.totals["net"] == Decimal("125.43")
+    assert result.totals["gain"] == Decimal("85.43")
+
+
+def test_shipping_on_a_two_item_order_counts_once(
+    db: Session, make_item: ItemFactory, admin_user: User
+) -> None:
+    venue = _venue(db, "ebay")
+    lot = lot_writes.create_lot(db, title="Two coins", description="")
+    for name, cost in (("A", "30.00"), ("B", "70.00")):
+        lot_writes.add_member(db, lot, priced_item(make_item, name, Decimal(cost)))
+    listing = offering_writes.offer(
+        db,
+        lot=lot,
+        venue=venue,
+        listing_format=ListingFormat.fixed_price,
+        price=Decimal("150.00"),
+        title="Two coins",
+        description="",
+        external_id=None,
+    )
+    order = sales_writes.record_sale(
+        db,
+        listing,
+        price=Decimal("150.00"),
+        buyer_username="amy",
+        external_order_id=None,
+        fees=[],
+        recorded_by=admin_user,
+    )
+    _charge(order, "5.00", "0.00")
+    db.commit()
+
+    row = SL_SALES.run(db, SalesParams()).rows[0]
+    assert row["gross"] == Decimal("150.00")
+    assert row["net"] == Decimal("155.00")
+    assert row["gain"] == Decimal("55.00")
+
+
+def test_an_order_with_no_shipping_is_unchanged(
+    db: Session, make_item: ItemFactory, admin_user: User
+) -> None:
+    venue = _venue(db, "ebay")
+    item = priced_item(make_item, "Coin", Decimal("40.00"))
+    _sold(db, item, venue, admin_user, price=Decimal("133.75"), fee=Decimal("13.32"))
+    db.commit()
+
+    assert SL_SALES.run(db, SalesParams()).rows[0]["net"] == Decimal("120.43")
+
+
 def test_rows_are_grouped_by_month_and_venue(
     db: Session, make_item: ItemFactory, admin_user: User
 ) -> None:

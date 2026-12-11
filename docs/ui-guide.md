@@ -939,7 +939,7 @@ photograph, a grade or weight, a location and a cost.
 
 ![The Ready to sell report](images/ui-guide/report_sl_ready.png)
 
-**Sales** gives orders, gross, fees, net, cost basis and gain by month and platform.
+**Sales** gives orders, gross, fees, net, cost basis and gain by month and platform. Gross is the items' prices; net adds the shipping charged and takes off the fees. Sales tax is never counted.
 
 ![The Sales report](images/ui-guide/report_sl_sales.png)
 

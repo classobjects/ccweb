@@ -127,7 +127,9 @@ information leak; it does not enforce anything.
   email, name, role and an initial password (`POST /api/users`). The role
   has no default in the API, so a manager is never created by omission. An
   email already in use is refused with 409. The account is not mailed, so
-  pass the password on out of band.
+  pass the password on out of band. Its email is not confirmed either: the
+  customer must sign in and use the shop's resend link to confirm it before
+  they can order from the store.
 - **Promotion**: a manager changes an account's role under **People**.
 - **The first manager** of a new installation is created by
   `python -m app.create_admin --email` followed by the address. Run it after
@@ -249,6 +251,8 @@ above:
 
 - Shipping is one charge per order: `SHOP_SHIPPING_FLAT`, or
   `SHOP_SHIPPING_INSURED` when the items cost more than `SHOP_INSURED_ABOVE`.
+  An order with no shipping address (one from a platform, or entered in the
+  console without one) carries no shipping and no tax.
 - Sales tax is charged only on an order shipped to `SHOP_TAX_STATE`, at
   `SHOP_TAX_RATE` (a fraction: `0.0635` is 6.35%), on the items not of a kind
   in `SHOP_TAX_EXEMPT_KINDS` and, with `SHOP_TAX_SHIPPING`, on the share of
@@ -256,9 +260,12 @@ above:
 - An order stores its `subtotal_amount`, `shipping_amount`, `tax_amount` and
   `total_amount`. **A change to these settings governs orders priced
   afterwards and rewrites none before**: an order is priced when it is placed
-  and again only when its lines or its shipping address change.
-- Sales tax is held for the state, never counted as revenue: the Reports'
-  selling figures use the items' prices.
+  and again only when its lines or its shipping address change. An order
+  recorded before the amounts existed is priced by these settings if it has
+  an address and is edited that way.
+- Sales tax is held for the state, never counted as revenue: the Sales
+  report's gross is the items' prices and its net adds the shipping charged,
+  never the tax.
 
 ### Mail
 
@@ -274,6 +281,7 @@ server refuses or is unreachable, the message stays and is tried again after
 everything else still work, but no one receives a confirmation link, and a
 customer cannot place an order until their address is confirmed. Set
 `SMTP_HOST` (the name on the mail server's certificate, which is checked),
+`SMTP_PORT` (the STARTTLS port, default 587),
 `MAIL_FROM` (required once `SMTP_HOST` is set), and `SMTP_USERNAME` and
 `SMTP_PASSWORD` if the server wants a login, then restart the API
 ([settings.md](settings.md)). Messages queued earlier are sent once it

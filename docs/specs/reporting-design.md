@@ -355,7 +355,8 @@ are not part of a serial.
   - Columns: orders, gross, fees, net, cost basis and gain. Cost basis and
     gain are summed per item share (`sales_order_item_share`, specific
     identification), so a bucket's own gain is exactly the sum of its
-    items'.
+    items'. Gross is the items' prices; net is gross plus the shipping
+    charged (once per order) less fees. Sales tax is never in either.
   - Parameter: a date range on the order's own placement date.
   - Totals: an overall total.
   - Drill: `/sales`.

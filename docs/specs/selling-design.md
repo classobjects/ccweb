@@ -33,7 +33,9 @@ An order carries `subtotal_amount` (the lines), `shipping_amount` and
 order shipped to an address is charged shipping and sales tax by the shop's
 settings, and priced again when its lines or address change. An order on an
 outside platform, one with no address, and one from before the parts
-existed carry the whole total as subtotal, with no shipping or tax. The
+existed carry the whole total as subtotal, with no shipping or tax (an
+older order that has an address is priced as above once its lines or
+address change). The
 selling report's gross stays the items' prices.
 
 The orders a sale produces appear on the **Sales** page
