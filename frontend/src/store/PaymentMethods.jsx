@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../shared/api'
 import { useRequest } from '../shared/useRequest'
-import { loadPayPal } from './paypal'
+import { loadPayPal, removePayPal } from './paypal'
 
 //: What each kind of saved method is called beside its hint.
 const KINDS = { paypal: 'PayPal', venmo: 'Venmo', card: 'Card' }
@@ -27,6 +27,7 @@ function label(method) {
 function AddMethod({ clientId, onSaved }) {
   const [error, setError] = useState('')
   const [cardReady, setCardReady] = useState(false)
+  const [cardOffered, setCardOffered] = useState(false)
   const [saving, setSaving] = useState(false)
   const paypalSlot = useRef(null)
   const nameSlot = useRef(null)
@@ -58,9 +59,16 @@ function AddMethod({ clientId, onSaved }) {
     async function approved(setupToken) {
       try {
         await api.savePaymentMethod(setupToken)
-        await latest.current()
       } catch (err) {
         setError(err.message)
+        if (!canceled) setSaving(false)
+        return
+      }
+      try {
+        await latest.current()
+      } catch {
+        // Kept, but the list could not be fetched again.
+        setError('Saved; reload to see it.')
       } finally {
         if (!canceled) setSaving(false)
       }
@@ -72,8 +80,15 @@ function AddMethod({ clientId, onSaved }) {
       setSaving(false)
     }
 
+    /** PayPal would not draw its controls. */
+    function couldNotShow() {
+      if (!canceled)
+        setError('PayPal could not show its payment options. Reload and try again.')
+    }
+
     async function draw() {
       const { id_token: idToken } = await api.getPayPalIdToken()
+      if (canceled) return
       const paypal = await loadPayPal({ clientId, purpose: 'vault', idToken })
       if (canceled) return
       const button = paypal.Buttons({
@@ -82,7 +97,8 @@ function AddMethod({ clientId, onSaved }) {
         onError: failed,
       })
       drawn.push(button)
-      button.render(paypalSlot.current)
+      // A refusal to draw is shown rather than lost.
+      Promise.resolve(button.render(paypalSlot.current)).catch(couldNotShow)
       const fields = paypal.CardFields({
         createVaultSetupToken: () => setup('card'),
         onApprove: ({ vaultSetupToken }) => approved(vaultSetupToken),
@@ -91,13 +107,20 @@ function AddMethod({ clientId, onSaved }) {
       if (fields.isEligible && !fields.isEligible()) return
       drawn.push(fields)
       cardFields.current = fields
-      await Promise.all([
+      setCardOffered(true)
+      const rendered = await Promise.all([
         fields.NameField().render(nameSlot.current),
         fields.NumberField().render(numberSlot.current),
         fields.ExpiryField().render(expirySlot.current),
         fields.CVVField().render(cvvSlot.current),
-      ])
-      if (!canceled) setCardReady(true)
+      ]).then(
+        () => true,
+        () => {
+          couldNotShow()
+          return false
+        },
+      )
+      if (rendered && !canceled) setCardReady(true)
     }
 
     draw().catch((err) => {
@@ -108,10 +131,13 @@ function AddMethod({ clientId, onSaved }) {
       canceled = true
       cardFields.current = null
       setCardReady(false)
+      setCardOffered(false)
       for (const control of drawn) control.close?.()
       for (const slot of [paypalSlot, nameSlot, numberSlot, expirySlot, cvvSlot]) {
         if (slot.current) slot.current.replaceChildren()
       }
+      // The vault script carries the buyer's id token; it goes with the panel.
+      removePayPal()
     }
   }, [clientId])
 
@@ -127,7 +153,7 @@ function AddMethod({ clientId, onSaved }) {
   return (
     <div className="pay-panel">
       <div ref={paypalSlot} />
-      <fieldset className="card-fields">
+      <fieldset className="card-fields" hidden={!cardOffered}>
         <legend>Or add a card</legend>
         <div ref={nameSlot} />
         <div ref={numberSlot} />

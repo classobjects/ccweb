@@ -21,10 +21,10 @@ vi.mock('../../shared/api', async (importOriginal) => ({
     removePaymentMethod: vi.fn(),
   },
 }))
-vi.mock('../paypal', () => ({ loadPayPal: vi.fn() }))
+vi.mock('../paypal', () => ({ loadPayPal: vi.fn(), removePayPal: vi.fn() }))
 
 import { ApiError, api } from '../../shared/api'
-import { loadPayPal } from '../paypal'
+import { loadPayPal, removePayPal } from '../paypal'
 import Account from './Account'
 import { customerAuth, renderWithProviders } from '../../test/helpers'
 import { fakePayPal } from '../../test/paypal-fake'
@@ -339,5 +339,54 @@ describe('Account payment methods', () => {
 
     expect(await screen.findByText('PayPal is unavailable')).toBeInTheDocument()
     expect(loadPayPal).not.toHaveBeenCalled()
+  })
+
+  it('removes the vault script, and its id token, when the page is left', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderWithProviders(<Account />, { auth: customerAuth() })
+    await user.click(
+      await screen.findByRole('button', { name: 'Add a payment method' }),
+    )
+    await waitFor(() => expect(sdk.buttons).toHaveLength(1))
+    removePayPal.mockClear()
+
+    unmount()
+
+    expect(removePayPal).toHaveBeenCalled()
+  })
+
+  it('loads no script for a panel closed before its id token came', async () => {
+    const user = userEvent.setup()
+    let release
+    api.getPayPalIdToken.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
+    const { unmount } = renderWithProviders(<Account />, { auth: customerAuth() })
+    await user.click(
+      await screen.findByRole('button', { name: 'Add a payment method' }),
+    )
+    unmount()
+
+    release({ id_token: 'LATE' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(loadPayPal).not.toHaveBeenCalled()
+  })
+
+  it('says it saved the method when only the list could not be refreshed', async () => {
+    const user = userEvent.setup()
+    api.savePaymentMethod.mockResolvedValue(PAYPAL)
+    renderWithProviders(<Account />, { auth: customerAuth() })
+    await user.click(
+      await screen.findByRole('button', { name: 'Add a payment method' }),
+    )
+    await waitFor(() => expect(sdk.buttons).toHaveLength(1))
+    api.listPaymentMethods.mockRejectedValue(new Error('down'))
+
+    await sdk.buttons[0].options.onApprove({ vaultSetupToken: 'SETUP-1' })
+
+    expect(await screen.findByText('Saved; reload to see it.')).toBeInTheDocument()
   })
 })

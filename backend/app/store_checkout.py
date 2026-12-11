@@ -250,6 +250,7 @@ def _record_late_capture(
     order, payment = lock_order_and_payment(db, order_id, payment_id)
     payment.capture_id = capture_id
     payment.method = PaymentMethodKind(kind)
+    payment.display_hint = hint[:64] or None
     payment.status = PaymentStatus.captured
     payment.captured_at = utcnow()
     order.attention = LATE_CAPTURE_ATTENTION
@@ -311,6 +312,7 @@ def record_capture(
     amount = payment.amount
     payment.capture_id = capture_id
     payment.method = PaymentMethodKind(kind)
+    payment.display_hint = hint[:64] or None
     payment.status = PaymentStatus.captured
     payment.captured_at = utcnow()
     db.flush()

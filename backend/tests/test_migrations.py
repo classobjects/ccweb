@@ -802,6 +802,7 @@ def test_payments_downgrade_round_trips(before_payments: str) -> None:
         payment_columns = {
             column["name"]: column for column in inspector.get_columns("payment")
         }
+        assert payment_columns["display_hint"]["nullable"] is True
         for counter in ("capture_attempts", "refund_attempts"):
             assert payment_columns[counter]["nullable"] is False
             assert payment_columns[counter]["default"] == "0"

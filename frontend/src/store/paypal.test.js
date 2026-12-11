@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { loadPayPal } from './paypal'
+import * as paypalModule from './paypal'
+import { loadPayPal, removePayPal } from './paypal'
 
 /** The PayPal script tags now in the page. */
 function scripts() {
@@ -79,6 +80,39 @@ describe('loadPayPal', () => {
     const failed = loadPayPal({ clientId: 'cid', purpose: 'checkout' })
     scripts()[0].dispatchEvent(new Event('error'))
     await expect(failed).rejects.toThrow(/PayPal could not be loaded/)
+    expect(scripts()).toHaveLength(0)
+
+    const retry = loadPayPal({ clientId: 'cid', purpose: 'checkout' })
+    expect(scripts()).toHaveLength(1)
+    const sdk = finishLoading()
+    expect(await retry).toBe(sdk)
+  })
+
+  it('keeps the id token nowhere but the script attribute', async () => {
+    const loading = loadPayPal({ clientId: 'cid', purpose: 'vault', idToken: 'SECRET' })
+    finishLoading()
+    await loading
+    // Nothing the module exports holds it, and the attribute is its one home.
+    for (const exported of Object.values(paypalModule)) {
+      expect(typeof exported).toBe('function')
+      expect(String(exported)).not.toContain('SECRET')
+    }
+    expect(document.head.innerHTML.match(/SECRET/g)).toHaveLength(1)
+    expect(scripts()[0].getAttribute('data-user-id-token')).toBe('SECRET')
+    // The same token is no reload; leaving removes the script and the token.
+    expect(
+      await loadPayPal({ clientId: 'cid', purpose: 'vault', idToken: 'SECRET' }),
+    ).toBe(window.paypal)
+    expect(scripts()).toHaveLength(1)
+    removePayPal()
+    expect(document.documentElement.outerHTML).not.toContain('SECRET')
+    expect(window.paypal).toBeUndefined()
+  })
+
+  it('rejects, removes the tag and tries again when the script defines no SDK', async () => {
+    const first = loadPayPal({ clientId: 'cid', purpose: 'checkout' })
+    scripts()[0].dispatchEvent(new Event('load'))
+    await expect(first).rejects.toThrow(/PayPal could not be loaded/)
     expect(scripts()).toHaveLength(0)
 
     const retry = loadPayPal({ clientId: 'cid', purpose: 'checkout' })

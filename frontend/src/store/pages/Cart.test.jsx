@@ -2,7 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -504,5 +504,155 @@ describe('Cart paying through PayPal', () => {
       await screen.findByRole('link', { name: 'Complete your account to check out' }),
     ).toBeInTheDocument()
     expect(loadPayPal).not.toHaveBeenCalled()
+  })
+
+  it('falls back to Place order when the shop cannot say whether it takes payments', async () => {
+    api.getShop.mockRejectedValue(new Error('down'))
+    renderCart({ auth: customerAuth() })
+
+    expect(await screen.findByRole('button', { name: 'Place order' })).toBeEnabled()
+    expect(loadPayPal).not.toHaveBeenCalled()
+  })
+
+  it('reuses the open order when the same method is chosen again', async () => {
+    await renderPaying()
+
+    await expect(button('paypal').options.createOrder({}, {})).resolves.toBe('PP-1')
+    await expect(button('paypal').options.createOrder({}, {})).resolves.toBe('PP-1')
+
+    expect(api.startCheckout).toHaveBeenCalledTimes(1)
+  })
+
+  it('abandons the open order before another method starts its own', async () => {
+    api.startCheckout
+      .mockResolvedValueOnce({ order_id: 42, paypal_order_id: 'PP-1' })
+      .mockResolvedValueOnce({ order_id: 43, paypal_order_id: 'PP-2' })
+    await renderPaying()
+    await button('paypal').options.createOrder({}, {})
+
+    await expect(sdk.cardFields[0].options.createOrder()).resolves.toBe('PP-2')
+
+    expect(api.abandonCheckout).toHaveBeenCalledWith(42)
+    // And the approval of the first window captures the first order.
+    api.captureCheckout.mockRejectedValue(
+      new ApiError(409, 'This order was canceled; nothing was charged.'),
+    )
+    await button('paypal').options.onApprove({ orderID: 'PP-1' }, {})
+    expect(api.captureCheckout).toHaveBeenCalledWith(42)
+  })
+
+  it('captures the order its own PayPal order names', async () => {
+    api.startCheckout
+      .mockResolvedValueOnce({ order_id: 42, paypal_order_id: 'PP-1' })
+      .mockResolvedValueOnce({ order_id: 43, paypal_order_id: 'PP-2' })
+    api.captureCheckout.mockResolvedValue({ id: 43, status: 'paid' })
+    await renderPaying()
+    await button('paypal').options.createOrder({}, {})
+    await sdk.cardFields[0].options.createOrder()
+
+    await sdk.cardFields[0].options.onApprove({ orderID: 'PP-2' })
+
+    expect(api.captureCheckout).toHaveBeenCalledWith(43)
+  })
+
+  it('keeps Pay by card off while a PayPal window is open on an order', async () => {
+    await renderPaying()
+    const pay = screen.getByRole('button', { name: 'Pay by card' })
+    await waitFor(() => expect(pay).toBeEnabled())
+
+    await act(() => button('paypal').options.createOrder({}, {}))
+    expect(pay).toBeDisabled()
+
+    await act(() => button('paypal').options.onCancel({}))
+    await waitFor(() => expect(pay).toBeEnabled())
+  })
+
+  describe('when a capture cannot be confirmed', () => {
+    const UNCONFIRMED =
+      'We could not confirm your payment. You may have been charged -- check your Orders before paying again.'
+
+    /** Approve with the server answering 502: the outcome is not known. */
+    async function approveUnconfirmed() {
+      api.captureCheckout.mockRejectedValue(
+        new ApiError(502, 'PayPal could not complete the payment. Try again.'),
+      )
+      const cart = await renderPaying()
+      await button('paypal').options.createOrder({}, {})
+      await act(() => button('paypal').options.onApprove({ orderID: 'PP-1' }, {}))
+      return cart
+    }
+
+    it('says the buyer may have been charged and offers Retry', async () => {
+      const cart = await approveUnconfirmed()
+
+      expect(await screen.findByText(UNCONFIRMED)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled()
+      expect(api.abandonCheckout).not.toHaveBeenCalled()
+      expect(cart.clear).not.toHaveBeenCalled()
+    })
+
+    it('captures the same order again on Retry, and finishes when it was paid', async () => {
+      const user = userEvent.setup()
+      const cart = await approveUnconfirmed()
+      api.captureCheckout.mockResolvedValue({ id: 42, status: 'paid' })
+
+      await user.click(await screen.findByRole('button', { name: 'Retry' }))
+
+      expect(api.captureCheckout).toHaveBeenCalledTimes(2)
+      expect(api.captureCheckout).toHaveBeenLastCalledWith(42)
+      expect(cart.clear).toHaveBeenCalledTimes(1)
+      expect(await screen.findByText('orders: Paid. Thank you.')).toBeInTheDocument()
+    })
+
+    it('starts no new checkout and abandons nothing while it is unsettled', async () => {
+      await approveUnconfirmed()
+
+      await expect(button('paypal').options.createOrder({}, {})).rejects.toThrow(
+        /could not confirm/,
+      )
+      await button('paypal').options.onError(new Error('later'))
+      await button('paypal').options.onCancel({})
+
+      expect(api.startCheckout).toHaveBeenCalledTimes(1)
+      expect(api.abandonCheckout).not.toHaveBeenCalled()
+    })
+
+    it('treats a network failure the same way', async () => {
+      api.captureCheckout.mockRejectedValue(new TypeError('Failed to fetch'))
+      await renderPaying()
+      await button('paypal').options.createOrder({}, {})
+      await act(() => button('paypal').options.onApprove({ orderID: 'PP-1' }, {}))
+
+      expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    })
+  })
+
+  it('shows a refusal to draw PayPal rather than losing it', async () => {
+    sdk = fakePayPal()
+    sdk.Buttons.mockImplementation((options) => {
+      const made = {
+        options,
+        isEligible: () => true,
+        render: vi.fn().mockRejectedValue(new Error('container')),
+        close: vi.fn(),
+      }
+      sdk.buttons.push(made)
+      return made
+    })
+    loadPayPal.mockResolvedValue(sdk)
+    await renderPaying()
+
+    expect(
+      await screen.findByText(/could not show its payment options/),
+    ).toBeInTheDocument()
+  })
+
+  it('hides the card section when PayPal offers no card fields', async () => {
+    sdk = fakePayPal({ cardEligible: false })
+    loadPayPal.mockResolvedValue(sdk)
+    await renderPaying()
+
+    expect(screen.getByText('Or pay by card')).not.toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Pay by card' })).toBeNull()
   })
 })

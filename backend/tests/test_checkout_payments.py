@@ -899,3 +899,21 @@ def test_an_unpaid_order_has_no_paid_with(
     order_id = _start(client, customer_headers, listing)
     shown = client.get(f"/api/orders/{order_id}", headers=customer_headers)
     assert shown.json()["paid_with"] is None
+
+
+def test_a_declined_then_captured_order_shows_the_captured_hint(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.payment_source = {"card": {"brand": "VISA", "last_digits": "1111"}}
+    pp.capture_error = PayPalError("no", status=422, issue="INSTRUMENT_DECLINED")
+    assert _capture(client, customer_headers, order_id).status_code == 422
+    pp.capture_error = None
+    pp.payment_source = {"card": {"brand": "VISA", "last_digits": "4242"}}
+    captured = _capture(client, customer_headers, order_id)
+    assert captured.json()["paid_with"] == "Visa ending 4242"
+    assert db.scalars(select(Payment)).one().display_hint == "Visa ending 4242"

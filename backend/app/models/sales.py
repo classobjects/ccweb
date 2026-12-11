@@ -986,6 +986,9 @@ class Payment(Base):
     method: Mapped[PaymentMethodKind | None] = mapped_column(
         enum_column(PaymentMethodKind, "payment_method_kind"), nullable=True
     )
+    #: What PayPal named the source captured ("Visa ending 4242", an email),
+    #: when it named one; null otherwise.
+    display_hint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     status: Mapped[PaymentStatus] = mapped_column(
         enum_column(PaymentStatus, "payment_status"), nullable=False

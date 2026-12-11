@@ -110,7 +110,8 @@ export default function Cart() {
   )
   const quoted = quote.data
   // Payments are on when the shop names a PayPal client; until the shop has
-  // answered, nothing to pay with is offered.
+  // answered, nothing to pay with is offered. A shop that cannot say is taken
+  // as taking none (the server refuses a payment it cannot take).
   const shop = useRequest('shop', () => api.getShop())
   const clientId = shop.data?.paypal_client_id || ''
   const incomplete = quoted ? quoted.missing.length > 0 : false
@@ -237,7 +238,6 @@ export default function Cart() {
 
       {error && <p className="error">{error}</p>}
       {quote.error && <p className="error">{quote.error}</p>}
-      {shop.error && <p className="error">{shop.error}</p>}
 
       {user ? (
         incomplete ? (
@@ -255,8 +255,7 @@ export default function Cart() {
             />
           )
         ) : (
-          !shop.busy &&
-          !shop.error && (
+          !shop.busy && (
             <button onClick={checkout} disabled={busy || !quoted}>
               {busy ? 'Placing order...' : 'Place order'}
             </button>

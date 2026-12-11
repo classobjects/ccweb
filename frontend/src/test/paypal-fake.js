@@ -18,7 +18,10 @@ function field() {
  * A fake SDK with `buttons` and `cardFields` lists of what the page made.
  * `eligible` names the funding sources that are offered (default both).
  */
-export function fakePayPal({ eligible = ['paypal', 'venmo'] } = {}) {
+export function fakePayPal({
+  eligible = ['paypal', 'venmo'],
+  cardEligible = true,
+} = {}) {
   const buttons = []
   const cardFields = []
   const sdk = {
@@ -37,7 +40,7 @@ export function fakePayPal({ eligible = ['paypal', 'venmo'] } = {}) {
     CardFields: vi.fn((options) => {
       const made = {
         options,
-        isEligible: () => true,
+        isEligible: () => cardEligible,
         NameField: vi.fn(field),
         NumberField: vi.fn(field),
         ExpiryField: vi.fn(field),

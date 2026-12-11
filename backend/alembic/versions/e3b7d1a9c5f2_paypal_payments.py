@@ -82,6 +82,7 @@ def upgrade() -> None:
         sa.Column("paypal_order_id", sa.String(64), nullable=False),
         sa.Column("capture_id", sa.String(64)),
         sa.Column("method", method_kind),
+        sa.Column("display_hint", sa.String(64)),
         sa.Column("amount", sa.Numeric(12, 2), nullable=False),
         sa.Column("status", status, nullable=False),
         sa.Column(
