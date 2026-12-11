@@ -754,3 +754,82 @@ def test_store_accounts_downgrade_round_trips(before_store_accounts: str) -> Non
     assert _scalar_row(before_store_accounts, "SELECT count(*) FROM outbound_mail") == (
         0,
     )
+
+
+# ---------------------------------------------------------------------------
+# PayPal payments
+# ---------------------------------------------------------------------------
+
+PAYMENTS_BEFORE = "d9a4e6b1c8f3"
+PAYMENT_TABLES = {
+    "payment",
+    "payment_refund",
+    "payment_dispute",
+    "saved_payment_method",
+    "paypal_webhook_event",
+}
+
+
+@pytest.fixture
+def before_payments() -> Iterator[str]:
+    """A throwaway database at the revision before the payment tables."""
+    name = f"{TEST_URL.database}_payments"
+    admin = create_engine(
+        TEST_URL.set(database="postgres"), isolation_level="AUTOCOMMIT"
+    )
+    with admin.connect() as conn:
+        drop_database(conn, name)
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    url = TEST_URL.set(database=name).render_as_string(hide_password=False)
+    try:
+        upgrade(_config(url), PAYMENTS_BEFORE)
+        yield url
+    finally:
+        with admin.connect() as conn:
+            drop_database(conn, name)
+        admin.dispose()
+
+
+def test_payments_downgrade_round_trips(before_payments: str) -> None:
+    """A downgrade removes the tables and columns; the upgrade can be redone."""
+    config = _config(before_payments)
+    upgrade(config, "head")
+
+    engine = create_engine(before_payments)
+    try:
+        inspector = inspect(engine)
+        assert set(inspector.get_table_names()) >= PAYMENT_TABLES
+        assert "paypal_customer_id" in {
+            column["name"] for column in inspector.get_columns("customer")
+        }
+        assert "attention" in {
+            column["name"] for column in inspector.get_columns("sales_order")
+        }
+    finally:
+        engine.dispose()
+
+    downgrade(config, PAYMENTS_BEFORE)
+
+    engine = create_engine(before_payments)
+    try:
+        inspector = inspect(engine)
+        assert not PAYMENT_TABLES & set(inspector.get_table_names())
+        assert "paypal_customer_id" not in {
+            column["name"] for column in inspector.get_columns("customer")
+        }
+        assert "attention" not in {
+            column["name"] for column in inspector.get_columns("sales_order")
+        }
+    finally:
+        engine.dispose()
+
+    upgrade(config, "head")
+    assert _scalar_row(before_payments, "SELECT count(*) FROM payment") == (0,)
+    (kinds,) = _scalar_row(
+        before_payments,
+        "SELECT string_agg(e::text, ',') FROM "
+        "unnest(enum_range(NULL::sales_order_change_kind)) AS e",
+    )
+    assert isinstance(kinds, str)
+    for kind in ("payment", "refund", "dispute", "attention"):
+        assert kind in kinds.split(",")

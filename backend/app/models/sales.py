@@ -65,6 +65,13 @@ __all__ = [
     "ListingStatus",
     "ListingStatusHistory",
     "OfferClaim",
+    "Payment",
+    "PaymentDispute",
+    "PaymentMethodKind",
+    "PaymentRefund",
+    "PaymentRefundSource",
+    "PaymentStatus",
+    "PaypalWebhookEvent",
     "SalesFeeKind",
     "SalesLot",
     "SalesLotItem",
@@ -76,6 +83,7 @@ __all__ = [
     "SalesOrderItem",
     "SalesOrderItemShare",
     "SalesVenue",
+    "SavedPaymentMethod",
     "Shipment",
 ]
 
@@ -115,6 +123,34 @@ class SalesOrderChangeKind(enum.StrEnum):
     notes = "notes"
     status = "status"
     total = "total"
+    payment = "payment"
+    refund = "refund"
+    dispute = "dispute"
+    attention = "attention"
+
+
+class PaymentMethodKind(enum.StrEnum):
+    """How a buyer paid: a PayPal balance, Venmo, or a card."""
+
+    paypal = "paypal"
+    venmo = "venmo"
+    card = "card"
+
+
+class PaymentStatus(enum.StrEnum):
+    """Where a payment stands: made out, taken, refused, or abandoned."""
+
+    created = "created"
+    captured = "captured"
+    denied = "denied"
+    voided = "voided"
+
+
+class PaymentRefundSource(enum.StrEnum):
+    """Where a refund was made: in this console, or on PayPal's own site."""
+
+    console = "console"
+    paypal = "paypal"
 
 
 class ListingFormat(enum.StrEnum):
@@ -587,6 +623,8 @@ class Customer(TimestampMixin, Base):
     #: Their username there ("coinfan88"). Null on the platform's single
     #: undisclosed buyer, used by auction houses that do not name buyers.
     venue_username: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    #: PayPal's id for this buyer, once they have saved a payment method.
+    paypal_customer_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     addresses: Mapped[list[Address]] = relationship(
         back_populates="customer", cascade=_CASCADE_ALL_DELETE_ORPHAN
@@ -595,6 +633,7 @@ class Customer(TimestampMixin, Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", name="uq_customer_user"),
+        UniqueConstraint("paypal_customer_id", name="uq_customer_paypal_customer"),
         # Indexed on the lowered username, not the plain column: platforms
         # display one account's name inconsistently ("CoinFan88" one order,
         # "coinfan88" the next), and two rows would split one buyer's history
@@ -724,6 +763,10 @@ class SalesOrder(VersionedMixin, TimestampMixin, Base):
         DateTime(timezone=True), default=utcnow, nullable=False, index=True
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Why the owner must look at this order (a dispute, a refund made on
+    #: PayPal, a payment that did not match); cleared by hand. Null when
+    #: nothing needs attention.
+    attention: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: The account that entered the order: the buyer, or a manager
     #: acting for them. Null when the account is not known.
     placed_by_id: Mapped[int | None] = mapped_column(
@@ -921,6 +964,202 @@ class SalesOrderChange(Base):
     order: Mapped[SalesOrder] = relationship(back_populates="changes")
     changed_by: Mapped[User | None] = relationship()
     listing: Mapped[Listing | None] = relationship()
+
+
+class Payment(Base):
+    """One PayPal payment for an order.
+
+    Made out (`created`) when checkout starts and taken (`captured`) when the
+    buyer approves it; only a captured payment has a `capture_id` and a
+    `method`.
+    """
+
+    __tablename__ = "payment"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sales_order_id: Mapped[int] = mapped_column(
+        ForeignKey(_FK_SALES_ORDER, ondelete="RESTRICT"), index=True, nullable=False
+    )
+    paypal_order_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    capture_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    #: Null until the payment is captured: PayPal says what was used then.
+    method: Mapped[PaymentMethodKind | None] = mapped_column(
+        enum_column(PaymentMethodKind, "payment_method_kind"), nullable=True
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    status: Mapped[PaymentStatus] = mapped_column(
+        enum_column(PaymentStatus, "payment_status"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("now()"),
+        nullable=False,
+    )
+    captured_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    #: The buyer asked to keep this payment method for next time.
+    save_method: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+
+    order: Mapped[SalesOrder] = relationship()
+    refunds: Mapped[list[PaymentRefund]] = relationship(
+        back_populates="payment", order_by="PaymentRefund.id"
+    )
+    disputes: Mapped[list[PaymentDispute]] = relationship(
+        back_populates="payment", order_by="PaymentDispute.id"
+    )
+
+    __table_args__ = (
+        UniqueConstraint("paypal_order_id", name="uq_payment_paypal_order"),
+        UniqueConstraint("capture_id", name="uq_payment_capture"),
+        CheckConstraint(
+            "(capture_id IS NOT NULL) = (status = 'captured')",
+            name="ck_payment_capture_id_iff_captured",
+        ),
+    )
+
+    @property
+    def refunded_total(self) -> Decimal:
+        """The sum of every refund made against this payment."""
+        return sum((r.amount for r in self.refunds), Decimal("0.00"))
+
+    @property
+    def refundable(self) -> Decimal:
+        """What may still be refunded: the amount captured less the refunds.
+
+        Never below zero, and zero for a payment that was not captured.
+        """
+        if self.status != PaymentStatus.captured:
+            return Decimal("0.00")
+        return max(self.amount - self.refunded_total, Decimal("0.00"))
+
+
+class PaymentRefund(Base):
+    """Money returned to the buyer against one payment."""
+
+    __tablename__ = "payment_refund"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payment_id: Mapped[int] = mapped_column(
+        ForeignKey("payment.id", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    paypal_refund_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    source: Mapped[PaymentRefundSource] = mapped_column(
+        enum_column(PaymentRefundSource, "payment_refund_source"), nullable=False
+    )
+    refunded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("now()"),
+        nullable=False,
+    )
+    refunded_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey(_FK_USERS, ondelete=_ON_DELETE_SET_NULL), nullable=True
+    )
+
+    payment: Mapped[Payment] = relationship(back_populates="refunds")
+    refunded_by: Mapped[User | None] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("paypal_refund_id", name="uq_payment_refund_paypal_refund"),
+        CheckConstraint("amount > 0", name="ck_payment_refund_amount_positive"),
+    )
+
+
+class PaymentDispute(Base):
+    """A dispute the buyer opened with PayPal over one payment."""
+
+    __tablename__ = "payment_dispute"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payment_id: Mapped[int] = mapped_column(
+        ForeignKey("payment.id", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    paypal_dispute_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    opened_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("now()"),
+        nullable=False,
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    payment: Mapped[Payment] = relationship(back_populates="disputes")
+
+    __table_args__ = (
+        UniqueConstraint("paypal_dispute_id", name="uq_payment_dispute_paypal_dispute"),
+    )
+
+
+class SavedPaymentMethod(Base):
+    """A payment method a buyer kept in PayPal's vault for next time.
+
+    Only PayPal's token and a hint to recognise it by are held here; never a
+    card number.
+    """
+
+    __tablename__ = "saved_payment_method"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("customer.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    paypal_token_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[PaymentMethodKind] = mapped_column(
+        enum_column(PaymentMethodKind, "payment_method_kind"), nullable=False
+    )
+    #: What the buyer is shown: "Visa ending 4242", or the PayPal address.
+    display_hint: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_default: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("now()"),
+        nullable=False,
+    )
+
+    customer: Mapped[Customer] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("paypal_token_id", name="uq_saved_payment_method_token"),
+        Index(
+            "uq_saved_payment_method_default",
+            "customer_id",
+            unique=True,
+            postgresql_where=text("is_default"),
+        ),
+    )
+
+
+class PaypalWebhookEvent(Base):
+    """A webhook PayPal sent, kept so a repeat delivery is recognised."""
+
+    __tablename__ = "paypal_webhook_event"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    resource_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("now()"),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        UniqueConstraint("event_id", name="uq_paypal_webhook_event_event"),
+    )
 
 
 class Shipment(TimestampMixin, Base):
