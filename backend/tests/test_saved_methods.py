@@ -200,29 +200,32 @@ def test_a_lost_default_is_restored_on_delete(
     vault: FakeVault,
     customer_headers: dict[str, str],
 ) -> None:
-    kept = _save(client, customer_headers, vault, "TOK-A")
+    older = _save(client, customer_headers, vault, "TOK-A")
     doomed = _save(client, customer_headers, vault, "TOK-B")
+    newest = _save(client, customer_headers, vault, "TOK-C")
+    assert older["is_default"] and not doomed["is_default"]
 
-    def make_doomed_the_default() -> None:
-        """A concurrent PATCH, landing while the route is at PayPal."""
+    def lose_the_default() -> None:
+        """The default is cleared while the route is at PayPal.
+
+        The deleted method was not the default, yet no default is left among
+        the survivors; deciding by the deleted row's flag would promote nobody.
+        """
         db.execute(
             update(SavedPaymentMethod)
-            .where(SavedPaymentMethod.id == kept["id"])
+            .where(SavedPaymentMethod.id == older["id"])
             .values(is_default=False)
-        )
-        db.flush()
-        db.execute(
-            update(SavedPaymentMethod)
-            .where(SavedPaymentMethod.id == doomed["id"])
-            .values(is_default=True)
         )
         db.commit()
 
-    vault.during_delete = make_doomed_the_default
+    vault.during_delete = lose_the_default
     response = client.delete(f"{BASE}/{doomed['id']}", headers=customer_headers)
     assert response.status_code == 204
     remaining = client.get(BASE, headers=customer_headers).json()
-    assert [(m["id"], m["is_default"]) for m in remaining] == [(kept["id"], True)]
+    assert {m["id"]: m["is_default"] for m in remaining} == {
+        older["id"]: False,
+        newest["id"]: True,
+    }
 
 
 def test_deleting_a_non_default_keeps_the_default(
