@@ -1,0 +1,322 @@
+"""PayPal REST client: orders, vault tokens, refunds and webhook checks.
+
+A thin synchronous wrapper over PayPal's REST API (Orders v2, Payment Method
+Tokens v3, Payments v2, Notifications v1). The client credentials come from
+``Settings``; the secret and access tokens never reach an exception message or
+a log line. Amounts are strings with two decimals, never floats.
+"""
+
+import base64
+import json
+import threading
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Literal
+
+import httpx
+
+from app.config import Settings, settings
+from app.order_totals import Totals
+
+_BASE_URLS = {
+    "sandbox": "https://api-m.sandbox.paypal.com",
+    "live": "https://api-m.paypal.com",
+}
+_TIMEOUT = 10.0
+_TOKEN_MARGIN = 60.0
+_CURRENCY = "USD"
+
+Kind = Literal["paypal", "venmo", "card"]
+
+_WEBHOOK_HEADERS = (
+    ("auth_algo", "paypal-auth-algo"),
+    ("cert_url", "paypal-cert-url"),
+    ("transmission_id", "paypal-transmission-id"),
+    ("transmission_sig", "paypal-transmission-sig"),
+    ("transmission_time", "paypal-transmission-time"),
+)
+
+
+class PayPalError(Exception):
+    """A failed PayPal call: HTTP status, first issue code and debug id."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int,
+        issue: str | None = None,
+        debug_id: str | None = None,
+    ) -> None:
+        """Keep the status, the first ``details[].issue`` and PayPal's debug id."""
+        super().__init__(message)
+        self.status = status
+        self.issue = issue
+        self.debug_id = debug_id
+
+
+@dataclass(frozen=True)
+class VaultRequest:
+    """Ask PayPal to save the payment method when the purchase succeeds."""
+
+    kind: Kind
+    paypal_customer_id: str | None = None
+
+
+def _money(value: Decimal) -> dict[str, str]:
+    """An ``amount`` object: USD and a two-decimal string."""
+    return {"currency_code": _CURRENCY, "value": f"{value:.2f}"}
+
+
+def _error_from(response: httpx.Response) -> PayPalError:
+    """Build a PayPalError from a failed response, with no credentials in it."""
+    issue: str | None = None
+    debug_id: str | None = None
+    name = ""
+    message = ""
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        debug_id = data.get("debug_id")
+        name = str(data.get("name") or data.get("error") or "")
+        message = str(data.get("message") or data.get("error_description") or "")
+        details = data.get("details")
+        if isinstance(details, list) and details and isinstance(details[0], dict):
+            issue = details[0].get("issue")
+    text = f"PayPal {response.request.method} {response.request.url.path} failed: "
+    text += f"HTTP {response.status_code}"
+    for part in (name, issue, message):
+        if part:
+            text += f" {part}"
+    return PayPalError(
+        text, status=response.status_code, issue=issue, debug_id=debug_id
+    )
+
+
+def _vault_attributes(vault: VaultRequest) -> dict[str, Any]:
+    """The ``attributes`` object of an order's payment source."""
+    attributes: dict[str, Any] = {"vault": {"store_in_vault": "ON_SUCCESS"}}
+    if vault.kind != "card":
+        attributes["vault"]["usage_type"] = "MERCHANT"
+    if vault.paypal_customer_id:
+        attributes["customer"] = {"id": vault.paypal_customer_id}
+    return attributes
+
+
+class PayPalClient:
+    """Calls PayPal with a cached OAuth token, refreshed once on a 401."""
+
+    def __init__(self, config: Settings, http: httpx.Client | None = None) -> None:
+        """Build from settings; tests pass an ``httpx.Client`` on a mock transport."""
+        self._config = config
+        self._base = _BASE_URLS[config.paypal_env]
+        self._http = http or httpx.Client(timeout=_TIMEOUT)
+        self._token: str | None = None
+        self._expires_at = 0.0
+        self._lock = threading.Lock()
+
+    def _send(self, request: httpx.Request) -> httpx.Response:
+        """Send one request, mapping transport failures to PayPalError."""
+        try:
+            return self._http.send(request)
+        except httpx.HTTPError as exc:
+            raise PayPalError(
+                f"PayPal {request.method} {request.url.path} unreachable: "
+                f"{type(exc).__name__}",
+                status=0,
+            ) from None
+
+    def _fetch_token(self) -> str:
+        """Get a new access token with the client credentials."""
+        cid = self._config.paypal_client_id or ""
+        secret = self._config.paypal_client_secret or ""
+        basic = base64.b64encode(f"{cid}:{secret}".encode()).decode()
+        request = self._http.build_request(
+            "POST",
+            f"{self._base}/v1/oauth2/token",
+            headers={"Authorization": f"Basic {basic}"},
+            data={"grant_type": "client_credentials"},
+            timeout=_TIMEOUT,
+        )
+        response = self._send(request)
+        if response.status_code >= 400:
+            raise _error_from(response)
+        data = response.json()
+        self._token = str(data["access_token"])
+        self._expires_at = time.monotonic() + float(data.get("expires_in", 0))
+        return self._token
+
+    def _bearer(self, *, refresh: bool = False) -> str:
+        """The cached token, fetched when absent, stale or forced."""
+        with self._lock:
+            fresh = time.monotonic() < self._expires_at - _TOKEN_MARGIN
+            if refresh or self._token is None or not fresh:
+                return self._fetch_token()
+            return self._token
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        body: dict[str, Any] | None = None,
+        raw: str | None = None,
+        request_id: str | None = None,
+        ok: tuple[int, ...] = (),
+    ) -> dict[str, Any]:
+        """Call PayPal; one token refresh on a 401; errors raise PayPalError."""
+        for attempt in (0, 1):
+            headers = {"Authorization": f"Bearer {self._bearer(refresh=attempt == 1)}"}
+            if request_id:
+                headers["PayPal-Request-Id"] = request_id
+            content: bytes | None = None
+            if raw is not None:
+                content = raw.encode("utf-8")
+                headers["Content-Type"] = "application/json"
+            request = self._http.build_request(
+                method,
+                f"{self._base}{path}",
+                headers=headers,
+                json=body if raw is None else None,
+                content=content,
+                timeout=_TIMEOUT,
+            )
+            response = self._send(request)
+            if response.status_code == 401 and attempt == 0:
+                continue
+            break
+        if response.status_code in ok:
+            return {}
+        if response.status_code >= 400:
+            raise _error_from(response)
+        if not response.content:
+            return {}
+        result: dict[str, Any] = response.json()
+        return result
+
+    def create_order(
+        self,
+        *,
+        request_id: str,
+        total: Totals,
+        reference: str,
+        vault: VaultRequest | None,
+    ) -> dict[str, Any]:
+        """Create a CAPTURE order with an item, shipping and tax breakdown."""
+        amount = {
+            **_money(total.total),
+            "breakdown": {
+                "item_total": _money(total.subtotal),
+                "shipping": _money(total.shipping),
+                "tax_total": _money(total.tax),
+            },
+        }
+        body: dict[str, Any] = {
+            "intent": "CAPTURE",
+            "purchase_units": [{"reference_id": reference, "amount": amount}],
+        }
+        if vault is not None:
+            body["payment_source"] = {
+                vault.kind: {"attributes": _vault_attributes(vault)}
+            }
+        return self._request(
+            "POST", "/v2/checkout/orders", body=body, request_id=request_id
+        )
+
+    def get_order(self, order_id: str) -> dict[str, Any]:
+        """Read an order."""
+        return self._request("GET", f"/v2/checkout/orders/{order_id}")
+
+    def capture_order(self, order_id: str, *, request_id: str) -> dict[str, Any]:
+        """Capture an approved order."""
+        return self._request(
+            "POST", f"/v2/checkout/orders/{order_id}/capture", request_id=request_id
+        )
+
+    def create_setup_token(
+        self, *, kind: Kind, paypal_customer_id: str | None, request_id: str
+    ) -> dict[str, Any]:
+        """Start saving a payment method without a purchase."""
+        source: dict[str, Any] = {}
+        if kind != "card":
+            source["usage_type"] = "MERCHANT"
+        body: dict[str, Any] = {"payment_source": {kind: source}}
+        if paypal_customer_id:
+            body["customer"] = {"id": paypal_customer_id}
+        return self._request(
+            "POST", "/v3/vault/setup-tokens", body=body, request_id=request_id
+        )
+
+    def create_payment_token(
+        self, setup_token_id: str, *, request_id: str
+    ) -> dict[str, Any]:
+        """Turn an approved setup token into a saved payment token."""
+        body = {
+            "payment_source": {"token": {"id": setup_token_id, "type": "SETUP_TOKEN"}}
+        }
+        return self._request(
+            "POST", "/v3/vault/payment-tokens", body=body, request_id=request_id
+        )
+
+    def delete_payment_token(self, token_id: str) -> None:
+        """Delete a saved payment token; one already gone (404) counts as done."""
+        self._request("DELETE", f"/v3/vault/payment-tokens/{token_id}", ok=(404,))
+
+    def refund_capture(
+        self, capture_id: str, *, amount: Decimal | None, request_id: str
+    ) -> dict[str, Any]:
+        """Refund a capture; no amount means the full amount."""
+        body = None if amount is None else {"amount": _money(amount)}
+        return self._request(
+            "POST",
+            f"/v2/payments/captures/{capture_id}/refund",
+            body=body,
+            request_id=request_id,
+        )
+
+    def verify_webhook(self, headers: Mapping[str, str], raw_body: bytes) -> bool:
+        """Ask PayPal whether a webhook delivery is genuine.
+
+        The event is spliced in exactly as received: parsing and re-serializing
+        it can change it and fail the signature check.
+        """
+        webhook_id = self._config.paypal_webhook_id
+        if not webhook_id:
+            return False
+        lowered = {k.lower(): v for k, v in headers.items()}
+        fields = {name: lowered.get(header, "") for name, header in _WEBHOOK_HEADERS}
+        fields["webhook_id"] = webhook_id
+        head = json.dumps(fields)[:-1]
+        raw = f'{head}, "webhook_event": {raw_body.decode("utf-8")}}}'
+        result = self._request(
+            "POST", "/v1/notifications/verify-webhook-signature", raw=raw
+        )
+        return result.get("verification_status") == "SUCCESS"
+
+
+_client: PayPalClient | None = None
+
+
+def client() -> PayPalClient:
+    """The shared client, built on first use from the settings."""
+    global _client
+    if _client is None:
+        _client = PayPalClient(settings)
+    return _client
+
+
+def display_hint(payment_source: Mapping[str, Any]) -> tuple[str, str]:
+    """The kind of a saved payment source and a short label for it."""
+    if "card" in payment_source:
+        card = payment_source["card"]
+        brand = str(card.get("brand", "")).replace("_", " ").title()
+        return "card", f"{brand} ending {card.get('last_digits', '')}"
+    if "venmo" in payment_source:
+        venmo = payment_source["venmo"]
+        return "venmo", str(venmo.get("user_name") or venmo.get("email_address", ""))
+    paypal = payment_source.get("paypal", {})
+    return "paypal", str(paypal.get("email_address", ""))
