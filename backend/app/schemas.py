@@ -714,6 +714,41 @@ class AccountOut(BaseModel):
     missing: list[Literal["email_verified", "phone", "shipping_address"]]
 
 
+class SavedMethodOut(BaseModel):
+    """A payment method the buyer kept in PayPal's vault, as shown to them."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: Literal["paypal", "venmo", "card"]
+    display_hint: str
+    is_default: bool
+
+
+class SetupTokenIn(BaseModel):
+    """Which kind of payment method the buyer is about to save."""
+
+    kind: Literal["paypal", "venmo", "card"]
+
+
+class SetupTokenOut(BaseModel):
+    """PayPal's setup token for the buyer's browser to approve."""
+
+    setup_token_id: str
+
+
+class SavedMethodIn(BaseModel):
+    """An approved setup token, to be turned into a saved method."""
+
+    setup_token_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+
+
+class SavedMethodDefaultIn(BaseModel):
+    """Make a saved method the default; there is no way to unset one."""
+
+    is_default: Literal[True]
+
+
 # --------------------------------------------------------------------------
 # Orders
 # --------------------------------------------------------------------------
