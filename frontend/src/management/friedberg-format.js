@@ -103,6 +103,19 @@ export function isMuleNumber(number) {
   return withoutTrailing(number.replace(/ (?:LGS|DGS)$/, ''), '*').endsWith('m')
 }
 
+// What follows the digits and names a variety: the letter and a
+// sub-number. The letter skips the `s` of `sub18`, as LETTER does.
+const VARIETY = /^M?\d+((?:(?!sub\d)[A-Za-z])?(?:sub\d{1,3})?)/
+
+/**
+ * The variety `number` (already normalized) names -- `N` of `1613N`,
+ * `sub18` of `1613sub18` -- or '' for none. `fr_variety` in
+ * `fr_format.py`.
+ */
+export function frVariety(number) {
+  return VARIETY.exec(number)?.[1] ?? ''
+}
+
 /** Why `number` (already normalized) is not a Friedberg number, or null. */
 export function frProblem(number) {
   if (!number) return 'A Friedberg number is needed.'

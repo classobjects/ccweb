@@ -355,6 +355,15 @@ What it offers:
 - **A number whose type is already recorded under another number** is
   refused with that row named. **Correct 9907- to 9907-L** renames the
   recorded row and uses it.
+- **A variety of a type on file** (`1613N` or `1613sub18` beside `1613`)
+  shares every catalog fact with it, so it is refused the same way:
+  a letter typed for a recorded type is more often a slip than a new
+  variety. Where the two numbers name different varieties, **Record
+  1613N as a separate variety** stands beside the Correct button. It
+  records the number as its own row (`separate_variety`), leaves `1613`
+  as it is, and uses the new row. The variety is part of the type's
+  identity, so the same variety twice (`1614N` beside `1613N`) is still
+  refused.
 
 What narrows the search, besides the facts typed:
 

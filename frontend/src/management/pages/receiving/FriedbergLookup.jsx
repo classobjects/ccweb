@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../../api'
-import { frProblem, isMuleNumber, normalizeFr } from '../../friedberg-format'
+import { frProblem, frVariety, isMuleNumber, normalizeFr } from '../../friedberg-format'
 import { ReferenceSelect } from '../../../shared/reference'
 import { useReference } from '../../../shared/reference-context'
 import { PRINTING_FACILITIES } from '../../../shared/kinds'
@@ -612,13 +612,15 @@ export default function FriedbergLookup({
     await recordAndAttach(number, status)
   }
 
-  async function recordAndAttach(number, status) {
+  async function recordAndAttach(number, status, { separateVariety = false } = {}) {
     setRecording(true)
     setRecordError('')
+    setCorrection(null)
     try {
       const created = await api.createFriedbergNumber({
         fr_number: number,
         ...currentFilters(),
+        ...(separateVariety && { separate_variety: true }),
       })
       // Recorded now, whatever happens to the attach: listed as a match, so
       // a retry after a failed attach only attaches, instead of recording it
@@ -733,6 +735,23 @@ export default function FriedbergLookup({
           Correct {correction.existing.fr_number} to {correction.number}
         </button>
       )}
+      {/* `1613N` or `1613sub18` beside `1613`: the catalog's facts are the
+          same, and the variety is what tells them apart. Offered only where
+          the two name different varieties, the one case the server takes. */}
+      {correction &&
+        frVariety(correction.number) !== frVariety(correction.existing.fr_number) && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              recordAndAttach(correction.number, correction.status, {
+                separateVariety: true,
+              })
+            }
+          >
+            Record {correction.number} as a separate variety
+          </button>
+        )}
       <div className="row">
         <button type="button" disabled={busy} onClick={() => save('proposed')}>
           {verb} as proposed

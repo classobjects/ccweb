@@ -3109,6 +3109,10 @@ class FriedbergNumberCreate(BaseModel):
     web_press: bool | None = None
     printing_facility: str | None = Field(default=None, pattern=_PRINTING_FACILITY)
     description: str | None = None
+    #: Recorded on purpose as a variety of its own (`1613N`, `1613sub18`)
+    #: beside a type on file under its plain number: the facts are the same,
+    #: and without this the number is refused as a likely slip.
+    separate_variety: bool = False
 
     @model_validator(mode="after")
     def _number_of_the_notes_district(self) -> FriedbergNumberCreate:

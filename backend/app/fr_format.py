@@ -25,6 +25,7 @@ __all__ = [
     "fr_district",
     "fr_problem",
     "fr_traits",
+    "fr_variety",
     "normalize_fr",
     "seal_shade",
 ]
@@ -145,6 +146,31 @@ def _normalize_base(raw: str) -> str:
         star = "*" if mule["a"] or mule["b"] else ""
         return f"{head}-{mule['district'].upper()}m{star}"
     return f"{head}-{district.upper()}"
+
+
+#: What follows a number's digits and names a variety of its type: the
+#: optional letter and a sub-number (`N` of `1613N`, `sub18` of
+#: `1613sub18`). `VARIETY_SQL` is the same rule for the generated column; its
+#: inner group is a plain one because SQLAlchemy reads `:sub` in `(?:sub` as a
+#: bind parameter, and PostgreSQL returns the outer group either way. The
+#: Python letter skips the `s` of `sub18` (as `_LETTER` does): Python takes the
+#: first match that fits where PostgreSQL takes the longest, and would read
+#: `1613sub18` as the variety `s`.
+_VARIETY = re.compile(r"^M?\d+((?:(?!sub\d)[A-Za-z])?(?:sub\d{1,3})?)", re.ASCII)
+VARIETY_SQL = (
+    "coalesce(substring(fr_number from '^M?[0-9]+([A-Za-z]?(sub[0-9]{1,3})?)'), '')"
+)
+
+
+def fr_variety(number: str) -> str:
+    """The variety `number` (already normalized) names, or `""` for none.
+
+    `1613` and `1613N` -- or `1613sub18` -- can share every catalog fact and
+    still be two types: the catalog numbers a variety under its main
+    number. The variety is what keeps them apart in the type's identity.
+    """
+    match = _VARIETY.match(number)
+    return match[1] if match else ""
 
 
 def seal_shade(number: str) -> str | None:

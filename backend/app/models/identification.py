@@ -38,6 +38,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from ..fr_format import VARIETY_SQL
 from .base import Base, ProvenanceSource, TimestampMixin, enum_column, utcnow
 
 __all__ = [
@@ -262,6 +263,13 @@ class FriedbergNumber(TimestampMixin, Base):
         Computed("fr_number ~ 'm[*]?( (LGS|DGS))?$'", persisted=True),
         nullable=False,
     )
+    #: The variety the number names after its digits (`N` of `1613N`,
+    #: `sub18` of `1613sub18`, empty for `1613`) -- `app.fr_format.fr_variety`.
+    #: Generated, and part of the identity below, so a variety recorded on
+    #: purpose (`separate_variety`) can stand beside its plain type.
+    variety: Mapped[str] = mapped_column(
+        String(8), Computed(VARIETY_SQL, persisted=True), nullable=False
+    )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     source: Mapped[ProvenanceSource] = mapped_column(
@@ -299,6 +307,7 @@ class FriedbergNumber(TimestampMixin, Base):
             "printing_facility",
             "is_star",
             "is_mule",
+            "variety",
             unique=True,
             postgresql_nulls_not_distinct=True,
             postgresql_where=text(

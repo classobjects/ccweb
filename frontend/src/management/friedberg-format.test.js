@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
 
-import { frProblem, isMuleNumber, normalizeFr } from './friedberg-format'
+import { frProblem, frVariety, isMuleNumber, normalizeFr } from './friedberg-format'
 
 // The same cases as backend/tests/test_fr_format.py: the two copies of the
 // rule must agree. Forms only, from the 9900s -- past any real number.
@@ -148,6 +148,20 @@ describe('frProblem', () => {
     ['M99010', '5 digits'],
   ])('names the slip in %j', (number, says) => {
     expect(frProblem(number)).toContain(says)
+  })
+})
+
+// backend/tests' `fr_variety` cases.
+describe('frVariety', () => {
+  it.each([
+    ['1613', ''],
+    ['1613N', 'N'],
+    ['1613sub18', 'sub18'],
+    ['1613Asub2-B*', 'Asub2'],
+    ['9907-E', ''],
+    ['M801r', 'r'],
+  ])('reads the variety of %j as %j', (number, variety) => {
+    expect(frVariety(number)).toBe(variety)
   })
 })
 

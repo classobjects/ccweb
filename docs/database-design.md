@@ -481,12 +481,13 @@ seeded (see `docs/reference-data.md`).
 | `web_press` | boolean null: web-press and sheet-fed printings are different types |
 | `printing_facility` | `dc` \| `fw` (check constraint), null when not known. A 2017-A $1 printed in Washington and one printed in Fort Worth are different types |
 | `is_star`, `is_mule` | boolean, generated from `fr_number`, read past any seal shade (` LGS`, ` DGS`). A `*` ending the rest is a star note; an `m` before it (or ending the rest) is a mule. `app.fr_format.fr_traits` reads the same rule, and a test holds the two together |
+| `variety` | varchar(8), generated from `fr_number`: what follows the digits and names a variety of the type, a letter and a sub-number (`N` of `1613N`, `sub18` of `1613sub18`), empty for `1613`. `app.fr_format.fr_variety` reads the same rule, and a test holds the two together |
 | `description`, `source`, `verified_by_id`, `verified_at` | |
 
 **Identity is partially unique.** `uq_friedberg_number_identity` is unique
 on `(denomination_id, series_year, series_letter, note_type_id, district_letter,
 web_press, signature_combination_id, seal_color_id, printing_facility,
-is_star, is_mule)`
+is_star, is_mule, variety)`
 **`NULLS NOT DISTINCT`**, only where denomination, year and note type are
 known.
 

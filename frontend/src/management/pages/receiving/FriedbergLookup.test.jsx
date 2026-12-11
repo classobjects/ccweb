@@ -1011,6 +1011,51 @@ describe('FriedbergLookup: the form of a number typed in', () => {
     expect(api.updateFriedbergNumber.mock.invocationCallOrder[0]).toBeLessThan(
       api.attachFriedberg.mock.invocationCallOrder[0],
     )
+    // The same variety either way: nothing to record separately.
+    expect(
+      screen.queryByRole('button', { name: /separate variety/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('records a variety beside its plain type when asked, leaving the plain one', async () => {
+    const refused = Object.assign(
+      new Error('That combination is already recorded as 1613 (row 14).'),
+      {
+        status: 409,
+        body: {
+          detail: 'That combination is already recorded as 1613 (row 14).',
+          existing: { id: 14, fr_number: '1613' },
+        },
+      },
+    )
+    api.createFriedbergNumber
+      .mockRejectedValueOnce(refused)
+      .mockResolvedValueOnce({ id: 15, fr_number: '1613sub18' })
+    api.attachFriedberg.mockResolvedValue({
+      fr_number: '1613sub18',
+      friedberg_status: 'confirmed',
+    })
+    renderWithProviders(<FriedbergLookup itemId={412} />)
+    await userEvent.click(screen.getByRole('button', { name: /^look up$/i }))
+    await userEvent.type(await screen.findByLabelText(/fr\. number/i), '1613sub18')
+    await userEvent.click(screen.getByRole('button', { name: /save as confirmed/i }))
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Record 1613sub18 as a separate variety',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(api.attachFriedberg).toHaveBeenCalledWith(412, {
+        friedberg_id: 15,
+        status: 'confirmed',
+      }),
+    )
+    expect(api.createFriedbergNumber).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fr_number: '1613sub18', separate_variety: true }),
+    )
+    expect(api.updateFriedbergNumber).not.toHaveBeenCalled()
   })
 })
 

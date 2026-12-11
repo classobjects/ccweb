@@ -1039,7 +1039,7 @@ The fields appear when a row is added or edited:
 | Field | Shown | What it is |
 |---|---|---|
 | **Search** | every list | Type part of any column to shorten the list. Clear it to see every row. |
-| **Number** | Friedberg numbers | A Friedberg number in the form 9901-B: the type and, on a Federal Reserve Note, the Reserve Bank letter. It is checked as one typed in Receiving. A number can be added here ahead of the note that will use it. |
+| **Number** | Friedberg numbers | A Friedberg number in the form 9901-B: the type and, on a Federal Reserve Note, the Reserve Bank letter. A variety's letter or sub-number follows the digits (1613N, 1613sub18). It is checked as one typed in Receiving. A number can be added here ahead of the note that will use it. |
 | **Description** | Friedberg numbers | Your own words for the type, to tell it apart in the list. It may be left empty. |
 | **Name** | Sellers | The seller as purchases and Receiving show them: their store or username. |
 | **Store link** | Sellers | The address of their store or profile page, as ebay.com/str/... ; a link without https:// is taken as one with it. |

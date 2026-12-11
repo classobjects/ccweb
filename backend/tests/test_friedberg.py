@@ -14,7 +14,7 @@ from collections.abc import Collection
 from typing import Any
 
 import pytest
-from app.fr_format import fr_traits
+from app.fr_format import fr_traits, fr_variety
 from app.models import (
     CurrencyDetail,
     Denomination,
@@ -1577,3 +1577,75 @@ def test_a_numbers_letter_in_either_case_is_one_number(
     )
     assert again.status_code == 409, again.text
     assert str(first.json()["id"]) in again.json()["detail"]
+
+
+def _separate(fr_number: str) -> dict[str, object]:
+    """`_typed`'s type, recorded on purpose as a number of its own."""
+    return {**_typed(fr_number, None), "separate_variety": True}
+
+
+@pytest.mark.parametrize("variety_number", ["1613N", "1613sub18"])
+def test_a_variety_with_the_same_facts_is_still_flagged_as_a_slip(
+    client: TestClient, admin_headers: dict[str, str], variety_number: str
+) -> None:
+    """`1613N` typed for a type on file as `1613` may be a slip: it is asked."""
+    plain = client.post(
+        "/api/friedberg", json=_typed("1613", None), headers=admin_headers
+    )
+    assert plain.status_code == 201, plain.text
+
+    again = client.post(
+        "/api/friedberg", json=_typed(variety_number, None), headers=admin_headers
+    )
+
+    assert again.status_code == 409, again.text
+    assert again.json()["existing"]["fr_number"] == "1613"
+
+
+@pytest.mark.parametrize("variety_number", ["1613N", "1613sub18"])
+def test_a_variety_can_be_recorded_as_a_number_of_its_own(
+    client: TestClient, admin_headers: dict[str, str], variety_number: str
+) -> None:
+    """Asked for, a lettered or sub-number is its own row beside the plain one."""
+    plain = client.post(
+        "/api/friedberg", json=_typed("1613", None), headers=admin_headers
+    ).json()
+
+    separate = client.post(
+        "/api/friedberg", json=_separate(variety_number), headers=admin_headers
+    )
+
+    assert separate.status_code == 201, separate.text
+    assert separate.json()["fr_number"] == variety_number
+    assert separate.json()["id"] != plain["id"]
+
+
+def test_the_same_variety_twice_is_still_one_type(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    """Separate only from a different variety: `1614N` beside `1613N` is refused."""
+    client.post("/api/friedberg", json=_typed("1613", None), headers=admin_headers)
+    first = client.post(
+        "/api/friedberg", json=_separate("1613N"), headers=admin_headers
+    )
+    assert first.status_code == 201, first.text
+
+    twin = client.post("/api/friedberg", json=_separate("1614N"), headers=admin_headers)
+
+    assert twin.status_code == 409, twin.text
+    assert twin.json()["existing"]["fr_number"] == "1613N"
+
+
+def test_the_variety_is_read_from_the_number(db: Session) -> None:
+    """Generated from `fr_number`, by the same rule as `fr_variety`."""
+    numbers = ["1613", "1613N", "1613sub18", "1613Asub2-B*", "9935m", "M801r"]
+    for number in numbers:
+        db.add(FriedbergNumber(fr_number=number, source=ProvenanceSource.manual))
+    db.flush()
+    stored = {
+        row.fr_number: row.variety
+        for row in db.scalars(
+            select(FriedbergNumber).where(FriedbergNumber.fr_number.in_(numbers))
+        )
+    }
+    assert stored == {number: fr_variety(number) for number in numbers}

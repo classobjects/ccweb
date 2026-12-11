@@ -43,6 +43,7 @@ from ..fr_format import (
     fr_district,
     fr_problem,
     fr_traits,
+    fr_variety,
     seal_shade,
 )
 from ..models import (
@@ -167,7 +168,11 @@ _SEARCH_DISTRICT = func.coalesce(
 
 
 def _same_combination(
-    db: Session, row: FriedbergNumber, *, fr_number: str | None = None
+    db: Session,
+    row: FriedbergNumber,
+    *,
+    fr_number: str | None = None,
+    by_variety: bool = False,
 ) -> FriedbergNumber | None:
     """The catalog row that already has `row`'s identifying attributes.
 
@@ -197,6 +202,13 @@ def _same_combination(
         for column, value in identity.items()
     ]
     conditions += [FriedbergNumber.is_star.is_(star), FriedbergNumber.is_mule.is_(mule)]
+    # The variety (`1613N` beside `1613`) is left out unless asked for: a
+    # letter typed for a type on file is far more often a slip than a new
+    # variety, so it is refused and the console offers both readings. Asked
+    # for (`separate_variety`), only the same variety is the same type, as
+    # the identity index holds it.
+    if by_variety:
+        conditions.append(FriedbergNumber.variety == fr_variety(number))
     if row.id is not None:
         conditions.append(FriedbergNumber.id != row.id)
     return db.scalar(select(FriedbergNumber).where(*conditions).limit(1))
@@ -596,7 +608,7 @@ def create_friedberg_number(
         source=ProvenanceSource.manual,
     )
     _refuse_shade_mismatch(db, row.fr_number, row.seal_color_id, "its")
-    held = _same_combination(db, row)
+    held = _same_combination(db, row, by_variety=payload.separate_variety)
     if held is not None:
         raise CombinationRecorded(held)
     db.add(row)
