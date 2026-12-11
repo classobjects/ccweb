@@ -15,7 +15,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -27,7 +27,7 @@ from .media_check import startup_session
 from .models import Payment, PaymentStatus, SalesOrder, SalesOrderStatus
 from .models.base import utcnow
 from .order_writes import change_status
-from .paypal import PayPalClient, PayPalError
+from .paypal import PayPalError
 from .store_checkout import (
     DECLINED_STATUSES,
     capture_status,
@@ -38,6 +38,19 @@ from .store_checkout import (
 )
 
 _log = logging.getLogger(__name__)
+
+
+class PayPalReader(Protocol):
+    """The two PayPal calls the sweep makes; `paypal.PayPalClient` has both."""
+
+    def get_order(self, order_id: str) -> dict[str, Any]:
+        """Read an order."""
+        ...
+
+    def capture_order(self, order_id: str, *, request_id: str) -> dict[str, Any]:
+        """Capture an approved order."""
+        ...
+
 
 SWEEP_INTERVAL_SECONDS = 60
 #: PayPal order statuses whose buyer never approved: nothing can be captured.
@@ -152,7 +165,7 @@ def _record(db: Session, candidate: _Candidate, paypal_order: dict[str, Any]) ->
     return "paid"
 
 
-def _sweep_one(db: Session, candidate: _Candidate, client: PayPalClient) -> str | None:
+def _sweep_one(db: Session, candidate: _Candidate, client: PayPalReader) -> str | None:
     """Reconcile one candidate: `canceled`, `paid`, `flagged`, or None (left)."""
     try:
         found = client.get_order(candidate.paypal_order_id)
@@ -193,7 +206,7 @@ def _sweep_one(db: Session, candidate: _Candidate, client: PayPalClient) -> str 
     return None
 
 
-def sweep_once(db: Session, *, now: datetime, paypal: PayPalClient) -> SweepResult:
+def sweep_once(db: Session, *, now: datetime, paypal: PayPalReader) -> SweepResult:
     """One pass over the stale open payments; see the module docstring."""
     counts = {"canceled": 0, "paid": 0, "flagged": 0}
     for candidate in _stale_candidates(db, now):

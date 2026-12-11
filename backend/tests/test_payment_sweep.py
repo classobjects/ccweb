@@ -103,7 +103,7 @@ def test_an_abandoned_checkout_is_canceled_after_the_timeout(
     customer_headers: dict[str, str],
 ) -> None:
     order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=1, marked_paid=0)
     assert _order_status(db, order_id) == "canceled"
     db.refresh(payment)
@@ -125,7 +125,7 @@ def test_a_young_checkout_is_left_alone(
     customer_headers: dict[str, str],
 ) -> None:
     order_id, payment = _checkout_aged(client, db, customer_headers, listing, 29)
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=0, marked_paid=0)
     assert pp.read == []
     assert _order_status(db, order_id) == "pending"
@@ -144,7 +144,7 @@ def test_a_paypal_404_cancels_the_order(
     pp.answers[payment.paypal_order_id] = PayPalError(
         "gone", status=404, issue="RESOURCE_NOT_FOUND"
     )
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result.canceled == 1
     assert _order_status(db, order_id) == "canceled"
 
@@ -158,7 +158,7 @@ def test_a_paypal_outage_leaves_the_checkout_for_the_next_pass(
 ) -> None:
     order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
     pp.answers[payment.paypal_order_id] = PayPalError("down", status=503)
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=0, marked_paid=0)
     assert _order_status(db, order_id) == "pending"
     db.refresh(payment)
@@ -174,7 +174,7 @@ def test_the_sweep_marks_paid_what_paypal_captured(
 ) -> None:
     order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
     pp.answers[payment.paypal_order_id] = _completed(payment.paypal_order_id)
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=0, marked_paid=1)
     assert _order_status(db, order_id) == "paid"
     db.refresh(payment)
@@ -194,7 +194,7 @@ def test_an_approved_order_is_captured_by_the_sweep(
         "id": payment.paypal_order_id,
         "status": "APPROVED",
     }
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=0, marked_paid=1)
     assert pp.captured == [(payment.paypal_order_id, f"capture-{payment.id}-0")]
     assert _order_status(db, order_id) == "paid"
@@ -221,7 +221,7 @@ def test_a_capture_after_a_cancel_is_flagged_not_dropped(
         db.commit()
 
     pp.during_capture = cancel_meanwhile
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=0, marked_paid=0, flagged=1)
     db.refresh(payment)
     assert payment.status == PaymentStatus.captured
@@ -241,7 +241,7 @@ def test_a_declined_sweep_capture_cancels_the_order(
         "status": "APPROVED",
     }
     pp.capture_error = PayPalError("declined", status=422, issue="INSTRUMENT_DECLINED")
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=1, marked_paid=0)
     assert _order_status(db, order_id) == "canceled"
     db.refresh(payment)
@@ -256,7 +256,7 @@ def test_a_declined_sweep_capture_cancels_the_order(
     assert "Declined at the sweep: checkout abandoned" in lines
     # Closed: the next pass finds nothing to retry.
     pp.captured.clear()
-    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 0)  # type: ignore[arg-type]
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 0)
     assert pp.captured == []
 
 
@@ -275,7 +275,7 @@ def _assert_denied_and_closed(
     assert payment.status == PaymentStatus.denied
     assert listing.quantity_available == before
     pp.captured.clear()
-    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 0)  # type: ignore[arg-type]
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 0)
     assert pp.captured == []
 
 
@@ -295,7 +295,7 @@ def test_a_capture_returned_declined_cancels_the_order(
         "status": "APPROVED",
     }
     pp.capture_status = declined
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=1, marked_paid=0)
     _assert_denied_and_closed(db, pp, listing, order_id, payment, before)
 
@@ -314,7 +314,7 @@ def test_a_completed_order_with_a_failed_capture_cancels_the_order(
     found = _completed(payment.paypal_order_id)
     found["purchase_units"][0]["payments"]["captures"][0]["status"] = declined
     pp.answers[payment.paypal_order_id] = found
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=1, marked_paid=0)
     _assert_denied_and_closed(db, pp, listing, order_id, payment, before)
 
@@ -331,7 +331,7 @@ def test_one_failure_does_not_stop_the_sweep(
         client, db, customer_headers, make_listing(), 35
     )
     pp.answers[first.paypal_order_id] = RuntimeError("boom")
-    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result.canceled == 1
     assert _order_status(db, second_id) == "canceled"
     db.refresh(first)
