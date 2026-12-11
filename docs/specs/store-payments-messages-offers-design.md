@@ -185,10 +185,12 @@ is rounded half-up to the cent on the taxable sum, not per line.
 
 ### What the reports count
 
-- Sales tax is money held for the state, never revenue: reports and the
-  item's net use the subtotal plus shipping charged, less fees and less
-  refunds. Shipping charged sits beside the shipping cost already
-  recorded, so it nets out.
+- Sales tax is money held for the state, never revenue. The selling
+  report's gross stays the items' prices, summed per share
+  (`sales_order_item_share.amount`), so neither tax nor shipping enters
+  it. An item's net is its order's subtotal plus shipping charged, less
+  fees (and less refunds, once they exist); tax is never in it. Shipping
+  charged sits beside the shipping cost already recorded, so it nets out.
 - Figures for orders recorded before release 1 are unchanged, since their
   subtotal equals their total.
 

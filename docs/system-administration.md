@@ -126,8 +126,8 @@ information leak; it does not enforce anything.
 - **A manager creates it** under **People → Accounts → New account**, giving
   email, name, role and an initial password (`POST /api/users`). The role
   has no default in the API, so a manager is never created by omission. An
-  email already in use is refused with 409. There is no mail configuration,
-  so pass the password on out of band.
+  email already in use is refused with 409. The account is not mailed, so
+  pass the password on out of band.
 - **Promotion**: a manager changes an account's role under **People**.
 - **The first manager** of a new installation is created by
   `python -m app.create_admin --email` followed by the address. Run it after
@@ -201,7 +201,9 @@ Settings decide:
 
 - where the database, images and photographs are;
 - how sessions are signed;
-- how purchases are taxed.
+- how purchases are taxed;
+- what the shop charges for shipping and sales tax;
+- whether and how mail is sent.
 
 They are set in the repository's `.env` (template: `.env.example`).
 **[settings.md](settings.md) lists every setting**: whether it is required,
@@ -237,6 +239,62 @@ recorded as untaxed, it restores the configured rate.
 
 A rate cannot reproduce a marketplace's own rounding: the marketplace may
 charge a cent more or less than rate x price. Those pennies stay as computed.
+
+### Shipping and sales tax on store orders
+
+The `SHOP_SHIPPING_*` and `SHOP_TAX_*` settings
+([settings.md](settings.md#the-shop-and-purchases)) govern what the shop
+charges a buyer, which is a different matter from the tax paid on acquisitions
+above:
+
+- Shipping is one charge per order: `SHOP_SHIPPING_FLAT`, or
+  `SHOP_SHIPPING_INSURED` when the items cost more than `SHOP_INSURED_ABOVE`.
+- Sales tax is charged only on an order shipped to `SHOP_TAX_STATE`, at
+  `SHOP_TAX_RATE` (a fraction: `0.0635` is 6.35%), on the items not of a kind
+  in `SHOP_TAX_EXEMPT_KINDS` and, with `SHOP_TAX_SHIPPING`, on the share of
+  shipping those items bear. It is rounded to the cent once per order.
+- An order stores its `subtotal_amount`, `shipping_amount`, `tax_amount` and
+  `total_amount`. **A change to these settings governs orders priced
+  afterwards and rewrites none before**: an order is priced when it is placed
+  and again only when its lines or its shipping address change.
+- Sales tax is held for the state, never counted as revenue: the Reports'
+  selling figures use the items' prices.
+
+### Mail
+
+The shop sends mail (so far, the link that confirms a new account's email
+address). A message is written to the `outbound_mail` table in the same
+transaction as the change it reports, so it exists exactly when the change
+does. A sender inside the API process sends the due messages every 30
+seconds, so a message leaves within half a minute of the change. If the mail
+server refuses or is unreachable, the message stays and is tried again after
+2, 4, 8 minutes and so on, never waiting more than six hours.
+
+**Without `SMTP_HOST`, mail is queued and never sent.** Registration and
+everything else still work, but no one receives a confirmation link, and a
+customer cannot place an order until their address is confirmed. Set
+`SMTP_HOST` (the name on the mail server's certificate, which is checked),
+`MAIL_FROM` (required once `SMTP_HOST` is set), and `SMTP_USERNAME` and
+`SMTP_PASSWORD` if the server wants a login, then restart the API
+([settings.md](settings.md)). Messages queued earlier are sent once it
+starts.
+
+To read the outbox, from the repository:
+
+```console
+cd /d %USERPROFILE%\dev\ccweb
+.\scripts\ccweb_psql.cmd -c "select id, to_address, subject, created_at, attempts, sent_at, last_error from outbound_mail order by id desc limit 20;"
+```
+
+On Linux:
+
+```console
+cd ~/dev/ccweb
+./scripts/ccweb_psql.sh -c "select id, to_address, subject, created_at, attempts, sent_at, last_error from outbound_mail order by id desc limit 20;"
+```
+
+A row with `sent_at` empty is waiting; `last_error` says why its latest
+attempt failed. Rows are kept after they are sent.
 
 ### Images and the photograph library
 
@@ -2861,7 +2919,8 @@ window you use. `scripts\ccweb_psql.cmd` fills in any it finds unset from
 ## Things that are deliberately not configurable
 
 - **Per-permission roles.** Two roles, one boundary.
-- **Password reset by email.** No mail configuration exists.
+- **Password reset by email.** Mail exists (see Mail), but nothing sends a
+  reset link.
 - **Editing an account's email.** It is the account's identity.
 - **Deleting a user.** The console never deletes an account. To remove a
   person, deactivate their account on **People**: they can no longer sign

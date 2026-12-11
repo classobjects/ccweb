@@ -27,6 +27,15 @@ The owner and managers work it in the management console:
 - the **Selling** menu group: **Listings**, **Lots**, **Auctions**,
   **Sales**, **Platforms** and **Spot prices**.
 
+An order carries `subtotal_amount` (the lines), `shipping_amount` and
+`tax_amount`, and `total_amount` is their sum
+(`store-payments-messages-offers-design.md`, `app.order_totals`). A store
+order shipped to an address is charged shipping and sales tax by the shop's
+settings, and priced again when its lines or address change. An order on an
+outside platform, one with no address, and one from before the parts
+existed carry the whole total as subtotal, with no shipping or tax. The
+selling report's gross stays the items' prices.
+
 The orders a sale produces appear on the **Sales** page
 (`/management/sales`, `order-on-behalf-design.md`). The public shop sees
 only web-store, fixed-price, active listings.

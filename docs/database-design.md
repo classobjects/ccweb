@@ -951,7 +951,7 @@ superseded rather than edited, so a past order still shows where it went.
 
 | Table | Columns | Notes |
 |---|---|---|
-| `sales_order` | `customer_id`, `sales_venue_id`, `external_order_id`, `sales_order_status_id`, `shipping_address_id`, `billing_address_id`, `total_amount`, `placed_at`, `notes`, `placed_by_id`, `version` | `placed_by_id` is the buyer or a manager acting for them |
+| `sales_order` | `customer_id`, `sales_venue_id`, `external_order_id`, `sales_order_status_id`, `shipping_address_id`, `billing_address_id`, `subtotal_amount`, `shipping_amount`, `tax_amount`, `total_amount`, `placed_at`, `notes`, `placed_by_id`, `version` | `placed_by_id` is the buyer or a manager acting for them. The amounts are numeric(12,2), default 0, and `ck_sales_order_total_is_sum` holds `total_amount = subtotal_amount + shipping_amount + tax_amount`. Orders from before the parts existed carry their whole total as subtotal. Shipping and tax come from the `SHOP_*` settings when the order is placed or its lines or address change (`app.order_totals`), and are stored, so a later setting change rewrites no order |
 | `sales_order_item` | `sales_order_id`, `listing_id`, `quantity` (> 0), `unit_price`, `item_snapshot` (jsonb), `snapshot_at` | price and item description captured at sale (`app.sale_snapshot`), so later edits never rewrite history |
 | `sales_order_item_share` | `sales_order_item_id`, `inventory_item_id`, `amount`, `fee_amount` (default 0) | unique pair; one row per item on every line |
 | `sales_order_fee` | `sales_order_id`, `sales_fee_kind_id`, `amount`, `note` | actual fees from the platform's statement |
@@ -1337,7 +1337,11 @@ Seed files hold facts only, never a catalog publisher's numbering or prices
 - `is_active`;
 - `theme` (`auto` \| `light` \| `dark`): the account's light/dark choice,
   `docs/specs/theme-preference-design.md`;
-- `token_version`, `created_at`.
+- `token_version`, `created_at`;
+- `email_verified_at` (timestamptz, null): when the person followed the
+  mailed link that proves the address is theirs. Null until they do; accounts
+  that existed before verification were stamped at the upgrade. A customer
+  cannot place an order while it is null.
 
 Managers run the console and see cost basis; customers do not.
 `token_version` is carried in every token; bumping it retires every token
@@ -1347,6 +1351,14 @@ issued before. When it is bumped, and how passwords and tokens work, is in
 The table is referenced by `customer.user_id` and by the audit columns on
 history, catalog, error, attribute, merge and order rows, all `ON DELETE
 SET NULL`.
+
+`outbound_mail` (`models/mail.py`) is the mail outbox: a request that must
+tell someone something writes a row in the same transaction as the change it
+reports, and a sender in the API process mails it afterwards. Columns:
+`id`, `to_address`, `subject`, `body`, `created_at`, `next_attempt_at`
+(not before; pushed later after each failure), `attempts`, `sent_at` (null
+until the mail server accepts it) and `last_error`. `ix_outbound_mail_unsent`
+on `next_attempt_at` covers only unsent rows. Rows are kept after sending.
 
 `label_printer_correction` (`models/scaffold.py`) is the installation's
 printer correction for holder labels: one row at most (`id` = 1,
