@@ -91,7 +91,7 @@ The vocabulary is seeded from `backend/data/reference/attribute.json`:
 
 | Group | Attributes | For |
 |---|---|---|
-| `serial` | Star, Fancy Serial, Consecutive, Low / High Serial, Solid, Radar, Repeater, Binary, Trinary, Birthday, Ladder, Scattered / Partial Ladder, Double Quad, Quad, 5 to 7 in a row, 5 and 6 of a Kind, Super Radar, Super Repeater, Bookends, Flipper, Rotator, District ZIP, ZIP Code | notes |
+| `serial` | Star, Fancy Serial, Consecutive, Low / High Serial, Solid, Radar, Repeater, Binary, Trinary, Birthday, Ladder, 7 Digit Ladder, Scattered / Partial Ladder, 7 Digit Scattered Ladder, Double Quad, Quad, 5 to 7 in a row, 5 and 6 of a Kind, Super Radar, Super Repeater, Bookends, Flipper, Rotator, District ZIP, ZIP Code | notes |
 | `variety` | Error, Web Press, Duplicate Serial, Specimen, Proof; No Motto, Motto, Mule, Gift (any); Wide / Narrow, Type 1 / Type 2, R / S Experimental | mostly notes |
 | `release` | First Strike (PCGS), Early Releases / First Releases (NGC), First Day of Issue, First Delivery (CACG) | coins |
 | `release` | First Print (PCGS Banknote) | notes |
@@ -134,6 +134,7 @@ the twelve.
 | 16 | Super Radar Serial | 90 | 1,111,111 |
 | 18 | Super Repeater Serial | 90 | 1,111,111 |
 | 20 | 7 in a row | 180 | 555,556 |
+| 21 | 7 Digit Ladder | 360 | 277,778 |
 | 22 | Rotator Serial | 625 | 160,000 |
 | 24 | 6 in a row | 2,610 | 38,314 |
 | 26 | Low Serial Number | 10,000 | 10,000 |
@@ -143,14 +144,15 @@ the twelve.
 | 34 | 6 of a Kind | 20,250 | 4,938 |
 | 36 | 5 in a row | 34,200 | 2,924 |
 | 38 | Birthday Serial | 67,332 | 1,485 |
-| 40 | Partial Ladder | 74,220 | 1,347 |
+| 40 | Partial Ladder | 73,860 | 1,354 |
 | 42 | Bookends | 99,990 | 1,000 |
 | 44 | 5 of a Kind | 379,080 | 264 |
 | 46 | Flipper | 390,625 | 256 |
 | 48 | Scattered Ladder | 403,180 | 248 |
 | 50 | Quad | 422,820 | 237 |
 | 52 | Trinary Serial | 695,520 | 144 |
-| 54 | Fancy Serial | 2,239,092 | 45 |
+| 53 | 7 Digit Scattered Ladder | 1,814,080 | 55 |
+| 54 | Fancy Serial | 4,043,841 | 25 |
 | 55 | District ZIP Serial | 5,594,104 (mean of 12) | 17.9 |
 | 56 | High Serial Number | 10,000,000 | 10 |
 | 57 | ZIP Code Serial | 55,899,675 | 1.8 |
@@ -181,6 +183,15 @@ with its rule in `derived_by`:
   - Star, radar, repeater, binary, solid, ladder, low serial and the rest
     are properties of the serial. Duplicate Serial is a property of the
     serial within the note's type, face and series.
+  - **The ladders short of a Ladder** come in two families, and a note
+    may earn one of each. By the digits' places: **7 Digit Ladder** (seven
+    positions in a row step one way, 9 to 0 allowed), else **Partial
+    Ladder** (five do, or four consecutive pairs). By the digits present,
+    in any order: **Scattered Ladder** (all eight distinct and
+    consecutive), else **7 Digit Scattered Ladder** (seven consecutive).
+    A 7 Digit Ladder is not also a 7 Digit Scattered Ladder: its seven
+    say that already (the owner's rule, as for District ZIP and ZIP
+    Code).
   - **ZIP Code:** five digits at either end of the serial that are a US ZIP
     code -- one of the Census Bureau's 2020 ZIP Code Tabulation Areas, in
     `backend/data/us_zip_codes.txt` (`app.zip_codes`; see

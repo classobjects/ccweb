@@ -141,7 +141,9 @@ DIGIT_PATTERNS: frozenset[str] = (
             "rotator",
             "double_quad",
             "ladder",
+            "7_digit_ladder",
             "scattered_ladder",
+            "7_digit_scattered_ladder",
             "partial_ladder",
             "birthday",
         }
@@ -207,16 +209,19 @@ def _positional_designations(d: str) -> set[str]:
 
 #: A stretch of this many positions stepping one way makes a Partial Ladder.
 PARTIAL_LADDER_RUN = 5
+#: ... and this many a 7 Digit Ladder; this many consecutive digits present,
+#: in any order, a 7 Digit Scattered Ladder.
+SEVEN_DIGIT_RUN = 7
 
 
-def _steps_one_way(d: str) -> bool:
-    """True when a stretch of `PARTIAL_LADDER_RUN` positions steps by one.
+def _steps_one_way(d: str, run: int = PARTIAL_LADDER_RUN) -> bool:
+    """True when a stretch of `run` positions steps by one.
 
     Every step in the stretch is +1 mod 10, or every step is -1 mod 10; a
     run past 9 to 0 or past 0 to 9 counts.
     """
-    for start in range(len(d) - PARTIAL_LADDER_RUN + 1):
-        window = [int(c) for c in d[start : start + PARTIAL_LADDER_RUN]]
+    for start in range(len(d) - run + 1):
+        window = [int(c) for c in d[start : start + run]]
         steps = {(b - a) % 10 for a, b in pairwise(window)}
         if steps in ({1}, {9}):
             return True
@@ -239,17 +244,36 @@ def _four_pairs_in_sequence(d: str) -> bool:
     return len(digits) == len(pairs) and _consecutive_mod10(digits)
 
 
-def _ladder_family(d: str) -> set[str]:
-    """Scattered and Partial Ladder, for a serial that is not a Ladder.
+def _has_consecutive(digits: set[int], count: int) -> bool:
+    """True when `count` consecutive digits (9 to 0 allowed) are all present."""
+    return any(
+        {(first + i) % 10 for i in range(count)} <= digits for first in range(10)
+    )
 
-    A note may earn both; both are recorded.
+
+def _ladder_family(d: str) -> set[str]:
+    """The ladders short of a Ladder, for a serial that is not one.
+
+    Two families, and a note may earn one of each. By the digits' places:
+    7 Digit Ladder (seven in a row step one way), else Partial Ladder (five
+    do, or four consecutive pairs). By the digits present, in any order:
+    Scattered Ladder (all eight distinct and consecutive), else 7 Digit
+    Scattered Ladder (seven consecutive). Within a family only the most a
+    serial earns is recorded, and a 7 Digit Ladder is not also a 7 Digit
+    Scattered Ladder: its seven say that already (the owner's rule, as
+    for District ZIP and ZIP Code).
     """
     found: set[str] = set()
     digits = {int(c) for c in d}
+    seven_in_a_row = _steps_one_way(d, SEVEN_DIGIT_RUN)
+    if seven_in_a_row:
+        found.add("7_digit_ladder")
+    elif _steps_one_way(d) or _four_pairs_in_sequence(d):
+        found.add("partial_ladder")
     if len(digits) == SERIAL_DIGITS and _consecutive_mod10(digits):
         found.add("scattered_ladder")
-    if _steps_one_way(d) or _four_pairs_in_sequence(d):
-        found.add("partial_ladder")
+    elif not seven_in_a_row and _has_consecutive(digits, SEVEN_DIGIT_RUN):
+        found.add("7_digit_scattered_ladder")
     return found
 
 

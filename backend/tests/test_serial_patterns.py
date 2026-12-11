@@ -58,17 +58,33 @@ STAR_SERIAL = "A38164927*"
             "A00001234B",
             {"low_serial", "partial_ladder", "quad", "fancy_serial"},
         ),
-        # Ladder family: Ladder (all eight step), Scattered (the eight digits
-        # of a ladder, shuffled), Partial (a run of five or more, or four
-        # consecutive pairs). A note may earn Scattered and Partial both.
+        # Ladder family: Ladder (all eight step). Then by place, 7 Digit
+        # Ladder (seven in a row step) else Partial (a run of five, or four
+        # consecutive pairs); and by the digits present, Scattered (the
+        # eight of a ladder, shuffled) else 7 Digit Scattered (seven
+        # consecutive). A note may earn one of each family.
         ("A31452786B", {"scattered_ladder", "fancy_serial"}),
         ("A67890123B", {"ladder", "fancy_serial"}),
         (
             "A81234567B",
-            {"scattered_ladder", "partial_ladder", "fancy_serial"},
+            {"scattered_ladder", "7_digit_ladder", "fancy_serial"},
         ),
-        ("A12345567B", {"partial_ladder", "fancy_serial"}),
-        ("A12345679B", {"partial_ladder", "fancy_serial"}),
+        ("A12345670B", {"scattered_ladder", "7_digit_ladder", "fancy_serial"}),
+        ("A76543215B", {"7_digit_ladder", "fancy_serial"}),
+        ("A90123457B", {"7_digit_ladder", "high_serial", "fancy_serial"}),
+        ("A31527640B", {"scattered_ladder", "fancy_serial"}),
+        ("A31527649B", {"7_digit_scattered_ladder", "fancy_serial"}),
+        ("A31527641B", {"7_digit_scattered_ladder", "fancy_serial"}),
+        ("A90816234B", {"7_digit_scattered_ladder", "high_serial", "fancy_serial"}),
+        ("A31527655B", set()),
+        (
+            "A12345567B",
+            {"partial_ladder", "7_digit_scattered_ladder", "fancy_serial"},
+        ),
+        (
+            "A12345679B",
+            {"7_digit_ladder", "fancy_serial"},
+        ),
         ("A89012555B", {"partial_ladder", "fancy_serial"}),
         ("A00112233B", {"partial_ladder", "fancy_serial"}),
         ("A33112200B", {"partial_ladder", "fancy_serial"}),
@@ -181,6 +197,7 @@ RAREST_FIRST = [
     "super_radar",
     "super_repeater",
     "7_in_a_row",
+    "7_digit_ladder",
     "rotator",
     "6_in_a_row",
     "low_serial",
@@ -197,6 +214,7 @@ RAREST_FIRST = [
     "scattered_ladder",
     "quad",
     "trinary",
+    "7_digit_scattered_ladder",
     "fancy_serial",
     "district_zip",
     "high_serial",

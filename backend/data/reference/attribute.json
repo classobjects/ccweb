@@ -135,6 +135,20 @@
       "sort_order": 48
     },
     {
+      "code": "7_digit_ladder",
+      "label": "7 Digit Ladder",
+      "applies_to": "currency",
+      "attribute_group": "serial",
+      "sort_order": 21
+    },
+    {
+      "code": "7_digit_scattered_ladder",
+      "label": "7 Digit Scattered Ladder",
+      "applies_to": "currency",
+      "attribute_group": "serial",
+      "sort_order": 53
+    },
+    {
       "code": "partial_ladder",
       "label": "Partial Ladder",
       "applies_to": "currency",
