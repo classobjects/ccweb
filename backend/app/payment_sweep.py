@@ -99,8 +99,12 @@ def _is_gone(error: PayPalError) -> bool:
     return error.status == 404 or error.issue == "RESOURCE_NOT_FOUND"
 
 
-def _abandon(db: Session, candidate: _Candidate) -> bool:
-    """Void the payment and cancel the order, if both are still open. Commits."""
+def _abandon(db: Session, candidate: _Candidate, *, declined: bool = False) -> bool:
+    """Close the payment and cancel the order, if both are still open. Commits.
+
+    The payment is `voided`, or `denied` when the sweep's own capture was
+    declined. Locks order first, after PayPal has answered.
+    """
     order, payment = lock_order_and_payment(
         db, candidate.order_id, candidate.payment_id
     )
@@ -117,8 +121,17 @@ def _abandon(db: Session, candidate: _Candidate) -> bool:
             "sweep: order %s not canceled: %s", candidate.order_id, refusal.detail
         )
         return False
-    payment.status = PaymentStatus.voided
-    note_payment(db, candidate.order_id, None, "Checkout abandoned")
+    if declined:
+        # The buyer is gone and cannot pick another method: the decline stays
+        # visible as `denied`, and the next try would only replay it.
+        payment.status = PaymentStatus.denied
+        payment.capture_attempts += 1
+        note_payment(
+            db, candidate.order_id, None, "Declined at the sweep: checkout abandoned"
+        )
+    else:
+        payment.status = PaymentStatus.voided
+        note_payment(db, candidate.order_id, None, "Checkout abandoned")
     db.commit()
     return True
 
@@ -158,6 +171,8 @@ def _sweep_one(db: Session, candidate: _Candidate, client: PayPalClient) -> str 
                 candidate.paypal_order_id, request_id=candidate.request_id
             )
         except PayPalError as error:
+            if error.issue == "INSTRUMENT_DECLINED":
+                return "canceled" if _abandon(db, candidate, declined=True) else None
             _log.warning(
                 "sweep: capture of %s failed (%s); will retry",
                 candidate.paypal_order_id,

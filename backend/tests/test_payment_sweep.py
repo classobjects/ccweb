@@ -228,6 +228,38 @@ def test_a_capture_after_a_cancel_is_flagged_not_dropped(
     assert _order_status(db, order_id) == "canceled"
 
 
+def test_a_declined_sweep_capture_cancels_the_order(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    pp.answers[payment.paypal_order_id] = {
+        "id": payment.paypal_order_id,
+        "status": "APPROVED",
+    }
+    pp.capture_error = PayPalError("declined", status=422, issue="INSTRUMENT_DECLINED")
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result == SweepResult(canceled=1, marked_paid=0)
+    assert _order_status(db, order_id) == "canceled"
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.denied
+    assert payment.capture_attempts == 1
+    lines = db.scalars(
+        select(SalesOrderChange.to_value).where(
+            SalesOrderChange.sales_order_id == order_id,
+            SalesOrderChange.change == SalesOrderChangeKind.payment,
+        )
+    ).all()
+    assert "Declined at the sweep: checkout abandoned" in lines
+    # Closed: the next pass finds nothing to retry.
+    pp.captured.clear()
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 0)  # type: ignore[arg-type]
+    assert pp.captured == []
+
+
 def test_one_failure_does_not_stop_the_sweep(
     client: TestClient,
     db: Session,
