@@ -28,8 +28,34 @@ __all__ = ["check_at_startup"]
 _log = logging.getLogger(__name__)
 
 
+def _check_paypal() -> None:
+    """Refuse half a PayPal login; warn when payments lack their webhook id."""
+    has_id = bool(settings.paypal_client_id)
+    has_secret = bool(settings.paypal_client_secret)
+    if has_id and not has_secret:
+        raise RuntimeError(
+            "PAYPAL_CLIENT_ID is set but PAYPAL_CLIENT_SECRET is not. Set both "
+            "in .env, or neither."
+        )
+    if has_secret and not has_id:
+        raise RuntimeError(
+            "PAYPAL_CLIENT_SECRET is set but PAYPAL_CLIENT_ID is not. Set both "
+            "in .env, or neither."
+        )
+    if has_id and not settings.paypal_webhook_id:
+        _log.warning(
+            "PAYPAL_WEBHOOK_ID is not set: PayPal's notifications cannot be "
+            "verified, so a payment is confirmed only when the buyer returns."
+        )
+
+
 def check_at_startup(provide: Callable[[], object]) -> None:
-    """Raise `RuntimeError` naming an exempt kind code no `item_kind` row has."""
+    """Check the PayPal and tax-exempt settings; raise `RuntimeError` on a bad one.
+
+    PayPal's id and secret come as a pair. An exempt kind code no `item_kind`
+    row has is named in the error.
+    """
+    _check_paypal()
     wanted = settings.shop_tax_exempt_kinds
     if not wanted:
         return

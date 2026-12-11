@@ -77,6 +77,45 @@ def test_the_tax_state_is_two_letters_uppercased() -> None:
         Settings(_env_file=None, jwt_secret="k" * 32, shop_tax_state="Connecticut")
 
 
+def test_a_client_id_without_a_secret_stops_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shop_settings_check.settings, "paypal_client_id", "an-id")
+    monkeypatch.setattr(shop_settings_check.settings, "paypal_client_secret", None)
+    with pytest.raises(RuntimeError, match="PAYPAL_CLIENT_SECRET"):
+        shop_settings_check.check_at_startup(lambda: None)
+
+
+def test_a_secret_without_a_client_id_stops_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shop_settings_check.settings, "paypal_client_id", None)
+    monkeypatch.setattr(shop_settings_check.settings, "paypal_client_secret", "s")
+    with pytest.raises(RuntimeError, match="PAYPAL_CLIENT_ID"):
+        shop_settings_check.check_at_startup(lambda: None)
+
+
+def test_payments_off_by_default() -> None:
+    config = Settings(_env_file=None, jwt_secret="k" * 32)
+    assert config.payments_on is False
+    assert config.paypal_env == "sandbox"
+    assert config.shop_payment_timeout == 30
+    assert Settings(
+        _env_file=None, jwt_secret="k" * 32, paypal_client_id="an-id"
+    ).payments_on
+
+
+def test_a_missing_webhook_id_is_logged_not_fatal(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(shop_settings_check.settings, "paypal_client_id", "an-id")
+    monkeypatch.setattr(shop_settings_check.settings, "paypal_client_secret", "s")
+    monkeypatch.setattr(shop_settings_check.settings, "paypal_webhook_id", None)
+    monkeypatch.setattr(shop_settings_check.settings, "shop_tax_exempt_kinds", [])
+    shop_settings_check.check_at_startup(lambda: None)
+    assert "PAYPAL_WEBHOOK_ID" in caplog.text
+
+
 def test_every_shop_setting_defaults_to_charging_nothing() -> None:
     config = Settings(_env_file=None, jwt_secret="k" * 32)
     assert config.shop_shipping_flat == 0

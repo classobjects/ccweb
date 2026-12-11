@@ -492,9 +492,15 @@ class CatalogPage(BaseModel):
 
 
 class ShopStatus(BaseModel):
-    """Whether the public shop is open to callers who are not signed in."""
+    """Whether the public shop is open, and how its pages take payment.
+
+    `paypal_client_id` is public by PayPal's design; the secret is never here.
+    Unset, payments are off.
+    """
 
     open: bool
+    paypal_client_id: str | None
+    paypal_env: str
 
 
 # --------------------------------------------------------------------------

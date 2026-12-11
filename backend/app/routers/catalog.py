@@ -65,7 +65,11 @@ def shop_status() -> ShopStatus:
     Closed, a signed-out visitor is shown a coming-soon page rather than a
     catalog the API would refuse them.
     """
-    return ShopStatus(open=settings.shop_open)
+    return ShopStatus(
+        open=settings.shop_open,
+        paypal_client_id=settings.paypal_client_id,
+        paypal_env=settings.paypal_env,
+    )
 
 
 def _item_loads() -> tuple[Any, ...]:

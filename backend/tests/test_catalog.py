@@ -110,9 +110,23 @@ def closed_shop(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_shop_status_says_whether_the_shop_is_open(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert client.get("/api/shop").json() == {"open": True}
+    assert client.get("/api/shop").json()["open"] is True
     monkeypatch.setattr(settings, "shop_open", False)
-    assert client.get("/api/shop").json() == {"open": False}
+    assert client.get("/api/shop").json()["open"] is False
+
+
+def test_shop_status_names_the_client_id_not_the_secret(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "paypal_client_id", "the-public-id")
+    monkeypatch.setattr(settings, "paypal_client_secret", "the-private-secret")
+    monkeypatch.setattr(settings, "paypal_env", "live")
+    response = client.get("/api/shop")
+    body = response.json()
+    assert body["paypal_client_id"] == "the-public-id"
+    assert body["paypal_env"] == "live"
+    assert "the-private-secret" not in response.text
+    assert not any("secret" in key for key in body)
 
 
 @pytest.mark.usefixtures("closed_shop")

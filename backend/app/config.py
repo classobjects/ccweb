@@ -154,6 +154,19 @@ class Settings(RuntimeFields):
     smtp_password: str | None = Field(default=None, repr=False)
     mail_from: str | None = None
 
+    # --- PayPal payments -------------------------------------------------------
+    # Unset PAYPAL_CLIENT_ID: payments are off (`payments_on`). The id and the
+    # secret come as a pair (`app.shop_settings_check`). The id is public by
+    # PayPal's design and goes to the shop's pages; the secret never leaves the
+    # API. PAYPAL_WEBHOOK_ID is what verifies PayPal's notifications; without
+    # it the API starts and logs a warning. SHOP_PAYMENT_TIMEOUT is the minutes
+    # an unpaid order is held before it lapses.
+    paypal_env: Literal["sandbox", "live"] = "sandbox"
+    paypal_client_id: str | None = None
+    paypal_client_secret: str | None = Field(default=None, repr=False)
+    paypal_webhook_id: str | None = None
+    shop_payment_timeout: int = Field(default=30, ge=5, le=1440)
+
     # Seeded administrator, created by `python -m app.seed`. No default
     # password: `seed` refuses to create the account without a strong one.
     first_admin_email: str = "admin@example.com"
@@ -268,6 +281,11 @@ class Settings(RuntimeFields):
     def _from_the_repository(cls, value: Path) -> Path:
         """A relative folder is the repository's, as the scripts' folders are."""
         return value if value.is_absolute() else REPO_ROOT / value
+
+    @property
+    def payments_on(self) -> bool:
+        """Whether the shop takes payment: a PayPal client id is set."""
+        return bool(self.paypal_client_id)
 
     @model_validator(mode="after")
     def _mail_needs_a_sender(self) -> Self:

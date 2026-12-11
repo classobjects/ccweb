@@ -61,7 +61,7 @@
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
-		Content-Security-Policy "default-src 'self'; script-src 'self' https://seal.digicert.com; img-src 'self' data: https://seal.digicert.com https://*.digicert.com; style-src 'self' 'unsafe-inline'; object-src https://seal.digicert.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://seal.digicert.com https://*.paypal.com; img-src 'self' data: https://seal.digicert.com https://*.digicert.com https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline'; object-src https://seal.digicert.com; connect-src 'self' https://*.paypal.com; frame-src https://*.paypal.com https://*.venmo.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
 
@@ -99,7 +99,7 @@ www.{$CCWEB_SITE_DOMAIN} {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
-		Content-Security-Policy "default-src 'self'; script-src 'self' https://seal.digicert.com; img-src 'self' data: https://seal.digicert.com https://*.digicert.com; style-src 'self' 'unsafe-inline'; object-src https://seal.digicert.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://seal.digicert.com https://*.paypal.com; img-src 'self' data: https://seal.digicert.com https://*.digicert.com https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline'; object-src https://seal.digicert.com; connect-src 'self' https://*.paypal.com; frame-src https://*.paypal.com https://*.venmo.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
 
