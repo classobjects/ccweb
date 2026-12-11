@@ -3,11 +3,13 @@
 import json
 from collections.abc import Callable
 from decimal import Decimal
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
 from app import paypal
 from app.config import settings
+from app.mail import shop_link
 from app.order_totals import Totals
 from app.paypal import PayPalClient, PayPalError, VaultRequest
 
@@ -276,3 +278,86 @@ def test_client_is_built_lazily_and_cached(monkeypatch: pytest.MonkeyPatch) -> N
     first = paypal.client()
     assert paypal.client() is first
     assert isinstance(first, PayPalClient)
+
+
+def test_setup_token_body_for_paypal_and_card() -> None:
+    """paypal/venmo carry usage type and both URLs; card is an empty object."""
+    c, seen = _make(_ok)
+    c.create_setup_token(kind="paypal", paypal_customer_id="C", request_id="r")
+    c.create_setup_token(kind="card", paypal_customer_id=None, request_id="r")
+    pp, card = (json.loads(r.content) for r in _calls(seen))
+    src = pp["payment_source"]["paypal"]
+    assert src["usage_type"] == "MERCHANT"
+    url = shop_link("/account")
+    assert src["experience_context"] == {"return_url": url, "cancel_url": url}
+    assert pp["customer"] == {"id": "C"}
+    assert card == {"payment_source": {"card": {}}}
+
+
+def test_order_vault_body_for_paypal_and_card() -> None:
+    """The vault attributes differ by kind; the customer id rides along."""
+    c, seen = _make(_ok)
+    totals = Totals(
+        subtotal=Decimal("1"),
+        shipping=Decimal("0"),
+        tax=Decimal("0"),
+        total=Decimal("1"),
+    )
+    for kind in ("paypal", "card"):
+        c.create_order(
+            request_id="r",
+            total=totals,
+            reference="R",
+            vault=VaultRequest(kind=kind, paypal_customer_id="C"),  # type: ignore[arg-type]
+        )
+    pp, card = (json.loads(r.content)["payment_source"] for r in _calls(seen))
+    assert pp["paypal"]["attributes"] == {
+        "vault": {
+            "store_in_vault": "ON_SUCCESS",
+            "usage_type": "MERCHANT",
+            "customer_type": "CONSUMER",
+        },
+        "customer": {"id": "C"},
+    }
+    assert card["card"]["attributes"] == {
+        "vault": {"store_in_vault": "ON_SUCCESS"},
+        "customer": {"id": "C"},
+    }
+
+
+def test_id_token_request_form() -> None:
+    """The id token is asked for with and without a customer, and not cached."""
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"id_token": "IDT", "access_token": "a"})
+
+    cfg = settings.model_copy(
+        update={"paypal_client_id": "cid", "paypal_client_secret": SECRET}
+    )
+    c = PayPalClient(cfg, httpx.Client(transport=httpx.MockTransport(handler)))
+    assert c.id_token() == "IDT"
+    assert c.id_token(paypal_customer_id="CUST") == "IDT"
+    assert len(seen) == 2
+    assert seen[0].url.path == "/v1/oauth2/token"
+    first = parse_qs(seen[0].content.decode())
+    assert first == {
+        "grant_type": ["client_credentials"],
+        "response_type": ["id_token"],
+    }
+    second = parse_qs(seen[1].content.decode())
+    assert second["target_customer_id"] == ["CUST"]
+    assert seen[1].headers["authorization"].startswith("Basic ")
+
+
+def test_vault_from_reads_either_key_spelling() -> None:
+    """``attributes`` and ``attribute`` both work; absent data gives Nones."""
+    vault = {"id": "V1", "status": "VAULTED", "customer": {"id": "C1"}}
+    assert paypal.vault_from({"attributes": {"vault": vault}}) == (
+        "V1",
+        "VAULTED",
+        "C1",
+    )
+    assert paypal.vault_from({"attribute": {"vault": vault}}) == ("V1", "VAULTED", "C1")
+    assert paypal.vault_from({"email_address": "a@b.c"}) == (None, None, None)

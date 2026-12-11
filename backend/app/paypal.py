@@ -18,6 +18,7 @@ from typing import Any, Literal
 import httpx
 
 from app.config import Settings, settings
+from app.mail import shop_link
 from app.order_totals import Totals
 
 _BASE_URLS = {
@@ -102,6 +103,7 @@ def _vault_attributes(vault: VaultRequest) -> dict[str, Any]:
     attributes: dict[str, Any] = {"vault": {"store_in_vault": "ON_SUCCESS"}}
     if vault.kind != "card":
         attributes["vault"]["usage_type"] = "MERCHANT"
+        attributes["vault"]["customer_type"] = "CONSUMER"
     if vault.paypal_customer_id:
         attributes["customer"] = {"id": vault.paypal_customer_id}
     return attributes
@@ -227,6 +229,26 @@ class PayPalClient:
             "POST", "/v2/checkout/orders", body=body, request_id=request_id
         )
 
+    def id_token(self, *, paypal_customer_id: str | None = None) -> str:
+        """A user id token for the JS SDK's vault flows; never cached or logged."""
+        cid = self._config.paypal_client_id or ""
+        secret = self._config.paypal_client_secret or ""
+        basic = base64.b64encode(f"{cid}:{secret}".encode()).decode()
+        form = {"grant_type": "client_credentials", "response_type": "id_token"}
+        if paypal_customer_id:
+            form["target_customer_id"] = paypal_customer_id
+        request = self._http.build_request(
+            "POST",
+            f"{self._base}/v1/oauth2/token",
+            headers={"Authorization": f"Basic {basic}"},
+            data=form,
+            timeout=_TIMEOUT,
+        )
+        response = self._send(request)
+        if response.status_code >= 400:
+            raise _error_from(response)
+        return str(response.json()["id_token"])
+
     def get_order(self, order_id: str) -> dict[str, Any]:
         """Read an order."""
         return self._request("GET", f"/v2/checkout/orders/{order_id}")
@@ -243,7 +265,12 @@ class PayPalClient:
         """Start saving a payment method without a purchase."""
         source: dict[str, Any] = {}
         if kind != "card":
+            return_url = shop_link("/account")
             source["usage_type"] = "MERCHANT"
+            source["experience_context"] = {
+                "return_url": return_url,
+                "cancel_url": return_url,
+            }
         body: dict[str, Any] = {"payment_source": {kind: source}}
         if paypal_customer_id:
             body["customer"] = {"id": paypal_customer_id}
@@ -307,6 +334,23 @@ def client() -> PayPalClient:
     if _client is None:
         _client = PayPalClient(settings)
     return _client
+
+
+def vault_from(
+    payment_source_kind: Mapping[str, Any],
+) -> tuple[str | None, str | None, str | None]:
+    """(vault id, vault status, customer id) from a capture's ``payment_source.<kind>``.
+
+    PayPal's documents show the key as both ``attributes`` and ``attribute``.
+    """
+    attributes = (
+        payment_source_kind.get("attributes")
+        or payment_source_kind.get("attribute")
+        or {}
+    )
+    vault = attributes.get("vault") or {}
+    customer = vault.get("customer") or attributes.get("customer") or {}
+    return vault.get("id"), vault.get("status"), customer.get("id")
 
 
 def display_hint(payment_source: Mapping[str, Any]) -> tuple[str, str]:
