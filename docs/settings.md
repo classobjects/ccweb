@@ -103,7 +103,7 @@ installation. Everything else may be left out.
 | `SHOP_TAX_SHIPPING` | no | `true` | `true` or `false`: whether shipping is taxed too, in proportion to the taxable items<br><br>**Seen:** API restart; orders placed afterwards |
 | `SHOP_TAX_EXEMPT_KINDS` | no | empty: none | item kind codes not taxed, comma-separated, such as `bullion`. A code the database does not hold stops the API at start-up<br><br>**Seen:** API restart; orders placed afterwards |
 | `SHOP_OWNER_EMAIL` | no | empty: none sent | where the shop's own notices go (a new offer or order)<br><br>**Seen:** API restart |
-| `SMTP_HOST` | no | empty: mail is queued, never sent | the mail server's name. Set, the API sends queued mail every 30 seconds over STARTTLS, and `MAIL_FROM` is required<br><br>**Seen:** API restart |
+| `SMTP_HOST` | no | empty: mail is queued, never sent | the mail server's name, which must be the name on its certificate (on classobjects, `mail.classobjects.com`), not `localhost`: the certificate is checked. Set, the API sends queued mail every 30 seconds over STARTTLS, and `MAIL_FROM` is required<br><br>**Seen:** API restart |
 | `SMTP_PORT` | no | `587` | the mail server's STARTTLS port<br><br>**Seen:** API restart |
 | `SMTP_USERNAME` | no | empty: no login | the login the mail server wants, if any<br><br>**Seen:** API restart |
 | `SMTP_PASSWORD` | no | empty | that login's password. A secret: set it in `.env` only, never in a committed file or a service template<br><br>**Seen:** API restart |

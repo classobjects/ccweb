@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import smtplib
+import ssl
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
@@ -51,6 +52,7 @@ def send_due(
 
     Commits after each message, so one that fails leaves the others' outcomes
     recorded. A failure records its error and the time of the next attempt.
+    Delivery is at-least-once: a commit failing after a send resends it next pass.
     """
     due = db.scalars(
         select(OutboundMail)
@@ -89,7 +91,10 @@ def smtp_transport(config: Settings) -> Callable[[EmailMessage], None]:
             del message["From"]
         message["From"] = config.mail_from
         with smtplib.SMTP(config.smtp_host, config.smtp_port, timeout=30) as server:
-            server.starttls()
+            server.ehlo()
+            # A verifying context: the certificate and its host name are checked.
+            server.starttls(context=ssl.create_default_context())
+            server.ehlo()
             if config.smtp_username:
                 server.login(config.smtp_username, config.smtp_password or "")
             server.send_message(message)
