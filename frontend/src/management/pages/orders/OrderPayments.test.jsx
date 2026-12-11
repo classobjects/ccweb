@@ -185,6 +185,28 @@ describe('OrderPayments', () => {
     expect(onSaved.mock.calls[0][0].attention).toBeNull()
   })
 
+  it('shows a capture PayPal still holds as pending, with nothing to refund', () => {
+    const held = {
+      ...PAYMENT,
+      method: null,
+      display_hint: null,
+      status: 'created',
+      captured_at: null,
+      refunds: [],
+      disputes: [],
+      refundable: '0.00',
+      pending: true,
+    }
+    show({
+      ...ORDER,
+      status: 'pending',
+      attention: 'Payment pending at PayPal: do not cancel',
+      payments: [held],
+    })
+    expect(screen.getByText('Pending at PayPal')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Refund' })).toBeNull()
+  })
+
   it('has no banner when nothing needs attention', () => {
     show({ ...ORDER, attention: null })
     expect(screen.queryByRole('button', { name: 'Mark handled' })).toBeNull()

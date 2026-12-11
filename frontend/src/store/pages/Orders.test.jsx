@@ -95,6 +95,16 @@ describe('Orders', () => {
     expect(screen.getAllByText(/^Paid by /)).toHaveLength(1)
   })
 
+  it('says a payment PayPal still holds is pending, and only for that order', async () => {
+    api.listMyOrders.mockResolvedValue([
+      { ...ORDER, id: 42, status: 'pending', payment_pending: true },
+      { ...ORDER, id: 43, payment_pending: false },
+    ])
+    renderWithProviders(<Orders />, { auth: customerAuth() })
+
+    expect(await screen.findAllByText(/^Payment pending/)).toHaveLength(1)
+  })
+
   it('shows the notice a payment left on its way here', async () => {
     api.listMyOrders.mockResolvedValue([ORDER])
     renderWithProviders(<Orders />, {

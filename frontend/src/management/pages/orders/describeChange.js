@@ -4,6 +4,10 @@
 /** What a history row calls its listing: the title, else the listing's id. */
 const title = (row) => row.listing_title ?? `listing ${row.listing_id}`
 
+/** A payment line's amounts in dollars: `189.00 by Visa` reads `$189.00 by Visa`. */
+const dollars = (text) =>
+  (text ?? '').replace(/\b\d+\.\d{2}\b/g, (amount) => `$${amount}`)
+
 /** One history row as a phrase. Money values arrive as plain decimals. */
 export function describeChange(row) {
   const from = row.from_value
@@ -28,7 +32,7 @@ export function describeChange(row) {
     case 'total':
       return `total $${from} -> $${to}`
     case 'payment':
-      return `payment: ${to}`
+      return `payment: ${dollars(to)}`
     case 'refund':
       return `refunded $${to}`
     case 'dispute':

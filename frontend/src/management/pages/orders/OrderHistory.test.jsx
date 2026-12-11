@@ -56,7 +56,15 @@ describe('OrderHistory', () => {
   it('reads payment, refund, dispute and attention changes as plain words', () => {
     expect(
       describeChange(row(7, 'payment', { to_value: '189.00 by Visa ending 4242' })),
-    ).toBe('payment: 189.00 by Visa ending 4242')
+    ).toBe('payment: $189.00 by Visa ending 4242')
+    expect(
+      describeChange(
+        row(13, 'payment', { to_value: 'PayPal refunded 50.00 (70.00 was asked)' }),
+      ),
+    ).toBe('payment: PayPal refunded $50.00 ($70.00 was asked)')
+    expect(
+      describeChange(row(14, 'payment', { to_value: 'Capture pending at PayPal' })),
+    ).toBe('payment: Capture pending at PayPal')
     expect(describeChange(row(8, 'refund', { to_value: '50.00' }))).toBe(
       'refunded $50.00',
     )

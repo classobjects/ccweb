@@ -49,6 +49,12 @@ export default function Orders() {
             <strong>{money(order.total_amount)}</strong>
           </header>
           {order.paid_with && <p className="muted small">Paid by {order.paid_with}</p>}
+          {order.payment_pending && (
+            <p className="notice small">
+              Payment pending: PayPal is still clearing it. Nothing more is needed from
+              you.
+            </p>
+          )}
 
           <table className="table">
             <thead>

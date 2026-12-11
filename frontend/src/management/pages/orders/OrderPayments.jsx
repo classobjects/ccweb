@@ -20,7 +20,10 @@ function refundablePayment(order) {
   return [...(order.payments ?? [])].reverse().find((p) => p.status === 'captured')
 }
 
-/** What the buyer paid with: PayPal's own name for it, else the kind. */
+/**
+ * What the buyer paid with: PayPal's own name for it, else the kind. A
+ * capture PayPal still holds names neither yet.
+ */
 const paidWith = (payment) => payment.display_hint ?? payment.method ?? 'PayPal'
 
 /**
@@ -119,7 +122,7 @@ export default function OrderPayments({ order, onClose, onSaved, onReload }) {
             <dt>Amount</dt>
             <dd>{money(p.amount)}</dd>
             <dt>Status</dt>
-            <dd>{p.status}</dd>
+            <dd>{p.pending ? 'Pending at PayPal' : p.status}</dd>
             {p.captured_at && (
               <>
                 <dt>Captured</dt>
