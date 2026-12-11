@@ -627,6 +627,29 @@ describe('Cart paying through PayPal', () => {
     })
   })
 
+  it('keeps the buyer on a late-capture message, with no controls to pay again', async () => {
+    const message = 'This order was canceled; the owner will refund your payment.'
+    api.captureCheckout.mockRejectedValue(new ApiError(409, message))
+    const cart = await renderPaying()
+    await button('paypal').options.createOrder({}, {})
+    const drawn = sdk.buttons.length
+
+    await act(() => button('paypal').options.onApprove({ orderID: 'PP-1' }, {}))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See your orders' })).toHaveAttribute(
+      'href',
+      '/orders',
+    )
+    expect(screen.queryByRole('button', { name: 'Pay by card' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(sdk.buttons).toHaveLength(drawn)
+    await expect(button('paypal').options.createOrder({}, {})).rejects.toThrow()
+    expect(api.startCheckout).toHaveBeenCalledTimes(1)
+    expect(api.abandonCheckout).not.toHaveBeenCalled()
+    expect(cart.clear).not.toHaveBeenCalled()
+  })
+
   it('shows a refusal to draw PayPal rather than losing it', async () => {
     sdk = fakePayPal()
     sdk.Buttons.mockImplementation((options) => {

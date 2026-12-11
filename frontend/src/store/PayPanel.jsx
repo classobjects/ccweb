@@ -2,11 +2,14 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { api } from '../shared/api'
 import { loadPayPal } from './paypal'
 
 const COULD_NOT_COMPLETE = 'PayPal could not complete the payment. Try again.'
+//: The server's 409 for a payment PayPal took after the order was canceled.
+const LATE_CAPTURE = 'This order was canceled; the owner will refund your payment.'
 const COULD_NOT_SHOW =
   'PayPal could not show its payment options. Reload and try again.'
 //: Said when a capture's outcome is not known: PayPal may have taken the money.
@@ -48,6 +51,8 @@ export default function PayPanel({ clientId, items, expectedTotal, onPaid, onSta
   const [buttonFlow, setButtonFlow] = useState(false)
   // The order whose capture could not be confirmed, until it is settled.
   const [unconfirmed, setUnconfirmed] = useState(null)
+  // Whether PayPal took the money for an order already canceled.
+  const [late, setLate] = useState(false)
   // Bumped to draw PayPal's controls afresh after a closed payment.
   const [round, setRound] = useState(0)
   const paypalSlot = useRef(null)
@@ -151,8 +156,14 @@ export default function PayPanel({ clientId, items, expectedTotal, onPaid, onSta
           await abandon()
           setError(err.message)
           finish()
+        } else if (err.status === 409 && err.message === LATE_CAPTURE) {
+          // PayPal DID take the money: the buyer stays on the message with no
+          // way to pay again (no controls, no new checkout, nothing abandoned).
+          unconfirmedRef.current = id
+          setError(err.message)
+          setLate(true)
         } else if (err.status >= 400 && err.status < 500) {
-          // Closed or canceled: the server is certain, nothing was charged.
+          // Closed or canceled: the server is certain nothing was charged.
           setError(err.message)
           finish()
         } else {
@@ -276,7 +287,7 @@ export default function PayPanel({ clientId, items, expectedTotal, onPaid, onSta
           </button>
         </p>
       )}
-      <div hidden={unconfirmed !== null}>
+      <div hidden={unconfirmed !== null || late}>
         <div ref={paypalSlot} />
         <div ref={venmoSlot} />
         <fieldset className="card-fields" hidden={!cardOffered}>
@@ -303,6 +314,11 @@ export default function PayPanel({ clientId, items, expectedTotal, onPaid, onSta
         </fieldset>
       </div>
       {error && <p className="error">{error}</p>}
+      {late && (
+        <p>
+          <Link to="/orders">See your orders</Link>
+        </p>
+      )}
     </div>
   )
 }
