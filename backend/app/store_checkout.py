@@ -114,12 +114,24 @@ def status_code_of(db: Session, order: SalesOrder) -> str:
 
 
 def _capture_of(paypal_order: Mapping[str, Any]) -> Mapping[str, Any]:
-    """The capture of a PayPal order: `purchase_units[0].payments.captures[0]`."""
+    """The capture that decides a PayPal order, or `{}` when it has none.
+
+    Every capture of every purchase unit is looked at: a COMPLETED one wins
+    (money taken, whatever attempts came before it); otherwise the last one
+    listed, the most recent attempt.
+    """
+    captures: list[Mapping[str, Any]] = []
     try:
-        capture = paypal_order["purchase_units"][0]["payments"]["captures"][0]
-    except (KeyError, IndexError, TypeError):
+        for unit in paypal_order["purchase_units"]:
+            for capture in unit.get("payments", {}).get("captures", []):
+                if isinstance(capture, dict):
+                    captures.append(capture)
+    except (KeyError, TypeError, AttributeError):
         return {}
-    return capture if isinstance(capture, dict) else {}
+    for capture in captures:
+        if capture.get("status") == "COMPLETED":
+            return capture
+    return captures[-1] if captures else {}
 
 
 def capture_status(paypal_order: Mapping[str, Any]) -> str | None:

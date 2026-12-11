@@ -234,6 +234,42 @@ def test_capture_marks_paid_and_mails_both_sides(
     assert "buyer@example.com" in receipt.body
 
 
+def test_capture_takes_the_completed_capture_of_several(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    monkeypatch: pytest.MonkeyPatch,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+
+    def two_captures(order_id: str, *, request_id: str) -> dict[str, Any]:
+        return {
+            "id": order_id,
+            "status": "COMPLETED",
+            "payment_source": pp.payment_source,
+            "purchase_units": [
+                {
+                    "payments": {
+                        "captures": [
+                            {"id": "CAP-DECLINED", "status": "DECLINED"},
+                            {"id": "CAP-GOOD", "status": "COMPLETED"},
+                        ]
+                    }
+                }
+            ],
+        }
+
+    monkeypatch.setattr(pp, "capture_order", two_captures)
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "paid"
+    payment = db.scalars(select(Payment)).one()
+    assert payment.status == PaymentStatus.captured
+    assert payment.capture_id == "CAP-GOOD"
+
+
 def test_capture_twice_is_harmless(
     client: TestClient,
     db: Session,

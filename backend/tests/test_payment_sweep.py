@@ -23,6 +23,7 @@ from app.models import (
 )
 from app.payment_sweep import SweepResult, sweep_once
 from app.paypal import PayPalError
+from app.store_checkout import _capture_of, capture_status
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -317,6 +318,56 @@ def test_a_completed_order_with_a_failed_capture_cancels_the_order(
     result = sweep_once(db, now=utcnow(), paypal=pp)
     assert result == SweepResult(canceled=1, marked_paid=0)
     _assert_denied_and_closed(db, pp, listing, order_id, payment, before)
+
+
+def _two_captures(order_id: str) -> dict[str, Any]:
+    """A PayPal order whose first capture was declined and second completed."""
+    found = _completed(order_id)
+    found["purchase_units"][0]["payments"]["captures"] = [
+        {"id": "CAP-DECLINED", "status": "DECLINED"},
+        {"id": "CAP-GOOD", "status": "COMPLETED"},
+    ]
+    return found
+
+
+def test_capture_status_prefers_a_completed_capture() -> None:
+    found = _two_captures("PP-1")
+    assert capture_status(found) == "COMPLETED"
+    assert _capture_of(found)["id"] == "CAP-GOOD"
+    found["purchase_units"][0]["payments"]["captures"].reverse()
+    assert capture_status(found) == "COMPLETED"
+    only_bad = {
+        "purchase_units": [
+            {
+                "payments": {
+                    "captures": [
+                        {"id": "A", "status": "FAILED"},
+                        {"id": "B", "status": "DECLINED"},
+                    ]
+                }
+            }
+        ]
+    }
+    assert capture_status(only_bad) == "DECLINED"
+    assert capture_status({"purchase_units": [{}]}) is None
+    assert capture_status({}) is None
+
+
+def test_the_sweep_records_money_when_a_later_capture_completed(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    pp.answers[payment.paypal_order_id] = _two_captures(payment.paypal_order_id)
+    result = sweep_once(db, now=utcnow(), paypal=pp)
+    assert result == SweepResult(canceled=0, marked_paid=1)
+    assert _order_status(db, order_id) == "paid"
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.captured
+    assert payment.capture_id == "CAP-GOOD"
 
 
 def test_one_failure_does_not_stop_the_sweep(
