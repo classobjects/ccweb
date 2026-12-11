@@ -28,6 +28,7 @@ from .config import settings
 from .database import get_db
 from .errors import ReferenceDataMissing
 from .routers import (
+    account,
     acquisitions,
     auth,
     catalog,
@@ -116,6 +117,7 @@ async def _never_stored(
 
 
 app.include_router(auth.router, prefix=settings.api_prefix)
+app.include_router(account.router, prefix=settings.api_prefix)
 app.include_router(catalog.router, prefix=settings.api_prefix)
 app.include_router(catalog.shop_router, prefix=settings.api_prefix)
 app.include_router(images.router, prefix=settings.api_prefix)

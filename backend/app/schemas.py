@@ -601,6 +601,99 @@ class AddressIn(BaseModel):
     is_default: bool = True
 
 
+#: The 50 states and DC: the only places the store ships.
+_STATE_CODES = (
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS "
+    "MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
+)
+US_STATES = frozenset(_STATE_CODES.split())
+NON_US_REFUSAL = (
+    "The store ships to US addresses only. Message us about shipping elsewhere."
+)
+_ZIP = r"^\d{5}(-\d{4})?$"
+_PHONE = re.compile(r"^[0-9 +\-().]{7,20}$")
+
+
+class ShipToIn(BaseModel):
+    """A buyer's US shipping address, as they type it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    line1: Annotated[str, Field(min_length=1, max_length=255)]
+    line2: str | None = Field(default=None, max_length=255)
+    city: Annotated[str, Field(min_length=1, max_length=128)]
+    state: str
+    postal_code: Annotated[str, Field(pattern=_ZIP)]
+    country: str = "US"
+
+    @field_validator("state")
+    @classmethod
+    def _state(cls, value: str) -> str:
+        """Stripped, uppercased, and one of the 50 states or DC."""
+        state = value.strip().upper()
+        if state not in US_STATES:
+            raise ValueError("state must be a US state or DC, e.g. CT")
+        return state
+
+    @field_validator("country")
+    @classmethod
+    def _us_only(cls, value: str) -> str:
+        """Anything but the US is refused with the store's one sentence."""
+        if value.strip().upper() != "US":
+            raise ValueError(NON_US_REFUSAL)
+        return "US"
+
+
+class ShipToOut(BaseModel):
+    """A US shipping address read back."""
+
+    line1: str
+    line2: str | None
+    city: str
+    state: str
+    postal_code: str
+    country: str = "US"
+
+
+class AccountUpdate(BaseModel):
+    """What a buyer may change about their account."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str | None = Field(default=None, max_length=255)
+    phone: str | None = None
+
+    @field_validator("full_name")
+    @classmethod
+    def _named(cls, value: str | None) -> str | None:
+        """A name sent is trimmed and may not be blank."""
+        if value is None:
+            return None
+        return _name_or_refuse(value)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, value: str | None) -> str | None:
+        """7 to 20 characters of digits, spaces and `+-().`; empty clears it."""
+        if value is None or value.strip() == "":
+            return None
+        phone = value.strip()
+        if not _PHONE.match(phone):
+            raise ValueError("phone must be 7 to 20 digits, spaces or + - ( )")
+        return phone
+
+
+class AccountOut(BaseModel):
+    """The signed-in buyer's account and what a purchase still needs."""
+
+    full_name: str
+    email: str
+    email_verified: bool
+    phone: str | None
+    shipping_address: ShipToOut | None
+    missing: list[Literal["email_verified", "phone", "shipping_address"]]
+
+
 # --------------------------------------------------------------------------
 # Orders
 # --------------------------------------------------------------------------

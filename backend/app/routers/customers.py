@@ -15,16 +15,14 @@ row in place would quietly rewrite history.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from ..account_state import add_address as record_address
 from ..deps import AdminUser, DbSession
-from ..models import Address, Country, Customer
+from ..models import Customer
 from ..order_writes import Line, place_order
-from ..references import code_to_id
 from ..schemas import (
     AddressIn,
     AdminOrderCreate,
@@ -86,43 +84,17 @@ def add_address(
     actually went.
     """
     customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
-    # Held while the default is stood down and the new one written: two
-    # defaults added at once would each demote the old one and each insert,
-    # and `uq_address_default` would refuse the second with an error. Held,
-    # the second waits and then demotes the first's.
-    db.refresh(customer, with_for_update=True)
-
-    country_id = code_to_id(db, Country, body.country, "country")
-
-    if body.is_default:
-        # The partial unique index allows one default per kind, so the
-        # incumbent must be stood down before the new row is inserted.
-        previous = db.scalars(
-            select(Address).where(
-                Address.customer_id == customer_id,
-                Address.address_kind == body.address_kind,
-                Address.is_default.is_(True),
-            )
-        ).all()
-        for old in previous:
-            old.is_default = False
-            if old.valid_to is None:
-                old.valid_to = datetime.now(UTC).date()
-        db.flush()
-
-    db.add(
-        Address(
-            customer_id=customer_id,
-            address_kind=body.address_kind,
-            line1=body.line1,
-            line2=body.line2,
-            city=body.city,
-            region=body.region,
-            postal_code=body.postal_code,
-            country_id=country_id,
-            is_default=body.is_default,
-            valid_from=datetime.now(UTC).date(),
-        )
+    record_address(
+        db,
+        customer,
+        kind=body.address_kind,
+        line1=body.line1,
+        line2=body.line2,
+        city=body.city,
+        region=body.region,
+        postal_code=body.postal_code,
+        country=body.country,
+        is_default=body.is_default,
     )
     db.commit()
     db.refresh(customer)
