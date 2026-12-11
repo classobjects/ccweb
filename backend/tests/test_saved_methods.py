@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import logging
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -13,7 +14,7 @@ from app.order_writes import customer_for_user
 from app.paypal import Kind, PayPalError
 from app.security import hash_password
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect, select
+from sqlalchemy import inspect, select, update
 from sqlalchemy.orm import Session
 
 BASE = "/api/account/payment-methods"
@@ -29,6 +30,7 @@ class FakeVault:
         self.deleted: list[str] = []
         self.id_tokens: list[str | None] = []
         self.delete_error: PayPalError | None = None
+        self.during_delete: Callable[[], None] | None = None
         self.token_error: PayPalError | None = None
         self.token_id = "TOK-1"
         self.paypal_customer = "PPCUST-1"
@@ -57,7 +59,9 @@ class FakeVault:
         }
 
     def delete_payment_token(self, token_id: str) -> None:
-        """Record the call; fail when scripted to."""
+        """Record the call; run the scripted interleaving; fail when scripted to."""
+        if self.during_delete is not None:
+            self.during_delete()
         if self.delete_error is not None:
             raise self.delete_error
         self.deleted.append(token_id)
@@ -188,6 +192,69 @@ def test_remove_deletes_at_paypal_too(
     assert {m["id"]: m["is_default"] for m in remaining}[third["id"]] is True
     assert sum(m["is_default"] for m in remaining) == 1
     assert len(remaining) == 2
+
+
+def test_a_lost_default_is_restored_on_delete(
+    client: TestClient,
+    db: Session,
+    vault: FakeVault,
+    customer_headers: dict[str, str],
+) -> None:
+    kept = _save(client, customer_headers, vault, "TOK-A")
+    doomed = _save(client, customer_headers, vault, "TOK-B")
+
+    def make_doomed_the_default() -> None:
+        """A concurrent PATCH, landing while the route is at PayPal."""
+        db.execute(
+            update(SavedPaymentMethod)
+            .where(SavedPaymentMethod.id == kept["id"])
+            .values(is_default=False)
+        )
+        db.flush()
+        db.execute(
+            update(SavedPaymentMethod)
+            .where(SavedPaymentMethod.id == doomed["id"])
+            .values(is_default=True)
+        )
+        db.commit()
+
+    vault.during_delete = make_doomed_the_default
+    response = client.delete(f"{BASE}/{doomed['id']}", headers=customer_headers)
+    assert response.status_code == 204
+    remaining = client.get(BASE, headers=customer_headers).json()
+    assert [(m["id"], m["is_default"]) for m in remaining] == [(kept["id"], True)]
+
+
+def test_deleting_a_non_default_keeps_the_default(
+    client: TestClient, vault: FakeVault, customer_headers: dict[str, str]
+) -> None:
+    first = _save(client, customer_headers, vault, "TOK-A")
+    second = _save(client, customer_headers, vault, "TOK-B")
+    assert (
+        client.delete(f"{BASE}/{second['id']}", headers=customer_headers).status_code
+        == 204
+    )
+    remaining = client.get(BASE, headers=customer_headers).json()
+    assert [(m["id"], m["is_default"]) for m in remaining] == [(first["id"], True)]
+
+
+def test_paypal_failures_are_logged(
+    client: TestClient,
+    vault: FakeVault,
+    customer_headers: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    method = _save(client, customer_headers, vault, "TOK-SECRET")
+    vault.delete_error = PayPalError(
+        "boom", status=403, issue="PERMISSION_DENIED", debug_id="dbg-123"
+    )
+    with caplog.at_level(logging.WARNING, logger="app.routers.account"):
+        response = client.delete(f"{BASE}/{method['id']}", headers=customer_headers)
+    assert response.status_code == 502
+    assert "PERMISSION_DENIED" in caplog.text
+    assert "dbg-123" in caplog.text
+    assert "403" in caplog.text
+    assert "TOK-SECRET" not in caplog.text
 
 
 def test_a_paypal_error_on_remove_keeps_ours(

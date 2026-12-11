@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, cast
 from uuid import uuid4
 
@@ -44,6 +45,7 @@ from ..schemas import (
 )
 from ..store_checkout import CheckoutIncomplete, incomplete_response
 
+_log = logging.getLogger(__name__)
 router = APIRouter(prefix="/account", tags=["account"])
 
 
@@ -146,6 +148,19 @@ def _methods(db: Session, customer: Customer) -> list[SavedPaymentMethod]:
     )
 
 
+def _lock_methods(db: Session, customer_id: int) -> list[SavedPaymentMethod]:
+    """Lock all of the buyer's saved methods, in id order, and read them fresh."""
+    return list(
+        db.scalars(
+            select(SavedPaymentMethod)
+            .where(SavedPaymentMethod.customer_id == customer_id)
+            .order_by(SavedPaymentMethod.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+
+
 def _method_out(method: SavedPaymentMethod) -> SavedMethodOut:
     """A saved method as the buyer sees it."""
     return SavedMethodOut.model_validate(method)
@@ -159,8 +174,22 @@ def _own_method(db: Session, customer: Customer, method_id: int) -> SavedPayment
     return method
 
 
-def _bad_gateway(what: str) -> HTTPException:
-    """The 502 for a PayPal call that failed; PayPal's own words stay in the log."""
+def _bad_gateway(operation: str, what: str, exc: Exception) -> HTTPException:
+    """The 502 for a PayPal call that failed; PayPal's own words go to the log.
+
+    The log line carries the operation, status, issue and debug id, and never
+    a token or an id token: `PayPalError` holds none, and nothing else is added.
+    """
+    if isinstance(exc, PayPalError):
+        _log.warning(
+            "PayPal %s failed: status=%s issue=%s debug_id=%s",
+            operation,
+            exc.status,
+            exc.issue,
+            exc.debug_id,
+        )
+    else:
+        _log.warning("PayPal %s failed: unexpected response (%s)", operation, exc)
     return HTTPException(
         status_code=status.HTTP_502_BAD_GATEWAY,
         detail=f"PayPal could not {what}. Try again.",
@@ -175,8 +204,8 @@ def get_paypal_id_token(db: DbSession, user: Buyer) -> JSONResponse:
         return customer
     try:
         token = paypal.client().id_token(paypal_customer_id=customer.paypal_customer_id)
-    except PayPalError:
-        raise _bad_gateway("start saving a payment method") from None
+    except PayPalError as exc:
+        raise _bad_gateway("id token", "start saving a payment method", exc) from None
     return JSONResponse(
         content={"id_token": token}, headers={"Cache-Control": "no-store"}
     )
@@ -208,8 +237,10 @@ def create_setup_token(
             request_id=f"setup-{customer.id}-{uuid4().hex}",
         )
         setup_token_id = str(created["id"])
-    except (PayPalError, KeyError):
-        raise _bad_gateway("start saving a payment method") from None
+    except (PayPalError, KeyError) as exc:
+        raise _bad_gateway(
+            "setup token", "start saving a payment method", exc
+        ) from None
     return SetupTokenOut(setup_token_id=setup_token_id)
 
 
@@ -230,8 +261,8 @@ def save_payment_method(
         token_id = str(created["id"])
         kind, hint = paypal.display_hint(created.get("payment_source") or {})
         paypal_customer = (created.get("customer") or {}).get("id")
-    except (PayPalError, KeyError):
-        raise _bad_gateway("save that payment method") from None
+    except (PayPalError, KeyError) as exc:
+        raise _bad_gateway("payment token", "save that payment method", exc) from None
     existing = db.scalar(
         select(SavedPaymentMethod).where(SavedPaymentMethod.paypal_token_id == token_id)
     )
@@ -282,7 +313,12 @@ def make_default_method(
     customer = _vault_customer(db, user)
     if isinstance(customer, JSONResponse):
         return customer
-    method = _own_method(db, customer, method_id)
+    _own_method(db, customer, method_id)
+    # With every method of the buyer locked, a concurrent change waits.
+    locked = _lock_methods(db, customer.id)
+    method = next((m for m in locked if m.id == method_id), None)
+    if method is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND)
     # Clear, flush, then set: the one-default index never sees two.
     db.execute(
         update(SavedPaymentMethod)
@@ -313,25 +349,17 @@ def delete_payment_method(method_id: int, db: DbSession, user: Buyer) -> Respons
     db.rollback()
     try:
         paypal.client().delete_payment_token(token_id)
-    except PayPalError:
-        raise _bad_gateway("remove that payment method") from None
-    current = db.scalars(
-        select(SavedPaymentMethod).where(SavedPaymentMethod.id == method_id)
-    ).first()
-    if current is not None and current.customer_id == customer_id:
-        was_default = current.is_default
+    except PayPalError as exc:
+        raise _bad_gateway("delete token", "remove that payment method", exc) from None
+    # Decide only with every method of the buyer locked and freshly read.
+    locked = _lock_methods(db, customer_id)
+    current = next((m for m in locked if m.id == method_id), None)
+    if current is not None:
         db.delete(current)
         db.flush()
-        if was_default:
-            newest = db.scalars(
-                select(SavedPaymentMethod)
-                .where(SavedPaymentMethod.customer_id == customer_id)
-                .order_by(
-                    SavedPaymentMethod.created_at.desc(), SavedPaymentMethod.id.desc()
-                )
-                .limit(1)
-            ).first()
-            if newest is not None:
-                newest.is_default = True
-        db.commit()
+    remaining = [m for m in locked if m is not current]
+    if remaining and not any(m.is_default for m in remaining):
+        newest = max(remaining, key=lambda m: (m.created_at, m.id))
+        newest.is_default = True
+    db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
