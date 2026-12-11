@@ -1,0 +1,88 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
+"""SHOP_TAX_EXEMPT_KINDS: parsed from the environment, checked at start-up."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from app import shop_settings_check
+from app.config import Settings
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+
+def _provide(db: Session) -> object:
+    return lambda: db
+
+
+def test_an_unknown_exempt_kind_stops_startup(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        shop_settings_check.settings, "shop_tax_exempt_kinds", ["bullon"]
+    )
+    with pytest.raises(RuntimeError, match="bullon"):
+        shop_settings_check.check_at_startup(_provide(db))  # type: ignore[arg-type]
+
+
+def test_known_exempt_kinds_start(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        shop_settings_check.settings, "shop_tax_exempt_kinds", ["bullion", "coin"]
+    )
+    shop_settings_check.check_at_startup(_provide(db))  # type: ignore[arg-type]
+
+
+def test_nothing_exempt_needs_no_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shop_settings_check.settings, "shop_tax_exempt_kinds", [])
+
+    def unused() -> Iterator[Session]:
+        raise AssertionError("no session needed")
+        yield  # pragma: no cover
+
+    shop_settings_check.check_at_startup(unused)
+
+
+def test_an_unreachable_database_logs_and_lets_the_api_start(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(shop_settings_check.settings, "shop_tax_exempt_kinds", ["coin"])
+
+    def unreachable() -> Iterator[Session]:
+        raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+        yield  # pragma: no cover
+
+    shop_settings_check.check_at_startup(unreachable)
+    assert "tax-exempt kinds not checked" in caplog.text
+
+
+def test_comma_separated_env_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHOP_TAX_EXEMPT_KINDS", "bullion, coin")
+    config = Settings(_env_file=None, jwt_secret="k" * 32)
+    assert config.shop_tax_exempt_kinds == ["bullion", "coin"]
+
+
+def test_the_tax_state_is_two_letters_uppercased() -> None:
+    assert (
+        Settings(
+            _env_file=None, jwt_secret="k" * 32, shop_tax_state="ct"
+        ).shop_tax_state
+        == "CT"
+    )
+    with pytest.raises(ValueError, match="shop_tax_state"):
+        Settings(_env_file=None, jwt_secret="k" * 32, shop_tax_state="Connecticut")
+
+
+def test_every_shop_setting_defaults_to_charging_nothing() -> None:
+    config = Settings(_env_file=None, jwt_secret="k" * 32)
+    assert config.shop_shipping_flat == 0
+    assert config.shop_shipping_insured == 0
+    assert config.shop_insured_above is None
+    assert config.shop_tax_state is None
+    assert config.shop_tax_rate == 0
+    assert config.shop_tax_exempt_kinds == []
+    assert config.shop_owner_email is None

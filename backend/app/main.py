@@ -14,7 +14,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
 
-from . import auctions, default_kind_check, media_check, sales_writes
+from . import (
+    auctions,
+    default_kind_check,
+    media_check,
+    sales_writes,
+    shop_settings_check,
+)
 from .config import settings
 from .database import get_db
 from .errors import ReferenceDataMissing
@@ -58,6 +64,7 @@ async def _lifespan(started: FastAPI) -> AsyncIterator[None]:
     provide = started.dependency_overrides.get(get_db, get_db)
     media_check.check_at_startup(provide)
     default_kind_check.check_at_startup(provide)
+    shop_settings_check.check_at_startup(provide)
     yield
 
 

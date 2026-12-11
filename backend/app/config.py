@@ -6,11 +6,11 @@
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import SettingsConfigDict
+from pydantic_settings import NoDecode, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 
 from .runtime_settings import REPO_ROOT, RuntimeFields
@@ -124,6 +124,27 @@ class Settings(RuntimeFields):
     # console and every signed-in account are unaffected.
     shop_open: bool = True
 
+    # --- what a buyer pays beyond the items ----------------------------------
+    # Shipping is one flat charge per order, and a second, insured charge when
+    # the items cost more than SHOP_INSURED_ABOVE (unset: always the flat one).
+    # Sales tax is charged only on orders shipped to SHOP_TAX_STATE, at a
+    # fraction (0.0635 is 6.35%), on everything but the item kinds named in
+    # SHOP_TAX_EXEMPT_KINDS -- and on shipping too, when SHOP_TAX_SHIPPING.
+    # Every default charges nothing (`app.order_totals`). An exempt kind the
+    # database does not hold stops the API at start-up
+    # (`app.shop_settings_check`).
+    shop_shipping_flat: Decimal = Field(default=Decimal("0"), ge=0)
+    shop_shipping_insured: Decimal = Field(default=Decimal("0"), ge=0)
+    shop_insured_above: Decimal | None = Field(default=None, ge=0)
+    shop_tax_state: str | None = None
+    shop_tax_rate: Decimal = Field(default=Decimal("0"), ge=0, le=1)
+    shop_tax_shipping: bool = True
+    # Comma-separated in the environment. `NoDecode` stops pydantic-settings
+    # reading the value as JSON, which "bullion, coin" is not.
+    shop_tax_exempt_kinds: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # Where the shop's own notices go (a new offer or order). Unset: none sent.
+    shop_owner_email: str | None = None
+
     # Seeded administrator, created by `python -m app.seed`. No default
     # password: `seed` refuses to create the account without a strong one.
     first_admin_email: str = "admin@example.com"
@@ -186,6 +207,25 @@ class Settings(RuntimeFields):
                 "LABEL_LOOKUP_URL must contain {item_code}, where the scanned "
                 "item's code goes."
             )
+        return value
+
+    @field_validator("shop_tax_state")
+    @classmethod
+    def _a_state_abbreviation(cls, value: str | None) -> str | None:
+        """Two letters, uppercased, so it compares with a shipping address's state."""
+        if value is None:
+            return None
+        value = value.strip().upper()
+        if len(value) != 2 or not value.isalpha():
+            raise ValueError("SHOP_TAX_STATE must be a two-letter state code, as CT")
+        return value
+
+    @field_validator("shop_tax_exempt_kinds", mode="before")
+    @classmethod
+    def _split_the_kinds(cls, value: object) -> object:
+        """Read `bullion, coin` as two codes; a list passes through."""
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
         return value
 
     @field_validator("jwt_secret")
