@@ -21,6 +21,7 @@ from ..order_writes import ORDER_NOT_FOUND, change_status, customer_for_user, mo
 from ..paypal import PayPalError, VaultRequest
 from ..schemas import CheckoutOut, CheckoutPayIn, OrderOut
 from ..store_checkout import (
+    DECLINED_STATUSES,
     CheckoutIncomplete,
     capture_status,
     incomplete_response,
@@ -39,7 +40,6 @@ router = APIRouter(prefix="/payments", tags=["payments"])
 _DECLINED = "That payment method was declined. Choose another."
 _COULD_NOT_START = "PayPal could not start the payment; nothing was charged"
 _COULD_NOT_CAPTURE = "PayPal could not complete the payment. Try again."
-_DECLINED_STATUSES = frozenset({"DECLINED", "FAILED"})
 #: Until PayPal names the order, the payment row holds a placeholder: its own
 #: id is the PayPal request id, so it must exist before PayPal is asked.
 _PLACEHOLDER = "pending-"
@@ -225,7 +225,7 @@ def capture_checkout(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=_COULD_NOT_CAPTURE
         ) from None
     outcome = capture_status(result)
-    if outcome in _DECLINED_STATUSES:
+    if outcome in DECLINED_STATUSES:
         _close_attempt(db, order_id, payment_id, user, declined=True, result=result)
         return _declined()
     if outcome != "COMPLETED":

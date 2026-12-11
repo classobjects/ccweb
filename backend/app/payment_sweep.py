@@ -29,6 +29,7 @@ from .models.base import utcnow
 from .order_writes import change_status
 from .paypal import PayPalClient, PayPalError
 from .store_checkout import (
+    DECLINED_STATUSES,
     capture_status,
     lock_order_and_payment,
     note_payment,
@@ -179,9 +180,12 @@ def _sweep_one(db: Session, candidate: _Candidate, client: PayPalClient) -> str 
                 error,
             )
             return None
-        state = "COMPLETED" if capture_status(found) == "COMPLETED" else state
+        state = "COMPLETED"
     if state == "COMPLETED":
-        if capture_status(found) != "COMPLETED":
+        outcome = capture_status(found)
+        if outcome in DECLINED_STATUSES:
+            return "canceled" if _abandon(db, candidate, declined=True) else None
+        if outcome != "COMPLETED":
             return None
         return _record(db, candidate, found)
     if state in _NEVER_APPROVED:

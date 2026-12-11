@@ -260,6 +260,65 @@ def test_a_declined_sweep_capture_cancels_the_order(
     assert pp.captured == []
 
 
+def _assert_denied_and_closed(
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    order_id: int,
+    payment: Payment,
+    before: int,
+) -> None:
+    """Denied, canceled, stock back, and a further pass captures nothing."""
+    assert _order_status(db, order_id) == "canceled"
+    db.refresh(payment)
+    db.refresh(listing)
+    assert payment.status == PaymentStatus.denied
+    assert listing.quantity_available == before
+    pp.captured.clear()
+    assert sweep_once(db, now=utcnow(), paypal=pp) == SweepResult(0, 0)  # type: ignore[arg-type]
+    assert pp.captured == []
+
+
+@pytest.mark.parametrize("declined", ["DECLINED", "FAILED"])
+def test_a_capture_returned_declined_cancels_the_order(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    declined: str,
+) -> None:
+    before = listing.quantity_available
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    pp.answers[payment.paypal_order_id] = {
+        "id": payment.paypal_order_id,
+        "status": "APPROVED",
+    }
+    pp.capture_status = declined
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result == SweepResult(canceled=1, marked_paid=0)
+    _assert_denied_and_closed(db, pp, listing, order_id, payment, before)
+
+
+@pytest.mark.parametrize("declined", ["DECLINED", "FAILED"])
+def test_a_completed_order_with_a_failed_capture_cancels_the_order(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    declined: str,
+) -> None:
+    before = listing.quantity_available
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    found = _completed(payment.paypal_order_id)
+    found["purchase_units"][0]["payments"]["captures"][0]["status"] = declined
+    pp.answers[payment.paypal_order_id] = found
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result == SweepResult(canceled=1, marked_paid=0)
+    _assert_denied_and_closed(db, pp, listing, order_id, payment, before)
+
+
 def test_one_failure_does_not_stop_the_sweep(
     client: TestClient,
     db: Session,

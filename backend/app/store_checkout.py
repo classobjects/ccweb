@@ -46,6 +46,8 @@ from .order_writes import (
 from .schemas import OrderLineIn
 
 _VAULTED = "VAULTED"
+#: Capture statuses meaning PayPal refused the money.
+DECLINED_STATUSES = frozenset({"DECLINED", "FAILED"})
 
 
 class CheckoutIncomplete(Exception):
