@@ -107,21 +107,38 @@ def refund_request_prefix(payment_id: int) -> str:
     return f"refund-{payment_id}-"
 
 
-def refund_state(db: Session, payment: Payment) -> tuple[Decimal, int]:
-    """What may still be refunded on the payment, and how many refunds it has.
+def refund_request_id(payment: Payment) -> str:
+    """The request id of the payment's next console refund.
+
+    Ends in `refund_attempts`, which moves only when PayPal has answered a
+    refund for certain (`count_refund_attempt`, `record_refund`). A call
+    PayPal never answered leaves it, so the retry sends the same id and
+    PayPal answers with the refund it may already have made, never a second.
+    """
+    return f"{refund_request_prefix(payment.id)}{payment.refund_attempts}"
+
+
+def count_refund_attempt(db: Session, order_id: int, payment_id: int) -> None:
+    """Count a refund PayPal refused for certain, under the locks. Commits."""
+    _order, payment = lock_order_and_payment(db, order_id, payment_id)
+    payment.refund_attempts += 1
+    db.commit()
+
+
+def refundable(db: Session, payment: Payment) -> Decimal:
+    """What may still be refunded on the payment.
 
     Counted in the database, not from `payment.refunds`, which a session may
     hold from before the last refund was written.
     """
-    total, count = db.execute(
-        select(
-            func.coalesce(func.sum(PaymentRefund.amount), 0),
-            func.count(PaymentRefund.id),
-        ).where(PaymentRefund.payment_id == payment.id)
-    ).one()
+    total = db.scalar(
+        select(func.coalesce(func.sum(PaymentRefund.amount), 0)).where(
+            PaymentRefund.payment_id == payment.id
+        )
+    )
     if payment.status != PaymentStatus.captured:
-        return Decimal("0.00"), int(count)
-    return max(payment.amount - Decimal(total), Decimal("0.00")), int(count)
+        return Decimal("0.00")
+    return max(payment.amount - Decimal(total or 0), Decimal("0.00"))
 
 
 def _write_refund(
@@ -134,13 +151,18 @@ def _write_refund(
     by: User | None,
     *,
     pending: bool,
+    asked: Decimal | None,
+    count_attempt: bool,
 ) -> tuple[SalesOrder, bool] | None:
     """Lock order then payment and write the refund and its history.
 
-    None when the refund id is already stored. Otherwise the order, and
-    whether nothing is left to refund. Flushes; never commits.
+    `count_attempt` counts the console's answered refund attempt first,
+    whatever follows. None when the refund id is already stored. Otherwise
+    the order, and whether nothing is left to refund. Flushes; never commits.
     """
     order, payment = lock_order_and_payment(db, order_id, payment_id)
+    if count_attempt:
+        payment.refund_attempts += 1
     known = db.scalar(
         select(PaymentRefund.id).where(PaymentRefund.paypal_refund_id == refund_id)
     )
@@ -156,12 +178,30 @@ def _write_refund(
         )
     )
     db.add(_change(order_id, by, SalesOrderChangeKind.refund, after=money(amount)))
+    if asked is not None and asked != amount:
+        note_payment(db, order_id, by, refund_differs(amount, asked))
     if pending:
         note_payment(db, order_id, by, REFUND_PENDING)
     db.flush()
     db.expire(payment, ["refunds"])
-    refundable, _count = refund_state(db, payment)
-    return order, refundable == 0
+    return order, refundable(db, payment) == 0
+
+
+def refund_differs(refunded: Decimal, asked: Decimal) -> str:
+    """The note for a refund PayPal made for another amount than was asked."""
+    return f"PayPal refunded {money(refunded)} ({money(asked)} was asked)"
+
+
+def _end_unwritten(db: Session, *, count_attempt: bool) -> bool:
+    """End a transaction that found the refund already stored; False.
+
+    The counted attempt, when there is one, is kept; nothing else was written.
+    """
+    if count_attempt:
+        db.commit()
+    else:
+        db.rollback()
+    return False
 
 
 def _refund_mail(
@@ -197,10 +237,17 @@ def record_refund(
     source: PaymentRefundSource,
     by: User | None,
     pending: bool,
+    asked: Decimal | None = None,
+    count_attempt: bool = False,
 ) -> bool:
     """Record a refund PayPal has made, and what follows from it. Commits.
 
-    False, with nothing written, when the refund id is already stored. A
+    `amount` is what PayPal says it refunded; `asked`, when given and
+    different, is noted beside it (`refund_differs`). `count_attempt` (the
+    console) counts the answered attempt in the same transaction, even when
+    the refund turns out to be stored already.
+
+    False, with nothing else written, when the refund id is already stored. A
     refund that leaves nothing to refund moves the order to `refunded`: from
     the console that returns the stock of an unshipped order; from PayPal's
     site (`source` paypal) it keeps the stock and flags the order. A buyer
@@ -212,12 +259,25 @@ def record_refund(
     the reason: money PayPal has returned is never left unrecorded.
     """
     on_paypal = source is PaymentRefundSource.paypal
-    written = _write_refund(
-        db, order_id, payment_id, refund_id, amount, source, by, pending=pending
-    )
+
+    def write() -> tuple[SalesOrder, bool] | None:
+        """Lock, count and write the refund (`_write_refund`)."""
+        return _write_refund(
+            db,
+            order_id,
+            payment_id,
+            refund_id,
+            amount,
+            source,
+            by,
+            pending=pending,
+            asked=asked,
+            count_attempt=count_attempt,
+        )
+
+    written = write()
     if written is None:
-        db.rollback()
-        return False
+        return _end_unwritten(db, count_attempt=count_attempt)
     order, full = written
     _refund_mail(db, order, amount, source)
     if not full:
@@ -242,12 +302,9 @@ def record_refund(
             order_id,
             refusal.detail,
         )
-        written = _write_refund(
-            db, order_id, payment_id, refund_id, amount, source, by, pending=pending
-        )
+        written = write()
         if written is None:
-            db.rollback()
-            return False
+            return _end_unwritten(db, count_attempt=count_attempt)
         order, _full = written
         where = " on PayPal" if on_paypal else ""
         flag_attention(
@@ -354,8 +411,8 @@ def _capture_denied(db: Session, resource: Mapping[str, Any]) -> None:
     )
 
 
-def _amount(resource: Mapping[str, Any]) -> Decimal | None:
-    """The resource's positive `amount.value`, or None."""
+def paypal_amount(resource: Mapping[str, Any]) -> Decimal | None:
+    """A PayPal resource's positive `amount.value`, or None."""
     amount = resource.get("amount")
     value = amount.get("value") if isinstance(amount, dict) else None
     if not isinstance(value, str):
@@ -384,7 +441,7 @@ def _refunded_capture(resource: Mapping[str, Any]) -> str | None:
 def _capture_refunded(db: Session, resource: Mapping[str, Any]) -> None:
     """A refund PayPal made: recorded unless already stored (`record_refund`)."""
     refund_id = _short_id(resource.get("id"))
-    amount = _amount(resource)
+    amount = paypal_amount(resource)
     if refund_id is None or amount is None:
         _log.warning("PayPal refund event without a refund id or amount; ignored")
         return

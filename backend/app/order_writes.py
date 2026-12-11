@@ -39,9 +39,9 @@ from decimal import Decimal
 from typing import NoReturn
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
+from sqlalchemy.orm import InstrumentedAttribute, Session, aliased, selectinload
 from sqlalchemy.orm.exc import StaleDataError
 
 from .account_state import us_ship_to
@@ -720,6 +720,48 @@ def ever_shipped(db: Session, order_id: int, *, before: int | None = None) -> bo
     return db.scalar(shipped.limit(1)) is not None
 
 
+#: The attention a refund that kept the order's stock leaves on it, and the
+#: history row that says so (`change_status` with `keep_stock`): a refund
+#: made on PayPal's own site cannot be refused, so the owner decides.
+STOCK_KEPT_ATTENTION = "Refunded on PayPal: decide about the stock"
+
+
+def _kept_stock_history(
+    order_id: int | InstrumentedAttribute[int],
+) -> Select[tuple[int]]:
+    """The history rows recording that an order's newest refund kept its stock.
+
+    `change_status` writes the `STOCK_KEPT_ATTENTION` row right after the
+    status row of a refund whose stock it kept, in the same flush, so such a
+    row with a later id than the newest `refunded` status row belongs to
+    that refund. `order_id` is one order's id, or `SalesOrder.id` to
+    correlate with an outer query's order, as `_shipped_history` takes it.
+    The one definition `refund_kept_stock` and `orders_holding_stock` share.
+    """
+    # Its own alias: the plain class would correlate with the outer rows.
+    refund_row = aliased(SalesOrderChange)
+    newest_refund = (
+        select(func.max(refund_row.id))
+        .where(
+            refund_row.sales_order_id == order_id,
+            refund_row.change == SalesOrderChangeKind.status,
+            refund_row.to_value == "refunded",
+        )
+        .scalar_subquery()
+    )
+    return select(SalesOrderChange.id).where(
+        SalesOrderChange.sales_order_id == order_id,
+        SalesOrderChange.change == SalesOrderChangeKind.attention,
+        SalesOrderChange.to_value == STOCK_KEPT_ATTENTION,
+        SalesOrderChange.id > newest_refund,
+    )
+
+
+def refund_kept_stock(db: Session, order_id: int) -> bool:
+    """Whether the order's newest refund kept its stock (`_kept_stock_history`)."""
+    return db.scalar(_kept_stock_history(order_id).limit(1)) is not None
+
+
 #: Statuses that end an order and so return its stock when it has not
 #: shipped. A refund before shipping is a cancellation with the money gone
 #: back: its stock returns too, or the order would hold it for ever.
@@ -739,14 +781,17 @@ NO_STOCK_RETURN_STATUSES = SHIPPED_STATUSES | {"canceled", "refunded"}
 def orders_holding_stock(db: Session, listing_id: int) -> list[int]:
     """The ids of orders whose stock on this listing a cancellation would return.
 
-    The orders `change_status` would hand stock back
-    from: a line on this listing, a status outside
-    `NO_STOCK_RETURN_STATUSES`, and a history that never reached a shipped
-    status (`ever_shipped`). Ending the listing under such an order would
-    leave the stock nowhere to go back to, so `routers.offers.end_listing`
-    asks this first.
+    The orders `change_status` would hand stock back from
+    (`stock_would_return`): a line on this listing, a history that never
+    reached a shipped status (`ever_shipped`), and a status outside
+    `NO_STOCK_RETURN_STATUSES` -- or `refunded` by a refund that kept the
+    stock (`_kept_stock_history`, the query `refund_kept_stock` asks),
+    which a cancellation returns. Ending the listing under such an order
+    would leave the stock nowhere to go back to, so
+    `routers.offers.end_listing` asks this first.
     """
     shipped = _shipped_history(SalesOrder.id)
+    kept = _kept_stock_history(SalesOrder.id)
     return list(
         db.scalars(
             select(SalesOrder.id)
@@ -757,7 +802,10 @@ def orders_holding_stock(db: Session, listing_id: int) -> list[int]:
             )
             .where(
                 SalesOrderItem.listing_id == listing_id,
-                SalesOrderStatus.code.not_in(sorted(NO_STOCK_RETURN_STATUSES)),
+                or_(
+                    SalesOrderStatus.code.not_in(sorted(NO_STOCK_RETURN_STATUSES)),
+                    and_(SalesOrderStatus.code == "refunded", kept.exists()),
+                ),
                 ~shipped.exists(),
             )
             .distinct()
@@ -1250,12 +1298,6 @@ def return_stock(db: Session, order: SalesOrder) -> None:
         _after_stock_change(db, listing, before)
 
 
-#: The attention a refund that kept the order's stock leaves on it, and the
-#: history row that says so (`change_status` with `keep_stock`): a refund
-#: made on PayPal's own site cannot be refused, so the owner decides.
-STOCK_KEPT_ATTENTION = "Refunded on PayPal: decide about the stock"
-
-
 def flag_attention(db: Session, order: SalesOrder, text: str, by: User | None) -> None:
     """Set why the owner must look at the order, with an `attention` history row.
 
@@ -1290,26 +1332,6 @@ def _latest_refund_row(db: Session, order_id: int) -> tuple[int, str | None] | N
     return None if row is None else (row.id, row.from_value)
 
 
-def _stock_kept_after(db: Session, order_id: int, refund_row_id: int) -> bool:
-    """Whether the refund recorded by that status row kept the stock.
-
-    `change_status` writes the `STOCK_KEPT_ATTENTION` history row right after
-    the status row of a refund whose stock it kept, in the same flush, so
-    one with a later id belongs to the newest refund.
-    """
-    kept = db.scalar(
-        select(SalesOrderChange.id)
-        .where(
-            SalesOrderChange.sales_order_id == order_id,
-            SalesOrderChange.change == SalesOrderChangeKind.attention,
-            SalesOrderChange.to_value == STOCK_KEPT_ATTENTION,
-            SalesOrderChange.id > refund_row_id,
-        )
-        .limit(1)
-    )
-    return kept is not None
-
-
 def _refund_returned_stock(db: Session, order_id: int) -> bool:
     """Whether this order's refund put its stock back, read from its history.
 
@@ -1319,7 +1341,7 @@ def _refund_returned_stock(db: Session, order_id: int) -> bool:
     refund that would have returned stock but did not (`keep_stock`, a
     refund made on PayPal's site) is followed in the history by a
     `STOCK_KEPT_ATTENTION` row, which `change_status` writes in the same
-    flush as the status row (`_stock_kept_after`). The record is in the
+    flush as the status row (`refund_kept_stock`). The record is in the
     history rather than inferred from the refunds, so it says what
     `change_status` did, whoever asked it to. Such an order still holds its
     stock and may be moved on: shipped, or canceled, which returns it.
@@ -1333,7 +1355,7 @@ def _refund_returned_stock(db: Session, order_id: int) -> bool:
     return (
         refunded_from not in NO_STOCK_RETURN_STATUSES
         and not ever_shipped(db, order_id, before=refund_id)
-        and not _stock_kept_after(db, order_id, refund_id)
+        and not refund_kept_stock(db, order_id)
     )
 
 
@@ -1344,17 +1366,19 @@ def stock_would_return(
 
     A cancel or a refund of an order that never shipped, from a status still
     holding the stock -- or a cancel of an order whose refund kept the stock
-    (`_stock_kept_after`). `change_status` asks this, and `keep_stock` then
-    decides whether it happens.
+    (`refund_kept_stock`). `change_status` asks this, and `keep_stock` then
+    decides whether it happens; `orders_holding_stock` asks the same of
+    every order on a listing.
     """
     if new_status not in STOCK_RETURNING_STATUSES or ever_shipped(db, order_id):
         return False
     if previous not in NO_STOCK_RETURN_STATUSES:
         return True
-    if previous == "refunded" and new_status == "canceled":
-        refund = _latest_refund_row(db, order_id)
-        return refund is not None and _stock_kept_after(db, order_id, refund[0])
-    return False
+    return (
+        previous == "refunded"
+        and new_status == "canceled"
+        and refund_kept_stock(db, order_id)
+    )
 
 
 def _no_stock_to_return(db: Session, order: SalesOrder) -> str | None:
@@ -1586,7 +1610,7 @@ def change_status(
         record_status_change(db, order, previous, new_status, by)
         if would_return and keep_stock:
             # Written after the status row, unconditionally, even when the
-            # attention already reads so: `_stock_kept_after` reads this
+            # attention already reads so: `refund_kept_stock` reads this
             # row as the record that this refund kept the stock.
             db.add(
                 _change(

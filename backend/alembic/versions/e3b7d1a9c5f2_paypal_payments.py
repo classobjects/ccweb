@@ -103,6 +103,12 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("0"),
         ),
+        sa.Column(
+            "refund_attempts",
+            sa.Integer(),
+            nullable=False,
+            server_default=sa.text("0"),
+        ),
         sa.UniqueConstraint("paypal_order_id", name="uq_payment_paypal_order"),
         sa.UniqueConstraint("capture_id", name="uq_payment_capture"),
         sa.CheckConstraint(

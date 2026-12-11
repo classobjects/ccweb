@@ -30,7 +30,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from threading import Lock
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 
 #: The longest key counted: an address is at most 254 characters (RFC 5321),
 #: so a longer one names no account and is cut to this length.
@@ -38,6 +38,15 @@ MAX_KEY_LENGTH = 254
 
 #: How many counted attempts pass between sweeps of the keys whose window is over.
 SWEEP_EVERY = 1000
+
+
+def caller_address(request: Request) -> str:
+    """The address a request came from, as the limits count it.
+
+    Uvicorn's view of the caller, which behind Caddy with `--proxy-headers`
+    is the browser's (or PayPal's), not Caddy's.
+    """
+    return request.client.host if request.client else "unknown"
 
 
 def _key(key: str) -> str:

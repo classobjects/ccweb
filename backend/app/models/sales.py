@@ -1009,6 +1009,12 @@ class Payment(Base):
     capture_attempts: Mapped[int] = mapped_column(
         Integer, default=0, server_default=text("0"), nullable=False
     )
+    #: Console refunds PayPal has answered for certain; the end of the refund
+    #: request id. Not moved by a call PayPal never answered, so a retry
+    #: replays that refund rather than making a second one.
+    refund_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
 
     order: Mapped[SalesOrder] = relationship()
     refunds: Mapped[list[PaymentRefund]] = relationship(

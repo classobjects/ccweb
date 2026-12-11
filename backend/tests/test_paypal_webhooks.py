@@ -305,6 +305,45 @@ def test_a_paypal_site_refund_can_still_move_on(
     assert stock(db, listing) == returned
 
 
+def test_a_listing_under_a_kept_stock_refund_cannot_be_ended(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    """The order still holds its stock, which a cancel would return to it."""
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    assert payment.capture_id is not None
+    post(client, refund_event("RF-SITE", payment.amount, payment.capture_id))
+
+    refused = client.post(f"/api/listings/{listing.id}/end", headers=admin_headers)
+
+    assert refused.status_code == 409, refused.text
+    assert f"order #{order_id}" in refused.json()["detail"]
+    canceled = move(client, admin_headers, order_id, "canceled")
+    assert canceled.status_code == 200, canceled.text
+    ended = client.post(f"/api/listings/{listing.id}/end", headers=admin_headers)
+    assert ended.status_code == 200, ended.text
+
+
+def test_a_console_refunded_order_does_not_hold_its_listing(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, _payment = paid_order(client, db, customer_headers, listing)
+    assert refund(client, admin_headers, order_id).status_code == 200
+
+    ended = client.post(f"/api/listings/{listing.id}/end", headers=admin_headers)
+
+    assert ended.status_code == 200, ended.text
+
+
 def test_a_console_refund_still_blocks_moving_on(
     client: TestClient,
     db: Session,

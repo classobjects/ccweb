@@ -1,3 +1,6 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
 """Shop checkout: placing an order, and recording what PayPal captured for it.
 
 `place_checkout_order` is the one place a buyer's cart becomes a pending

@@ -51,11 +51,6 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 _INVALID_REFRESH_TOKEN = "Invalid or expired refresh token"
 
 
-def _caller_address(request: Request) -> str:
-    """The address an attempt came from, as the attempt limits count it."""
-    return request.client.host if request.client else "unknown"
-
-
 def _incorrect_credentials() -> HTTPException:
     """The one refusal for a wrong password and for an unknown address."""
     return HTTPException(
@@ -78,7 +73,7 @@ def register(payload: UserCreate, request: Request, db: DbSession) -> User:
     # catalog the coming-soon page is there to keep shut.
     if not settings.shop_open:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=SHOP_CLOSED)
-    throttle.REGISTRATIONS_BY_ADDRESS.take(_caller_address(request))
+    throttle.REGISTRATIONS_BY_ADDRESS.take(throttle.caller_address(request))
     email = normalize_email(payload.email)
     if account_by_email(db, email) is not None:
         raise HTTPException(
@@ -161,7 +156,7 @@ def login(
     """
     by_address = throttle.SIGN_IN_FAILURES_BY_ADDRESS
     by_account = throttle.SIGN_IN_FAILURES_BY_ACCOUNT
-    address = _caller_address(request)
+    address = throttle.caller_address(request)
     address_stamp = by_address.take(address)
     # No address is longer than this, so the text names no account; refused
     # before it is keyed or looked up, and counted against the caller.

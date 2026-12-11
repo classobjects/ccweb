@@ -52,7 +52,14 @@ from ..order_writes import (
     totals_for,
 )
 from ..paypal import PayPalError
-from ..paypal_events import record_refund, refund_request_prefix, refund_state
+from ..paypal_events import (
+    count_refund_attempt,
+    paypal_amount,
+    record_refund,
+    refund_differs,
+    refund_request_id,
+    refundable,
+)
 from ..schemas import (
     OrderChangeOut,
     OrderCreate,
@@ -61,6 +68,7 @@ from ..schemas import (
     OrderStatusUpdate,
     QuoteOut,
     RefundIn,
+    RefundOut,
 )
 from ..store_checkout import (
     CheckoutIncomplete,
@@ -75,9 +83,15 @@ from ._tx import commit
 _log = logging.getLogger(__name__)
 router = APIRouter(prefix="/orders", tags=["orders"])
 
-#: The refund statuses PayPal answers with for a refund it has made.
+#: The refund statuses PayPal answers with for a refund it has made, and
+#: for one it has refused.
 _REFUND_MADE = frozenset({"COMPLETED", "PENDING"})
+_REFUND_REFUSED = frozenset({"FAILED", "CANCELLED"})
 _REFUND_NOT_MADE = "PayPal did not make the refund; nothing was refunded"
+_REFUND_UNKNOWN = (
+    "PayPal did not answer; the refund may have been made. "
+    "Reload the order before trying again."
+)
 
 _ORDER_NOT_FOUND = ORDER_NOT_FOUND
 
@@ -528,9 +542,10 @@ def _refundable_payment(
     """Judge a refund on the locked order and payment, then let the locks go.
 
     Returns the payment id, the capture id, the amount and the PayPal
-    request id. The order row, then the payment row, are locked; `version`
-    is the order's, or a 409. The locks are released before returning,
-    whatever the outcome, so PayPal is never asked while they are held.
+    request id (`paypal_events.refund_request_id`). The order row, then the
+    payment row, are locked; `version` is the order's, or a 409. The locks
+    are released before returning, whatever the outcome, so PayPal is never
+    asked while they are held.
     """
     payment_id = db.scalar(
         select(Payment.id)
@@ -562,43 +577,49 @@ def _refundable_payment(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="This order has no PayPal payment to refund",
             )
-        refundable, count = refund_state(db, payment)
-        amount = refundable if wanted is None else wanted
-        if amount <= 0 or amount > refundable:
+        left = refundable(db, payment)
+        amount = left if wanted is None else wanted
+        if amount <= 0 or amount > left:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"A refund must be more than 0.00 and at most "
-                f"{money(refundable)}, what is left to refund",
+                f"{money(left)}, what is left to refund",
             )
+        request_id = refund_request_id(payment)
     finally:
         db.rollback()
-    request_id = f"{refund_request_prefix(payment_id)}{count + 1}"
     return payment_id, capture_id, amount, request_id
 
 
 @router.post("/{order_id}/refund")
 def refund_order(
     order_id: int, payload: RefundIn, db: DbSession, admin: AdminUser
-) -> OrderOut:
+) -> RefundOut:
     """Give money back to the buyer through PayPal, against the order's capture.
 
     `amount` None refunds all that is left. Judged on the order and payment
     rows as locked (`_refundable_payment`), then PayPal is asked with the
-    locks released, under a request id counting this payment's refunds, so
-    a retried request is never a second refund. What PayPal made is then
-    recorded (`paypal_events.record_refund`): a refund leaving nothing to
-    refund marks the order `refunded`, returning an unshipped order's stock.
-    PayPal's webhook for the same refund, arriving first, has recorded it
-    already and nothing more is written. A refund PayPal reports `FAILED` or
-    `CANCELLED`, or a call that fails, is a 502 with nothing recorded.
+    locks released, under a request id that moves on only once PayPal has
+    answered for certain: a call PayPal never answered (no answer, or a
+    5xx) is a 502 saying the refund may have been made, and its retry sends
+    the same id, so PayPal answers with that refund rather than making a
+    second. An answer -- made, pending, refused -- counts the attempt.
+
+    What PayPal made is recorded at the amount PayPal reports
+    (`paypal_events.record_refund`), with a note when that is not the
+    amount asked; the answer carries both. A refund leaving nothing to
+    refund marks the order `refunded`, returning an unshipped order's
+    stock. PayPal's webhook for the same refund, arriving first, has
+    recorded it already and nothing more is written. A refund PayPal
+    refuses (`FAILED`, `CANCELLED`, a 4xx) is a 502 with nothing recorded.
     """
     found_or_404(db.get(SalesOrder, order_id), _ORDER_NOT_FOUND)
-    payment_id, capture_id, amount, request_id = _refundable_payment(
+    payment_id, capture_id, asked, request_id = _refundable_payment(
         db, order_id, payload.version, payload.amount
     )
     try:
         result = paypal.client().refund_capture(
-            capture_id, amount=amount, request_id=request_id, custom_id=request_id
+            capture_id, amount=asked, request_id=request_id, custom_id=request_id
         )
     except PayPalError as error:
         _log.warning(
@@ -608,29 +629,54 @@ def refund_order(
             error,
             error.debug_id,
         )
+        if error.status == 0 or error.status >= 500:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY, detail=_REFUND_UNKNOWN
+            ) from None
+        count_refund_attempt(db, order_id, payment_id)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=_REFUND_NOT_MADE
         ) from None
     refund_id = result.get("id")
     outcome = result.get("status")
+    if outcome in _REFUND_REFUSED:
+        _log.warning("PayPal refused refund %s of order %s", request_id, order_id)
+        count_refund_attempt(db, order_id, payment_id)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=_REFUND_NOT_MADE
+        )
     if not isinstance(refund_id, str) or not refund_id or outcome not in _REFUND_MADE:
         _log.warning(
-            "PayPal refund %s of order %s was not made: %s",
+            "PayPal answered refund %s of order %s with no refund: %s",
             request_id,
             order_id,
             outcome,
         )
         raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail=_REFUND_NOT_MADE
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=_REFUND_UNKNOWN
         )
+    refunded = paypal_amount(result)
+    if refunded is None:
+        _log.warning(
+            "PayPal refund %s names no amount; recording the one asked", refund_id
+        )
+        refunded = asked
     record_refund(
         db,
         order_id=order_id,
         payment_id=payment_id,
         refund_id=refund_id,
-        amount=amount,
+        amount=refunded,
         source=PaymentRefundSource.console,
         by=admin,
         pending=outcome == "PENDING",
+        asked=asked,
+        count_attempt=True,
     )
-    return order_out(db, order_id, for_admin=True)
+    order = order_out(db, order_id, for_admin=True)
+    return RefundOut(
+        **order.model_dump(),
+        refunded_amount=refunded,
+        asked_amount=asked,
+        refund_note=None if refunded == asked else refund_differs(refunded, asked),
+    )

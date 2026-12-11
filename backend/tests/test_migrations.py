@@ -799,6 +799,12 @@ def test_payments_downgrade_round_trips(before_payments: str) -> None:
     try:
         inspector = inspect(engine)
         assert set(inspector.get_table_names()) >= PAYMENT_TABLES
+        payment_columns = {
+            column["name"]: column for column in inspector.get_columns("payment")
+        }
+        for counter in ("capture_attempts", "refund_attempts"):
+            assert payment_columns[counter]["nullable"] is False
+            assert payment_columns[counter]["default"] == "0"
         assert "paypal_customer_id" in {
             column["name"] for column in inspector.get_columns("customer")
         }

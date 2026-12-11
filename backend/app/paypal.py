@@ -1,3 +1,6 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
 """PayPal REST client: orders, vault tokens, refunds and webhook checks.
 
 A thin synchronous wrapper over PayPal's REST API (Orders v2, Payment Method
@@ -217,6 +220,7 @@ class PayPalClient:
         body: dict[str, Any] | None = None,
         raw: str | None = None,
         request_id: str | None = None,
+        prefer: str | None = None,
         ok: tuple[int, ...] = (),
     ) -> dict[str, Any]:
         """Call PayPal; one token refresh on a 401; errors raise PayPalError."""
@@ -224,6 +228,8 @@ class PayPalClient:
             headers = {"Authorization": f"Bearer {self._bearer(refresh=attempt == 1)}"}
             if request_id:
                 headers["PayPal-Request-Id"] = request_id
+            if prefer:
+                headers["Prefer"] = prefer
             content: bytes | None = None
             if raw is not None:
                 content = raw.encode("utf-8")
@@ -362,6 +368,9 @@ class PayPalClient:
 
         `custom_id` comes back on the refund in PayPal's webhook, which is how
         a refund this shop made is told from one made on PayPal's own site.
+        The whole refund is asked back (`Prefer: return=representation`), so
+        its `amount` is PayPal's own: a retried request id answers with the
+        refund it first made, whatever amount the retry asked for.
         """
         body: dict[str, Any] | None = None
         if amount is not None:
@@ -373,6 +382,7 @@ class PayPalClient:
             f"/v2/payments/captures/{_safe_id(capture_id)}/refund",
             body=body,
             request_id=request_id,
+            prefer="return=representation",
         )
 
     def verify_webhook(self, headers: Mapping[str, str], raw_body: bytes) -> bool:

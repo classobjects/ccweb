@@ -40,9 +40,13 @@ class RefundPayPal(FakePayPal):
         self.refunds: list[dict[str, Any]] = []
         self.refund_status = "COMPLETED"
         self.refund_error: PayPalError | None = None
+        #: With `refund_error`: PayPal made the refund, and the answer was lost.
+        self.made_before_error = False
         self.during_refund: Callable[[dict[str, Any]], None] | None = None
         self.verified = True
         self.verify_calls = 0
+        #: PayPal's own memory of request ids: a repeat gets the first answer.
+        self.answered: dict[str, dict[str, Any]] = {}
 
     def refund_capture(
         self,
@@ -52,20 +56,30 @@ class RefundPayPal(FakePayPal):
         request_id: str,
         custom_id: str | None = None,
     ) -> dict[str, Any]:
-        """Record the call; answer with a refund of the scripted status."""
+        """Record the call; answer as PayPal would, replaying a known request id."""
+        answer = self.answered.get(request_id)
+        if answer is None:
+            answer = {
+                "id": f"RF-{len(self.answered) + 1}",
+                "status": self.refund_status,
+                "amount": {"currency_code": "USD", "value": f"{amount:.2f}"},
+            }
         call = {
             "capture_id": capture_id,
             "amount": amount,
             "request_id": request_id,
             "custom_id": custom_id,
-            "id": f"RF-{len(self.refunds) + 1}",
+            "id": answer["id"],
         }
         self.refunds.append(call)
         if self.refund_error is not None:
+            if self.made_before_error:
+                self.answered[request_id] = answer
             raise self.refund_error
+        self.answered[request_id] = answer
         if self.during_refund is not None:
             self.during_refund(call)
-        return {"id": call["id"], "status": self.refund_status}
+        return answer
 
     def verify_webhook(self, headers: object, raw_body: bytes) -> bool:
         """Count the call; answer as scripted."""
@@ -270,13 +284,15 @@ def test_refund_request_ids_differ_per_refund(
     assert refund(client, admin_headers, order_id, "20.00").status_code == 200
 
     assert [c["request_id"] for c in pp.refunds] == [
+        f"refund-{payment.id}-0",
         f"refund-{payment.id}-1",
-        f"refund-{payment.id}-2",
     ]
     assert [c["custom_id"] for c in pp.refunds] == [
+        f"refund-{payment.id}-0",
         f"refund-{payment.id}-1",
-        f"refund-{payment.id}-2",
     ]
+    db.expire_all()
+    assert db.get_one(Payment, payment.id).refund_attempts == 2
 
 
 def test_a_stale_version_is_refused_before_paypal_is_asked(
@@ -381,13 +397,100 @@ def test_a_paypal_error_records_nothing(
     admin_headers: dict[str, str],
 ) -> None:
     order_id, payment = paid_order(client, db, customer_headers, listing)
-    pp.refund_error = PayPalError("no", status=500)
+    pp.refund_error = PayPalError("no", status=422, issue="REFUND_NOT_ALLOWED")
 
     response = refund(client, admin_headers, order_id)
 
     assert response.status_code == 502, response.text
+    assert response.json()["detail"] == (
+        "PayPal did not make the refund; nothing was refunded"
+    )
     assert refunds_of(db, payment.id) == []
     assert _status(db, order_id) == "paid"
+
+
+@pytest.mark.parametrize("status", [0, 500, 503])
+def test_no_answer_says_the_refund_may_have_been_made(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    status: int,
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    pp.refund_error = PayPalError("lost", status=status)
+
+    response = refund(client, admin_headers, order_id)
+
+    assert response.status_code == 502, response.text
+    assert response.json()["detail"] == (
+        "PayPal did not answer; the refund may have been made. "
+        "Reload the order before trying again."
+    )
+    assert refunds_of(db, payment.id) == []
+    db.expire_all()
+    assert db.get_one(Payment, payment.id).refund_attempts == 0
+
+
+def test_a_retry_after_no_answer_records_paypals_amount_once(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    """PayPal made the first refund but its answer was lost; the retry differs."""
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    pp.refund_error = PayPalError("timeout", status=0)
+    pp.made_before_error = True
+    assert refund(client, admin_headers, order_id, "50.00").status_code == 502
+    pp.refund_error = None
+
+    retry = refund(client, admin_headers, order_id, "70.00")
+
+    assert retry.status_code == 200, retry.text
+    body = retry.json()
+    assert body["refunded_amount"] == "50.00"
+    assert body["asked_amount"] == "70.00"
+    assert body["refund_note"] == "PayPal refunded 50.00 (70.00 was asked)"
+    assert [c["request_id"] for c in pp.refunds] == [f"refund-{payment.id}-0"] * 2
+    assert [(r.paypal_refund_id, r.amount) for r in refunds_of(db, payment.id)] == [
+        ("RF-1", Decimal("50.00"))
+    ]
+    assert history(db, order_id, SalesOrderChangeKind.refund) == ["50.00"]
+    assert "PayPal refunded 50.00 (70.00 was asked)" in history(
+        db, order_id, SalesOrderChangeKind.payment
+    )
+    assert _status(db, order_id) == "paid"
+    # The next refund is a new one.
+    assert refund(client, admin_headers, order_id, "1.00").status_code == 200
+    assert pp.refunds[-1]["request_id"] == f"refund-{payment.id}-1"
+
+
+def test_a_refused_refund_moves_the_request_id_on(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    order_id, payment = paid_order(client, db, customer_headers, listing)
+    pp.refund_status = "FAILED"
+    assert refund(client, admin_headers, order_id, "10.00").status_code == 502
+    pp.refund_status = "COMPLETED"
+
+    again = refund(client, admin_headers, order_id, "10.00")
+
+    assert again.status_code == 200, again.text
+    assert [c["request_id"] for c in pp.refunds] == [
+        f"refund-{payment.id}-0",
+        f"refund-{payment.id}-1",
+    ]
+    assert [r.paypal_refund_id for r in refunds_of(db, payment.id)] == ["RF-2"]
 
 
 def refund_event(

@@ -1,3 +1,6 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
 """Opt-in checks against PayPal's sandbox; never part of the gate.
 
 Set PAYPAL_SANDBOX_TEST=1 with sandbox credentials in the normal settings.

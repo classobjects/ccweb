@@ -1,3 +1,6 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
 """PayPal REST client: requests, token cache, errors, webhook verification."""
 
 import json
@@ -232,6 +235,8 @@ def test_refund_and_vault_calls() -> None:
     full, part = _calls(seen)
     assert full.url.path == "/v2/payments/captures/CAP/refund"
     assert full.content == b"{}"
+    assert full.headers["Prefer"] == "return=representation"
+    assert part.headers["PayPal-Request-Id"] == "r2"
     assert json.loads(part.content) == {
         "amount": {"currency_code": "USD", "value": "5.00"}
     }

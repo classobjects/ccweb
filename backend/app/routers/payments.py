@@ -1,3 +1,6 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
 """Paying for a shop order through PayPal: start, capture, abandon; webhooks."""
 
 from __future__ import annotations
@@ -291,11 +294,6 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
     db.commit()
 
 
-def _caller_address(request: Request) -> str:
-    """The calling address, as uvicorn sees it behind Caddy."""
-    return request.client.host if request.client else "unknown"
-
-
 async def _webhook_body(request: Request) -> bytes | None:
     """The raw body, or None past `paypal.MAX_WEBHOOK_BODY`, read no further."""
     chunks: list[bytes] = []
@@ -331,7 +329,7 @@ def paypal_webhook(
     PayPal resends it.
     """
     limit = throttle.WEBHOOK_FAILURES_BY_ADDRESS
-    address = _caller_address(request)
+    address = throttle.caller_address(request)
     stamp = limit.take(address)
     verified = False
     if body is not None:

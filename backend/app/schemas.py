@@ -964,6 +964,18 @@ class RefundIn(BaseModel):
     version: int
 
 
+class RefundOut(OrderOut):
+    """The order after a console refund, and what PayPal refunded."""
+
+    #: What PayPal says it refunded, and what was recorded.
+    refunded_amount: Decimal
+    #: What the console asked for.
+    asked_amount: Decimal
+    #: Set when PayPal refunded another amount than was asked: a retry
+    #: answered with the refund an earlier, unanswered try had made.
+    refund_note: str | None = None
+
+
 class OrderChangeOut(BaseModel):
     """One row of an order's history, with who made it and which line."""
 
