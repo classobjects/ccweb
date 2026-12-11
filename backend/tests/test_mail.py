@@ -76,6 +76,24 @@ def test_backoff_is_capped_at_six_hours(db: Session) -> None:
     assert row.next_attempt_at == NOW + timedelta(hours=6)
 
 
+def test_a_very_old_failure_does_not_wedge_the_batch(db: Session) -> None:
+    stuck = _queue_at(db, NOW)
+    stuck.attempts = 60
+    later = _queue_at(db, NOW + timedelta(seconds=1))
+    calls: list[EmailMessage] = []
+
+    def transport(message: EmailMessage) -> None:
+        calls.append(message)
+        if len(calls) == 1:
+            raise OSError("down")
+
+    # The first message fails (attempts 60 -> 61), the second is still sent.
+    assert mail.send_due(db, transport, now=NOW + timedelta(seconds=1)) == 1
+    assert stuck.attempts == 61
+    assert stuck.next_attempt_at == NOW + timedelta(seconds=1) + timedelta(hours=6)
+    assert later.sent_at is not None
+
+
 def _recording_sender(
     monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[list[object], list[object]]:

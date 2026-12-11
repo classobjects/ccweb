@@ -62,23 +62,42 @@ def send_due(
     ).all()
     sent = 0
     for mail in due:
-        message = EmailMessage()
-        message["To"] = mail.to_address
-        message["Subject"] = mail.subject
-        message.set_content(mail.body)
         try:
-            transport(message)
-        except Exception as exc:
-            mail.attempts += 1
-            mail.last_error = str(exc)[:1000]
-            mail.next_attempt_at = now + min(
-                timedelta(minutes=2**mail.attempts), MAX_BACKOFF
-            )
-            _log.warning("mail %s to %s failed: %s", mail.id, mail.to_address, exc)
-        else:
-            mail.sent_at = now
-            sent += 1
-        db.commit()
+            sent += _attempt(db, mail, transport, now)
+        except Exception:
+            # Whatever went wrong with this one row must not stop the rest.
+            db.rollback()
+            _log.exception("mail %s could not be processed", mail.id)
+    return sent
+
+
+def _attempt(
+    db: Session,
+    mail: OutboundMail,
+    transport: Callable[[EmailMessage], None],
+    now: datetime,
+) -> int:
+    """Send one message and record the outcome; 1 if it went, else 0."""
+    message = EmailMessage()
+    message["To"] = mail.to_address
+    message["Subject"] = mail.subject
+    message.set_content(mail.body)
+    try:
+        transport(message)
+    except Exception as exc:
+        mail.attempts += 1
+        mail.last_error = str(exc)[:1000]
+        # The exponent is clamped first: 2**attempts overflows a timedelta
+        # after about 50 attempts, and 2**9 minutes already exceeds the cap.
+        mail.next_attempt_at = now + min(
+            timedelta(minutes=2 ** min(mail.attempts, 9)), MAX_BACKOFF
+        )
+        _log.warning("mail %s to %s failed: %s", mail.id, mail.to_address, exc)
+        sent = 0
+    else:
+        mail.sent_at = now
+        sent = 1
+    db.commit()
     return sent
 
 
