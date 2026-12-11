@@ -187,6 +187,61 @@ def _queue_mails(db: Session, order: SalesOrder, hint: str) -> None:
         )
 
 
+def _record_late_capture(
+    db: Session,
+    order_id: int,
+    payment_id: int,
+    capture_id: str,
+    kind: str,
+    hint: str,
+    amount: Decimal,
+    by: User | None,
+) -> None:
+    """In a fresh transaction, record money PayPal took for an unpayable order.
+
+    The payment is `captured`, the history says so, the order (left as it is)
+    carries an `attention` note, and the owner is mailed when one is set.
+    Commits: nothing here may be lost to the caller's own rollback.
+    """
+    order = db.execute(
+        select(SalesOrder)
+        .where(SalesOrder.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
+    payment = db.execute(
+        select(Payment)
+        .where(Payment.id == payment_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
+    payment.capture_id = capture_id
+    payment.method = PaymentMethodKind(kind)
+    payment.status = PaymentStatus.captured
+    payment.captured_at = utcnow()
+    order.attention = LATE_CAPTURE_ATTENTION
+    db.add(
+        _change(
+            order_id,
+            by,
+            SalesOrderChangeKind.payment,
+            after=f"{money(amount)} by {hint or kind} (order was canceled)",
+        )
+    )
+    if settings.shop_owner_email:
+        queue_mail(
+            db,
+            settings.shop_owner_email,
+            f"Order #{order_id} was paid after it was canceled",
+            f"PayPal took {money(amount)} for order #{order_id} after it was "
+            f"canceled (capture {capture_id}). Refund it.\n",
+        )
+    db.commit()
+
+
+LATE_CAPTURE_ATTENTION = "Paid on PayPal after the order was canceled: refund it"
+
+
 def record_capture(
     db: Session,
     order: SalesOrder,
@@ -203,7 +258,11 @@ def record_capture(
     PayPal's word, `from_paypal`), writes the `payment` history row, keeps a
     vaulted method the buyer asked to save, and queues both mails.
 
-    The caller commits, or rolls back when the status move is refused.
+    The caller commits. When the order can no longer be paid (it was canceled
+    while PayPal took the money) the money is still recorded, never dropped:
+    the failed transaction is rolled back and `_record_late_capture` commits
+    the payment as captured with the order flagged for a refund, then the
+    refusal (409) is raised for the caller to pass on.
     """
     db.refresh(payment, with_for_update=True)
     if payment.status == PaymentStatus.captured:
@@ -213,12 +272,24 @@ def record_capture(
         raise ValueError("The PayPal order has no completed capture")
     source = paypal_order.get("payment_source") or {}
     kind, hint = paypal.display_hint(source)
+    order_id, payment_id = order.id, payment.id
+    amount = payment.amount
     payment.capture_id = capture_id
     payment.method = PaymentMethodKind(kind)
     payment.status = PaymentStatus.captured
     payment.captured_at = utcnow()
     db.flush()
-    change_status(db, order.id, "paid", by, from_paypal=True)
+    try:
+        change_status(db, order_id, "paid", by, from_paypal=True)
+    except HTTPException:
+        db.rollback()
+        _record_late_capture(
+            db, order_id, payment_id, capture_id, kind, hint, amount, by
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This order was canceled; the owner will refund your payment.",
+        ) from None
     db.add(
         _change(
             order.id,

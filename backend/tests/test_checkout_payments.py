@@ -22,7 +22,9 @@ from app.models import (
     SavedPaymentMethod,
     User,
 )
+from app.order_writes import change_status
 from app.paypal import PayPalError, VaultRequest
+from app.store_checkout import LATE_CAPTURE_ATTENTION
 from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import select
@@ -40,6 +42,7 @@ class FakePayPal:
         self.captured: list[tuple[str, str]] = []
         self.create_error: PayPalError | None = None
         self.capture_error: PayPalError | None = None
+        self.during_capture: Callable[[], None] | None = None
         self.capture_status = "COMPLETED"
         self.payment_source: dict[str, Any] = {
             "paypal": {"email_address": "buyer@example.com"}
@@ -55,6 +58,8 @@ class FakePayPal:
     def capture_order(self, order_id: str, *, request_id: str) -> dict[str, Any]:
         """Record the call; answer with one capture of the scripted status."""
         self.captured.append((order_id, request_id))
+        if self.during_capture is not None:
+            self.during_capture()
         if self.capture_error is not None:
             raise self.capture_error
         capture: dict[str, Any] = {"status": self.capture_status}
@@ -483,3 +488,62 @@ def test_an_incomplete_account_is_the_release_one_409(
     assert response.status_code == 409
     assert response.json()["detail"] == "Complete your account first"
     assert "phone" in response.json()["missing"]
+
+
+def _cancel_by_owner(db: Session, order_id: int, admin: User) -> None:
+    """The owner cancels the order, as a committed change."""
+    change_status(db, order_id, "canceled", admin)
+    db.commit()
+
+
+def test_capture_after_cancel_charges_nothing(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    admin_user: User,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    _cancel_by_owner(db, order_id, admin_user)
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This order was canceled; nothing was charged."
+    assert pp.captured == []
+    assert db.scalars(select(Payment)).one().status == PaymentStatus.voided
+
+
+def test_a_capture_that_lands_after_cancel_is_recorded_and_flagged(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    monkeypatch: pytest.MonkeyPatch,
+    listing: Listing,
+    admin_user: User,
+    customer_headers: dict[str, str],
+) -> None:
+    monkeypatch.setattr(settings, "shop_owner_email", "owner@example.com")
+    order_id = _start(client, customer_headers, listing)
+    pp.during_capture = lambda: _cancel_by_owner(db, order_id, admin_user)
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "This order was canceled; the owner will refund your payment."
+    )
+    db.expire_all()
+    payment = db.scalars(select(Payment)).one()
+    assert payment.status == PaymentStatus.captured
+    assert payment.capture_id == "CAP-1"
+    assert payment.method is not None
+    assert payment.captured_at is not None
+    assert db.get_one(SalesOrder, order_id).attention == LATE_CAPTURE_ATTENTION
+    assert _status(db, order_id) == "canceled"
+    mails = db.scalars(select(OutboundMail)).all()
+    assert [m.to_address for m in mails] == ["owner@example.com"]
+    kinds = {
+        c.change
+        for c in db.scalars(
+            select(SalesOrderChange).where(SalesOrderChange.sales_order_id == order_id)
+        )
+    }
+    assert SalesOrderChangeKind.payment in kinds

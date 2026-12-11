@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -73,7 +75,7 @@ def start_checkout(
     order_id = order.id
     payment = Payment(
         sales_order_id=order_id,
-        paypal_order_id=f"{_PLACEHOLDER}{order_id}",
+        paypal_order_id=f"{_PLACEHOLDER}{uuid4().hex}",
         amount=order.total_amount,
         status=PaymentStatus.created,
         save_method=payload.save_method,
@@ -155,6 +157,22 @@ def capture_checkout(
             status_code=status.HTTP_409_CONFLICT,
             detail="This payment is closed; place a new order",
         )
+    # Judged on the locked row, and the lock let go before PayPal is asked: an
+    # order canceled meanwhile is caught by `record_capture`.
+    locked = db.execute(
+        select(SalesOrder)
+        .where(SalesOrder.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
+    if status_code_of(db, locked) != "pending":
+        payment.status = PaymentStatus.voided
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This order was canceled; nothing was charged.",
+        )
+    db.rollback()
     try:
         result = paypal.client().capture_order(
             payment.paypal_order_id, request_id=f"capture-{payment.id}"
