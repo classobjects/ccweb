@@ -53,6 +53,8 @@ from .models import (
     InventoryItem,
     Listing,
     ListingStatus,
+    Payment,
+    PaymentStatus,
     SalesOrder,
     SalesOrderChange,
     SalesOrderChangeKind,
@@ -66,6 +68,8 @@ from .models.base import utcnow
 from .offering_writes import end_offer, lock_for_sale, offered_items, sellable_in_shop
 from .order_totals import Totals, TotalsLine, compute, line_taxable
 from .references import require_code
+from .routers._resolve import found_or_404
+from .routers._tx import committing
 from .sale_snapshot import take as take_snapshot
 from .sales_venues import store_venue_id
 
@@ -139,7 +143,7 @@ def _refuse(db: Session, code: int, detail: str) -> NoReturn:
 
 def _change(
     order_id: int,
-    by: User,
+    by: User | None,
     kind: SalesOrderChangeKind,
     *,
     at: datetime | None = None,
@@ -149,13 +153,13 @@ def _change(
 ) -> SalesOrderChange:
     """One history row for an order: what changed, who changed it, and when.
 
-    `at` defaults to now; `revise_order` passes one stamp for every row a
-    save writes, so they read as one change.
+    `by` None is PayPal or the system. `at` defaults to now; `revise_order`
+    passes one stamp for every row a save writes, so they read as one change.
     """
     return SalesOrderChange(
         sales_order_id=order_id,
         changed_at=utcnow() if at is None else at,
-        changed_by_id=by.id,
+        changed_by_id=None if by is None else by.id,
         change=kind,
         listing_id=listing_id,
         from_value=before,
@@ -716,6 +720,15 @@ def ever_shipped(db: Session, order_id: int, *, before: int | None = None) -> bo
     return db.scalar(shipped.limit(1)) is not None
 
 
+#: Statuses that end an order and so return its stock when it has not
+#: shipped. A refund before shipping is a cancellation with the money gone
+#: back: its stock returns too, or the order would hold it for ever.
+STOCK_RETURNING_STATUSES = frozenset({"canceled", "refunded"})
+
+# The same 404 whether the order does not exist or belongs to another
+# customer, so order ids cannot be probed.
+ORDER_NOT_FOUND = "Order not found"
+
 #: Statuses a cancellation must not return stock from: the stock has left
 #: (`SHIPPED_STATUSES`), was already returned (`canceled`), or the money went
 #: back (`refunded`) -- a status that does not say whether the coins came
@@ -726,7 +739,7 @@ NO_STOCK_RETURN_STATUSES = SHIPPED_STATUSES | {"canceled", "refunded"}
 def orders_holding_stock(db: Session, listing_id: int) -> list[int]:
     """The ids of orders whose stock on this listing a cancellation would return.
 
-    The orders `routers.orders.update_order_status` would hand stock back
+    The orders `change_status` would hand stock back
     from: a line on this listing, a status outside
     `NO_STOCK_RETURN_STATUSES`, and a history that never reached a shipped
     status (`ever_shipped`). Ending the listing under such an order would
@@ -792,7 +805,7 @@ def _revision_deltas(
                     f"{deltas[listing_id]})",
                 )
         # Giving stock back to an ended listing strands what it sold, and
-        # this is the same refusal `routers.orders._no_stock_to_return` makes
+        # this is the same refusal `order_writes._no_stock_to_return` makes
         # for a cancellation -- the other way to hand a line's stock back.
         # `_after_stock_change` moves items off `sold` only while the listing
         # is active, so the quantity would return to a listing nobody can see
@@ -827,7 +840,7 @@ def _refuse_stock_for_an_outside_sale(
     An order that records a sale made on another platform takes no stock
     here. The only listing a line could grow from is the shop's
     (`_refuse_unless_on_sale_in_shop`), and such an order can never be
-    canceled (`routers.orders._no_stock_to_return`), so shop stock added
+    canceled (`order_writes._no_stock_to_return`), so shop stock added
     to it would be held with no way to release it. Its prices, customer
     and notes may still be corrected.
     """
@@ -1208,7 +1221,7 @@ def revise_order(
 
 
 def record_status_change(
-    db: Session, order: SalesOrder, before: str, after: str, by: User
+    db: Session, order: SalesOrder, before: str, after: str, by: User | None
 ) -> None:
     """Write a `status` history row when the status actually changed."""
     if before == after:
@@ -1235,6 +1248,295 @@ def return_stock(db: Session, order: SalesOrder) -> None:
         before = listing.quantity_available
         listing.quantity_available += item.quantity
         _after_stock_change(db, listing, before)
+
+
+def _refund_returned_stock(db: Session, order_id: int) -> bool:
+    """Whether this order's refund put its stock back, read from its history.
+
+    The status row that made it `refunded` names what it was refunded from:
+    an unshipped status, on an order that had never shipped by then, means
+    the stock came back (`change_status`). An order with no such row
+    -- written before the history was, or refunded after shipping --
+    returned nothing.
+    """
+    refund = db.execute(
+        select(SalesOrderChange.id, SalesOrderChange.from_value)
+        .where(
+            SalesOrderChange.sales_order_id == order_id,
+            SalesOrderChange.change == SalesOrderChangeKind.status,
+            SalesOrderChange.to_value == "refunded",
+        )
+        .order_by(SalesOrderChange.id.desc())
+        .limit(1)
+    ).one_or_none()
+    return (
+        refund is not None
+        and refund.from_value not in NO_STOCK_RETURN_STATUSES
+        and not ever_shipped(db, order_id, before=refund.id)
+    )
+
+
+def _no_stock_to_return(db: Session, order: SalesOrder) -> str | None:
+    """Why this order's stock could not be put back, or None when it can.
+
+    Two shapes, one consequence, and the consequence is what the rule is
+    about. `return_stock` adds each line's quantity back to its listing, and
+    `order_writes._after_stock_change` moves the items off `sold` only when
+    that listing is still active. Add stock back to a listing that has
+    **ended** and neither happens: the listing carries phantom stock, the
+    items stay `sold`, and `offering_writes._refuse_sold` then refuses to
+    offer them ever again. The console has no remedy for either, which is why
+    the transition is refused rather than half-performed.
+
+    The first shape is a sale recorded from an outside platform:
+    `sales_writes.record_sale` ended its listing when it recorded the sale.
+    The second is a **lot** bought in the shop: `order_writes.place_order`
+    ends that listing too, because a lot must end `sold` with its members
+    released rather than stay `offered` for ever. The second shape is reached
+    by the most ordinary path there is -- buy a lot, cancel the order -- so it is asked
+    about by listing status rather than left to the venue test, which a store
+    order passes. An ended **item** listing is refused the same way, and its
+    message leaves the lot explanation out: `routers.offers.end_listing`
+    refuses to end one under such an order, so this answers for one ended
+    some other way.
+
+    Venue first, so an outside order keeps the message naming its platform:
+    its listing is ended too, and the platform is the more useful news.
+
+    Asked only of a cancellation that would really return stock: see the call
+    site, which shares `return_stock`'s own `NO_STOCK_RETURN_STATUSES` condition.
+
+    `paused` is deliberately not asked about. A listing whose stock an order
+    holds cannot become paused afterwards -- pausing happens when the item is
+    offered elsewhere, and `offering_writes._refuse_sold` refuses to offer a
+    sold item -- so the only unactive status reachable here is `ended`.
+    """
+    if order.sales_venue_id != store_venue_id(db):
+        venue = db.get(SalesVenue, order.sales_venue_id)
+        return (
+            f"records a sale on {venue.name if venue else 'another platform'}, "
+            "whose listing was ended by the sale"
+        )
+    ended = db.execute(
+        select(Listing.id, Listing.sales_lot_id)
+        .where(
+            Listing.id.in_([item.listing_id for item in order.items]),
+            Listing.status == ListingStatus.ended,
+        )
+        .order_by(Listing.id)
+    ).all()
+    if ended:
+        listings = ", ".join(f"#{row.id}" for row in ended)
+        # The lot explanation only where a lot is among them: an item
+        # listing that ended was withdrawn, not sold as a group.
+        why = (
+            " -- a lot is sold as one group and its listing ends with the sale"
+            if any(row.sales_lot_id is not None for row in ended)
+            else ""
+        )
+        return (
+            f"holds listing {listings}, which has ended{why}, so its stock "
+            "cannot be put back on sale"
+        )
+    return None
+
+
+def change_status(
+    db: Session,
+    order_id: int,
+    new_status: str,
+    by: User | None,
+    *,
+    version: int | None = None,
+    from_paypal: bool = False,
+    keep_stock: bool = False,
+) -> SalesOrder:
+    """Move an order to `new_status`; an unshipped cancel or refund returns stock.
+
+    Every status move goes through here: the console's dropdown
+    (`routers.orders.update_order_status`) and, for a captured payment, the
+    PayPal flows. `by` is the user who made the move; None is PayPal or the
+    system, and the history row then names nobody.
+
+    An **unshipped** order whose listing has already ended cannot be
+    canceled or refunded -- a sale recorded from an outside platform, or a
+    lot bought in the shop -- because there is nothing to return the stock to
+    (`_no_stock_to_return`). Once it has shipped, either returns no stock and
+    so strands nothing -- and "has shipped" is read from its history
+    (`ever_shipped`), so setting the status back does not change the
+    answer. An order refunded before it shipped, like a canceled
+    one, cannot be moved on: its stock is back on sale.
+
+    Locks and re-reads the `sales_order` row -- order first, listings second
+    (inside `return_stock`), the same sequence `revise_order` uses -- so the
+    two routes can never deadlock waiting on each other's locks. A `version`
+    sent must be the locked row's, or the change is a 409; None (a system
+    move) skips that check.
+
+    An order with a captured payment is moved to `paid` or `refunded` only
+    by PayPal's own flows (`from_paypal`), and canceled only once it is
+    refunded in full. `keep_stock` makes a move that would return stock
+    return none: a refund made on PayPal's site.
+    """
+    order = db.execute(
+        select(SalesOrder)
+        .where(SalesOrder.id == order_id)
+        .options(selectinload(SalesOrder.items))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    order = found_or_404(order, ORDER_NOT_FOUND)
+    # Compared on the freshly locked row: a status chosen from a page read
+    # before someone else moved the order on would otherwise be applied over
+    # a change its chooser never saw -- a shipped order canceled for good.
+    # A system move sends no version: it acts on the order as it stands.
+    if version is not None and version != order.version:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Order #{order_id} was changed by someone else (you have "
+            f"version {version}, current is {order.version}). Reload and "
+            "choose again.",
+        )
+
+    previous = _order_status_code(db, order)
+    # An order PayPal took the money for is moved by PayPal's own word: its
+    # capture and its refunds say `paid` and `refunded`, so setting either by
+    # hand would make the status disagree with the money. A cancellation
+    # sends the buyer's money nowhere, so it waits for the refund -- unless
+    # every captured payment has already been refunded in full.
+    if not from_paypal:
+        captured = _captured_payments(db, order_id)
+        if captured and new_status in {"paid", "refunded"}:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Paid through PayPal: use Refund",
+            )
+        if (
+            captured
+            and new_status == "canceled"
+            and any(p.refundable > 0 for p in captured)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Paid through PayPal: refund it instead",
+            )
+
+    # Canceling or refunding an order that has not shipped returns its stock
+    # to the catalog; a shipped order's goods have left, so either moves no
+    # stock. Re-sending `canceled` on an
+    # already-canceled order is a no-op. Shipped is asked of the order's
+    # history as well as its status: one walked back from `shipped` to
+    # `pending` is still an order whose coins have left.
+    returns_stock = (
+        new_status in STOCK_RETURNING_STATUSES
+        and not keep_stock
+        and previous not in NO_STOCK_RETURN_STATUSES
+        and not ever_shipped(db, order_id)
+    )
+    # An order whose stock cannot be put back cannot be canceled here --
+    # `_no_stock_to_return` says which shape it is and why, and is where the
+    # whole argument lives. Refusing the transition is the only option that
+    # leaves nothing stranded; undoing such a sale needs a path that re-offers
+    # what it sold, which nothing has yet.
+    #
+    # Asked only when this cancellation returns stock -- `returns_stock`,
+    # the condition `return_stock` is called under below -- because nothing
+    # can be stranded by a call that moves no stock: a shipped order is
+    # cancelable whatever state its listing is in.
+    if returns_stock:
+        blocked = _no_stock_to_return(db, order)
+        if blocked is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Order #{order_id} {blocked}. It cannot be {new_status} here.",
+            )
+    # Canceling an unshipped order put its stock back on sale. Moving it on
+    # again would leave an order standing on stock already offered to the next
+    # buyer -- the same coins sold twice. Re-sending "canceled" stays harmless.
+    if previous == "canceled" and new_status != "canceled":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Order #{order_id} is canceled and its stock has been "
+            "returned. Place a new order instead.",
+        )
+    # The same for a refund that returned the stock. Canceling it after is
+    # harmless -- `refunded` returns nothing more -- and a refund recorded
+    # after shipping moved no stock, so it may still be moved on.
+    if (
+        previous == "refunded"
+        and new_status not in STOCK_RETURNING_STATUSES
+        and _refund_returned_stock(db, order_id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Order #{order_id} was refunded before it shipped and its "
+            "stock has been returned. Place a new order instead.",
+        )
+
+    # The status write, its history row and (on a cancellation) returning
+    # stock all sit inside `committing`, whose `StaleDataError` clause turns
+    # a moved version into the 409 below. `return_stock` writes
+    # `InventoryItem.disposition`, which carries its own version column, and
+    # a session that autoflushes sends that write at the next query inside
+    # the block rather than at `db.commit()` -- the application's session
+    # does not (`app/database.py`), the test suite's does -- so the whole
+    # block is covered, not only the commit. `return_stock` takes its rows
+    # through `order_writes._lock_listings` and so through
+    # `offering_writes.lock_for_sale`, which locks and re-reads every item it
+    # will write, so this is defense in depth
+    # (`test_a_concurrently_edited_item_no_longer_refuses_a_cancellation`).
+    # The clause itself is still covered, by
+    # `test_a_stale_data_error_inside_a_cancellation_is_a_409_not_a_500`,
+    # which forces the failure from a patched flush inside this block: make
+    # that clause re-raise and that test goes red.
+    # `order_id` (the path parameter), not `order.id`, appears in every
+    # message below: once a flush has failed, every instance in the session
+    # is expired, and reading an attribute off one issues a SELECT that
+    # raises `PendingRollbackError` instead of the value.
+    with committing(
+        db,
+        f"Order #{order_id} or one of its items was changed while saving. "
+        "Reload and retry.",
+    ):
+        order.sales_order_status_id = require_code(
+            db, SalesOrderStatus, new_status, "status"
+        )
+        record_status_change(db, order, previous, new_status, by)
+
+        if returns_stock:
+            return_stock(db, order)
+    return order
+
+
+def _captured_payments(db: Session, order_id: int) -> list[Payment]:
+    """The order's payments that PayPal has captured."""
+    return list(
+        db.scalars(
+            select(Payment).where(
+                Payment.sales_order_id == order_id,
+                Payment.status == PaymentStatus.captured,
+            )
+        ).all()
+    )
+
+
+def captured_order_ids(db: Session, order_ids: Sequence[int]) -> set[int]:
+    """Which of these orders have a captured payment."""
+    if not order_ids:
+        return set()
+    return set(
+        db.scalars(
+            select(Payment.sales_order_id).where(
+                Payment.sales_order_id.in_(list(order_ids)),
+                Payment.status == PaymentStatus.captured,
+            )
+        )
+    )
+
+
+def has_capture(db: Session, order_id: int) -> bool:
+    """Whether PayPal has captured a payment for this order."""
+    return order_id in captured_order_ids(db, [order_id])
 
 
 def payment_adjustment_due(

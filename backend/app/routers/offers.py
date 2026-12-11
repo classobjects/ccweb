@@ -801,7 +801,7 @@ def _refuse_held_by_an_order(db: Session, listing_id: int) -> None:
     Canceling or refunding such an order puts its stock back on the
     listing (`order_writes.return_stock`), and an ended listing has nowhere
     to put it: the cancellation would be refused for good
-    (`routers.orders._no_stock_to_return`), stranding the order. So the
+    (`order_writes._no_stock_to_return`), stranding the order. So the
     order is dealt with first -- shipped, or canceled -- and the listing
     ended after.
 

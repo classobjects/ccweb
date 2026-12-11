@@ -814,7 +814,7 @@ class OrderItemOut(BaseModel):
     snapshot: dict[str, object] | None = None
     #: Whether the listing this line bought from has ended -- a lot bought in
     #: the shop, or any outside sale. Canceling an unshipped order with such
-    #: a line is refused (`routers.orders._no_stock_to_return`); the console
+    #: a line is refused (`order_writes._no_stock_to_return`); the console
     #: reads this to gray the option out instead of offering it and failing.
     listing_ended: bool = False
 
@@ -852,6 +852,9 @@ class OrderOut(BaseModel):
     #: A paid order whose total changed after it was paid. Payments are not
     #: recorded, so this prompts a person; it never charges or refunds.
     payment_adjustment_due: bool
+    #: PayPal has captured a payment for the order. The console offers Refund
+    #: instead of Paid, Refunded and Canceled for it.
+    paid_by_paypal: bool = False
 
 
 class OrderRevisionLineIn(BaseModel):
