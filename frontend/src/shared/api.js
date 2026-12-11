@@ -387,6 +387,17 @@ export const api = {
   updateMe: (changes) => send('/api/auth/me', { method: 'PATCH', body: changes }),
   // Retires every token of the account on the server, not just this tab's.
   logout: () => send('/api/auth/logout', { method: 'POST' }),
+  // The link in the confirmation mail carries the token; opening it needs no
+  // sign-in. Resending is the signed-in account's, three an hour (429).
+  verifyEmail: (token) =>
+    send('/api/auth/verify-email', { method: 'POST', auth: false, body: { token } }),
+  resendVerification: () => send('/api/auth/verify-email/resend', { method: 'POST' }),
+
+  // the buyer's account: phone, US shipping address, what a purchase lacks
+  getAccount: () => send('/api/account'),
+  updateAccount: (changes) => send('/api/account', { method: 'PATCH', body: changes }),
+  setShippingAddress: (address) =>
+    send('/api/account/shipping-address', { method: 'PUT', body: address }),
 
   // catalog
   //
@@ -424,7 +435,19 @@ export const api = {
   // orders
   // Each line is `{listing_id, quantity, expected_price}`: the price the
   // shopper saw, which the server refuses (409) if the listing's has moved.
-  createOrder: (items) => send('/api/orders', { method: 'POST', body: { items } }),
+  // `expectedTotal` is the total the shopper was shown (from `quoteOrder`),
+  // which the server refuses (409) if the order now comes to something else.
+  createOrder: (items, expectedTotal) =>
+    send('/api/orders', {
+      method: 'POST',
+      body:
+        expectedTotal === undefined
+          ? { items }
+          : { items, expected_total: expectedTotal },
+    }),
+  // What these lines would cost the signed-in buyer -- {subtotal, shipping,
+  // tax, total, missing} -- and what their account still lacks to order.
+  quoteOrder: (items) => send('/api/orders/quote', { method: 'POST', body: { items } }),
   // Mine even for an administrator: in the shop they are a customer. Every
   // order, and changing status, are console tools in management/api.js.
   listMyOrders: () => send('/api/orders?mine=true'),

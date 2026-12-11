@@ -33,6 +33,7 @@ describe("the shop's api object", () => {
     expect(Object.keys(api).sort()).toEqual([
       'addReferenceValue',
       'createOrder',
+      'getAccount',
       'getCatalogItem',
       'getReference',
       'getShop',
@@ -41,9 +42,14 @@ describe("the shop's api object", () => {
       'login',
       'logout',
       'me',
+      'quoteOrder',
       'register',
+      'resendVerification',
+      'setShippingAddress',
+      'updateAccount',
       // The light/dark choice, which a shopper makes in the shop's header.
       'updateMe',
+      'verifyEmail',
     ])
   })
 

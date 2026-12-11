@@ -9,6 +9,7 @@ import { useAuth } from '../../shared/auth-context'
 import { lineCents, useCart } from '../cart-context'
 import { fromCents } from '../../shared/cents'
 import { money } from '../../shared/format'
+import { useRequest } from '../../shared/useRequest'
 
 /** A line's amount, shown as the cart's total reckons it (`lineCents`). */
 function lineMoney(line) {
@@ -64,6 +65,17 @@ function QuantityInput({ coin, quantity, onChange }) {
   )
 }
 
+/** One figure of the quote, as a row of the table's foot. */
+function Figure({ label, value }) {
+  return (
+    <tr>
+      <th colSpan={3}>{label}</th>
+      <th>{money(value)}</th>
+      <th />
+    </tr>
+  )
+}
+
 /**
  * The cart page: a line per listing with its quantity and line total, the
  * total, and the button that places the order.
@@ -83,6 +95,20 @@ export default function Cart() {
   const [error, setError] = useState('')
   const [placed, setPlaced] = useState(null)
   const [busy, setBusy] = useState(false)
+  // What the server would charge, for a signed-in buyer: it knows the
+  // shipping address that shipping and sales tax come from. The key holds
+  // everything the quote depends on, so a changed cart is quoted again.
+  const items = lines.map((l) => ({
+    listing_id: l.coin.id,
+    quantity: l.quantity,
+    expected_price: l.coin.price,
+  }))
+  const quote = useRequest(
+    user && lines.length > 0 ? JSON.stringify(items) : null,
+    () => api.quoteOrder(items),
+  )
+  const quoted = quote.data
+  const incomplete = quoted ? quoted.missing.length > 0 : false
 
   async function checkout() {
     setBusy(true)
@@ -90,19 +116,17 @@ export default function Cart() {
     try {
       // Each line carries the price it was added at, so a listing repriced
       // since is refused rather than charged at a price never shown.
-      const order = await api.createOrder(
-        lines.map((l) => ({
-          listing_id: l.coin.id,
-          quantity: l.quantity,
-          expected_price: l.coin.price,
-        })),
-      )
+      // The total shown goes with it, so one that moved is refused too.
+      const order = await api.createOrder(items, quoted.total)
       clear()
       setPlaced(order)
     } catch (err) {
       // A 409 here means the stock ran out or the price changed between
       // browsing and checkout; the server's message says which.
       setError(err.message)
+      // A changed total or an incomplete account both mean the figures shown
+      // are stale; they are fetched again beside the message.
+      if (err.status === 409) quote.reload()
     } finally {
       setBusy(false)
     }
@@ -174,20 +198,38 @@ export default function Cart() {
           ))}
         </tbody>
         <tfoot>
-          <tr>
-            <th colSpan={3}>Total</th>
-            <th>{currencies.length > 1 ? money(null) : money(total, currencies[0])}</th>
-            <th />
-          </tr>
+          {quoted ? (
+            <>
+              <Figure label="Subtotal" value={quoted.subtotal} />
+              <Figure label="Shipping" value={quoted.shipping} />
+              <Figure label="Sales tax" value={quoted.tax} />
+              <Figure label="Total" value={quoted.total} />
+            </>
+          ) : (
+            <tr>
+              <th colSpan={3}>Total</th>
+              <th>
+                {currencies.length > 1 ? money(null) : money(total, currencies[0])}
+              </th>
+              <th />
+            </tr>
+          )}
         </tfoot>
       </table>
 
       {error && <p className="error">{error}</p>}
+      {quote.error && <p className="error">{quote.error}</p>}
 
       {user ? (
-        <button onClick={checkout} disabled={busy}>
-          {busy ? 'Placing order...' : 'Place order'}
-        </button>
+        incomplete ? (
+          <p>
+            <Link to="/account">Complete your account to check out</Link>
+          </p>
+        ) : (
+          <button onClick={checkout} disabled={busy || !quoted}>
+            {busy ? 'Placing order...' : 'Place order'}
+          </button>
+        )
       ) : (
         <p className="muted">
           <button onClick={() => navigate('/login', { state: { from: '/cart' } })}>

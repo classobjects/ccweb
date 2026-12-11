@@ -2,20 +2,31 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../shared/api', async (importOriginal) => ({
   ApiError: (await importOriginal()).ApiError,
-  api: { createOrder: vi.fn() },
+  api: { createOrder: vi.fn(), quoteOrder: vi.fn() },
 }))
 
 import { ApiError, api } from '../../shared/api'
 import Cart from './Cart'
 import { customerAuth, emptyCart, renderWithProviders } from '../../test/helpers'
 
-beforeEach(() => vi.clearAllMocks())
+const QUOTE = {
+  subtotal: '20.00',
+  shipping: '5.00',
+  tax: '1.50',
+  total: '26.50',
+  missing: [],
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.quoteOrder.mockResolvedValue(QUOTE)
+})
 
 const COIN = {
   id: 7,
@@ -107,11 +118,12 @@ describe('Cart checkout', () => {
     api.createOrder.mockResolvedValue({ id: 42, total_amount: '20.00' })
     renderCart({ auth: customerAuth() })
 
-    await user.click(screen.getByRole('button', { name: 'Place order' }))
+    await user.click(await screen.findByRole('button', { name: 'Place order' }))
 
-    expect(api.createOrder).toHaveBeenCalledWith([
-      { listing_id: 7, quantity: 2, expected_price: '10.00' },
-    ])
+    expect(api.createOrder).toHaveBeenCalledWith(
+      [{ listing_id: 7, quantity: 2, expected_price: '10.00' }],
+      '26.50',
+    )
   })
 
   it('keeps the cart and says so when a price changed before checkout', async () => {
@@ -120,11 +132,11 @@ describe('Cart checkout', () => {
     api.createOrder.mockRejectedValue(new ApiError(409, refusal))
     const cart = renderCart({ auth: customerAuth() })
 
-    await user.click(screen.getByRole('button', { name: 'Place order' }))
+    await user.click(await screen.findByRole('button', { name: 'Place order' }))
 
     expect(await screen.findByText(refusal)).toBeInTheDocument()
     expect(cart.clear).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: 'Place order' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'Place order' })).toBeEnabled()
   })
 
   it('empties the cart and names the order once it is placed', async () => {
@@ -132,7 +144,7 @@ describe('Cart checkout', () => {
     api.createOrder.mockResolvedValue({ id: 42, total_amount: '20.00' })
     const cart = renderCart({ auth: customerAuth() })
 
-    await user.click(screen.getByRole('button', { name: 'Place order' }))
+    await user.click(await screen.findByRole('button', { name: 'Place order' }))
 
     expect(await screen.findByText(/Order #42 was placed for \$20\.00/)).toBeVisible()
     expect(cart.clear).toHaveBeenCalledTimes(1)
@@ -143,12 +155,12 @@ describe('Cart checkout', () => {
     api.createOrder.mockRejectedValue(new Error('Only 1 of listing 7 remain'))
     const cart = renderCart({ auth: customerAuth() })
 
-    await user.click(screen.getByRole('button', { name: 'Place order' }))
+    await user.click(await screen.findByRole('button', { name: 'Place order' }))
 
     expect(await screen.findByText('Only 1 of listing 7 remain')).toBeInTheDocument()
     expect(cart.clear).not.toHaveBeenCalled()
     // Still the cart, with its button back, so the order can be tried again.
-    expect(screen.getByRole('button', { name: 'Place order' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'Place order' })).toBeEnabled()
   })
 
   it('sends a visitor to sign in, to come back to the cart', async () => {
@@ -178,5 +190,56 @@ describe('Cart checkout', () => {
 
     expect(screen.getByText('sign in, then /cart')).toBeInTheDocument()
     expect(api.createOrder).not.toHaveBeenCalled()
+  })
+})
+
+describe('Cart totals', () => {
+  it('shows the subtotal, shipping, sales tax and total the server quotes', async () => {
+    renderCart({ auth: customerAuth() })
+
+    expect(await screen.findByText('Sales tax')).toBeInTheDocument()
+    expect(screen.getByText('Subtotal')).toBeInTheDocument()
+    expect(screen.getByText('Shipping')).toBeInTheDocument()
+    expect(screen.getByText('$26.50')).toBeInTheDocument()
+    expect(screen.getByText('$5.00')).toBeInTheDocument()
+    expect(screen.getByText('$1.50')).toBeInTheDocument()
+    expect(api.quoteOrder).toHaveBeenCalledWith([
+      { listing_id: 7, quantity: 2, expected_price: '10.00' },
+    ])
+  })
+
+  it('asks for no quote of a visitor who is not signed in', () => {
+    renderCart()
+    expect(api.quoteOrder).not.toHaveBeenCalled()
+  })
+
+  it('replaces Checkout with a link to the account while it lacks something', async () => {
+    api.quoteOrder.mockResolvedValue({ ...QUOTE, missing: ['phone'] })
+    renderCart({ auth: customerAuth() })
+
+    const link = await screen.findByRole('link', {
+      name: 'Complete your account to check out',
+    })
+    expect(link).toHaveAttribute('href', '/account')
+    expect(screen.queryByRole('button', { name: 'Place order' })).toBeNull()
+  })
+
+  it('shows a total that changed and quotes again', async () => {
+    const user = userEvent.setup()
+    const message = 'The total has changed to $27.00; review your cart'
+    api.createOrder.mockRejectedValue(new ApiError(409, message))
+    renderCart({ auth: customerAuth() })
+
+    await user.click(await screen.findByRole('button', { name: 'Place order' }))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    await waitFor(() => expect(api.quoteOrder).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows why a quote was refused', async () => {
+    api.quoteOrder.mockRejectedValue(new ApiError(409, 'Only 1 of listing 7 remain'))
+    renderCart({ auth: customerAuth() })
+
+    expect(await screen.findByText('Only 1 of listing 7 remain')).toBeInTheDocument()
   })
 })

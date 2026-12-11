@@ -2,7 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 
 import { useAuth } from '../../shared/auth-context'
 
@@ -13,10 +13,10 @@ import { useAuth } from '../../shared/auth-context'
  */
 export default function Register() {
   const { register } = useAuth()
-  const navigate = useNavigate()
   const [form, setForm] = useState({ email: '', password: '', full_name: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [registered, setRegistered] = useState(false)
 
   function update(field) {
     return (event) => setForm((f) => ({ ...f, [field]: event.target.value }))
@@ -28,12 +28,28 @@ export default function Register() {
     setError('')
     try {
       await register(form)
-      navigate('/', { replace: true })
+      setRegistered(true)
     } catch (err) {
       setError(err.message)
     } finally {
       setBusy(false)
     }
+  }
+
+  if (registered) {
+    return (
+      <section className="narrow">
+        <h1>Account created</h1>
+        <p>Check your email to confirm your address.</p>
+        <p className="muted">
+          Before your first order you will also add a phone number and a shipping
+          address on your <Link to="/account">account page</Link>.
+        </p>
+        <p>
+          <Link to="/">Continue to the catalog</Link>
+        </p>
+      </section>
+    )
   }
 
   return (

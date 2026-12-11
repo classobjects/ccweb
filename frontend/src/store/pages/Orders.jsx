@@ -5,6 +5,16 @@ import { api } from '../../shared/api'
 import { date, money } from '../../shared/format'
 import { useRequest } from '../../shared/useRequest'
 
+/** One of an order's four figures, as a row of the table's foot. */
+function Figure({ label, value }) {
+  return (
+    <tr>
+      <th colSpan={2}>{label}</th>
+      <th>{money(value)}</th>
+    </tr>
+  )
+}
+
 /**
  * The shopper's own orders.
  *
@@ -51,6 +61,12 @@ export default function Orders() {
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <Figure label="Subtotal" value={order.subtotal_amount} />
+              <Figure label="Shipping" value={order.shipping_amount} />
+              <Figure label="Sales tax" value={order.tax_amount} />
+              <Figure label="Total" value={order.total_amount} />
+            </tfoot>
           </table>
         </article>
       ))}

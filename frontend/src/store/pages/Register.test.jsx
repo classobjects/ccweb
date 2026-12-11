@@ -40,6 +40,20 @@ describe('Register', () => {
     )
   })
 
+  it('tells a new customer to check their email', async () => {
+    const user = userEvent.setup()
+    const register = vi.fn().mockResolvedValue(undefined)
+    renderWithProviders(<Register />, { auth: anonymousAuth({ register }) })
+
+    await user.type(screen.getByLabelText(/email/i), 'ada@example.com')
+    await user.type(screen.getByLabelText(/password/i), 'analytical')
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(
+      await screen.findByText('Check your email to confirm your address.'),
+    ).toBeInTheDocument()
+  })
+
   it('reports why the registration was refused', async () => {
     const user = userEvent.setup()
     const register = vi.fn().mockRejectedValue(new Error('email already registered'))

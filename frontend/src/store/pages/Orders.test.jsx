@@ -16,7 +16,10 @@ const ORDER = {
   id: 42,
   status: 'shipped',
   placed_at: '2026-03-14T12:00:00Z',
-  total_amount: '250.00',
+  subtotal_amount: '250.00',
+  shipping_amount: '5.00',
+  tax_amount: '16.25',
+  total_amount: '271.25',
   items: [
     {
       id: 7,
@@ -47,7 +50,19 @@ describe('Orders', () => {
     // no date at all.
     expect(screen.getByText(/2026/)).toBeInTheDocument()
     expect(screen.getByText('1881-S Morgan Silver Dollar')).toBeInTheDocument()
-    expect(screen.getAllByText('$250.00').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('$271.25').length).toBeGreaterThan(0)
+  })
+
+  it("shows the order's subtotal, shipping, sales tax and total", async () => {
+    api.listMyOrders.mockResolvedValue([ORDER])
+    renderWithProviders(<Orders />, { auth: customerAuth() })
+
+    const row = (label) => screen.getByRole('row', { name: new RegExp(`^${label}`) })
+    await screen.findByText(/order #42/i)
+    expect(row('Subtotal')).toHaveTextContent('$250.00')
+    expect(row('Shipping')).toHaveTextContent('$5.00')
+    expect(row('Sales tax')).toHaveTextContent('$16.25')
+    expect(row('Total')).toHaveTextContent('$271.25')
   })
 
   it("is the shopper's own orders, and has no admin view even for an administrator", async () => {

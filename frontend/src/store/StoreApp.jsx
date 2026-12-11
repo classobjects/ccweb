@@ -12,12 +12,14 @@ import { SHOP_NAME, SHOP_OWNER } from '../shared/site'
 import { useRequest } from '../shared/useRequest'
 import { useCart } from './cart-context'
 import DigiCertSeal from './DigiCertSeal'
+import Account from './pages/Account'
 import Cart from './pages/Cart'
 import Catalog from './pages/Catalog'
 import CoinDetail from './pages/CoinDetail'
 import Login from './pages/Login'
 import Orders from './pages/Orders'
 import Register from './pages/Register'
+import VerifyEmail from './pages/VerifyEmail'
 
 /** The shop's logo and name, which link home on every page, the closed one too. */
 function Brand() {
@@ -122,6 +124,7 @@ export default function StoreApp() {
           <NavLink to="/">Catalog</NavLink>
           <NavLink to="/cart">Cart{count > 0 ? ` (${count})` : ''}</NavLink>
           {user && <NavLink to="/orders">Orders</NavLink>}
+          {user && <NavLink to="/account">Account</NavLink>}
         </nav>
 
         <div className="account">
@@ -157,6 +160,15 @@ export default function StoreApp() {
               </RequireSignIn>
             }
           />
+          <Route
+            path="/account"
+            element={
+              <RequireSignIn>
+                <Account />
+              </RequireSignIn>
+            }
+          />
+          <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="*" element={<p className="muted">Page not found.</p>} />
         </Routes>
       </main>
