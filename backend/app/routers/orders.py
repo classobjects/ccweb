@@ -45,6 +45,7 @@ from ..order_writes import (
     place_order,
     record_status_change,
     refuse_too_many_pending,
+    refuse_unplaceable_in_shop,
     return_stock,
     revise_order,
     totals_for,
@@ -232,7 +233,12 @@ def _shipped_to(order: SalesOrder, addresses: dict[int, Address]) -> Address | N
     """The address `order` was priced for, from `_addresses`' answer."""
     if order.shipping_address_id is None:
         return None
-    return addresses.get(order.shipping_address_id)
+    address = addresses.get(order.shipping_address_id)
+    # Only the order's own customer's address: whatever the row says, an
+    # order never shows another customer's.
+    if address is None or address.customer_id != order.customer_id:
+        return None
+    return address
 
 
 def order_out(db: Session, order_id: int, *, for_admin: bool) -> OrderOut:
@@ -326,6 +332,14 @@ def quote(payload: OrderCreate, db: DbSession, user: CurrentUser) -> QuoteOut:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unknown listing id(s): {unknown}",
+        )
+    # The refusals checkout makes, in its order, so a quote cannot be used to
+    # read the price of a listing the shop would not sell.
+    for line in sorted(payload.items, key=lambda line: line.listing_id):
+        refuse_unplaceable_in_shop(
+            db,
+            listings[line.listing_id],
+            Line(line.listing_id, line.quantity, expected_price=line.expected_price),
         )
     totals = totals_for(
         db,

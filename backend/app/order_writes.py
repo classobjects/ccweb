@@ -44,6 +44,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 from sqlalchemy.orm.exc import StaleDataError
 
+from .account_state import us_ship_to
 from .allocation import allocate
 from .models import (
     Address,
@@ -486,6 +487,17 @@ def _refuse_line_not_placeable(
         )
 
 
+def refuse_unplaceable_in_shop(db: Session, listing: Listing, line: Line) -> None:
+    """Refuse a shop line `place_order` would refuse. 409.
+
+    That is a listing not sold here or not on sale, a price other than the one
+    shown, or too little stock. The quote asks this too, so it cannot be used
+    to read what checkout would not sell. Rolls back before raising, as
+    `_refuse` does.
+    """
+    _refuse_line_not_placeable(db, listing, line, in_shop=True)
+
+
 def place_order(
     db: Session,
     customer: Customer,
@@ -650,6 +662,17 @@ def place_order(
 
 
 EDITABLE_STATUSES = frozenset({"pending", "paid"})
+
+#: History kinds that mean an order's lines changed, which is what makes
+#: `revise_order` price shipping and tax again.
+_LINE_CHANGES = frozenset(
+    {
+        SalesOrderChangeKind.quantity,
+        SalesOrderChangeKind.unit_price,
+        SalesOrderChangeKind.line_added,
+        SalesOrderChangeKind.line_removed,
+    }
+)
 
 #: Statuses after which stock has left the building. An order that ever
 #: reached one must not hand its stock back -- by cancellation or refund
@@ -947,6 +970,12 @@ def revise_order(
     Every check runs before anything changes, so a refused save changes no
     line and no stock. Returns whether anything changed.
 
+    Shipping and sales tax are priced again, from the order's stored address
+    and the shop's current settings, only when the revision changes a line
+    (an item, a quantity or a unit price). A revision of notes or customer
+    alone keeps the stored shipping and tax, so an agreed total never moves
+    because the settings did.
+
     An order that records a sale made on another platform takes no stock:
     adding or growing a line on it is refused, 409.
 
@@ -1058,6 +1087,7 @@ def revise_order(
                 sold_lots=sold_lots,
             )
 
+        address_changed = False
         if customer.id != order.customer_id:
             record(
                 SalesOrderChangeKind.customer,
@@ -1066,6 +1096,15 @@ def revise_order(
                 customer.display_name,
             )
             order.customer = customer
+            # The address belongs to the customer it was entered for: the
+            # new customer's own replaces it, and the previous customer's is
+            # never left on an order someone else can read. Only a store
+            # order is shipped; an outside sale carries none.
+            if order.sales_venue_id == store_venue_id(db):
+                new_address = us_ship_to(db, customer)
+                new_address_id = None if new_address is None else new_address.id
+                address_changed = new_address_id != order.shipping_address_id
+                order.shipping_address_id = new_address_id
         if (notes or None) != (order.notes or None):
             record(SalesOrderChangeKind.notes, None, order.notes, notes)
             order.notes = notes
@@ -1078,10 +1117,14 @@ def revise_order(
         # priced again from its new lines -- shipping can cross the insured
         # threshold and tax follows the taxable lines. One with no address
         # (an old order, an outside sale, a console order) keeps what it was
-        # charged, and an edit moves only the lines.
+        # charged, and an edit moves only the lines. Agreed figures never move
+        # when the shop's settings change, so a revision that changes no line
+        # (notes, customer) keeps the stored shipping and tax exactly.
+        # A different shipping address (the new customer's) reprices too.
+        reprice = address_changed or any(c.change in _LINE_CHANGES for c in changes)
         ship_to = (
             db.get(Address, order.shipping_address_id)
-            if order.shipping_address_id is not None
+            if order.shipping_address_id is not None and reprice
             else None
         )
         if ship_to is None:

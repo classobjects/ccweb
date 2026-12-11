@@ -318,6 +318,142 @@ def test_a_revision_recomputes_shipping_and_tax(
     assert body["total_amount"] == "218.02"
 
 
+def test_a_revision_without_line_changes_keeps_shipping_and_tax(
+    client: TestClient,
+    db: Session,
+    customer_user: User,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    hundred: Listing,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ship_to(db, customer_user, "CT")
+    placed = client.post(
+        "/api/orders", json=_cart(hundred), headers=customer_headers
+    ).json()
+    assert placed["total_amount"] == "111.67"
+    client.patch(
+        f"/api/orders/{placed['id']}",
+        json={"status": "paid", "version": placed["version"]},
+        headers=admin_headers,
+    )
+    paid = client.get(f"/api/orders/{placed['id']}", headers=admin_headers).json()
+    # The owner changes the shop's charges after the order was agreed.
+    monkeypatch.setattr(settings, "shop_shipping_flat", Decimal("9.00"))
+    monkeypatch.setattr(settings, "shop_tax_rate", Decimal("0.10"))
+    revised = client.put(
+        f"/api/orders/{placed['id']}",
+        json={
+            "version": paid["version"],
+            "customer_id": paid["customer_id"],
+            "items": [
+                {"listing_id": hundred.id, "quantity": 1, "unit_price": "100.00"}
+            ],
+            "notes": "gift wrap",
+        },
+        headers=admin_headers,
+    )
+    assert revised.status_code == 200, revised.text
+    body = revised.json()
+    assert body["notes"] == "gift wrap"
+    assert body["subtotal_amount"] == "100.00"
+    assert body["shipping_amount"] == "5.00"
+    assert body["tax_amount"] == "6.67"
+    assert body["total_amount"] == "111.67"
+    assert body["payment_adjustment_due"] is False
+
+
+def test_reassigning_an_order_does_not_show_the_old_customers_address(
+    client: TestClient,
+    db: Session,
+    customer_user: User,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    hundred: Listing,
+) -> None:
+    _ship_to(db, customer_user, "CT")
+    placed = client.post(
+        "/api/orders", json=_cart(hundred), headers=customer_headers
+    ).json()
+    assert placed["shipping_address"]["state"] == "CT"
+    other = _walk_in(db)
+    revised = client.put(
+        f"/api/orders/{placed['id']}",
+        json={
+            "version": placed["version"],
+            "customer_id": other.id,
+            "items": [
+                {"listing_id": hundred.id, "quantity": 1, "unit_price": "100.00"}
+            ],
+        },
+        headers=admin_headers,
+    )
+    assert revised.status_code == 200, revised.text
+    assert revised.json()["shipping_address"] is None
+    stored = _only_order(db)
+    assert stored.shipping_address_id is None
+    # The old address never reaches an order of another customer, even if a
+    # row still names it.
+    old = us_ship_to(db, customer_for_user(db, customer_user))
+    assert old is not None
+    stored.shipping_address_id = old.id
+    db.commit()
+    shown = client.get(f"/api/orders/{stored.id}", headers=admin_headers).json()
+    assert shown["shipping_address"] is None
+
+
+def test_reassigning_to_a_customer_with_an_address_reprices_for_it(
+    client: TestClient,
+    db: Session,
+    customer_user: User,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    hundred: Listing,
+) -> None:
+    _ship_to(db, customer_user, "CT")
+    placed = client.post(
+        "/api/orders", json=_cart(hundred), headers=customer_headers
+    ).json()
+    other = _walk_in(db)
+    add_shipping_address(db, other, ShipToIn(**{**CT, "state": "NY"}))
+    db.commit()
+    revised = client.put(
+        f"/api/orders/{placed['id']}",
+        json={
+            "version": placed["version"],
+            "customer_id": other.id,
+            "items": [
+                {"listing_id": hundred.id, "quantity": 1, "unit_price": "100.00"}
+            ],
+        },
+        headers=admin_headers,
+    ).json()
+    assert revised["shipping_address"]["state"] == "NY"
+    assert (revised["shipping_amount"], revised["tax_amount"]) == ("5.00", "0.00")
+    assert revised["total_amount"] == "105.00"
+
+
+@pytest.mark.parametrize("why", ["inactive", "not_in_shop", "short_of_stock"])
+def test_the_quote_refuses_a_listing_checkout_would_refuse(
+    client: TestClient,
+    db: Session,
+    customer_headers: dict[str, str],
+    ebay_venue: SalesVenue,
+    why: str,
+) -> None:
+    listing = {
+        "inactive": lambda: build_listing(db, is_active=False),
+        "not_in_shop": lambda: build_listing(db, sales_venue_id=ebay_venue.id),
+        "short_of_stock": lambda: build_listing(db, quantity_available=1),
+    }[why]()
+    cart = _cart(listing, 2)
+    quoted = client.post("/api/orders/quote", json=cart, headers=customer_headers)
+    placed = client.post("/api/orders", json=cart, headers=customer_headers)
+    assert placed.status_code == 409
+    assert quoted.status_code == placed.status_code
+    assert quoted.json() == placed.json()
+
+
 def test_an_old_order_revised_keeps_zero_shipping(
     client: TestClient,
     db: Session,
