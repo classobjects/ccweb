@@ -11,14 +11,18 @@ need two nullable foreign keys and a constraint saying exactly one is set.
 
 from __future__ import annotations
 
-from typing import Annotated
+from collections.abc import Sequence
+from typing import Annotated, cast
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from ..account_state import missing_for_purchase, ship_to_out, us_ship_to
 from ..deps import AdminUser, CurrentUser, DbSession
 from ..models import (
+    Address,
     Customer,
     Listing,
     ListingStatus,
@@ -36,12 +40,14 @@ from ..order_writes import (
     Line,
     customer_for_user,
     ever_shipped,
+    money,
     payment_adjustment_due,
     place_order,
     record_status_change,
     refuse_too_many_pending,
     return_stock,
     revise_order,
+    totals_for,
 )
 from ..references import require_code
 from ..sales_venues import store_venue_id
@@ -51,6 +57,7 @@ from ..schemas import (
     OrderOut,
     OrderRevision,
     OrderStatusUpdate,
+    QuoteOut,
 )
 from ._paging import DEFAULT_LIMIT, TOTAL_HEADER, Limit, Offset, page
 from ._resolve import found_or_404, get_or_404, get_or_422
@@ -132,6 +139,7 @@ def _order_out(
     *,
     for_admin: bool,
     with_snapshot: bool = True,
+    address: Address | None = None,
 ) -> OrderOut:
     """Build the API view of one order.
 
@@ -141,6 +149,7 @@ def _order_out(
     caller. Each line's `snapshot` is admin-only too, and is left out of a
     list (`with_snapshot=False`): it is the whole item as sold, and a page
     of orders would carry one per line. `GET /orders/{id}` carries it.
+    `address` is the row `order.shipping_address_id` names, read by the caller.
     """
     placed_by_email: str | None = None
     if for_admin and order.placed_by:
@@ -154,6 +163,10 @@ def _order_out(
         sales_venue_name=order.sales_venue.name,
         status=status_code,
         total_amount=order.total_amount,
+        subtotal_amount=order.subtotal_amount,
+        shipping_amount=order.shipping_amount,
+        tax_amount=order.tax_amount,
+        shipping_address=None if address is None else ship_to_out(address),
         placed_at=order.placed_at,
         items=[
             {
@@ -205,16 +218,40 @@ def _load(db: Session, order_id: int) -> SalesOrder | None:
     )
 
 
+def _addresses(db: Session, orders: Sequence[SalesOrder]) -> dict[int, Address]:
+    """The shipping addresses these orders were priced for, by address id."""
+    ids = {o.shipping_address_id for o in orders if o.shipping_address_id is not None}
+    if not ids:
+        return {}
+    return {
+        a.id: a for a in db.scalars(select(Address).where(Address.id.in_(sorted(ids))))
+    }
+
+
+def _shipped_to(order: SalesOrder, addresses: dict[int, Address]) -> Address | None:
+    """The address `order` was priced for, from `_addresses`' answer."""
+    if order.shipping_address_id is None:
+        return None
+    return addresses.get(order.shipping_address_id)
+
+
 def order_out(db: Session, order_id: int, *, for_admin: bool) -> OrderOut:
     """One order, freshly loaded, as the API returns it."""
     db.expire_all()
     order = _load(db, order_id)
     order = found_or_404(order, _ORDER_NOT_FOUND)
-    return _order_out(order, _status_code(db, order), for_admin=for_admin)
+    return _order_out(
+        order,
+        _status_code(db, order),
+        for_admin=for_admin,
+        address=_shipped_to(order, _addresses(db, [order])),
+    )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-def create_order(payload: OrderCreate, db: DbSession, user: CurrentUser) -> OrderOut:
+@router.post("", status_code=status.HTTP_201_CREATED, response_model=OrderOut)
+def create_order(
+    payload: OrderCreate, db: DbSession, user: CurrentUser
+) -> OrderOut | JSONResponse:
     """Place an order, decrementing availability atomically.
 
     Routes through `order_writes.place_order`, which locks listings with
@@ -230,7 +267,19 @@ def create_order(payload: OrderCreate, db: DbSession, user: CurrentUser) -> Orde
 
     A line's `expected_price`, when sent, is the price the buyer was shown;
     a listing repriced since is refused, 409, rather than charged unseen.
+    The same holds for the order's `expected_total`.
     """
+    # A customer's account must be complete first -- verified, with a phone
+    # and a US address to price shipping and tax from. Asked before anything
+    # is written, so there is nothing to roll back. A manager browsing the
+    # shop has no store account (`routers.account`) and is not asked.
+    if user.role is UserRole.customer:
+        missing = missing_for_purchase(db, user)
+        if missing:
+            return JSONResponse(
+                status_code=status.HTTP_409_CONFLICT,
+                content={"detail": "Complete your account first", "missing": missing},
+            )
     customer = customer_for_user(db, user)
     refuse_too_many_pending(db, customer)
     order = place_order(
@@ -241,9 +290,58 @@ def create_order(payload: OrderCreate, db: DbSession, user: CurrentUser) -> Orde
             for line in payload.items
         ],
         placed_by=user,
+        ship_to=us_ship_to(db, customer),
     )
+    # Compared on the order as priced under the row locks, so a total that
+    # moved after the buyer's page loaded is refused rather than charged.
+    if payload.expected_total is not None and order.total_amount != (
+        payload.expected_total
+    ):
+        now_total = money(order.total_amount)
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"The total has changed to {now_total}; review your cart",
+        )
     db.commit()
     return order_out(db, order.id, for_admin=user.role is UserRole.manager)
+
+
+@router.post("/quote")
+def quote(payload: OrderCreate, db: DbSession, user: CurrentUser) -> QuoteOut:
+    """What this cart would cost the signed-in buyer, and what their account lacks.
+
+    Priced as checkout prices it -- the same `order_writes.totals_for`, the
+    buyer's own US address, the listings' prices now -- but nothing is
+    locked or written. With no address yet, shipping is shown and tax is not.
+    """
+    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+    ship_to = us_ship_to(db, customer) if customer is not None else None
+    ids = {line.listing_id for line in payload.items}
+    listings = {
+        row.id: row for row in db.scalars(select(Listing).where(Listing.id.in_(ids)))
+    }
+    unknown = sorted(ids - set(listings))
+    if unknown:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unknown listing id(s): {unknown}",
+        )
+    totals = totals_for(
+        db,
+        [
+            (listings[line.listing_id], listings[line.listing_id].price * line.quantity)
+            for line in payload.items
+        ],
+        None if ship_to is None else ship_to.region,
+    )
+    return QuoteOut(
+        subtotal=totals.subtotal,
+        shipping=totals.shipping,
+        tax=totals.tax,
+        total=totals.total,
+        missing=cast("list", missing_for_purchase(db, user)),
+    )
 
 
 def _status_id(db: Session, code: str) -> int:
@@ -300,9 +398,14 @@ def list_orders(
     orders = list(
         db.scalars(paged.options(*_ORDER_DETAIL).order_by(SalesOrder.id.desc())).all()
     )
+    addresses = _addresses(db, orders)
     return [
         _order_out(
-            order, _status_code(db, order), for_admin=is_admin, with_snapshot=False
+            order,
+            _status_code(db, order),
+            for_admin=is_admin,
+            with_snapshot=False,
+            address=_shipped_to(order, addresses),
         )
         for order in orders
     ]
@@ -331,7 +434,10 @@ def get_order(order_id: int, db: DbSession, user: CurrentUser) -> OrderOut:
     """One order. A customer sees only their own; an administrator sees any."""
     order = _visible_or_404(db, order_id, user)
     return _order_out(
-        order, _status_code(db, order), for_admin=user.role is UserRole.manager
+        order,
+        _status_code(db, order),
+        for_admin=user.role is UserRole.manager,
+        address=_shipped_to(order, _addresses(db, [order])),
     )
 
 

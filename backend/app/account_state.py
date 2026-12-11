@@ -107,6 +107,19 @@ def default_ship_to(db: Session, customer: Customer) -> Address | None:
     ).first()
 
 
+def us_ship_to(db: Session, customer: Customer) -> Address | None:
+    """The default shipping address, only when it is a complete US one.
+
+    A console-entered address may carry no state or postal code; shipping and
+    tax cannot be worked out from it, so it counts as no address at all --
+    it neither charges nor satisfies a purchase's need for one.
+    """
+    address = default_ship_to(db, customer)
+    if address is None or not address.region or not address.postal_code:
+        return None
+    return address
+
+
 def ship_to_out(address: Address) -> ShipToOut:
     """A stored US shipping address as the API shows it."""
     return ShipToOut(
@@ -126,6 +139,6 @@ def missing_for_purchase(db: Session, user: User) -> list[str]:
         missing.append("email_verified")
     if customer is None or not customer.phone:
         missing.append("phone")
-    if customer is None or default_ship_to(db, customer) is None:
+    if customer is None or us_ship_to(db, customer) is None:
         missing.append("shipping_address")
     return missing

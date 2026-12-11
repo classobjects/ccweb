@@ -27,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 import pytest
+from app.account_state import add_shipping_address
 from app.models import (
     Authenticity,
     Currency,
@@ -42,10 +43,12 @@ from app.models import (
     User,
     UserRole,
     ValuationBasis,
+    utcnow,
 )
+from app.order_writes import customer_for_user
 from app.routers.orders import create_order
 from app.sales_venues import store_venue_id
-from app.schemas import OrderCreate, OrderLineIn
+from app.schemas import OrderCreate, OrderLineIn, ShipToIn
 from app.security import hash_password
 from fastapi import HTTPException
 from sqlalchemy.engine import Engine
@@ -108,10 +111,24 @@ def _seed(
                 email=f"race{n}@example.com",
                 hashed_password=hash_password("racepassword"),
                 role=UserRole.customer,
+                email_verified_at=utcnow(),
             )
             for n in range(buyers)
         ]
         session.add_all(users)
+        session.commit()
+        # Complete accounts, which checkout requires before it takes an order.
+        for user in users:
+            customer = customer_for_user(session, user)
+            customer.phone = "860-555-0100"
+            session.flush()
+            add_shipping_address(
+                session,
+                customer,
+                ShipToIn(
+                    line1="1 Main St", city="Albany", state="NY", postal_code="12207"
+                ),
+            )
         session.commit()
         return listing.id, [u.id for u in users]
 

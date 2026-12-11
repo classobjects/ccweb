@@ -20,6 +20,7 @@ from typing import cast
 
 import pytest
 from app import lot_writes, offering_writes, security, throttle
+from app.account_state import add_shipping_address
 from app.config import settings
 from app.database import Base, get_db
 from app.grades import GRADE_DISPLAY_SQL, split_fields
@@ -54,10 +55,13 @@ from app.models import (
     User,
     UserRole,
     ValuationBasis,
+    utcnow,
 )
 from app.models.views import CREATE_VIEWS
+from app.order_writes import customer_for_user
 from app.references import require_code
 from app.sales_venues import ensure_store_venue, store_venue_id
+from app.schemas import ShipToIn
 from app.security import hash_password
 from app.seeding import seed_all
 from argon2 import PasswordHasher
@@ -209,6 +213,22 @@ def _the_shop_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
     the closed shop closes it itself.
     """
     monkeypatch.setattr(settings, "shop_open", True)
+
+
+@pytest.fixture(autouse=True)
+def _the_shop_charges_no_shipping_or_tax(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test starts with free shipping and no sales tax, whatever `.env` says.
+
+    An installation names its charges in `.env`; a test whose expected totals
+    are the plain sum of its lines must not depend on them. A test of shipping
+    or tax sets its own.
+    """
+    monkeypatch.setattr(settings, "shop_shipping_flat", Decimal("0"))
+    monkeypatch.setattr(settings, "shop_shipping_insured", Decimal("0"))
+    monkeypatch.setattr(settings, "shop_insured_above", None)
+    monkeypatch.setattr(settings, "shop_tax_state", None)
+    monkeypatch.setattr(settings, "shop_tax_rate", Decimal("0"))
+    monkeypatch.setattr(settings, "shop_tax_exempt_kinds", [])
 
 
 @pytest.fixture(scope="session")
@@ -902,16 +922,38 @@ def admin_user(db: Session) -> User:
 
 @pytest.fixture
 def customer_user(db: Session) -> User:
-    """A customer, committed, whose password is `CUSTOMER_PASSWORD`."""
+    """A customer, committed, whose password is `CUSTOMER_PASSWORD`.
+
+    Complete as checkout requires: email verified, a phone, and a US shipping
+    address in NY -- not the shop's tax state, so an order placed by a test
+    carries shipping at most, and no tax, unless the test sets one.
+    """
     user = User(
         email="customer@example.com",
         full_name="Test Customer",
         hashed_password=hash_password(CUSTOMER_PASSWORD),
         role=UserRole.customer,
+        email_verified_at=utcnow(),
     )
     db.add(user)
     db.commit()
     db.refresh(user)
+    customer = customer_for_user(db, user)
+    customer.phone = "+1 860 555 0100"
+    # Flushed: adding the address refreshes the customer row, which would
+    # otherwise discard the phone.
+    db.flush()
+    add_shipping_address(
+        db,
+        customer,
+        ShipToIn(
+            line1="1 Main St",
+            city="Albany",
+            state="NY",
+            postal_code="12207",
+        ),
+    )
+    db.commit()
     return user
 
 

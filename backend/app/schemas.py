@@ -729,6 +729,9 @@ class OrderCreate(BaseModel):
     """
 
     items: list[OrderLineIn] = Field(min_length=1, max_length=50)
+    #: The total the buyer was shown. When sent, checkout refuses, 409, if the
+    #: order now comes to something else.
+    expected_total: Money | None = None
 
     @field_validator("items")
     @classmethod
@@ -736,6 +739,16 @@ class OrderCreate(BaseModel):
         """Refuse the same listing twice in one order."""
         _refuse_duplicate_listings([item.listing_id for item in items])
         return items
+
+
+class QuoteOut(BaseModel):
+    """What an order would cost, and what the account still lacks to place it."""
+
+    subtotal: Decimal
+    shipping: Decimal
+    tax: Decimal
+    total: Decimal
+    missing: list[Literal["email_verified", "phone", "shipping_address"]]
 
 
 class AdminOrderLineIn(BaseModel):
@@ -805,6 +818,12 @@ class OrderOut(BaseModel):
     sales_venue_name: str
     status: str
     total_amount: Decimal
+    #: What the total is made of: the lines, shipping, and sales tax.
+    subtotal_amount: Decimal
+    shipping_amount: Decimal
+    tax_amount: Decimal
+    #: Where it ships, when the order was priced for an address.
+    shipping_address: ShipToOut | None = None
     placed_at: datetime
     items: list[OrderItemOut]
     version: int

@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from ..account_state import add_address as record_address
+from ..account_state import us_ship_to
 from ..deps import AdminUser, DbSession
 from ..models import Customer
 from ..order_writes import Line, place_order
@@ -113,6 +114,9 @@ def place_order_for_customer(
         [Line(i.listing_id, i.quantity, i.unit_price) for i in body.items],
         placed_by=admin,
         notes=body.notes,
+        # Console orders skip the account checks: with no complete US
+        # address on file the order carries no shipping or tax.
+        ship_to=us_ship_to(db, customer),
     )
     db.commit()
     return order_out(db, order.id, for_admin=True)

@@ -50,9 +50,7 @@ from tests.conftest import item_of
 def test_an_order_records_its_placer_version_and_changes(
     db: Session, customer_user: User, admin_user: User
 ) -> None:
-    customer = Customer(user_id=customer_user.id, display_name="Buyer")
-    db.add(customer)
-    db.flush()
+    customer = customer_for_user(db, customer_user)
     pending = db.scalar(
         select(SalesOrderStatus.id).where(SalesOrderStatus.code == "pending")
     )
@@ -265,9 +263,9 @@ def test_only_an_admin_may_create_a_customer_record_for_an_account(
     url = f"/api/users/{customer_user.id}/customer"
     assert client.post(url).status_code == 401
     assert client.post(url, headers=customer_headers).status_code == 403
-    assert (
-        db.scalar(select(Customer).where(Customer.user_id == customer_user.id)) is None
-    )
+    # The fixture's own record is the only one: the refused calls made none.
+    rows = db.scalars(select(Customer).where(Customer.user_id == customer_user.id))
+    assert len(rows.all()) == 1
 
 
 def _place(

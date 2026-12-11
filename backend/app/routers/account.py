@@ -12,9 +12,9 @@ from sqlalchemy import select
 
 from ..account_state import (
     add_shipping_address,
-    default_ship_to,
     missing_for_purchase,
     ship_to_out,
+    us_ship_to,
 )
 from ..deps import CurrentUser, DbSession
 from ..models import Customer, User, UserRole
@@ -40,7 +40,7 @@ Buyer = Annotated[User, Depends(_buyer)]
 def _account_out(db: DbSession, user: User) -> AccountOut:
     """The account as the buyer sees it, without creating a customer row."""
     customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
-    address = default_ship_to(db, customer) if customer is not None else None
+    address = us_ship_to(db, customer) if customer is not None else None
     return AccountOut(
         full_name=user.full_name,
         email=user.email,

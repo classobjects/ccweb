@@ -875,7 +875,8 @@ def sale_recorded(db: Session, order: SalesOrder) -> SaleRecordedOut:
         external_order_id=order.external_order_id,
         total_amount=order.total_amount,
         fee_total=fee_total,
-        net_amount=order.total_amount - fee_total,
+        # Sales tax is collected for the state, never revenue.
+        net_amount=order.subtotal_amount + order.shipping_amount - fee_total,
         buyer=order.customer.display_name,
         item_codes=item_codes,
     )

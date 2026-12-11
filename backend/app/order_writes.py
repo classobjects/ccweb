@@ -32,7 +32,7 @@ one is open, which is a caller concern this module does not otherwise track.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -46,6 +46,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from .allocation import allocate
 from .models import (
+    Address,
     Customer,
     Disposition,
     InventoryItem,
@@ -62,6 +63,7 @@ from .models import (
 )
 from .models.base import utcnow
 from .offering_writes import end_offer, lock_for_sale, offered_items, sellable_in_shop
+from .order_totals import Totals, TotalsLine, compute, line_taxable
 from .references import require_code
 from .sale_snapshot import take as take_snapshot
 from .sales_venues import store_venue_id
@@ -99,6 +101,23 @@ class Line:
 def money(value: Decimal) -> str:
     """A money value as history stores it: two places, no symbol."""
     return str(value.quantize(_CENTS))
+
+
+def totals_for(
+    db: Session, priced: Iterable[tuple[Listing, Decimal]], ship_to_state: str | None
+) -> Totals:
+    """What lines cost shipped to a state: each `(listing, line amount)`.
+
+    The one place a listing becomes a `TotalsLine`, so checkout, the quote
+    and a revision cannot disagree about which lines are taxable.
+    """
+    return compute(
+        [
+            TotalsLine(amount=amount, taxable=line_taxable(db, listing))
+            for listing, amount in priced
+        ],
+        ship_to_state,
+    )
 
 
 def _refuse(db: Session, code: int, detail: str) -> NoReturn:
@@ -477,8 +496,15 @@ def place_order(
     venue: SalesVenue | None = None,
     status_code: str = "pending",
     external_order_id: str | None = None,
+    ship_to: Address | None = None,
 ) -> SalesOrder:
     """Create an order, taking its stock under row locks.
+
+    `ship_to` is the address a shop order ships to; its state decides the
+    tax. A shop order priced from lines and an address carries its shipping
+    and sales tax; without one, or for a sale recorded from elsewhere
+    (`venue`), shipping and tax are zero. The address must already have its
+    id (a committed or flushed row).
 
     `venue` is None for a shop checkout: the order is the store's and the
     shop's rules apply -- the listing must be this shop's, active, and hold
@@ -538,17 +564,36 @@ def place_order(
         )
         for line in lines
     }
-    total = sum(
+    subtotal = sum(
         (prices[line.listing_id] * line.quantity for line in lines), Decimal("0.00")
     )
+    # Only a shop order with an address to ship to is charged shipping and
+    # tax: a sale recorded from elsewhere was priced by that platform, and a
+    # console order with no address has nothing to work either out from.
+    charged_to = ship_to if venue is None else None
+    if charged_to is not None:
+        totals = totals_for(
+            db,
+            [
+                (listings[line.listing_id], prices[line.listing_id] * line.quantity)
+                for line in lines
+            ],
+            charged_to.region,
+        )
+    else:
+        zero = Decimal("0.00")
+        totals = Totals(subtotal, zero, zero, subtotal)
     order = SalesOrder(
         customer_id=customer.id,
         sales_venue_id=store_venue_id(db) if venue is None else venue.id,
         sales_order_status_id=require_code(db, SalesOrderStatus, status_code, "status"),
         placed_by_id=placed_by.id,
         notes=notes,
-        total_amount=total,
-        subtotal_amount=total,
+        total_amount=totals.total,
+        subtotal_amount=totals.subtotal,
+        shipping_amount=totals.shipping,
+        tax_amount=totals.tax,
+        shipping_address_id=None if charged_to is None else charged_to.id,
         external_order_id=external_order_id,
     )
     # Added now, not after the loop: a share needs its line's id, which does
@@ -1028,12 +1073,36 @@ def revise_order(
         new_subtotal = sum(
             (item.unit_price * item.quantity for item in order.items), Decimal("0.00")
         )
-        # The total is the lines plus what the order was charged for shipping
-        # and tax (`ck_sales_order_total_is_sum`); an edit moves only the lines.
-        new_total = new_subtotal + order.shipping_amount + order.tax_amount
+        # The total is the lines plus shipping and tax
+        # (`ck_sales_order_total_is_sum`). An order shipped to an address is
+        # priced again from its new lines -- shipping can cross the insured
+        # threshold and tax follows the taxable lines. One with no address
+        # (an old order, an outside sale, a console order) keeps what it was
+        # charged, and an edit moves only the lines.
+        ship_to = (
+            db.get(Address, order.shipping_address_id)
+            if order.shipping_address_id is not None
+            else None
+        )
+        if ship_to is None:
+            new_shipping, new_tax = order.shipping_amount, order.tax_amount
+        else:
+            repriced = totals_for(
+                db,
+                [
+                    (listings[item.listing_id], item.unit_price * item.quantity)
+                    for item in order.items
+                ],
+                ship_to.region,
+            )
+            new_subtotal = repriced.subtotal
+            new_shipping, new_tax = repriced.shipping, repriced.tax
+        new_total = new_subtotal + new_shipping + new_tax
         if new_total != old_total:
             record(SalesOrderChangeKind.total, None, money(old_total), money(new_total))
             order.subtotal_amount = new_subtotal
+            order.shipping_amount = new_shipping
+            order.tax_amount = new_tax
             order.total_amount = new_total
 
         if changes:
