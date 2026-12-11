@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from ..account_state import missing_for_purchase, ship_to_out, us_ship_to
+from ..account_state import missing_for_checkout, ship_to_out, us_ship_to
 from ..deps import AdminUser, CurrentUser, DbSession
 from ..models import (
     Address,
@@ -279,13 +279,12 @@ def create_order(
     # and a US address to price shipping and tax from. Asked before anything
     # is written, so there is nothing to roll back. A manager browsing the
     # shop has no store account (`routers.account`) and is not asked.
-    if user.role is UserRole.customer:
-        missing = missing_for_purchase(db, user)
-        if missing:
-            return JSONResponse(
-                status_code=status.HTTP_409_CONFLICT,
-                content={"detail": "Complete your account first", "missing": missing},
-            )
+    missing = missing_for_checkout(db, user)
+    if missing:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": "Complete your account first", "missing": missing},
+        )
     customer = customer_for_user(db, user)
     refuse_too_many_pending(db, customer)
     order = place_order(
@@ -354,7 +353,7 @@ def quote(payload: OrderCreate, db: DbSession, user: CurrentUser) -> QuoteOut:
         shipping=totals.shipping,
         tax=totals.tax,
         total=totals.total,
-        missing=cast("list", missing_for_purchase(db, user)),
+        missing=cast("list", missing_for_checkout(db, user)),
     )
 
 

@@ -13,7 +13,12 @@ vi.mock('../../shared/api', async (importOriginal) => ({
 
 import { ApiError, api } from '../../shared/api'
 import Cart from './Cart'
-import { customerAuth, emptyCart, renderWithProviders } from '../../test/helpers'
+import {
+  adminAuth,
+  customerAuth,
+  emptyCart,
+  renderWithProviders,
+} from '../../test/helpers'
 
 const QUOTE = {
   subtotal: '20.00',
@@ -234,6 +239,13 @@ describe('Cart totals', () => {
 
     expect(await screen.findByText(message)).toBeInTheDocument()
     await waitFor(() => expect(api.quoteOrder).toHaveBeenCalledTimes(2))
+  })
+
+  it('lets a manager who shops place the order, as the quote asks nothing of them', async () => {
+    renderCart({ auth: adminAuth() })
+
+    expect(await screen.findByRole('button', { name: 'Place order' })).toBeEnabled()
+    expect(screen.queryByRole('link', { name: /complete your account/i })).toBeNull()
   })
 
   it('shows why a quote was refused', async () => {

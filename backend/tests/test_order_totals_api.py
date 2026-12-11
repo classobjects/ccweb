@@ -193,6 +193,16 @@ def test_the_quote_names_what_the_account_lacks(
     assert quoted.json()["tax"] == "0.00"
 
 
+def test_a_managers_quote_lacks_nothing_as_checkout_asks_nothing_of_them(
+    client: TestClient, admin_headers: dict[str, str], hundred: Listing
+) -> None:
+    quoted = client.post(
+        "/api/orders/quote", json=_cart(hundred), headers=admin_headers
+    )
+    assert quoted.status_code == 200, quoted.text
+    assert quoted.json()["missing"] == []
+
+
 def test_an_outside_sale_has_no_shipping_or_tax(
     db: Session,
     customer_user: User,

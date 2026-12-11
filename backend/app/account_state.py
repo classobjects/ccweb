@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Address, AddressKind, Country, Customer, User
+from .models import Address, AddressKind, Country, Customer, User, UserRole
 from .references import code_to_id
 from .schemas import ShipToIn, ShipToOut
 
@@ -142,3 +142,14 @@ def missing_for_purchase(db: Session, user: User) -> list[str]:
     if customer is None or us_ship_to(db, customer) is None:
         missing.append("shipping_address")
     return missing
+
+
+def missing_for_checkout(db: Session, user: User) -> list[str]:
+    """What checkout holds this user to: the purchase gaps, for a customer only.
+
+    A manager shopping has no store account (`routers.account`) and is not
+    asked, so checkout and its quote share this one rule.
+    """
+    if user.role is not UserRole.customer:
+        return []
+    return missing_for_purchase(db, user)

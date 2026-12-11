@@ -92,6 +92,105 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('the store calls on the wire', () => {
+  const ITEMS = [{ listing_id: 3, quantity: 2, expected_price: '10.00' }]
+  const ADDRESS = {
+    line1: '1 Main St',
+    line2: null,
+    city: 'Hartford',
+    state: 'CT',
+    postal_code: '06103',
+    country: 'US',
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    clearTokens()
+  })
+
+  /** Make `call` against a fetch that answers 200 {}; the request it sent. */
+  async function sent(call) {
+    saveTokens({ access_token: 'tok', refresh_token: 'r' })
+    const fetchMock = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      text: () => Promise.resolve('{}'),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await call()
+    const [path, init] = fetchMock.mock.calls[0]
+    return {
+      path,
+      method: init.method ?? 'GET',
+      body: init.body === undefined ? undefined : JSON.parse(init.body),
+      authorization: init.headers?.Authorization,
+    }
+  }
+
+  it.each([
+    ['getAccount', () => api.getAccount(), 'GET', '/api/account', undefined],
+    [
+      'updateAccount',
+      () => api.updateAccount({ full_name: 'Ada', phone: '203-555-0100' }),
+      'PATCH',
+      '/api/account',
+      { full_name: 'Ada', phone: '203-555-0100' },
+    ],
+    [
+      'setShippingAddress',
+      () => api.setShippingAddress(ADDRESS),
+      'PUT',
+      '/api/account/shipping-address',
+      ADDRESS,
+    ],
+    [
+      'resendVerification',
+      () => api.resendVerification(),
+      'POST',
+      '/api/auth/verify-email/resend',
+      undefined,
+    ],
+    [
+      'quoteOrder',
+      () => api.quoteOrder(ITEMS),
+      'POST',
+      '/api/orders/quote',
+      { items: ITEMS },
+    ],
+    [
+      'createOrder with the total shown',
+      () => api.createOrder(ITEMS, '26.50'),
+      'POST',
+      '/api/orders',
+      { items: ITEMS, expected_total: '26.50' },
+    ],
+    [
+      'createOrder without one',
+      () => api.createOrder(ITEMS),
+      'POST',
+      '/api/orders',
+      { items: ITEMS },
+    ],
+  ])(
+    '%s: method, path and body, signed in',
+    async (_name, call, method, path, body) => {
+      const request = await sent(call)
+      expect(request.path).toMatch(new RegExp(`${path}$`))
+      expect(request.method).toBe(method)
+      expect(request.body).toEqual(body)
+      expect(request.authorization).toBe('Bearer tok')
+    },
+  )
+
+  it('verifyEmail posts the token with no sign-in, so a link opened elsewhere works', async () => {
+    const request = await sent(() => api.verifyEmail('abc'))
+    expect(request.path).toMatch(/\/api\/auth\/verify-email$/)
+    expect(request.method).toBe('POST')
+    expect(request.body).toEqual({ token: 'abc' })
+    expect(request.authorization).toBeUndefined()
+  })
+})
+
 describe('token storage', () => {
   it('round-trips a token pair', () => {
     saveTokens({ access_token: 'a', refresh_token: 'r' })
