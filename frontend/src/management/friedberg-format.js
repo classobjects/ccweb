@@ -17,10 +17,11 @@ import { withoutTrailing } from '../shared/text'
 // off only where digits follow, or an MPC's M and digits.
 const PREFIX = /^fr[\s.#-]*(?=m?\d)/i
 // M for a Military Payment Certificate (M801, its replacement M801r), 1 to 4
-// digits, an optional letter, a district -A to -L, m for a mule
+// digits, an optional letter, a sub-number (sub18, as the catalog numbers a
+// variety under its main number: 1613sub18), a district -A to -L, m for a mule
 // (9907-Em), * for a star note.
 // Then, after a space, LGS or DGS for a light or dark green seal (9908-B LGS).
-const FORM = /^M?(\d+)[A-Za-z]?(?:-[A-L]m?)?\*?(?: (?:LGS|DGS))?$/
+const FORM = /^M?(\d+)[A-Za-z]?(?:sub\d{1,3})?(?:-[A-L]m?)?\*?(?: (?:LGS|DGS))?$/
 // A seal shade typed at the end, any case and spacing: these three letters
 // last, with space before them.
 const SHADE_LETTERS = /^(lgs|dgs)$/i
@@ -33,7 +34,11 @@ const MULE_DISTRICT = /^([a-l])(\*?)m(\*?)$/i
 // whichever case it was typed in, and stays lower-case, as it does after a
 // district. An MPC's M is a capital, and the letter after its digits
 // lower-case, as the catalog writes a replacement: M801r.
-const LETTER = /^([Mm]?)(\d+)([A-Za-z]?)/
+// Not taken when sub and a digit follow: that s starts a sub-number.
+const LETTER = /^([Mm]?)(\d+)(?!sub\d)([A-Za-z]?)/
+// sub before a sub-number's digits, any case and spacing: kept as sub,
+// lower-case and closed up, so 1613 SUB 18 is 1613sub18.
+const SUB = /\s*sub\s*(?=\d)/gi
 
 /**
  * `text` with the space on either side of each hyphen taken out: the space
@@ -74,14 +79,13 @@ export function normalizeFr(raw) {
 
 /** The number before any seal shade, cleaned. */
 function normalizeBase(raw) {
-  const number = closeHyphens(raw.trim().replace(PREFIX, '')).replace(
-    LETTER,
-    (_, mpc, digits, letter) => {
+  const number = closeHyphens(raw.trim().replace(PREFIX, ''))
+    .replace(SUB, 'sub')
+    .replace(LETTER, (_, mpc, digits, letter) => {
       if (mpc) return `M${digits}${letter.toLowerCase()}`
       const upper = letter.toUpperCase()
       return digits + (upper === 'M' ? 'm' : upper)
-    },
-  )
+    })
   const hyphen = number.indexOf('-')
   if (hyphen === -1) return number
   const head = number.slice(0, hyphen + 1)
@@ -109,7 +113,7 @@ export function frProblem(number) {
   if (!match) {
     return (
       `${number} is not in the form of a Friedberg number: M for a Military ` +
-      'Payment Certificate, then digits, then an optional letter, then -A to -L for a district, then m for a mule, then * ' +
+      'Payment Certificate, then digits, then an optional letter, then sub and up to 3 digits for a sub-number, then -A to -L for a district, then m for a mule, then * ' +
       'for a star note, then LGS or DGS for a seal shade.'
     )
   }

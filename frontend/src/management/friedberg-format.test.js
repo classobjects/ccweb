@@ -50,6 +50,11 @@ describe('normalizeFr', () => {
     ['m9952m', 'M9952m'],
     ['M9952M', 'M9952m'],
     ['Fr. M9901R', 'M9901r'],
+    // A sub-number: sub and its digits, lower-case, no spaces.
+    ['1613sub18', '1613sub18'],
+    ['1613 SUB 18', '1613sub18'],
+    ['Fr. 1613Sub18', '1613sub18'],
+    ['1613a sub 2-b*', '1613Asub2-B*'],
     ['fr m9931', 'M9931'],
   ])('keeps %j as %j', (typed, kept) => {
     expect(normalizeFr(typed)).toBe(kept)
@@ -110,6 +115,9 @@ describe('frProblem', () => {
     'M9901',
     'M9901r',
     'M9952m',
+    '1613sub18',
+    '1613Asub2-B*',
+    '1613sub18 LGS',
   ])('passes %j', (number) => {
     expect(frProblem(number)).toBeNull()
   })

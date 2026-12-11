@@ -55,6 +55,11 @@ from app.fr_format import (
         ("M9952M", "M9952m"),
         ("Fr. M9901R", "M9901r"),
         ("fr m9931", "M9931"),
+        # A sub-number: `sub` and its digits, lower-case, no spaces.
+        ("1613sub18", "1613sub18"),
+        ("1613 SUB 18", "1613sub18"),
+        ("Fr. 1613Sub18", "1613sub18"),
+        ("1613a sub 2-b*", "1613Asub2-B*"),
     ],
 )
 def test_a_number_is_cleaned_before_it_is_kept(typed: str, kept: str) -> None:
@@ -118,6 +123,9 @@ def test_the_cleaning_at_its_edges(typed: str, kept: str) -> None:
         "M9901",
         "M9901r",
         "M9952m",
+        "1613sub18",
+        "1613Asub2-B*",
+        "1613sub18 LGS",
     ],
 )
 def test_a_well_formed_number_passes(number: str) -> None:
@@ -201,6 +209,8 @@ def test_star_and_mule_are_read_from_the_number(
         ("9907-", None),
         ("9907-M", None),
         ("L-9907", None),
+        ("1613sub18", None),
+        ("1613sub18-C", "C"),
     ],
 )
 def test_the_district_is_read_from_the_number(

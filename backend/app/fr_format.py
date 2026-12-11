@@ -36,7 +36,9 @@ __all__ = [
 #: script's.
 _PREFIX = re.compile(r"^fr[\s.#-]*(?=m?(?a:\d))", re.IGNORECASE)
 #: `M` for a Military Payment Certificate (`M801`, its replacement `M801r`),
-#: 1 to 4 digits, an optional letter (`1A`), a district `-A` to `-L`, `m` for
+#: 1 to 4 digits, an optional letter (`1A`), a sub-number (`sub18`, as the
+#: catalog numbers a variety under its main number: `1613sub18`), a
+#: district `-A` to `-L`, `m` for
 #: a mule (`9907-Em`; without a district the optional letter already holds
 #: it), and `*` for a star note.
 #: Then, after a space, `LGS` or `DGS` for a light or dark green seal --
@@ -46,13 +48,16 @@ _PREFIX = re.compile(r"^fr[\s.#-]*(?=m?(?a:\d))", re.IGNORECASE)
 #: `re.ASCII`, `\d` would take any script's, which the console's copy of the
 #: rule refuses.
 _FORM = re.compile(
-    r"^M?(?P<digits>\d+)[A-Za-z]?(?:-(?P<district>[A-L])m?)?\*?(?: (?:LGS|DGS))?$",
+    r"^M?(?P<digits>\d+)[A-Za-z]?(?:sub\d{1,3})?"
+    r"(?:-(?P<district>[A-L])m?)?\*?(?: (?:LGS|DGS))?$",
     re.ASCII,
 )
 #: `_FORM`'s district for PostgreSQL, whose `substring(text, pattern)` gives
 #: what the one capturing group matched: the same answer as `fr_district`,
 #: for a search that has to read it from every row.
-DISTRICT_SQL_PATTERN = r"^M?[0-9]+[A-Za-z]?-([A-L])m?[*]?(?: (?:LGS|DGS))?$"
+DISTRICT_SQL_PATTERN = (
+    r"^M?[0-9]+[A-Za-z]?(?:sub[0-9]{1,3})?-([A-L])m?[*]?(?: (?:LGS|DGS))?$"
+)
 #: The letters of a seal shade typed at the end, any case: with space before
 #: them they are taken off before the rest is cleaned, and put back as
 #: ` LGS` / ` DGS`.
@@ -66,7 +71,11 @@ _MULE_DISTRICT = re.compile(r"(?P<district>[a-l])(?P<a>\*?)m(?P<b>\*?)", re.IGNO
 #: mule's whichever case it was typed in, and stays lower-case, as it does
 #: after a district. An MPC's `M` is a capital, and the letter after its
 #: digits lower-case, as the catalog writes a replacement: `M801r`.
-_LETTER = re.compile(r"^([Mm]?)(\d+)([A-Za-z]?)", re.ASCII)
+#: Not taken when `sub` and a digit follow: that `s` starts a sub-number.
+_LETTER = re.compile(r"^([Mm]?)(\d+)(?!sub\d)([A-Za-z]?)", re.ASCII)
+#: `sub` before a sub-number's digits, any case and spacing: kept as
+#: `sub`, lower-case and closed up, so `1613 SUB 18` is `1613sub18`.
+_SUB = re.compile(r"\s*sub\s*(?=\d)", re.IGNORECASE | re.ASCII)
 
 
 def _fold_letter(match: re.Match[str]) -> str:
@@ -126,6 +135,7 @@ def normalize_fr(raw: str) -> str:
 def _normalize_base(raw: str) -> str:
     """The number before any seal shade, cleaned."""
     number = _close_hyphens(_PREFIX.sub("", raw.strip()))
+    number = _SUB.sub("sub", number)
     number = _LETTER.sub(_fold_letter, number)
     head, hyphen, district = number.partition("-")
     if not hyphen:
@@ -180,7 +190,8 @@ def fr_problem(number: str) -> str | None:
     if match is None:
         return (
             f"{number} is not in the form of a Friedberg number: M for a Military "
-            "Payment Certificate, then digits, then an optional letter, then -A "
+            "Payment Certificate, then digits, then an optional letter, then sub "
+            "and up to 3 digits for a sub-number, then -A "
             "to -L for a district, then m for a mule, then * for a star note, "
             "then LGS or DGS for a seal shade."
         )
