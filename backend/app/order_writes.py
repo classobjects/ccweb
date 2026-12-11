@@ -1317,6 +1317,25 @@ def flag_attention(db: Session, order: SalesOrder, text: str, by: User | None) -
     order.attention = text
 
 
+def clear_attention(db: Session, order: SalesOrder, by: User | None) -> None:
+    """Mark the order's attention note handled, with a row from the text to none.
+
+    An order with no note changes nothing and writes no row.
+    """
+    if order.attention is None:
+        return
+    db.add(
+        _change(
+            order.id,
+            by,
+            SalesOrderChangeKind.attention,
+            before=order.attention,
+            after=None,
+        )
+    )
+    order.attention = None
+
+
 def _latest_refund_row(db: Session, order_id: int) -> tuple[int, str | None] | None:
     """The id and from-status of the newest history row that made it `refunded`."""
     row = db.execute(

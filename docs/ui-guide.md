@@ -1,6 +1,6 @@
 # A tour of the screens
 
-Last revised: 2026-12-08.
+Last revised: 2026-12-11.
 
 This guide shows what each screen looks like and how it is used. It is for
 someone deciding whether to run this software, or learning to.
@@ -778,13 +778,26 @@ The settlement grid, shown once the auction is closed:
 
 Every order, whatever its source, newest first: when it was placed, the
 customer and who entered it when that was someone else, its lines at the
-price paid, its total and status. No money moves here: orders are settled
-outside the system. What canceling, refunding and revising do is in
+price paid, its total and status. An order paid through PayPal also says what
+it was paid with. Money moves here only through **Refund**, on a PayPal
+payment; every other order is settled outside the system. What canceling,
+refunding and revising do is in
 [system-administration.md](system-administration.md#sales).
 
 Change an order's status from its row. It goes through pending, paid, packed,
-shipped and delivered, or canceled and refunded. **Edit** revises an order
-that is still pending or paid.
+shipped and delivered, or canceled and refunded. An order PayPal took the
+money for is not offered Paid or Refunded: PayPal's own word sets those, and
+a refund is made with **Refund**. **Edit** revises an order that is still
+pending or paid.
+
+**Payment**, on an order PayPal has been paid for, shows what was paid and
+with what, each refund (made here or on PayPal) and each dispute. **Refund**
+there gives money back to the buyer through PayPal: all that is left, or an
+amount typed in. It asks first, naming the amount, and cannot be undone from
+here. An order flagged **Needs attention** (a dispute, a refund made on
+PayPal, a payment that came after the order was canceled) shows the reason
+in a banner there; **Mark handled** clears the flag. The order's **History**
+records each payment, refund, dispute and flag in plain words.
 
 ![The Sales page](images/ui-guide/sales.png)
 
@@ -798,7 +811,9 @@ The fields of the Sales page and of an order, new or edited:
 | Field | Shown | What it is |
 |---|---|---|
 | **Show** | the list | Shows only the orders in one status, or every order. |
-| **Status (each row)** | the list | Where the order stands: Pending, Paid, Packed, Shipped, Delivered, or Canceled or Refunded. Choosing one saves it at once. Canceling or refunding an order not yet shipped puts its items back on sale; a canceled order cannot be moved on. A status the order cannot take says why when chosen. |
+| **Needs attention** | the list | Shows only the orders PayPal or the shop has flagged for a look: a dispute, a refund made on PayPal, a payment that came after the order was canceled. Mark handled in the order's Payment clears the flag. |
+| **Status (each row)** | the list | Where the order stands: Pending, Paid, Packed, Shipped, Delivered, or Canceled or Refunded. Choosing one saves it at once. Canceling or refunding an order not yet shipped puts its items back on sale; a canceled order cannot be moved on. A status the order cannot take says why when chosen. An order paid through PayPal is not offered Paid or Refunded. |
+| **Refund amount** | an order's Payment | How much to give back to the buyer through PayPal, as an amount like 25.00. It starts as all that is left to refund. A refund cannot be undone here. |
 | **Find customer** | an order | Type part of a name or email address to shorten the Customer list beside it. |
 | **Customer** | an order | Who the order is for: a customer already on record, or a shop account that has not ordered yet ("account, no orders yet"), which becomes a customer when the order is saved. |
 | **Quantity (each line)** | an order | How many of this listing the order takes, no more than are available. Saving moves the stock by the difference. |

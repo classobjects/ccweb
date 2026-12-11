@@ -1199,6 +1199,20 @@ export const FIELD_HELP = {
     title: 'Show',
     text: 'Shows only the orders in one status, or every order.',
   },
+  order_attention_filter: {
+    title: 'Needs attention',
+    text:
+      'Shows only the orders PayPal or the shop has flagged for a look: a ' +
+      'dispute, a refund made on PayPal, a payment that came after the order ' +
+      "was canceled. Mark handled in the order's Payment clears the flag.",
+  },
+  order_refund_amount: {
+    title: 'Refund amount',
+    text:
+      'How much to give back to the buyer through PayPal, as an amount like ' +
+      '25.00. It starts as all that is left to refund. A refund cannot be ' +
+      'undone here.',
+  },
   order_status: {
     title: 'Status',
     text:
@@ -1206,7 +1220,8 @@ export const FIELD_HELP = {
       'Canceled or Refunded. Choosing one saves it at once. Canceling or ' +
       'refunding an order not yet shipped puts its items back on sale; a ' +
       'canceled order cannot be moved on. A status the order cannot take says ' +
-      'why when chosen.',
+      'why when chosen. An order paid through PayPal is not offered Paid or ' +
+      'Refunded.',
   },
   order_customer_find: {
     title: 'Find customer',

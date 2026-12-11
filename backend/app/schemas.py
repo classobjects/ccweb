@@ -872,6 +872,47 @@ class OrderItemOut(BaseModel):
     listing_ended: bool = False
 
 
+class PaymentRefundOut(BaseModel):
+    """One refund made against a payment."""
+
+    amount: Decimal
+    #: `console` or `paypal`: where the refund was made.
+    source: str
+    refunded_at: datetime
+
+
+class PaymentDisputeOut(BaseModel):
+    """One dispute the buyer opened with PayPal over a payment."""
+
+    reason: str | None
+    status: str
+    opened_at: datetime
+    resolved_at: datetime | None
+
+
+class PaymentOut(BaseModel):
+    """A payment for an order, with its refunds and disputes. Console only."""
+
+    method: str | None
+    display_hint: str | None
+    amount: Decimal
+    status: str
+    captured_at: datetime | None
+    refunds: list[PaymentRefundOut]
+    disputes: list[PaymentDisputeOut]
+    #: What may still be refunded; zero unless the payment was captured.
+    refundable: Decimal
+
+
+class AttentionClear(BaseModel):
+    """Mark an order's attention note handled."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: The version the order was read at; a mismatch is a 409.
+    version: int
+
+
 class OrderOut(BaseModel):
     """An order and its lines."""
 
@@ -910,6 +951,12 @@ class OrderOut(BaseModel):
     paid_by_paypal: bool = False
     #: What the captured payment was made with: its hint, else its kind's name.
     paid_with: str | None = None
+    #: Why the owner must look at the order, until marked handled. Console
+    #: only: a shopper's own view carries none.
+    attention: str | None = None
+    #: The order's payments with their refunds and disputes. Console only:
+    #: empty in a shopper's view.
+    payments: list[PaymentOut] = Field(default_factory=list)
 
 
 class OrderRevisionLineIn(BaseModel):

@@ -53,6 +53,32 @@ describe('OrderHistory', () => {
     )
   })
 
+  it('reads payment, refund, dispute and attention changes as plain words', () => {
+    expect(
+      describeChange(row(7, 'payment', { to_value: '189.00 by Visa ending 4242' })),
+    ).toBe('payment: 189.00 by Visa ending 4242')
+    expect(describeChange(row(8, 'refund', { to_value: '50.00' }))).toBe(
+      'refunded $50.00',
+    )
+    expect(describeChange(row(9, 'dispute', { to_value: 'PP-D-1: OPEN' }))).toBe(
+      'dispute PP-D-1: OPEN',
+    )
+    expect(
+      describeChange(
+        row(10, 'dispute', {
+          from_value: 'PP-D-1: OPEN',
+          to_value: 'PP-D-1: RESOLVED',
+        }),
+      ),
+    ).toBe('dispute PP-D-1: OPEN -> PP-D-1: RESOLVED')
+    expect(
+      describeChange(row(11, 'attention', { to_value: 'Dispute opened on PayPal' })),
+    ).toBe('needs attention: Dispute opened on PayPal')
+    expect(
+      describeChange(row(12, 'attention', { from_value: 'Dispute opened on PayPal' })),
+    ).toBe('attention handled (was: Dispute opened on PayPal)')
+  })
+
   it('shows the figures and ship-to address of a shipped order', async () => {
     api.listOrderChanges.mockResolvedValue([])
     render(

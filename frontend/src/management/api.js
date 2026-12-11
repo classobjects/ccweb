@@ -453,8 +453,26 @@ export const api = {
   // One page of them, newest first, as `{rows, total}`: `status` narrows to
   // one status code, and `total` is how many match across every page (the
   // `X-Total-Count` header). Lines carry no `snapshot` in the list.
-  listOrders: ({ status, limit, offset } = {}) =>
-    send(withQuery('/api/orders', { status, limit, offset }), { withTotal: true }),
+  // `attention` narrows to the orders carrying an attention note.
+  listOrders: ({ status, limit, offset, attention } = {}) =>
+    send(
+      withQuery(
+        '/api/orders',
+        { status, limit, offset, attention },
+        { dropFalse: true },
+      ),
+      {
+        withTotal: true,
+      },
+    ),
+  // Refund through PayPal against the order's capture. `amount` is a decimal
+  // string, or null for all that is left; `version` is the one the page read.
+  // Answers the order with `refunded_amount`, `asked_amount` and `refund_note`.
+  refundOrder: (id, amount, version) =>
+    send(`/api/orders/${id}/refund`, { method: 'POST', body: { amount, version } }),
+  // Mark the order's attention note handled.
+  clearOrderAttention: (id, version) =>
+    send(`/api/orders/${id}/attention`, { method: 'PATCH', body: { version } }),
   // `version` is the version the page read: a status set over a change made
   // since is refused (409) rather than overwriting it.
   setOrderStatus: (id, status, version) =>

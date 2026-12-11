@@ -44,6 +44,7 @@ from ..order_writes import (
     ORDER_NOT_FOUND,
     Line,
     change_status,
+    clear_attention,
     money,
     paid_with_by_order,
     payment_adjustment_due,
@@ -61,11 +62,15 @@ from ..paypal_events import (
     refundable,
 )
 from ..schemas import (
+    AttentionClear,
     OrderChangeOut,
     OrderCreate,
     OrderOut,
     OrderRevision,
     OrderStatusUpdate,
+    PaymentDisputeOut,
+    PaymentOut,
+    PaymentRefundOut,
     QuoteOut,
     RefundIn,
     RefundOut,
@@ -182,6 +187,7 @@ def _order_out(
     with_snapshot: bool = True,
     address: Address | None = None,
     paid_with: str | None = None,
+    payments: list[PaymentOut] | None = None,
 ) -> OrderOut:
     """Build the API view of one order.
 
@@ -194,6 +200,8 @@ def _order_out(
     `address` is the row `order.shipping_address_id` names, read by the caller.
     `paid_with` is what a captured payment was made with, None when the order
     has none, read by the caller (`paid_with_by_order`, once for a page).
+    `attention` and `payments` (`payments_by_order`) are admin-only too: a
+    shopper's view carries no note and no payment block.
     """
     placed_by_email: str | None = None
     if for_admin and order.placed_by:
@@ -231,7 +239,60 @@ def _order_out(
         payment_adjustment_due=payment_adjustment_due(status_code, order.changes),
         paid_by_paypal=paid_with is not None,
         paid_with=paid_with,
+        attention=order.attention if for_admin else None,
+        payments=payments if for_admin and payments else [],
     )
+
+
+def payments_by_order(
+    db: Session, order_ids: Sequence[int]
+) -> dict[int, list[PaymentOut]]:
+    """Each order's captured or denied payments with refunds and disputes.
+
+    One query for the page. A payment only made out, or voided, never
+    reached the buyer's money and is left out.
+    """
+    if not order_ids:
+        return {}
+    rows = db.scalars(
+        select(Payment)
+        .where(
+            Payment.sales_order_id.in_(list(order_ids)),
+            Payment.status.in_([PaymentStatus.captured, PaymentStatus.denied]),
+        )
+        .options(selectinload(Payment.refunds), selectinload(Payment.disputes))
+        .order_by(Payment.id)
+    ).all()
+    found: dict[int, list[PaymentOut]] = {}
+    for payment in rows:
+        found.setdefault(payment.sales_order_id, []).append(
+            PaymentOut(
+                method=payment.method.value if payment.method else None,
+                display_hint=payment.display_hint,
+                amount=payment.amount,
+                status=payment.status.value,
+                captured_at=payment.captured_at,
+                refunds=[
+                    PaymentRefundOut(
+                        amount=r.amount,
+                        source=r.source.value,
+                        refunded_at=r.refunded_at,
+                    )
+                    for r in payment.refunds
+                ],
+                disputes=[
+                    PaymentDisputeOut(
+                        reason=d.reason,
+                        status=d.status,
+                        opened_at=d.opened_at,
+                        resolved_at=d.resolved_at,
+                    )
+                    for d in payment.disputes
+                ],
+                refundable=payment.refundable,
+            )
+        )
+    return found
 
 
 #: What `_order_out` reads, loaded up front: a page of orders would otherwise
@@ -298,6 +359,7 @@ def order_out(db: Session, order_id: int, *, for_admin: bool) -> OrderOut:
         for_admin=for_admin,
         address=_shipped_to(order, _addresses(db, [order])),
         paid_with=paid_with_by_order(db, [order.id]).get(order.id),
+        payments=payments_by_order(db, [order.id]).get(order.id) if for_admin else None,
     )
 
 
@@ -407,6 +469,9 @@ def list_orders(
     ] = None,
     limit: Limit = DEFAULT_LIMIT,
     offset: Offset = 0,
+    attention: Annotated[
+        bool, Query(description="Only orders carrying an attention note")
+    ] = False,
 ) -> list[OrderOut]:
     """Customers see their own orders; administrators see every order.
 
@@ -415,11 +480,14 @@ def list_orders(
     customer there, and everyone's orders belong in the console.
 
     Newest first, one page at a time (`limit`, `offset`), with how many
-    match in the `X-Total-Count` header; `status` narrows to one status.
+    match in the `X-Total-Count` header; `status` narrows to one status, and
+    `attention=true` to the orders carrying an attention note.
     Lines carry no `snapshot` here -- `GET /orders/{id}` does.
     """
     is_admin = user.role is UserRole.manager
     stmt = select(SalesOrder)
+    if attention:
+        stmt = stmt.where(SalesOrder.attention.is_not(None))
     if wanted_status is not None:
         stmt = stmt.where(
             SalesOrder.sales_order_status_id == _status_id(db, wanted_status)
@@ -437,6 +505,7 @@ def list_orders(
     )
     addresses = _addresses(db, orders)
     paid_with = paid_with_by_order(db, [o.id for o in orders])
+    payments = payments_by_order(db, [o.id for o in orders]) if is_admin else {}
     return [
         _order_out(
             db,
@@ -446,6 +515,7 @@ def list_orders(
             with_snapshot=False,
             address=_shipped_to(order, addresses),
             paid_with=paid_with.get(order.id),
+            payments=payments.get(order.id),
         )
         for order in orders
     ]
@@ -480,6 +550,11 @@ def get_order(order_id: int, db: DbSession, user: CurrentUser) -> OrderOut:
         for_admin=user.role is UserRole.manager,
         address=_shipped_to(order, _addresses(db, [order])),
         paid_with=paid_with_by_order(db, [order.id]).get(order.id),
+        payments=(
+            payments_by_order(db, [order.id]).get(order.id)
+            if user.role is UserRole.manager
+            else None
+        ),
     )
 
 
@@ -535,6 +610,44 @@ def update_order_status(
     `version` sent must be the locked row's, or the change is a 409.
     """
     change_status(db, order_id, payload.status, admin, version=payload.version)
+    return order_out(db, order_id, for_admin=True)
+
+
+@router.patch("/{order_id}/attention")
+def mark_attention_handled(
+    order_id: int, payload: AttentionClear, db: DbSession, admin: AdminUser
+) -> OrderOut:
+    """Mark an order's attention note handled, with an `attention` history row.
+
+    The row is read locked, so the `version` sent is judged on the order as it
+    stands: a mismatch is a 409. An order with no note is a 422, nothing to
+    clear. The history row runs from the old text to none.
+    """
+    order = db.execute(
+        select(SalesOrder)
+        .where(SalesOrder.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if order is None:
+        db.rollback()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=_ORDER_NOT_FOUND)
+    if payload.version != order.version:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Order #{order_id} was changed by someone else (you have "
+            f"version {payload.version}, current is {order.version}). Reload "
+            "and try again.",
+        )
+    if order.attention is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Order #{order_id} has nothing to mark handled",
+        )
+    clear_attention(db, order, admin)
+    commit(db, f"Order #{order_id} was changed while saving. Reload and retry.")
     return order_out(db, order_id, for_admin=True)
 
 

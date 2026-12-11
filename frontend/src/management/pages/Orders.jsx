@@ -10,6 +10,7 @@ import HelpScope from '../HelpScope'
 import Pager from '../Pager'
 import OrderEditor from './orders/OrderEditor'
 import OrderHistory from './orders/OrderHistory'
+import OrderPayments from './orders/OrderPayments'
 
 /**
  * Every order, for working through them.
@@ -37,6 +38,21 @@ const STATUSES = [
 //: nothing is put back and nothing can be stranded. Kept in the same order
 //: as STATUSES above for reading, not because anything here depends on it.
 const NO_STOCK_RETURN_STATUSES = new Set(['packed', 'shipped', 'delivered', 'refunded'])
+
+//: The statuses PayPal alone sets on an order it took the money for: its
+//: capture says `paid` and its refunds say `refunded`, so the server refuses
+//: either chosen by hand and the dropdown does not offer them.
+const PAYPAL_ONLY_STATUSES = new Set(['paid', 'refunded'])
+
+/**
+ * The statuses `order`'s dropdown offers. An order paid through PayPal is
+ * not offered `paid` or `refunded`, except the one it is in, which the
+ * dropdown must still show as chosen.
+ */
+const statusesFor = (order) =>
+  order.paid_by_paypal
+    ? STATUSES.filter((s) => !PAYPAL_ONLY_STATUSES.has(s) || s === order.status)
+    : STATUSES
 
 //: Orders asked for at a time. The server pages the list (`limit`, `offset`)
 //: and says how many there are in all.
@@ -103,6 +119,8 @@ export default function Orders() {
   const [actionError, setActionError] = useState('')
   const error = actionError || loadError
   const [show, setShow] = useState('')
+  // Only the orders flagged for the owner's attention.
+  const [attentionOnly, setAttentionOnly] = useState(false)
   const [offset, setOffset] = useState(0)
   // Bumped to read the page again after a write.
   const [reloads, setReloads] = useState(0)
@@ -110,13 +128,21 @@ export default function Orders() {
   const [editing, setEditing] = useState(null)
   // The order whose history dialog is open; null when it is closed.
   const [historyOf, setHistoryOf] = useState(null)
+  // The id of the order whose Payment dialog is open; the order itself is read
+  // from the page, so a refund or a reload shows through.
+  const [paymentOf, setPaymentOf] = useState(null)
 
   // Held here rather than in a `useRequest`, which would own the list: a
   // status change puts its one order back in place without asking again.
   useEffect(() => {
     let canceled = false
     api
-      .listOrders({ status: show, limit: PAGE_SIZE, offset })
+      .listOrders({
+        status: show,
+        limit: PAGE_SIZE,
+        offset,
+        attention: attentionOnly || undefined,
+      })
       .then((answer) => {
         if (canceled) return
         setPage(answer)
@@ -126,9 +152,16 @@ export default function Orders() {
     return () => {
       canceled = true
     }
-  }, [show, offset, reloads])
+  }, [show, attentionOnly, offset, reloads])
 
   const reload = () => setReloads((n) => n + 1)
+
+  // An order the server answered with takes its row's place.
+  const replaceRow = (saved) =>
+    setPage((current) => ({
+      ...current,
+      rows: current.rows.map((o) => (o.id === saved.id ? saved : o)),
+    }))
 
   async function changeStatus(order, status) {
     const refused = refusal(order, status)
@@ -167,10 +200,7 @@ export default function Orders() {
       // the answer -- new status and version -- and the page is not read
       // again. It stays on screen under a status filter it no longer
       // matches, showing what was just done, until the next load.
-      setPage((current) => ({
-        ...current,
-        rows: current.rows.map((o) => (o.id === saved.id ? saved : o)),
-      }))
+      replaceRow(saved)
     } catch (err) {
       setActionError(err.message)
       // Refused, often because someone else moved the order on: read the
@@ -183,6 +213,7 @@ export default function Orders() {
   if (!page) return <p className="muted">Loading...</p>
 
   const shown = page.rows
+  const payingFor = shown.find((o) => o.id === paymentOf)
 
   return (
     <section>
@@ -210,6 +241,17 @@ export default function Orders() {
                 </option>
               ))}
             </select>
+          </label>
+          <label data-help="order_attention_filter">
+            <input
+              type="checkbox"
+              checked={attentionOnly}
+              onChange={(e) => {
+                setAttentionOnly(e.target.checked)
+                setOffset(0)
+              }}
+            />{' '}
+            Needs attention
           </label>
           <Pager
             offset={offset}
@@ -282,18 +324,27 @@ export default function Orders() {
                     >
                       {/* Every status stays live: one the server would refuse
                         is answered with its reason when chosen (`refusal`). */}
-                      {STATUSES.map((s) => (
+                      {statusesFor(order).map((s) => (
                         <option key={s} value={s}>
                           {s}
                         </option>
                       ))}
                     </select>
+                    {order.paid_with && (
+                      <div className="muted">paid with {order.paid_with}</div>
+                    )}
+                    {order.attention && <span className="badge">Needs attention</span>}
                   </td>
                   <td>
                     <div className="row-actions">
                       {['pending', 'paid'].includes(order.status) && (
                         <button className="link" onClick={() => setEditing(order)}>
                           Edit
+                        </button>
+                      )}
+                      {(order.payments?.length > 0 || order.attention) && (
+                        <button className="link" onClick={() => setPaymentOf(order.id)}>
+                          Payment
                         </button>
                       )}
                       <button className="link" onClick={() => setHistoryOf(order)}>
@@ -318,6 +369,20 @@ export default function Orders() {
               reload()
             }}
           />
+        </ModalDialog>
+      )}
+      {paymentOf !== null && (
+        <ModalDialog label="Order payment" onClose={() => setPaymentOf(null)}>
+          {payingFor ? (
+            <OrderPayments
+              order={payingFor}
+              onClose={() => setPaymentOf(null)}
+              onSaved={replaceRow}
+              onReload={reload}
+            />
+          ) : (
+            <p className="muted">That order is not on this page.</p>
+          )}
         </ModalDialog>
       )}
       {historyOf && (

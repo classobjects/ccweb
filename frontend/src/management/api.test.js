@@ -339,6 +339,43 @@ describe('setOrderStatus', () => {
   })
 })
 
+describe('order payments', () => {
+  it('refunds with the amount and the version the page read', async () => {
+    saveTokens({ access_token: 'a', refresh_token: 'r' })
+    const fetchMock = captureFetch()
+
+    await api.refundOrder(21, '50.00', 4)
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/orders/21/refund')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual({ amount: '50.00', version: 4 })
+  })
+
+  it('marks attention handled at a version', async () => {
+    saveTokens({ access_token: 'a', refresh_token: 'r' })
+    const fetchMock = captureFetch()
+
+    await api.clearOrderAttention(21, 4)
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/orders/21/attention')
+    expect(init.method).toBe('PATCH')
+    expect(JSON.parse(init.body)).toEqual({ version: 4 })
+  })
+
+  it('asks only for orders needing attention when ticked', async () => {
+    saveTokens({ access_token: 'a', refresh_token: 'r' })
+    const fetchMock = captureFetch()
+
+    await api.listOrders({ attention: true, limit: 100, offset: 0 })
+    await api.listOrders({ attention: false, limit: 100, offset: 0 })
+
+    expect(fetchMock.mock.calls[0][0]).toContain('attention=true')
+    expect(fetchMock.mock.calls[1][0]).not.toContain('attention')
+  })
+})
+
 describe('listReferenceTables', () => {
   // The server answers a request with no token with the shop's vocabularies
   // alone (item_kind), so a picker listed anonymously offers a manager

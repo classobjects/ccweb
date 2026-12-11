@@ -9,6 +9,8 @@ vi.mock('../api', () => ({
   api: {
     listOrders: vi.fn(),
     setOrderStatus: vi.fn(),
+    refundOrder: vi.fn(),
+    clearOrderAttention: vi.fn(),
     listOrderChanges: vi.fn(),
     listCustomers: vi.fn(),
     listUsers: vi.fn(),
@@ -423,6 +425,106 @@ describe('owner Orders', () => {
       within(rowFor(12)).getByText('entered by admin@example.com'),
     ).toBeInTheDocument()
     expect(within(rowFor(11)).queryByText(/entered by/)).toBeNull()
+  })
+
+  describe('paid through PayPal', () => {
+    const PAYPAL = {
+      ...ORDERS[0],
+      id: 20,
+      status: 'packed',
+      paid_by_paypal: true,
+      paid_with: 'Visa ending 4242',
+      attention: 'Dispute opened on PayPal',
+      payments: [
+        {
+          method: 'card',
+          display_hint: 'Visa ending 4242',
+          amount: '378.00',
+          status: 'captured',
+          captured_at: '2026-09-14T15:05:00Z',
+          refunds: [],
+          disputes: [],
+          refundable: '378.00',
+        },
+      ],
+    }
+
+    async function renderPayPal() {
+      api.listOrders.mockResolvedValue(pageOf([PAYPAL, ...ORDERS.slice(1)]))
+      const user = userEvent.setup()
+      renderWithProviders(<Orders />, { auth: adminAuth(), route: '/orders' })
+      await screen.findByText('#20')
+      return user
+    }
+
+    it('omits Paid and Refunded from the status dropdown', async () => {
+      await renderPayPal()
+      const select = within(rowFor(20)).getByRole('combobox')
+      const options = Array.from(select.querySelectorAll('option')).map((o) => o.value)
+      expect(options).toEqual(['pending', 'packed', 'shipped', 'delivered', 'canceled'])
+    })
+
+    it('still shows the status a PayPal order is in when it is Paid or Refunded', async () => {
+      api.listOrders.mockResolvedValue(
+        pageOf([{ ...PAYPAL, status: 'refunded' }, ...ORDERS.slice(1)]),
+      )
+      renderWithProviders(<Orders />, { auth: adminAuth(), route: '/orders' })
+      await screen.findByText('#20')
+      const select = within(rowFor(20)).getByRole('combobox')
+      expect(select).toHaveValue('refunded')
+      const options = Array.from(select.querySelectorAll('option')).map((o) => o.value)
+      expect(options).not.toContain('paid')
+    })
+
+    it('says in words that the order needs attention', async () => {
+      await renderPayPal()
+      expect(within(rowFor(20)).getByText('Needs attention')).toBeInTheDocument()
+      expect(within(rowFor(11)).queryByText('Needs attention')).toBeNull()
+    })
+
+    it('shows what it was paid with, and opens the payment', async () => {
+      const user = await renderPayPal()
+      expect(within(rowFor(20)).getByText(/paid with Visa ending 4242/i)).toBeVisible()
+      await user.click(within(rowFor(20)).getByRole('button', { name: 'Payment' }))
+      expect(
+        await screen.findByRole('button', { name: 'Mark handled' }),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Refund' })).toBeInTheDocument()
+    })
+
+    it('puts the refunded order back in its row', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      api.refundOrder.mockResolvedValue({
+        ...PAYPAL,
+        status: 'refunded',
+        version: 2,
+        attention: null,
+        refund_note: null,
+      })
+      const user = await renderPayPal()
+      await user.click(within(rowFor(20)).getByRole('button', { name: 'Payment' }))
+      await user.click(await screen.findByRole('button', { name: 'Refund' }))
+      expect(api.refundOrder).toHaveBeenCalledWith(20, '378.00', 1)
+      await waitFor(() =>
+        expect(within(rowFor(20)).getByRole('combobox')).toHaveValue('refunded'),
+      )
+      expect(within(rowFor(20)).queryByText('Needs attention')).toBeNull()
+    })
+
+    it('has no Payment button on an order with no payment', async () => {
+      await renderPayPal()
+      expect(within(rowFor(11)).queryByRole('button', { name: 'Payment' })).toBeNull()
+    })
+  })
+
+  it('narrows the list to orders needing attention on the server', async () => {
+    const user = await renderPage()
+    await user.click(screen.getByRole('checkbox', { name: 'Needs attention' }))
+    await waitFor(() =>
+      expect(api.listOrders).toHaveBeenLastCalledWith(
+        expect.objectContaining({ attention: true }),
+      ),
+    )
   })
 
   it('opens an order history', async () => {

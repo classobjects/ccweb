@@ -27,6 +27,14 @@ export function describeChange(row) {
       return `status ${from} -> ${to}`
     case 'total':
       return `total $${from} -> $${to}`
+    case 'payment':
+      return `payment: ${to}`
+    case 'refund':
+      return `refunded $${to}`
+    case 'dispute':
+      return from ? `dispute ${from} -> ${to}` : `dispute ${to}`
+    case 'attention':
+      return to ? `needs attention: ${to}` : `attention handled (was: ${from})`
     default:
       return row.change
   }
