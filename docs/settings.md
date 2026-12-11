@@ -95,6 +95,19 @@ installation. Everything else may be left out.
 | Setting | Required | Default | Values |
 |---|---|---|---|
 | `SHOP_OPEN` | no | `true` | `true` or `false`; `false` until opening day. When `false`, a visitor who is not signed in sees only a coming-soon page and sign-in, and the API refuses them the catalog (403 *The shop is not open yet*) and registration. Signed-in accounts and the console are unaffected. The pages ask `/api/shop`, so no rebuild is needed<br><br>**Seen:** API restart |
+| `SHOP_SHIPPING_FLAT` | no | `0` | the shipping charged once per order, in dollars<br><br>**Seen:** API restart; orders placed afterwards |
+| `SHOP_SHIPPING_INSURED` | no | `0` | the shipping charged instead when the items cost more than `SHOP_INSURED_ABOVE`<br><br>**Seen:** API restart; orders placed afterwards |
+| `SHOP_INSURED_ABOVE` | no | empty: always the flat charge | the item total above which the insured shipping applies<br><br>**Seen:** API restart; orders placed afterwards |
+| `SHOP_TAX_STATE` | no | empty: no tax | a two-letter state code, such as `CT`. Sales tax is charged only on orders shipped to this state; orders shipped elsewhere pay none<br><br>**Seen:** API restart; orders placed afterwards |
+| `SHOP_TAX_RATE` | no | `0` | a fraction from 0 to 1, not a percentage: `0.0635` is 6.35%<br><br>**Seen:** API restart; orders placed afterwards |
+| `SHOP_TAX_SHIPPING` | no | `true` | `true` or `false`: whether shipping is taxed too, in proportion to the taxable items<br><br>**Seen:** API restart; orders placed afterwards |
+| `SHOP_TAX_EXEMPT_KINDS` | no | empty: none | item kind codes not taxed, comma-separated, such as `bullion`. A code the database does not hold stops the API at start-up<br><br>**Seen:** API restart; orders placed afterwards |
+| `SHOP_OWNER_EMAIL` | no | empty: none sent | where the shop's own notices go (a new offer or order)<br><br>**Seen:** API restart |
+| `SMTP_HOST` | no | empty: mail is queued, never sent | the mail server's name. Set, the API sends queued mail every 30 seconds over STARTTLS, and `MAIL_FROM` is required<br><br>**Seen:** API restart |
+| `SMTP_PORT` | no | `587` | the mail server's STARTTLS port<br><br>**Seen:** API restart |
+| `SMTP_USERNAME` | no | empty: no login | the login the mail server wants, if any<br><br>**Seen:** API restart |
+| `SMTP_PASSWORD` | no | empty | that login's password. A secret: set it in `.env` only, never in a committed file or a service template<br><br>**Seen:** API restart |
+| `MAIL_FROM` | with `SMTP_HOST` | none | the address mail is sent from. With `SMTP_HOST` set and this unset, the API refuses to start<br><br>**Seen:** API restart |
 | `SALES_TAX_RATE` | no | `0`: no tax | a fraction from 0 to 1, not a percentage: `0.0635` is 6.35%. A value outside 0-1 is refused, so `6.35` cannot multiply every cost by 7.35. Copied onto each item when it is created (*Sales tax on acquisitions* in [system-administration.md](system-administration.md))<br><br>**Seen:** API restart; items created afterwards |
 | `SALES_TAX_INCLUDES_SHIPPING` | no | `true` | `true` or `false`: whether shipping is part of the taxed amount. Copied onto each item like the rate<br><br>**Seen:** API restart; items created afterwards |
 | `DEFAULT_ITEM_KIND` | no | `coin` | the kind a new item on a purchase starts as; any item can still be given another. The console also opens on its inventory: Currency for `currency`, Coins for any other kind. An active `item_kind` code -- as shipped: `coin`, `currency`, `bullion`, `set`, `medal`, `token`, `other`, `unknown`. Any other, or a retired one, is refused, and the message names the kinds there are (not checked when the database is down at start-up)<br><br>**Seen:** API restart |

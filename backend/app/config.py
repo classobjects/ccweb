@@ -145,6 +145,15 @@ class Settings(RuntimeFields):
     # Where the shop's own notices go (a new offer or order). Unset: none sent.
     shop_owner_email: str | None = None
 
+    # --- outgoing mail ---------------------------------------------------------
+    # Unset SMTP_HOST: mail is queued (`app.mail`) but never sent. Set, the API
+    # sends it over STARTTLS, as MAIL_FROM, logging in when SMTP_USERNAME is set.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = Field(default=None, repr=False)
+    mail_from: str | None = None
+
     # Seeded administrator, created by `python -m app.seed`. No default
     # password: `seed` refuses to create the account without a strong one.
     first_admin_email: str = "admin@example.com"
@@ -259,6 +268,13 @@ class Settings(RuntimeFields):
     def _from_the_repository(cls, value: Path) -> Path:
         """A relative folder is the repository's, as the scripts' folders are."""
         return value if value.is_absolute() else REPO_ROOT / value
+
+    @model_validator(mode="after")
+    def _mail_needs_a_sender(self) -> Self:
+        """With a mail server named, the address mail is sent from is required."""
+        if self.smtp_host and not self.mail_from:
+            raise ValueError("MAIL_FROM is not set; SMTP_HOST needs it")
+        return self
 
     @model_validator(mode="after")
     def _refuse_the_published_database_password(self) -> Self:

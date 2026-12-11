@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -17,6 +19,7 @@ from sqlalchemy.exc import DataError
 from . import (
     auctions,
     default_kind_check,
+    mail,
     media_check,
     sales_writes,
     shop_settings_check,
@@ -65,7 +68,16 @@ async def _lifespan(started: FastAPI) -> AsyncIterator[None]:
     media_check.check_at_startup(provide)
     default_kind_check.check_at_startup(provide)
     shop_settings_check.check_at_startup(provide)
-    yield
+    sender = (
+        asyncio.create_task(mail.run_sender(provide)) if settings.smtp_host else None
+    )
+    try:
+        yield
+    finally:
+        if sender is not None:
+            sender.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sender
 
 
 app = FastAPI(
