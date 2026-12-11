@@ -1,0 +1,351 @@
+# Store payments, messages and offers
+
+*2026-12-10*
+
+The web store takes payment, charges shipping and sales tax, lets a
+registered buyer message the owner, and lets them make an offer on a
+listing, eBay style. Built as four releases, in order, each usable on its
+own.
+
+## Intent
+
+- Buyers pay in the store by **PayPal, Venmo or credit card**, instead of
+  paying outside the system after checkout.
+- A store listing can be priced high on purpose, to invite offers. A buyer
+  makes an offer; the owner accepts, declines or counters; the buyer may
+  answer the counter the same way. An offer at or above the listing's
+  minimum offer (`listing.minimum_offer`, already live) is accepted at once,
+  without the owner.
+- A buyer can message the owner, before buying (a question about a
+  listing, as eBay allows) or about an order or offer: to ask for combined
+  shipping, say.
+- As on eBay, **nothing is charged when an offer is made**. The buyer must
+  already have a payment method saved and ready; it is charged when an offer
+  is accepted, by either side.
+- The owner hears of every offer by email, at the owner's address
+  (`SHOP_OWNER_EMAIL`, `wnmills3@classobjects.com` on classobjects). The
+  buyer hears of every answer.
+
+## Goals
+
+1. A buyer account holds everything a purchase needs: name, verified email,
+   phone, and a US shipping address.
+2. Every store order carries its items subtotal, shipping, sales tax and
+   total, each its own figure.
+3. Checkout is paid in the store, and the order is `paid` when the payment
+   is captured.
+4. A buyer and the owner exchange messages in the store and the console,
+   each new message mailed to the other side.
+5. Offers and counters run with a 48-hour clock per step, automatic
+   acceptance at the minimum, and email at every step.
+6. The owner refunds from the console, and sees payments, refunds and
+   disputes made on PayPal's side on the order.
+
+## Non-goals
+
+- Shipping outside the United States. Tax and flat-rate shipping are
+  defined for US addresses only; a non-US address is refused, with a
+  message to contact the owner.
+- Live postage rates, labels or tracking from a carrier.
+- Tax for states other than the owner's. Collection elsewhere starts only
+  past thresholds the store is far below; that changes in settings, not
+  here, if it ever applies.
+- Offers on auction listings, on lots, or on any platform but the store.
+- Password reset by email (the mail it needs is built here; the feature can
+  follow).
+- Partial captures, layaway, or holding funds (authorization) for an offer.
+- Replying to a message by email, attachments in messages, and public
+  questions and answers shown on a listing.
+
+## Anti-goals
+
+- **No card number, CVV or bank detail ever reaches ccwebdb.** Payment
+  details are typed into PayPal's own fields; the server stores only
+  PayPal's token for a saved method and a display hint ("Visa ending 4242",
+  a PayPal email, a Venmo username).
+- **No charge the buyer has not agreed to.** A saved method is charged only
+  for an accepted offer, at the agreed price plus the shipping and tax shown
+  to the buyer before they made or accepted it.
+- **No silent money state.** Every payment, failed charge, refund and
+  dispute is recorded on its order and visible in the console; nothing moves
+  money that the order history does not show.
+- An offer flow that buyers can use to spam the owner. Offers need a
+  verified account with a saved payment method, and are capped (below).
+
+## Constraints
+
+- **Payment provider: PayPal**, one integration for all three methods. Its
+  JavaScript SDK draws the PayPal, Venmo and card buttons and fields; its
+  REST API creates and captures orders, saves methods (the *vault*) and
+  refunds. Saving Venmo without a purchase is in PayPal's v6 SDK; whether
+  the owner's business account gets it is PayPal's decision at approval.
+  **Venmo is therefore optional everywhere**: when PayPal does not offer it
+  to the account, the button is simply absent.
+- The owner needs a **PayPal Business account with saved payment methods
+  (vault) approved**. Development and tests use PayPal's sandbox.
+- **Mail** goes out through the Stalwart server on classobjects, by SMTP
+  submission. No mail code exists in the backend today.
+- Every new setting follows the project's rule: a field in
+  `backend/app/config.py` (or `runtime_settings.py` for script-facing
+  values) with a safe default, and a line in `.env.example`. Secrets (PayPal
+  client secret, SMTP password) live only in `.env`.
+- `docs/system-administration.md` states that nothing in ccwebdb moves
+  money. That sentence changes with release 2.
+
+## Approaches considered
+
+**How the server talks to PayPal.**
+
+- **A. PayPal's REST API directly, through `httpx`** (already a backend
+  dependency), wrapped in one module, `app/paypal.py`. No new package;
+  every call is visible and testable with `httpx.MockTransport`; only the
+  dozen calls this needs. **Chosen by the owner.**
+- B. PayPal's Python server SDK. Less code, but a new dependency that lags
+  PayPal's newest features, which is where saving Venmo lives.
+- C. Braintree. Vaulting and Venmo built in, but a second merchant account
+  and a heavier signup.
+
+**Charging an offer.** Authorizing (holding) the buyer's money when the
+offer is made was considered and dropped: PayPal guarantees a hold for only
+three days, and eBay itself charges only on acceptance. The saved method is
+charged then instead.
+
+**Shipping.** Flat rate per order, with an insured rate above a threshold,
+chosen by the owner over a price per listing and live carrier rates.
+
+## Release 1: buyer accounts and order totals
+
+### Accounts
+
+- Registration stays name, email and password. Before a buyer can check
+  out, save a payment method or make an offer, the account must have:
+  - a **verified email**: a link mailed at registration (and on request)
+    marks it verified;
+  - a **phone**;
+  - a **US shipping address** (`address`, kind `shipping`; the `customer`
+    row is created when the account first needs one, as today).
+- A store **Account** page edits name, phone and the shipping address, and
+  resends the verification link.
+
+### Mail
+
+- `app/mail.py` sends through SMTP submission (`SMTP_HOST`, `SMTP_PORT`,
+  `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `SHOP_OWNER_EMAIL`).
+- Mail is written to an **outbox table** in the same transaction as the
+  change it reports, and sent after commit by a sender in the API process
+  that retries with backoff. A mail server that is down delays a notice; it
+  never fails or rolls back a sale. Sent and failed rows stay for the
+  console to show.
+- Unset `SMTP_HOST` (development, tests) leaves mail in the outbox unsent.
+
+### Shipping and tax
+
+Settings, all with defaults that charge nothing:
+
+| Setting | Meaning |
+|---|---|
+| `SHOP_SHIPPING_FLAT` | the charge per order |
+| `SHOP_SHIPPING_INSURED` | the charge instead, when the items subtotal is above the threshold |
+| `SHOP_INSURED_ABOVE` | that threshold; unset means never |
+| `SHOP_TAX_STATE` | two-letter state whose shipping addresses are taxed; unset means no tax |
+| `SHOP_TAX_RATE` | a fraction (`0.0635`), bounded like `SALES_TAX_RATE` |
+| `SHOP_TAX_SHIPPING` | whether shipping is taxed |
+| `SHOP_TAX_EXEMPT_KINDS` | `item_kind` codes not taxed (bullion, say) |
+
+The owner's accountant supplies the state, rate and exemptions. One
+function, `app/order_totals.py`, computes subtotal, shipping, tax and
+total from lines and an address; the cart, checkout, offers and the console
+all call it, so a buyer is never shown one total and charged another. Tax
+is rounded half-up to the cent on the taxable sum, not per line.
+
+### Orders
+
+- `sales_order` gains `subtotal_amount`, `shipping_amount` and
+  `tax_amount` (numeric(12,2)), with `total_amount` their sum
+  (a check). Existing orders migrate with subtotal = total and zeros;
+  orders recorded from other platforms keep zeros, as their fees and
+  shipping are recorded separately today.
+- Checkout requires the account to be complete, sets the order's shipping
+  address, and shows the four figures before the buyer confirms. Orders are
+  still paid outside the system in this release.
+- Revising an order in the console recomputes shipping and tax.
+- **Orders entered from the console** (`placed_by` a manager, for a buyer
+  on the phone or in person) skip the account checks and, in release 2,
+  payment: they stay paid outside the system, as today.
+- Existing customer accounts are marked email-verified by the migration;
+  only accounts registered after release 1 verify.
+
+### Tax details (owner's call; confirm with the accountant)
+
+- With `SHOP_TAX_SHIPPING` on, shipping is taxed in proportion to the
+  taxable share of the items subtotal, so an all-exempt order pays no tax
+  on shipping.
+- A lot is exempt only when every member's kind is exempt; otherwise it
+  is taxed whole.
+
+### What the reports count
+
+- Sales tax is money held for the state, never revenue: reports and the
+  item's net use the subtotal plus shipping charged, less fees and less
+  refunds. Shipping charged sits beside the shipping cost already
+  recorded, so it nets out.
+- Figures for orders recorded before release 1 are unchanged, since their
+  subtotal equals their total.
+
+## Release 2: payments
+
+### Checkout
+
+- The buyer is present, so checkout uses PayPal's ordinary order flow: the
+  server creates a PayPal order for the total, the buyer approves it in
+  PayPal's buttons or card fields, and the server **captures** it. A
+  successful capture makes the store order `paid` and records the payment
+  (PayPal order and capture ids, method, amount, time).
+- The store order is placed (stock taken, `pending`) when the buyer starts
+  paying. One the buyer abandons is canceled, and its stock returned, after
+  `SHOP_PAYMENT_TIMEOUT` (default 30 minutes).
+- At checkout the buyer may tick **Save this payment method** (PayPal's
+  save-during-purchase), which is what makes offers possible without a
+  separate step.
+
+### Saved payment methods
+
+- The **Account** page lists saved methods by their display hint, adds one
+  without a purchase (PayPal's save-without-purchase flow: setup token,
+  buyer approval, payment token), and removes one (deleted at PayPal too).
+- Stored per method: the PayPal payment-token id, PayPal's customer id for
+  the buyer, the kind (`paypal`, `venmo`, `card`), the display hint, and
+  which one is the default. Nothing else.
+
+### Order status and payments
+
+- An order holding a PayPal capture becomes `paid` and `refunded` only
+  from PayPal: by capture, by the console's Refund, or by webhook. Its
+  status dropdown no longer offers them.
+- Every other order (other platforms, console-entered, paid outside)
+  keeps setting them by hand, as today.
+
+### Refunds, disputes, notifications
+
+- The console's order view gains **Refund**: full or a stated amount, sent
+  to PayPal against the capture. A full refund sets the order `refunded`; a
+  partial one is recorded on the order and leaves its status.
+- PayPal **webhooks** (`POST /api/paypal/webhook`) are verified with
+  PayPal's signature check before anything is read, and handled once each
+  (event id kept). They record captures completed or denied, refunds made
+  on PayPal's site, and disputes opened or resolved; a dispute flags the
+  order and mails the owner.
+- A full refund of an order not yet shipped returns its stock, by the
+  path order cancellation already uses. A refund made on PayPal's own site
+  cannot be refused, so it records the money, flags the order, and mails
+  the owner to decide about the stock.
+
+### Settings
+
+`PAYPAL_ENV` (`sandbox` or `live`), `PAYPAL_CLIENT_ID`,
+`PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`.
+
+## Release 3: messages
+
+- **One conversation per buyer**, between that buyer and the owner. Each
+  message may name what it is about: a listing, an order or an offer.
+  Any verified buyer may write, before buying included (*Ask a question*
+  on a listing's page, as on eBay).
+- Plain text, up to 4,000 characters. No attachments.
+- **Store:** a Messages page in the account; *Ask a question* on a
+  listing; *Message the seller* on each order (and, in release 4, offer).
+- **Console:** a Messages page, conversations with unread messages first;
+  the customer's record links to theirs. Messages the owner has read and
+  the buyer has read are tracked separately.
+- **Mail:** a new message mails the other side, with a link to the
+  conversation. The mail is a notice, not the message: replies are made
+  in the store or console (answering by email would need inbound mail
+  processing, a non-goal).
+- **Limits:** a buyer may send at most `SHOP_MESSAGES_PER_DAY` messages
+  (default 20); the owner is not limited. The owner can block a buyer
+  from messaging, which also stops their offers.
+
+## Release 4: offers
+
+### Who and where
+
+- A buyer with a complete, verified account and a saved payment method may
+  make an offer on an **active, fixed-price store listing** that
+  **accepts offers** (a new `listing.accepts_offers`, set in the offer
+  dialog and the Listings edit window; default off).
+- The offer is for the item's price. Shipping and tax are computed with
+  `order_totals` from the buyer's address and shown, with the total that
+  would be charged, before the buyer sends it.
+- **Each step stores its figures and the address they were computed
+  for.** Acceptance charges exactly the accepted step's figures and ships
+  to that address, however long the answer took and whatever settings or
+  address changed meanwhile.
+
+### The negotiation
+
+An **offer** is one buyer's negotiation on one listing; its **steps** are
+the amounts each side has put forward, oldest first.
+
+| Step's state | Who must answer | Answers |
+|---|---|---|
+| from the buyer | the owner | accept, decline, counter |
+| from the owner (counter) | the buyer | accept, decline, counter |
+
+- Each step expires **48 hours** after it is made. An expired step ends the
+  offer as expired. A buyer may withdraw their own unanswered step.
+- **A buyer's step at or above `minimum_offer` is accepted at once**, by
+  the system, as if the owner had. Below it, or on a listing with no
+  minimum, it waits for the owner.
+- A counter must move toward the other side: the owner's below their last
+  counter and above the buyer's last step; the buyer's the reverse.
+- Caps: one open offer per buyer per listing; at most three offers per
+  buyer per listing in total; at most five steps from each side per offer.
+
+### Acceptance
+
+- Accepting, by either side or by the minimum, takes the listing's stock
+  with `order_writes.place_order` at the agreed price, then **charges the
+  buyer's default saved method** for the total, in the same request.
+- Charged: the order is `paid`, and every other open offer on the
+  listing is declined, each buyer told. The listing is left exactly as a
+  checkout sale leaves it (stock taken), so cancellation and refund
+  return stock the same way for both.
+- Refused (expired card, insufficient funds): the order stays `pending`
+  with the stock held, and the buyer is mailed to fix or change the
+  method. They get **48 hours** to do so and pay from their Orders page;
+  after that the order is canceled, the stock returned, and the listing
+  takes offers again. The owner is told either way.
+- A listing that sells by checkout meanwhile declines its open offers.
+- **Each accepted offer is its own order and pays its own shipping**, as
+  separate eBay purchases do. A buyer who wants shipping combined asks the
+  owner, who refunds the difference (release 2's Refund) when the items ship
+  together. Orders are never merged automatically.
+
+### Where each side acts
+
+- **Store:** Make an Offer on the listing's page (beside release 3's *Ask
+  a question*); an **Offers** page in
+  the account showing each negotiation and its clock, with accept,
+  decline, counter and withdraw.
+- **Console:** an **Offers** page, open ones first with time left, with
+  accept, decline and counter; the item's Offers panel shows them too.
+- **Mail:** every step mails the side that must answer, with a link to act
+  on it; every ending mails both.
+
+### Expiry
+
+A sweep in the API process, every minute, ends steps whose 48 hours have
+passed and cancels unpaid accepted orders past their 48 hours. Every read
+also treats a step past its time as expired, so a late sweep never lets one
+be accepted.
+
+## Left to the builder
+
+- Table and column names, and whether offer and step are two tables or one.
+- The outbox sender's retry schedule, and the sweep's mechanism (lifespan
+  task or similar), within the behavior above.
+- Mail wording and layout, plain text first.
+- The order and placement of store and console screens, within
+  `docs/ui-guide.md`'s conventions and the no-horizontal-scroll rule.
+- Test structure, with PayPal faked at the `httpx` transport and one
+  opt-in test against the sandbox.
