@@ -317,23 +317,29 @@ export default function Orders() {
                     )}
                   </td>
                   <td data-label="Status" data-help="order_status">
-                    <select
-                      aria-label={`Status of order ${order.id}`}
-                      value={order.status}
-                      onChange={(e) => changeStatus(order, e.target.value)}
-                    >
-                      {/* Every status stays live: one the server would refuse
-                        is answered with its reason when chosen (`refusal`). */}
-                      {statusesFor(order).map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                    {order.paid_with && (
-                      <div className="muted">paid with {order.paid_with}</div>
-                    )}
-                    {order.attention && <span className="badge">Needs attention</span>}
+                    <div className="status-cell">
+                      <select
+                        aria-label={`Status of order ${order.id}`}
+                        value={order.status}
+                        onChange={(e) => changeStatus(order, e.target.value)}
+                      >
+                        {/* Every status stays live: one the server would refuse
+                          is answered with its reason when chosen (`refusal`). */}
+                        {statusesFor(order).map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                      {order.paid_with && (
+                        <div className="muted paid-with">
+                          paid with {order.paid_with}
+                        </div>
+                      )}
+                      {order.attention && (
+                        <span className="badge">Needs attention</span>
+                      )}
+                    </div>
                   </td>
                   <td>
                     <div className="row-actions">

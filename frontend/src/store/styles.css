@@ -218,8 +218,13 @@
   margin-bottom: 8px;
 }
 
+/* The hint takes the row's room: the table cap a `cell-scroll` carries
+   elsewhere would leave a phone about 6rem, too little for "Visa ending
+   4242". */
 .methods .cell-scroll {
   flex: 1 1 12rem;
+  min-width: 0;
+  max-width: none;
 }
 
 .notice {

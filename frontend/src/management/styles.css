@@ -523,6 +523,25 @@ fieldset.identify {
 .year-input label.checkbox {
   white-space: nowrap;
 }
+/* An order's Payment dialog: a PayPal email or a dispute reason is one long
+   token, so it breaks inside the dialog rather than running past its edge. */
+.payment-detail :is(dd, li) {
+  overflow-wrap: anywhere;
+}
+/* A Sales row's status: the select, then what paid for it and any flag,
+   stacked, so a long PayPal email wraps under the select instead of
+   squeezing it to its arrow. */
+.status-cell {
+  align-items: flex-start;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.status-cell .paid-with {
+  overflow-wrap: anywhere;
+}
 .edit-form .field {
   align-items: center;
   display: grid;

@@ -115,7 +115,7 @@ export default function OrderPayments({ order, onClose, onSaved, onReload }) {
 
       {(order.payments ?? []).length === 0 && <p className="muted">No payment.</p>}
       {(order.payments ?? []).map((p, i) => (
-        <section key={i}>
+        <section key={i} className="payment-detail">
           <dl className="order-figures">
             <dt>Paid with</dt>
             <dd>{paidWith(p)}</dd>
