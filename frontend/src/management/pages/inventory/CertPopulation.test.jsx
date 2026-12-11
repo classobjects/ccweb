@@ -10,6 +10,7 @@ vi.mock('../../api', () => ({ api: { setCertPopulation: vi.fn() } }))
 import { api } from '../../api'
 import { todayLocal } from '../../../shared/format'
 import CertPopulation from './CertPopulation'
+import { populationsToSave } from './populationCounts'
 
 const CERTS = [
   {
@@ -72,5 +73,78 @@ describe('CertPopulation', () => {
 
     expect(screen.getByText('Counts are whole numbers, 0 or more.')).toBeInTheDocument()
     expect(api.setCertPopulation).not.toHaveBeenCalled()
+  })
+
+  it("shows a row for a certificate typed but not yet saved, kept for the item's Save", async () => {
+    const user = userEvent.setup()
+    const pendingRef = { current: {} }
+    render(
+      <CertPopulation
+        itemId={12}
+        certifications={[]}
+        certNumbers={['8123456-003']}
+        pendingRef={pendingRef}
+      />,
+    )
+    expect(screen.getByText('Saved with the item')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save population' })).toBeNull()
+
+    await user.type(screen.getByLabelText('At grade for 8123456-003'), '12')
+
+    expect(pendingRef.current).toEqual({
+      '8123456-003': { pop_at_grade: '12', pop_higher: '', pop_as_of: todayLocal() },
+    })
+    expect(api.setCertPopulation).not.toHaveBeenCalled()
+  })
+
+  it("keeps a saved certificate's own Save beside a new one", () => {
+    render(
+      <CertPopulation
+        itemId={12}
+        certifications={CERTS.slice(0, 1)}
+        certNumbers={['8123456-001', '8123456-003']}
+        pendingRef={{ current: {} }}
+      />,
+    )
+    expect(screen.getAllByRole('button', { name: 'Save population' })).toHaveLength(1)
+    expect(screen.getByLabelText('At grade for 8123456-001')).toHaveValue('7')
+    expect(screen.getByLabelText('At grade for 8123456-003')).toHaveValue('')
+  })
+
+  it('asks for the certificate number when a grading service is set without one', () => {
+    render(
+      <CertPopulation
+        itemId={12}
+        certifications={[]}
+        certNumbers={[]}
+        gradingService="pmg"
+        pendingRef={{ current: {} }}
+      />,
+    )
+    expect(
+      screen.getByText('Enter the certificate number to record its population.'),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('populationsToSave', () => {
+  it('sends the counts typed for certificates the item now has, and keeps the rest', () => {
+    const pending = {
+      '8123456-003': { pop_at_grade: '12', pop_higher: '', pop_as_of: '2026-12-10' },
+      '8123456-004': { pop_at_grade: '', pop_higher: '', pop_as_of: '' },
+      '9999999-001': { pop_at_grade: '1', pop_higher: '2', pop_as_of: '2026-12-10' },
+    }
+    expect(populationsToSave(pending, ['8123456-003', '8123456-004'])).toEqual([
+      ['8123456-003', { pop_at_grade: 12, pop_higher: null, pop_as_of: '2026-12-10' }],
+    ])
+  })
+
+  it('refuses a count that is not a whole number', () => {
+    expect(() =>
+      populationsToSave(
+        { '8123456-003': { pop_at_grade: 'x', pop_higher: '', pop_as_of: '' } },
+        ['8123456-003'],
+      ),
+    ).toThrow('8123456-003: counts are whole numbers, 0 or more.')
   })
 })

@@ -41,6 +41,8 @@ vi.mock('../../api', () => ({
     addToLabelBatch: vi.fn(),
     // The storage location picker's list.
     listStorageLocations: vi.fn(),
+    // CertPopulation's, and Save's for a certificate typed new.
+    setCertPopulation: vi.fn(),
   },
 }))
 
@@ -649,6 +651,36 @@ describe('Grading: designation, service and certificate', () => {
           base: expect.objectContaining({ cert_numbers: ['111'] }),
         }),
       ),
+    )
+  })
+
+  it('shows a new certificate at once, and records its population with Save', async () => {
+    const user = userEvent.setup()
+    api.setCertPopulation.mockResolvedValue({})
+    await open({ item_kind: 'currency', cert_numbers: [] })
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'grading_service' }),
+      'PMG',
+    )
+    expect(
+      screen.getByText('Enter the certificate number to record its population.'),
+    ).toBeInTheDocument()
+    const certs = screen.getByRole('textbox', { name: /certificate no/i })
+    await user.type(certs, '1234567-005')
+    await user.type(screen.getByLabelText('At grade for 1234567-005'), '7')
+    await user.type(screen.getByLabelText('Higher for 1234567-005'), '120')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+
+    await waitFor(() =>
+      expect(api.setCertPopulation).toHaveBeenCalledWith(
+        12,
+        '1234567-005',
+        expect.objectContaining({ pop_at_grade: 7, pop_higher: 120 }),
+      ),
+    )
+    expect(api.updateInventoryItem.mock.invocationCallOrder[0]).toBeLessThan(
+      api.setCertPopulation.mock.invocationCallOrder[0],
     )
   })
 

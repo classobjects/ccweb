@@ -24,6 +24,7 @@ import ErrorsPanel from './ErrorsPanel'
 import LocationSelect from '../../LocationSelect'
 import AttributesField from './AttributesField'
 import CertPopulation from './CertPopulation'
+import { populationsToSave } from './populationCounts'
 import SerialZipCodes from './SerialZipCodes'
 import ConflictList from './ConflictList'
 import {
@@ -445,6 +446,9 @@ export default function ItemEditForm({
   // When the form last took in changes made elsewhere, to say so.
   const [refreshedAt, setRefreshedAt] = useState(null)
   const draftRef = useRef(draft)
+  // Population typed for a certificate not yet saved, by number: recorded
+  // once Save has made the certificate (`CertPopulation`).
+  const pendingPopulation = useRef({})
   const versionRef = useRef(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -1167,8 +1171,9 @@ export default function ItemEditForm({
    * errors, the changes to filed photographs, the new photographs. Each
    * that fails stays held; returns what to say of those that did.
    */
-  async function restSaved(heldFriedberg) {
+  async function restSaved(heldFriedberg, certNumbers) {
     const problems = []
+    await populationsSaved(certNumbers, problems)
     if (heldFriedberg?.action === 'attach') {
       const failed = await applyFriedberg(heldFriedberg)
       if (failed) problems.push(`the Friedberg number was not attached: ${failed}`)
@@ -1195,6 +1200,31 @@ export default function ItemEditForm({
     const failedPhotos = await filePhotos()
     if (failedPhotos.length > 0) problems.push(photosFailed(failedPhotos))
     return problems
+  }
+
+  /**
+   * Record the population typed for certificates that were new: Save has
+   * just made them. Each recorded is dropped from what is held; a failure is
+   * added to `problems` and stays held for the next Save.
+   */
+  async function populationsSaved(certNumbers, problems) {
+    let rows
+    try {
+      rows = populationsToSave(pendingPopulation.current, certNumbers)
+    } catch (err) {
+      problems.push(`the population was not recorded: ${err.message}`)
+      return
+    }
+    for (const [number, body] of rows) {
+      try {
+        await api.setCertPopulation(itemId, number, body)
+        const rest = { ...pendingPopulation.current }
+        delete rest[number]
+        pendingPopulation.current = rest
+      } catch (err) {
+        problems.push(`the population of ${number} was not recorded: ${err.message}`)
+      }
+    }
   }
 
   /**
@@ -1239,9 +1269,10 @@ export default function ItemEditForm({
     setSaving(true)
     const photoTouchesBefore = photoTouches.current
     const heldFriedberg = pendingFriedberg
+    const certNumbers = (value('cert_numbers') || []).filter(Boolean)
     if (!(await clearedFirst(heldFriedberg))) return
     if (!(await fieldsSaved(heldFriedberg))) return
-    const problems = await restSaved(heldFriedberg)
+    const problems = await restSaved(heldFriedberg, certNumbers)
     const typedSince = await readBack(problems)
     const photosSince = photoTouches.current !== photoTouchesBefore
     if (problems.length > 0) {
@@ -1716,12 +1747,14 @@ export default function ItemEditForm({
           {side('cert_numbers', 'cert_numbers')}
           <span />
         </label>
-        {/* The saved certificates' populations, saved row by row. Keyed by
-            the numbers, so a save that adds or drops one starts it afresh. */}
+        {/* Each certificate's population: one typed in the box above shows
+            at once, and a new one's counts are recorded with Save. */}
         <CertPopulation
-          key={(item.certifications ?? []).map((c) => c.cert_number).join(',')}
           itemId={item.id}
           certifications={item.certifications ?? []}
+          certNumbers={(value('cert_numbers') || []).filter(Boolean)}
+          gradingService={value('grading_service') || ''}
+          pendingRef={pendingPopulation}
         />
 
         {NUMBER_FIELDS.map(([label, key, letter]) => (

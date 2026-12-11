@@ -6,68 +6,74 @@ import { useState } from 'react'
 import { api } from '../../api'
 import { useMounted } from '../../useMounted'
 import { todayLocal } from '../../../shared/format'
-
-/** A count as the form holds it: '' for none. */
-const shown = (value) => (value === null || value === undefined ? '' : String(value))
-
-/** A row's draft as the API takes it: blanks as null, counts as numbers. */
-function bodyOf(draft) {
-  const count = (text) => (text.trim() === '' ? null : Number(text.trim()))
-  return {
-    pop_at_grade: count(draft.pop_at_grade),
-    pop_higher: count(draft.pop_higher),
-    pop_as_of: draft.pop_as_of === '' ? null : draft.pop_as_of,
-  }
-}
-
-/** Whether a count box holds something other than a whole number of 0 or more. */
-const badCount = (text) => text.trim() !== '' && !/^\d+$/.test(text.trim())
+import { BAD_COUNT, badCount, bodyOf, shown } from './populationCounts'
 
 /**
- * Each saved certificate's population, as read off the grading service's cert
- * page: how many it has graded at this grade, how many higher, and when. Each
- * row saves at once, on its own, apart from the editor's Save -- the counts
- * are the certificate's, not a field of the item, and saving them leaves the
- * item as it was. A certificate typed above but not yet saved has no row.
+ * Each certificate's population, as read off the grading service's cert
+ * page: how many it has graded at this grade, how many higher, and when.
+ *
+ * One row for each certificate number in the form (`certNumbers`), saved or
+ * not. A saved certificate's row saves at once, on its own, apart from the
+ * editor's Save -- the counts are the certificate's, not a field of the item.
+ * A certificate typed but not yet saved has no record to hold its counts
+ * until the item's Save makes one, so its row is kept in `pendingRef` and
+ * the editor records it right after (`populationsToSave`).
+ *
+ * With a grading service chosen and no certificate number, it says what is
+ * needed first.
  */
-export default function CertPopulation({ itemId, certifications }) {
-  const [drafts, setDrafts] = useState(() =>
-    Object.fromEntries(
-      certifications.map((cert) => [
-        cert.cert_number,
-        {
-          pop_at_grade: shown(cert.pop_at_grade),
-          pop_higher: shown(cert.pop_higher),
-          pop_as_of: cert.pop_as_of ?? '',
-        },
-      ]),
-    ),
-  )
+export default function CertPopulation({
+  itemId,
+  certifications,
+  certNumbers,
+  gradingService = '',
+  pendingRef,
+}) {
+  const savedBy = Object.fromEntries(certifications.map((c) => [c.cert_number, c]))
+  const numbers = [...new Set(certNumbers ?? certifications.map((c) => c.cert_number))]
+  const [drafts, setDrafts] = useState({})
   const [notes, setNotes] = useState({})
   const mounted = useMounted()
 
-  if (certifications.length === 0) return null
+  if (numbers.length === 0) {
+    if (!gradingService) return null
+    return (
+      <fieldset className="cert-population" data-help="cert_population">
+        <legend>Population</legend>
+        <p className="muted">Enter the certificate number to record its population.</p>
+      </fieldset>
+    )
+  }
 
-  const draftOf = (number) =>
-    drafts[number] ?? { pop_at_grade: '', pop_higher: '', pop_as_of: '' }
+  const draftOf = (number) => {
+    if (drafts[number]) return drafts[number]
+    const cert = savedBy[number]
+    return {
+      pop_at_grade: shown(cert?.pop_at_grade),
+      pop_higher: shown(cert?.pop_higher),
+      pop_as_of: cert?.pop_as_of ?? '',
+    }
+  }
 
   // A count typed into a row with no date dates it today: a count without
-  // its date cannot be trusted later.
+  // its date cannot be trusted later. A row not yet saved is kept for the
+  // editor's Save as it is typed.
   const set = (number, key) => (e) => {
     const value = e.target.value
-    setDrafts((current) => {
-      const draft = { ...(current[number] ?? draftOf(number)), [key]: value }
-      if (key !== 'pop_as_of' && value.trim() !== '' && draft.pop_as_of === '') {
-        draft.pop_as_of = todayLocal()
-      }
-      return { ...current, [number]: draft }
-    })
+    const draft = { ...draftOf(number), [key]: value }
+    if (key !== 'pop_as_of' && value.trim() !== '' && draft.pop_as_of === '') {
+      draft.pop_as_of = todayLocal()
+    }
+    setDrafts((current) => ({ ...current, [number]: draft }))
+    if (!savedBy[number] && pendingRef) {
+      pendingRef.current = { ...pendingRef.current, [number]: draft }
+    }
   }
 
   async function save(number) {
     const draft = draftOf(number)
     if (badCount(draft.pop_at_grade) || badCount(draft.pop_higher)) {
-      setNotes({ ...notes, [number]: 'Counts are whole numbers, 0 or more.' })
+      setNotes({ ...notes, [number]: BAD_COUNT })
       return
     }
     setNotes({ ...notes, [number]: 'Saving...' })
@@ -94,7 +100,7 @@ export default function CertPopulation({ itemId, certifications }) {
           </tr>
         </thead>
         <tbody>
-          {certifications.map(({ cert_number: number }) => {
+          {numbers.map((number) => {
             const draft = draftOf(number)
             return (
               <tr key={number}>
@@ -128,13 +134,19 @@ export default function CertPopulation({ itemId, certifications }) {
                   />
                 </td>
                 <td data-label="Save">
-                  <button type="button" onClick={() => save(number)}>
-                    Save population
-                  </button>{' '}
-                  {notes[number] && (
-                    <output className="muted" role="status">
-                      {notes[number]}
-                    </output>
+                  {savedBy[number] ? (
+                    <>
+                      <button type="button" onClick={() => save(number)}>
+                        Save population
+                      </button>{' '}
+                      {notes[number] && (
+                        <output className="muted" role="status">
+                          {notes[number]}
+                        </output>
+                      )}
+                    </>
+                  ) : (
+                    <span className="muted">Saved with the item</span>
                   )}
                 </td>
               </tr>

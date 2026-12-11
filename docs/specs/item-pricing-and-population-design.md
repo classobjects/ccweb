@@ -90,8 +90,12 @@ added, both `numeric(12,2)` and nullable:
   This is the rule in `docs/reference-data.md`: a figure recorded for one's
   own piece is the owner's, and no population data ships.
 - They are edited in a small panel under the certificate field in the item
-  editor, one row per saved certificate, each with its own Save. They get their
-  own endpoint, so the `cert_numbers` list that editing, bulk edit and sets
+  editor, one row per certificate number in the form. A saved certificate's
+  row has its own Save. A number just typed shows its row at once; its counts
+  are held and recorded right after the item's Save makes the certificate,
+  and a failure is reported with the rest of that Save. With a grading
+  service and no number, the panel asks for the number. They get their own
+  endpoint, so the `cert_numbers` list that editing, bulk edit and sets
   share is unchanged.
 
 ## Approaches considered

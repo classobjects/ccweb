@@ -253,10 +253,12 @@ export const FIELD_HELP = {
   cert_population: {
     title: 'Population',
     text:
-      "For each saved certificate, the grading service's population as its cert " +
-      'page shows it: how many it has graded at this grade, how many higher, and ' +
-      'the day you read them. Typing a count dates it today. Each row saves on its ' +
-      'own, with Save population.',
+      "For each certificate, the grading service's population as its cert page " +
+      'shows it: how many it has graded at this grade, how many higher, and the ' +
+      "day you read them. Typing a count dates it today. A saved certificate's " +
+      'row saves on its own, with Save population; a certificate just typed is ' +
+      "recorded with the item's Save. With a grading service and no certificate " +
+      'number, it asks for the number first.',
   },
   strike_type: {
     title: 'Strike type',
