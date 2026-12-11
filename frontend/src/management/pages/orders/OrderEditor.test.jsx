@@ -89,6 +89,54 @@ describe('OrderEditor', () => {
     expect(screen.getByText('Total $378.00')).toBeInTheDocument()
   })
 
+  it('shows the four figures and the ship-to address of an order', async () => {
+    await setup({
+      ...ORDER,
+      subtotal_amount: '378.00',
+      shipping_amount: '8.50',
+      tax_amount: '31.20',
+      total_amount: '417.70',
+      shipping_address: {
+        line1: '1 Main St',
+        line2: 'Apt 4',
+        city: 'Springfield',
+        state: 'IL',
+        postal_code: '62701',
+        country: 'US',
+      },
+    })
+    const figures = (label) => screen.getByText(label, { selector: 'dt' }).nextSibling
+    expect(figures('Subtotal')).toHaveTextContent('$378.00')
+    expect(figures('Shipping')).toHaveTextContent('$8.50')
+    expect(figures('Sales tax')).toHaveTextContent('$31.20')
+    expect(figures('Total')).toHaveTextContent('$417.70')
+    expect(screen.getByText('1 Main St')).toBeInTheDocument()
+    expect(screen.getByText('Apt 4')).toBeInTheDocument()
+    expect(screen.getByText('Springfield, IL 62701')).toBeInTheDocument()
+    expect(
+      screen.queryByText(/no shipping address: no shipping or tax charged/i),
+    ).not.toBeInTheDocument()
+  })
+
+  it('says so when an order has no ship-to address', async () => {
+    await setup({
+      ...ORDER,
+      subtotal_amount: '378.00',
+      shipping_amount: '0.00',
+      tax_amount: '0.00',
+      shipping_address: null,
+    })
+    expect(
+      screen.getByText('No shipping address: no shipping or tax charged'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows no figures or address for a new order', async () => {
+    await setup()
+    expect(screen.queryByText('Subtotal')).not.toBeInTheDocument()
+    expect(screen.queryByText('Ship to')).not.toBeInTheDocument()
+  })
+
   it('offers accounts without a customer record', async () => {
     await setup()
     const select = screen.getByRole('combobox', { name: 'Customer' })

@@ -804,6 +804,8 @@ The fields of the Sales page and of an order, new or edited:
 | **Quantity (each line)** | an order | How many of this listing the order takes, no more than are available. Saving moves the stock by the difference. |
 | **Unit price (each line)** | an order | What the customer pays for each, as an amount like 189.00. It starts at the listing price, shown below the box when this differs. Changing the total of a paid order flags a payment adjustment. |
 | **Find item** | an order | Words to find something in the web store that is in stock. Press Search, then Add beside the one wanted; it joins the order at its listing price. |
+| **Subtotal, Shipping, Sales tax and Total** | an order being edited | What the order was charged when last saved: the items, shipping, and sales tax added to them. Saving a changed item list works them out again. An order entered here or on another platform has no shipping or tax. |
+| **Ship to** | an order being edited | Where the customer asked for the order to be sent. An order with no address is charged no shipping or tax. |
 | **Notes** | an order | Anything about the order: how it was taken, what was agreed. |
 
 **History** shows who placed and changed an order:

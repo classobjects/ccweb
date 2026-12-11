@@ -1241,6 +1241,20 @@ export const FIELD_HELP = {
       'Search, then Add beside the one wanted; it joins the order at its ' +
       'listing price.',
   },
+  order_figures: {
+    title: 'Subtotal, Shipping, Sales tax and Total',
+    text:
+      'What the order was charged when last saved: the items, shipping, and ' +
+      'sales tax added to them. Saving a changed item list ' +
+      'works them out again. An order entered here or on another platform has ' +
+      'no shipping or tax.',
+  },
+  order_ship_to: {
+    title: 'Ship to',
+    text:
+      'Where the customer asked for the order to be sent. An order with no ' +
+      'address is charged no shipping or tax.',
+  },
   order_notes: {
     title: 'Notes',
     text: 'Anything about the order: how it was taken, what was agreed.',

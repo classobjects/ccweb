@@ -332,6 +332,39 @@ export default function OrderEditor({ order, onSaved, onClose }) {
           </div>
         ))}
 
+        {order && (
+          <>
+            <dl className="order-figures" data-help="order_figures">
+              <dt>Subtotal</dt>
+              <dd>{money(order.subtotal_amount)}</dd>
+              <dt>Shipping</dt>
+              <dd>{money(order.shipping_amount)}</dd>
+              <dt>Sales tax</dt>
+              <dd>{money(order.tax_amount)}</dd>
+              <dt>Total</dt>
+              <dd>{money(order.total_amount)}</dd>
+            </dl>
+            <div data-help="order_ship_to">
+              <strong>Ship to</strong>
+              {order.shipping_address ? (
+                <div className="cell-scroll">
+                  <div>{order.shipping_address.line1}</div>
+                  {order.shipping_address.line2 && (
+                    <div>{order.shipping_address.line2}</div>
+                  )}
+                  <div>
+                    {order.shipping_address.city}, {order.shipping_address.state}{' '}
+                    {order.shipping_address.postal_code}
+                  </div>
+                  <div>{order.shipping_address.country}</div>
+                </div>
+              ) : (
+                <p className="muted">No shipping address: no shipping or tax charged</p>
+              )}
+            </div>
+          </>
+        )}
+
         <label className="field" data-help="order_notes">
           <AccessLabel text="Notes" accessKey="o" />
           <textarea
