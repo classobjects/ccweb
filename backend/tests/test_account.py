@@ -113,6 +113,35 @@ def test_a_bad_zip_is_refused(client: TestClient) -> None:
     assert response.status_code == 422
 
 
+def test_an_address_of_spaces_is_refused_like_an_empty_one(client: TestClient) -> None:
+    headers = _register(client)
+
+    def refusal(**changes: str) -> list[tuple[object, str]]:
+        response = client.put(
+            "/api/account/shipping-address",
+            json={**ADDRESS, **changes},
+            headers=headers,
+        )
+        assert response.status_code == 422
+        return [(e["loc"][-1], e["msg"]) for e in response.json()["detail"]]
+
+    for field in ("line1", "city"):
+        assert refusal(**{field: "   "}) == refusal(**{field: ""})
+        assert refusal(**{field: "   "})[0][0] == field
+
+
+def test_the_text_of_an_address_is_stored_stripped(client: TestClient) -> None:
+    headers = _register(client)
+    response = client.put(
+        "/api/account/shipping-address",
+        json={**ADDRESS, "line1": "  1 Main St ", "city": " Hartford  "},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    shown = response.json()["shipping_address"]
+    assert (shown["line1"], shown["city"]) == ("1 Main St", "Hartford")
+
+
 def test_a_new_address_supersedes_the_old(client: TestClient, db: Session) -> None:
     headers = _register(client)
     for line1 in ("1 Main St", "2 Elm St"):

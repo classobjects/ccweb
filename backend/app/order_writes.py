@@ -121,6 +121,16 @@ def totals_for(
     )
 
 
+def uncharged(subtotal: Decimal) -> Totals:
+    """An order with nothing to ship to: the lines alone, no shipping or tax.
+
+    The counterpart of `totals_for` that placement and revision share, so an
+    order with no address is priced the same wherever it came from.
+    """
+    zero = Decimal("0.00")
+    return Totals(subtotal, zero, zero, subtotal)
+
+
 def _refuse(db: Session, code: int, detail: str) -> NoReturn:
     """Roll back, releasing any row locks, and raise."""
     db.rollback()
@@ -593,8 +603,7 @@ def place_order(
             charged_to.region,
         )
     else:
-        zero = Decimal("0.00")
-        totals = Totals(subtotal, zero, zero, subtotal)
+        totals = uncharged(subtotal)
     order = SalesOrder(
         customer_id=customer.id,
         sales_venue_id=store_venue_id(db) if venue is None else venue.id,
@@ -1127,7 +1136,12 @@ def revise_order(
             if order.shipping_address_id is not None and reprice
             else None
         )
-        if ship_to is None:
+        if ship_to is None and address_changed:
+            # Reassigned to someone with nothing to ship to: the previous
+            # customer's shipping and tax go with their address.
+            unshipped = uncharged(new_subtotal)
+            new_shipping, new_tax = unshipped.shipping, unshipped.tax
+        elif ship_to is None:
             new_shipping, new_tax = order.shipping_amount, order.tax_amount
         else:
             repriced = totals_for(

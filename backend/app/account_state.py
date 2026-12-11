@@ -16,8 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import Address, AddressKind, Country, Customer, User, UserRole
-from .references import code_to_id
-from .schemas import ShipToIn, ShipToOut
+from .references import code_of, code_to_id
+from .schemas import ShipToIn, ShipToOut, is_us_state, is_us_zip
 
 
 def add_address(
@@ -110,24 +110,33 @@ def default_ship_to(db: Session, customer: Customer) -> Address | None:
 def us_ship_to(db: Session, customer: Customer) -> Address | None:
     """The default shipping address, only when it is a complete US one.
 
-    A console-entered address may carry no state or postal code; shipping and
-    tax cannot be worked out from it, so it counts as no address at all --
-    it neither charges nor satisfies a purchase's need for one.
+    A console-entered address may be foreign, or carry no state or postal
+    code; shipping and tax cannot be worked out from it, so it counts as no
+    address at all -- it neither charges nor satisfies a purchase's need for
+    one. US is country "US", or none with a US state code and a ZIP, which is
+    how the owner's domestic customers were entered. The state and ZIP rules
+    are the ones `ShipToIn` holds a buyer to.
     """
     address = default_ship_to(db, customer)
-    if address is None or not address.region or not address.postal_code:
+    if address is None:
+        return None
+    country = (code_of(db, Country, address.country_id) or "").strip().upper()
+    if country not in ("", "US"):
+        return None
+    if not is_us_state(address.region) or not is_us_zip(address.postal_code):
         return None
     return address
 
 
-def ship_to_out(address: Address) -> ShipToOut:
-    """A stored US shipping address as the API shows it."""
+def ship_to_out(db: Session, address: Address) -> ShipToOut:
+    """A stored shipping address as the API shows it, country as stored."""
     return ShipToOut(
         line1=address.line1,
         line2=address.line2,
         city=address.city,
         state=address.region or "",
         postal_code=address.postal_code or "",
+        country=code_of(db, Country, address.country_id) or "",
     )
 
 

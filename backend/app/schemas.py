@@ -612,13 +612,26 @@ NON_US_REFUSAL = (
     "The store ships to US addresses only. Message us about shipping elsewhere."
 )
 _ZIP = r"^\d{5}(-\d{4})?$"
+_ZIP_SHAPE = re.compile(_ZIP)
 _PHONE = re.compile(r"^[0-9 +\-().]{7,20}$")
+
+
+def is_us_state(value: str | None) -> bool:
+    """Whether `value` is the code of a US state or DC (case and padding aside)."""
+    return value is not None and value.strip().upper() in US_STATES
+
+
+def is_us_zip(value: str | None) -> bool:
+    """Whether `value` is a 5-digit ZIP or ZIP+4."""
+    return value is not None and _ZIP_SHAPE.match(value) is not None
 
 
 class ShipToIn(BaseModel):
     """A buyer's US shipping address, as they type it."""
 
-    model_config = ConfigDict(extra="forbid")
+    # Stripped before the length checks, so an all-space line or city is
+    # refused exactly as an empty one is.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     line1: Annotated[str, Field(min_length=1, max_length=255)]
     line2: str | None = Field(default=None, max_length=255)
@@ -631,10 +644,9 @@ class ShipToIn(BaseModel):
     @classmethod
     def _state(cls, value: str) -> str:
         """Stripped, uppercased, and one of the 50 states or DC."""
-        state = value.strip().upper()
-        if state not in US_STATES:
+        if not is_us_state(value):
             raise ValueError("state must be a US state or DC, e.g. CT")
-        return state
+        return value.strip().upper()
 
     @field_validator("country")
     @classmethod
@@ -653,7 +665,8 @@ class ShipToOut(BaseModel):
     city: str
     state: str
     postal_code: str
-    country: str = "US"
+    #: The country as stored: blank for a console address entered without one.
+    country: str
 
 
 class AccountUpdate(BaseModel):

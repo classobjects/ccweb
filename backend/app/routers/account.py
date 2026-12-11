@@ -46,7 +46,7 @@ def _account_out(db: DbSession, user: User) -> AccountOut:
         email=user.email,
         email_verified=user.email_verified,
         phone=customer.phone if customer is not None else None,
-        shipping_address=ship_to_out(address) if address is not None else None,
+        shipping_address=ship_to_out(db, address) if address is not None else None,
         missing=cast("list", missing_for_purchase(db, user)),
     )
 

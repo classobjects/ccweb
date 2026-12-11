@@ -1246,8 +1246,9 @@ export const FIELD_HELP = {
     text:
       'What the order was charged when last saved: the items, shipping, and ' +
       'sales tax added to them. Saving a changed item list ' +
-      'works them out again. An order entered here or on another platform has ' +
-      'no shipping or tax.',
+      'works them out again. Shipping and tax are charged when the customer ' +
+      'has a US shipping address on file, and not when there is none. An ' +
+      'order recorded from another platform has neither.',
   },
   order_ship_to: {
     title: 'Ship to',

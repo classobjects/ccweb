@@ -135,6 +135,7 @@ def _listing_title(listing: Listing | None) -> str | None:
 
 
 def _order_out(
+    db: Session,
     order: SalesOrder,
     status_code: str,
     *,
@@ -167,7 +168,7 @@ def _order_out(
         subtotal_amount=order.subtotal_amount,
         shipping_amount=order.shipping_amount,
         tax_amount=order.tax_amount,
-        shipping_address=None if address is None else ship_to_out(address),
+        shipping_address=None if address is None else ship_to_out(db, address),
         placed_at=order.placed_at,
         items=[
             {
@@ -247,6 +248,7 @@ def order_out(db: Session, order_id: int, *, for_admin: bool) -> OrderOut:
     order = _load(db, order_id)
     order = found_or_404(order, _ORDER_NOT_FOUND)
     return _order_out(
+        db,
         order,
         _status_code(db, order),
         for_admin=for_admin,
@@ -414,6 +416,7 @@ def list_orders(
     addresses = _addresses(db, orders)
     return [
         _order_out(
+            db,
             order,
             _status_code(db, order),
             for_admin=is_admin,
@@ -447,6 +450,7 @@ def get_order(order_id: int, db: DbSession, user: CurrentUser) -> OrderOut:
     """One order. A customer sees only their own; an administrator sees any."""
     order = _visible_or_404(db, order_id, user)
     return _order_out(
+        db,
         order,
         _status_code(db, order),
         for_admin=user.role is UserRole.manager,

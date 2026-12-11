@@ -297,6 +297,94 @@ def test_an_address_without_a_state_is_no_address(db: Session) -> None:
     assert address.region == "CT"
 
 
+def _console_address(
+    db: Session, customer: Customer, *, country: str | None, state: str = "NY"
+) -> None:
+    """A default shipping address entered in the console, as typed there."""
+    add_address(
+        db,
+        customer,
+        kind=AddressKind.shipping,
+        line1="9 Old Rd",
+        line2=None,
+        city="Albany",
+        region=state,
+        postal_code="10001" if state == "NY" else "M5V 2T6",
+        country=country,
+        is_default=True,
+    )
+    db.commit()
+
+
+def test_a_non_us_console_address_is_not_a_ship_to(
+    client: TestClient,
+    db: Session,
+    customer_user: User,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+    hundred: Listing,
+) -> None:
+    customer = customer_for_user(db, customer_user)
+    _console_address(db, customer, country="CA", state="ON")
+    assert us_ship_to(db, customer) is None
+    quoted = client.post(
+        "/api/orders/quote", json=_cart(hundred), headers=customer_headers
+    )
+    assert quoted.json()["missing"] == ["shipping_address"]
+    placed = client.post(
+        f"/api/customers/{customer.id}/orders",
+        json={"items": [{"listing_id": hundred.id, "quantity": 1}]},
+        headers=admin_headers,
+    ).json()
+    assert (placed["shipping_amount"], placed["tax_amount"]) == ("0.00", "0.00")
+    assert placed["total_amount"] == "100.00"
+    assert placed["shipping_address"] is None
+
+
+@pytest.mark.parametrize("country", [None, "", "US"])
+def test_a_us_console_address_without_a_country_still_is(
+    db: Session, country: str | None
+) -> None:
+    customer = _walk_in(db)
+    _console_address(db, customer, country=country)
+    address = us_ship_to(db, customer)
+    assert address is not None
+    assert address.region == "NY"
+
+
+def test_the_ship_to_reports_the_country_stored(
+    client: TestClient,
+    db: Session,
+    customer_user: User,
+    customer_headers: dict[str, str],
+) -> None:
+    customer = customer_for_user(db, customer_user)
+    _console_address(db, customer, country=None)
+    shown = client.get("/api/account", headers=customer_headers).json()
+    assert shown["shipping_address"]["state"] == "NY"
+    assert shown["shipping_address"]["country"] == ""
+
+
+def test_an_address_that_is_not_a_us_state_and_zip_is_not_a_ship_to(
+    db: Session,
+) -> None:
+    customer = _walk_in(db)
+    add_address(
+        db,
+        customer,
+        kind=AddressKind.shipping,
+        line1="9 Old Rd",
+        line2=None,
+        city="Albany",
+        region="Ontario",
+        postal_code="M5V 2T6",
+        country=None,
+        is_default=True,
+    )
+    db.commit()
+    assert us_ship_to(db, customer) is None
+
+
 def test_a_revision_recomputes_shipping_and_tax(
     client: TestClient,
     db: Session,
@@ -402,6 +490,10 @@ def test_reassigning_an_order_does_not_show_the_old_customers_address(
     assert revised.json()["shipping_address"] is None
     stored = _only_order(db)
     assert stored.shipping_address_id is None
+    # Nothing is shipped now, so nothing is charged for shipping or tax.
+    assert placed["total_amount"] == "111.67"
+    assert (stored.shipping_amount, stored.tax_amount) == (Decimal("0"), Decimal("0"))
+    assert stored.total_amount == stored.subtotal_amount == Decimal("100.00")
     # The old address never reaches an order of another customer, even if a
     # row still names it.
     old = us_ship_to(db, customer_for_user(db, customer_user))
