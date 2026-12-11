@@ -33,6 +33,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from . import plates
 from .fr_format import fr_district, fr_problem, normalize_fr
@@ -640,7 +641,7 @@ class ShipToIn(BaseModel):
     def _us_only(cls, value: str) -> str:
         """Anything but the US is refused with the store's one sentence."""
         if value.strip().upper() != "US":
-            raise ValueError(NON_US_REFUSAL)
+            raise PydanticCustomError("non_us", NON_US_REFUSAL)
         return "US"
 
 

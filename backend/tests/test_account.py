@@ -99,7 +99,8 @@ def test_a_non_us_address_is_refused(client: TestClient) -> None:
         headers=headers,
     )
     assert response.status_code == 422
-    assert NON_US in response.text
+    errors = response.json()["detail"]
+    assert [(e["loc"][-1], e["msg"]) for e in errors] == [("country", NON_US)]
 
 
 def test_a_bad_zip_is_refused(client: TestClient) -> None:
