@@ -187,6 +187,33 @@ def _queue_mails(db: Session, order: SalesOrder, hint: str) -> None:
         )
 
 
+def lock_order_and_payment(
+    db: Session, order_id: int, payment_id: int
+) -> tuple[SalesOrder, Payment]:
+    """Lock the order row, then the payment row, and re-read both.
+
+    Every path touching a payment and its order takes them in this order.
+    """
+    order = db.execute(
+        select(SalesOrder)
+        .where(SalesOrder.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
+    payment = db.execute(
+        select(Payment)
+        .where(Payment.id == payment_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
+    return order, payment
+
+
+def note_payment(db: Session, order_id: int, by: User | None, text: str) -> None:
+    """Add a `payment` line to the order's history."""
+    db.add(_change(order_id, by, SalesOrderChangeKind.payment, after=text))
+
+
 def _record_late_capture(
     db: Session,
     order_id: int,
@@ -203,18 +230,7 @@ def _record_late_capture(
     carries an `attention` note, and the owner is mailed when one is set.
     Commits: nothing here may be lost to the caller's own rollback.
     """
-    order = db.execute(
-        select(SalesOrder)
-        .where(SalesOrder.id == order_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).scalar_one()
-    payment = db.execute(
-        select(Payment)
-        .where(Payment.id == payment_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).scalar_one()
+    order, payment = lock_order_and_payment(db, order_id, payment_id)
     payment.capture_id = capture_id
     payment.method = PaymentMethodKind(kind)
     payment.status = PaymentStatus.captured
@@ -264,7 +280,9 @@ def record_capture(
     the payment as captured with the order flagged for a refund, then the
     refusal (409) is raised for the caller to pass on.
     """
-    db.refresh(payment, with_for_update=True)
+    # The order row first, then the payment: the house lock order, which
+    # `change_status` and the abandon route follow too.
+    lock_order_and_payment(db, order.id, payment.id)
     if payment.status == PaymentStatus.captured:
         return
     capture_id = _capture_of(paypal_order).get("id")

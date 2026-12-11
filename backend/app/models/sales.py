@@ -1004,6 +1004,12 @@ class Payment(Base):
         Boolean, default=False, server_default=text("false"), nullable=False
     )
 
+    #: Capture tries PayPal declined; part of the capture request id, so a new
+    #: try after a decline is not answered with the stored decline.
+    capture_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+
     order: Mapped[SalesOrder] = relationship()
     refunds: Mapped[list[PaymentRefund]] = relationship(
         back_populates="payment", order_by="PaymentRefund.id"

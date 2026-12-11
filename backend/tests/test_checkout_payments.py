@@ -27,7 +27,7 @@ from app.paypal import PayPalError, VaultRequest
 from app.store_checkout import LATE_CAPTURE_ATTENTION
 from fastapi.testclient import TestClient
 from httpx import Response
-from sqlalchemy import select
+from sqlalchemy import event, select, update
 from sqlalchemy.orm import Session
 
 from tests.builders import post_order
@@ -197,7 +197,7 @@ def test_capture_marks_paid_and_mails_both_sides(
     assert payment.method is not None
     assert payment.method.value == "paypal"
     assert payment.captured_at is not None
-    assert pp.captured == [("PP-ORDER-1", f"capture-{payment.id}")]
+    assert pp.captured == [("PP-ORDER-1", f"capture-{payment.id}-0")]
     kinds = {
         c.change
         for c in db.scalars(
@@ -316,7 +316,9 @@ def test_save_during_purchase_keeps_the_token(
     assert saved.is_default is True
     customer = db.scalars(select(Customer)).one()
     assert customer.paypal_customer_id == "PPCUST-1"
-    assert db.scalars(select(Payment)).one().method.value == "card"  # type: ignore[union-attr]
+    payment = db.scalars(select(Payment)).one()
+    assert payment.method is not None
+    assert payment.method.value == "card"
 
 
 def test_a_token_that_is_not_vaulted_is_not_kept(
@@ -488,6 +490,161 @@ def test_an_incomplete_account_is_the_release_one_409(
     assert response.status_code == 409
     assert response.json()["detail"] == "Complete your account first"
     assert "phone" in response.json()["missing"]
+
+
+def _payment_lines(db: Session, order_id: int) -> list[str]:
+    """The `after` text of the order's payment history rows."""
+    return [
+        c.to_value or ""
+        for c in db.scalars(
+            select(SalesOrderChange).where(
+                SalesOrderChange.sales_order_id == order_id,
+                SalesOrderChange.change == SalesOrderChangeKind.payment,
+            )
+        )
+    ]
+
+
+def test_capture_does_not_void_a_payment_captured_meanwhile(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    monkeypatch: pytest.MonkeyPatch,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    from app.routers import payments
+
+    order_id = _start(client, customer_headers, listing)
+    real = payments._latest_payment
+
+    def read_then_get_captured(session: Session, oid: int) -> Payment | None:
+        found = real(session, oid)
+        assert found is not None
+        # Captured by another request after this one read the row.
+        session.execute(
+            update(Payment)
+            .where(Payment.id == found.id)
+            .values(status=PaymentStatus.captured, capture_id="CAP-X", method="paypal")
+        )
+        change_status(session, oid, "paid", None, from_paypal=True)
+        session.commit()
+        return found
+
+    monkeypatch.setattr(payments, "_latest_payment", read_then_get_captured)
+    response = _capture(client, customer_headers, order_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "paid"
+    db.expire_all()
+    assert db.scalars(select(Payment)).one().status == PaymentStatus.captured
+    assert pp.captured == []
+
+
+def test_record_capture_locks_order_before_payment(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    locks: list[str] = []
+
+    def watch(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+        if "FOR UPDATE" in statement:
+            if "FROM sales_order " in statement:
+                locks.append("order")
+            elif "FROM payment " in statement:
+                locks.append("payment")
+
+    def start_watching() -> None:
+        event.listen(db.get_bind(), "before_cursor_execute", watch)
+
+    pp.during_capture = start_watching
+    try:
+        assert _capture(client, customer_headers, order_id).status_code == 200
+    finally:
+        event.remove(db.get_bind(), "before_cursor_execute", watch)
+    assert "payment" in locks
+    assert locks.index("order") < locks.index("payment")
+
+
+def test_a_denied_capture_is_in_the_history(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_status = "DECLINED"
+    pp.payment_source = {"card": {"brand": "VISA", "last_digits": "4242"}}
+    assert _capture(client, customer_headers, order_id).status_code == 422
+    lines = _payment_lines(db, order_id)
+    assert len(lines) == 1
+    assert lines[0].startswith("Declined: ")
+    assert lines[0].endswith("by Visa ending 4242")
+
+
+def test_a_declined_capture_retries_with_a_new_request_id(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_error = PayPalError("no", status=422, issue="INSTRUMENT_DECLINED")
+    assert _capture(client, customer_headers, order_id).status_code == 422
+    pp.capture_error = None
+    assert _capture(client, customer_headers, order_id).status_code == 200
+    payment = db.scalars(select(Payment)).one()
+    assert [rid for _oid, rid in pp.captured] == [
+        f"capture-{payment.id}-0",
+        f"capture-{payment.id}-1",
+    ]
+    assert "Declined: choose another method" in _payment_lines(db, order_id)
+
+
+def test_a_timed_out_capture_retries_with_the_same_request_id(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id = _start(client, customer_headers, listing)
+    pp.capture_error = PayPalError("timeout", status=0)
+    assert _capture(client, customer_headers, order_id).status_code == 502
+    pp.capture_error = None
+    assert _capture(client, customer_headers, order_id).status_code == 200
+    ids = {rid for _oid, rid in pp.captured}
+    assert len(ids) == 1
+
+
+def test_abandon_never_errors(
+    client: TestClient,
+    db: Session,
+    pp: FakePayPal,
+    monkeypatch: pytest.MonkeyPatch,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    from app.routers import payments
+    from fastapi import HTTPException
+
+    order_id = _start(client, customer_headers, listing)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise HTTPException(status_code=409, detail="no")
+
+    monkeypatch.setattr(payments, "change_status", refuse)
+    response = client.post(
+        f"/api/payments/checkout/{order_id}/abandon", headers=customer_headers
+    )
+    assert response.status_code == 204
+    assert _status(db, order_id) == "pending"
+    assert db.scalars(select(Payment)).one().status == PaymentStatus.created
 
 
 def _cancel_by_owner(db: Session, order_id: int, admin: User) -> None:

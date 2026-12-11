@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Mapping
+from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Response, status
@@ -14,13 +17,15 @@ from ..config import settings
 from ..deps import CurrentUser, DbSession
 from ..models import Customer, Payment, PaymentStatus, SalesOrder, User
 from ..order_totals import Totals
-from ..order_writes import ORDER_NOT_FOUND, change_status, customer_for_user
+from ..order_writes import ORDER_NOT_FOUND, change_status, customer_for_user, money
 from ..paypal import PayPalError, VaultRequest
 from ..schemas import CheckoutOut, CheckoutPayIn, OrderOut
 from ..store_checkout import (
     CheckoutIncomplete,
     capture_status,
     incomplete_response,
+    lock_order_and_payment,
+    note_payment,
     place_checkout_order,
     record_capture,
     status_code_of,
@@ -28,6 +33,7 @@ from ..store_checkout import (
 from ._resolve import found_or_404
 from .orders import order_out
 
+_log = logging.getLogger(__name__)
 router = APIRouter(prefix="/payments", tags=["payments"])
 
 _DECLINED = "That payment method was declined. Choose another."
@@ -133,6 +139,37 @@ def _latest_payment(db: Session, order_id: int) -> Payment | None:
     )
 
 
+def _close_attempt(
+    db: Session,
+    order_id: int,
+    payment_id: int,
+    user: User,
+    *,
+    declined: bool,
+    result: Mapping[str, Any] | None = None,
+) -> None:
+    """Record a refused capture try, order row first, in its own transaction.
+
+    `declined` False: PayPal refused the method; the payment stays open and
+    the next try gets a new request id. True: the capture itself was declined
+    or failed, and the payment is denied.
+    """
+    _order, payment = lock_order_and_payment(db, order_id, payment_id)
+    if payment.status == PaymentStatus.created:
+        if declined:
+            payment.status = PaymentStatus.denied
+            source = (result or {}).get("payment_source") or {}
+            _kind, hint = paypal.display_hint(source) if source else ("", "")
+            text = (
+                f"Declined: {money(payment.amount)} by {hint}" if hint else "Declined"
+            )
+        else:
+            payment.capture_attempts += 1
+            text = "Declined: choose another method"
+        note_payment(db, order_id, user, text)
+    db.commit()
+
+
 @router.post("/checkout/{order_id}/capture", response_model=OrderOut)
 def capture_checkout(
     order_id: int, db: DbSession, user: CurrentUser, response: Response
@@ -150,21 +187,22 @@ def capture_checkout(
             status_code=status.HTTP_409_CONFLICT, detail="No payment to capture"
         )
     for_admin = False
+    payment_id = payment.id
+    # Judged on the rows as locked now, order first: a payment captured since
+    # the read above is returned as it is, never voided; only a payment still
+    # `created` under an order no longer pending is voided. The locks are let
+    # go before PayPal is asked; an order canceled meanwhile is caught by
+    # `record_capture`.
+    locked, payment = lock_order_and_payment(db, order_id, payment_id)
     if payment.status == PaymentStatus.captured:
+        db.rollback()
         return order_out(db, order_id, for_admin=for_admin)
     if payment.status != PaymentStatus.created:
+        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This payment is closed; place a new order",
         )
-    # Judged on the locked row, and the lock let go before PayPal is asked: an
-    # order canceled meanwhile is caught by `record_capture`.
-    locked = db.execute(
-        select(SalesOrder)
-        .where(SalesOrder.id == order_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).scalar_one()
     if status_code_of(db, locked) != "pending":
         payment.status = PaymentStatus.voided
         db.commit()
@@ -172,21 +210,22 @@ def capture_checkout(
             status_code=status.HTTP_409_CONFLICT,
             detail="This order was canceled; nothing was charged.",
         )
+    paypal_order_id = payment.paypal_order_id
+    request_id = f"capture-{payment_id}-{payment.capture_attempts}"
     db.rollback()
     try:
-        result = paypal.client().capture_order(
-            payment.paypal_order_id, request_id=f"capture-{payment.id}"
-        )
+        result = paypal.client().capture_order(paypal_order_id, request_id=request_id)
     except PayPalError as error:
         if error.issue == "INSTRUMENT_DECLINED":
+            # A new try must not carry the id PayPal stored this decline under.
+            _close_attempt(db, order_id, payment_id, user, declined=False)
             return _declined()
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=_COULD_NOT_CAPTURE
         ) from None
     outcome = capture_status(result)
     if outcome in _DECLINED_STATUSES:
-        payment.status = PaymentStatus.denied
-        db.commit()
+        _close_attempt(db, order_id, payment_id, user, declined=True, result=result)
         return _declined()
     if outcome != "COMPLETED":
         response.status_code = status.HTTP_202_ACCEPTED
@@ -238,9 +277,11 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
         return
     try:
         change_status(db, order_id, "canceled", user, from_paypal=True)
-    except HTTPException:
+    except HTTPException as refusal:
+        # "Anything else: 204, no change": the buyer is not shown the refusal.
         db.rollback()
-        raise
+        _log.warning("Abandon of order %s refused: %s", order_id, refusal.detail)
+        return
     for payment in open_payments:
         payment.status = PaymentStatus.voided
     db.commit()
