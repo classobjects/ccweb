@@ -21,6 +21,7 @@ from . import (
     default_kind_check,
     mail,
     media_check,
+    payment_sweep,
     sales_writes,
     shop_settings_check,
 )
@@ -73,13 +74,19 @@ async def _lifespan(started: FastAPI) -> AsyncIterator[None]:
     sender = (
         asyncio.create_task(mail.run_sender(provide)) if settings.smtp_host else None
     )
+    sweeper = (
+        asyncio.create_task(payment_sweep.run_sweeper(provide))
+        if settings.payments_on
+        else None
+    )
     try:
         yield
     finally:
-        if sender is not None:
-            sender.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await sender
+        for task in (sender, sweeper):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
 
 app = FastAPI(

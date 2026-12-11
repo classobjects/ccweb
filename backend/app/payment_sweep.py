@@ -1,0 +1,208 @@
+"""Cancel checkouts the buyer walked away from, after asking PayPal first.
+
+A payment still `created` past `shop_payment_timeout` minutes under a
+`pending` order is looked up at PayPal. What PayPal already took is recorded
+(never lost to a cancel); what it never got is voided and the order canceled,
+returning the stock. No PayPal call is made while a row lock is held, the
+order row is always locked before the payment row, and each candidate has its
+own transaction: one failure is logged and the sweep goes on.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import paypal
+from .config import settings
+from .media_check import startup_session
+from .models import Payment, PaymentStatus, SalesOrder, SalesOrderStatus
+from .models.base import utcnow
+from .order_writes import change_status
+from .paypal import PayPalClient, PayPalError
+from .store_checkout import (
+    capture_status,
+    lock_order_and_payment,
+    note_payment,
+    record_capture,
+    status_code_of,
+)
+
+_log = logging.getLogger(__name__)
+
+SWEEP_INTERVAL_SECONDS = 60
+#: PayPal order statuses whose buyer never approved: nothing can be captured.
+_NEVER_APPROVED = frozenset({"CREATED", "SAVED", "PAYER_ACTION_REQUIRED", "VOIDED"})
+
+
+@dataclass(frozen=True)
+class SweepResult:
+    """What one pass did: orders canceled, orders marked paid, late captures.
+
+    `flagged` counts payments PayPal captured for an order that was canceled
+    meanwhile; they are recorded and marked for a refund, not marked paid.
+    """
+
+    canceled: int
+    marked_paid: int
+    flagged: int = 0
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    """An open payment found stale: ids only, so no row stays locked or stale."""
+
+    order_id: int
+    payment_id: int
+    paypal_order_id: str
+    request_id: str
+
+
+def _stale_candidates(db: Session, now: datetime) -> list[_Candidate]:
+    """Payments `created` before the timeout whose order is still `pending`."""
+    cutoff = now - timedelta(minutes=settings.shop_payment_timeout)
+    rows = db.execute(
+        select(Payment)
+        .join(SalesOrder, SalesOrder.id == Payment.sales_order_id)
+        .join(SalesOrderStatus, SalesOrderStatus.id == SalesOrder.sales_order_status_id)
+        .where(
+            Payment.status == PaymentStatus.created,
+            Payment.created_at < cutoff,
+            SalesOrderStatus.code == "pending",
+        )
+        .order_by(Payment.id)
+    ).scalars()
+    found = [
+        _Candidate(
+            p.sales_order_id,
+            p.id,
+            p.paypal_order_id,
+            f"capture-{p.id}-{p.capture_attempts}",
+        )
+        for p in rows
+    ]
+    # The read's transaction ends here: PayPal is asked with nothing held.
+    db.rollback()
+    return found
+
+
+def _is_gone(error: PayPalError) -> bool:
+    """PayPal has no such order."""
+    return error.status == 404 or error.issue == "RESOURCE_NOT_FOUND"
+
+
+def _abandon(db: Session, candidate: _Candidate) -> bool:
+    """Void the payment and cancel the order, if both are still open. Commits."""
+    order, payment = lock_order_and_payment(
+        db, candidate.order_id, candidate.payment_id
+    )
+    if payment.status != PaymentStatus.created or status_code_of(db, order) != (
+        "pending"
+    ):
+        db.rollback()
+        return False
+    try:
+        change_status(db, candidate.order_id, "canceled", None, from_paypal=True)
+    except HTTPException as refusal:
+        db.rollback()
+        _log.warning(
+            "sweep: order %s not canceled: %s", candidate.order_id, refusal.detail
+        )
+        return False
+    payment.status = PaymentStatus.voided
+    note_payment(db, candidate.order_id, None, "Checkout abandoned")
+    db.commit()
+    return True
+
+
+def _record(db: Session, candidate: _Candidate, paypal_order: dict[str, Any]) -> str:
+    """Record a completed capture: `paid`, or `flagged` when the order was canceled."""
+    order, payment = lock_order_and_payment(
+        db, candidate.order_id, candidate.payment_id
+    )
+    try:
+        record_capture(db, order, payment, paypal_order, None)
+    except HTTPException:
+        # A capture after a cancel: `record_capture` committed it, flagged.
+        db.rollback()
+        return "flagged"
+    db.commit()
+    return "paid"
+
+
+def _sweep_one(db: Session, candidate: _Candidate, client: PayPalClient) -> str | None:
+    """Reconcile one candidate: `canceled`, `paid`, `flagged`, or None (left)."""
+    try:
+        found = client.get_order(candidate.paypal_order_id)
+    except PayPalError as error:
+        if not _is_gone(error):
+            _log.warning(
+                "sweep: PayPal order %s unreadable (%s); will retry",
+                candidate.paypal_order_id,
+                error,
+            )
+            return None
+        return "canceled" if _abandon(db, candidate) else None
+    state = found.get("status")
+    if state == "APPROVED":
+        try:
+            found = client.capture_order(
+                candidate.paypal_order_id, request_id=candidate.request_id
+            )
+        except PayPalError as error:
+            _log.warning(
+                "sweep: capture of %s failed (%s); will retry",
+                candidate.paypal_order_id,
+                error,
+            )
+            return None
+        state = "COMPLETED" if capture_status(found) == "COMPLETED" else state
+    if state == "COMPLETED":
+        if capture_status(found) != "COMPLETED":
+            return None
+        return _record(db, candidate, found)
+    if state in _NEVER_APPROVED:
+        return "canceled" if _abandon(db, candidate) else None
+    return None
+
+
+def sweep_once(db: Session, *, now: datetime, paypal: PayPalClient) -> SweepResult:
+    """One pass over the stale open payments; see the module docstring."""
+    counts = {"canceled": 0, "paid": 0, "flagged": 0}
+    for candidate in _stale_candidates(db, now):
+        try:
+            outcome = _sweep_one(db, candidate, paypal)
+        except Exception:
+            db.rollback()
+            _log.exception("sweep: order %s failed", candidate.order_id)
+            continue
+        if outcome is not None:
+            counts[outcome] += 1
+    return SweepResult(counts["canceled"], counts["paid"], counts["flagged"])
+
+
+def _pass(provide: Callable[[], object]) -> None:
+    """One sweep on its own session, at the real time."""
+    with startup_session(provide) as db:
+        sweep_once(db, now=utcnow(), paypal=paypal.client())
+
+
+async def run_sweeper(provide: Callable[[], object]) -> None:
+    """Sweep every `SWEEP_INTERVAL_SECONDS` until cancelled.
+
+    A pass that fails (the database down, say) is logged and tried again.
+    """
+    while True:
+        try:
+            await asyncio.to_thread(_pass, provide)
+        except Exception:
+            _log.exception("payment sweep pass failed")
+        await asyncio.sleep(SWEEP_INTERVAL_SECONDS)

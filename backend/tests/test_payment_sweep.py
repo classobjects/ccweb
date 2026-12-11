@@ -1,0 +1,269 @@
+"""The abandoned-checkout sweep: reconcile with PayPal, then cancel or record."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from collections.abc import Callable, Iterator
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from app import payment_sweep, paypal
+from app.config import settings
+from app.models import (
+    Listing,
+    Payment,
+    PaymentStatus,
+    SalesOrder,
+    SalesOrderChange,
+    SalesOrderChangeKind,
+    SalesOrderStatus,
+    utcnow,
+)
+from app.payment_sweep import SweepResult, sweep_once
+from app.paypal import PayPalError
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from tests.test_checkout_payments import FakePayPal, _checkout
+
+
+class SweepPayPal(FakePayPal):
+    """Adds `get_order`, answered per PayPal order id as scripted."""
+
+    def __init__(self) -> None:
+        """Nothing scripted: every order reads as `CREATED`."""
+        super().__init__()
+        self.read: list[str] = []
+        self.answers: dict[str, dict[str, Any] | Exception] = {}
+
+    def get_order(self, order_id: str) -> dict[str, Any]:
+        """Answer the scripted order, or raise the scripted error."""
+        self.read.append(order_id)
+        answer = self.answers.get(order_id, {"id": order_id, "status": "CREATED"})
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def _completed(order_id: str) -> dict[str, Any]:
+    """A PayPal order whose one capture completed."""
+    return {
+        "id": order_id,
+        "status": "COMPLETED",
+        "payment_source": {"paypal": {"email_address": "buyer@example.com"}},
+        "purchase_units": [
+            {"payments": {"captures": [{"id": "CAP-X", "status": "COMPLETED"}]}}
+        ],
+    }
+
+
+@pytest.fixture
+def pp(monkeypatch: pytest.MonkeyPatch) -> Iterator[SweepPayPal]:
+    """Payments on, and PayPal faked."""
+    fake = SweepPayPal()
+    monkeypatch.setattr(settings, "paypal_client_id", "cid")
+    monkeypatch.setattr(paypal, "client", lambda: fake)
+    yield fake
+
+
+def _order_status(db: Session, order_id: int) -> str:
+    """The order's status code, read fresh."""
+    db.expire_all()
+    order = db.get_one(SalesOrder, order_id)
+    return db.get_one(SalesOrderStatus, order.sales_order_status_id).code
+
+
+def _checkout_aged(
+    client: TestClient,
+    db: Session,
+    headers: dict[str, str],
+    listing: Listing,
+    minutes: int,
+) -> tuple[int, Payment]:
+    """Check out one listing, then age its payment by this many minutes."""
+    response = _checkout(client, headers, listing)
+    assert response.status_code == 200, response.text
+    order_id = response.json()["order_id"]
+    payment = db.scalars(
+        select(Payment).where(Payment.sales_order_id == order_id)
+    ).one()
+    payment.created_at = utcnow() - timedelta(minutes=minutes)
+    db.commit()
+    return order_id, payment
+
+
+def test_an_abandoned_checkout_is_canceled_after_the_timeout(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result == SweepResult(canceled=1, marked_paid=0)
+    assert _order_status(db, order_id) == "canceled"
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.voided
+    lines = db.scalars(
+        select(SalesOrderChange.to_value).where(
+            SalesOrderChange.sales_order_id == order_id,
+            SalesOrderChange.change == SalesOrderChangeKind.payment,
+        )
+    ).all()
+    assert "Checkout abandoned" in lines
+
+
+def test_a_young_checkout_is_left_alone(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 29)
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result == SweepResult(canceled=0, marked_paid=0)
+    assert pp.read == []
+    assert _order_status(db, order_id) == "pending"
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.created
+
+
+def test_a_paypal_404_cancels_the_order(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    pp.answers[payment.paypal_order_id] = PayPalError(
+        "gone", status=404, issue="RESOURCE_NOT_FOUND"
+    )
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result.canceled == 1
+    assert _order_status(db, order_id) == "canceled"
+
+
+def test_a_paypal_outage_leaves_the_checkout_for_the_next_pass(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    pp.answers[payment.paypal_order_id] = PayPalError("down", status=503)
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result == SweepResult(canceled=0, marked_paid=0)
+    assert _order_status(db, order_id) == "pending"
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.created
+
+
+def test_the_sweep_marks_paid_what_paypal_captured(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    pp.answers[payment.paypal_order_id] = _completed(payment.paypal_order_id)
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result == SweepResult(canceled=0, marked_paid=1)
+    assert _order_status(db, order_id) == "paid"
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.captured
+    assert payment.capture_id == "CAP-X"
+
+
+def test_an_approved_order_is_captured_by_the_sweep(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    pp.answers[payment.paypal_order_id] = {
+        "id": payment.paypal_order_id,
+        "status": "APPROVED",
+    }
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result == SweepResult(canceled=0, marked_paid=1)
+    assert pp.captured == [(payment.paypal_order_id, f"capture-{payment.id}-0")]
+    assert _order_status(db, order_id) == "paid"
+
+
+def test_a_capture_after_a_cancel_is_flagged_not_dropped(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, payment = _checkout_aged(client, db, customer_headers, listing, 31)
+    pp.answers[payment.paypal_order_id] = {
+        "id": payment.paypal_order_id,
+        "status": "APPROVED",
+    }
+
+    def cancel_meanwhile() -> None:
+        """The buyer abandons while PayPal is taking the money."""
+        from app.order_writes import change_status
+
+        change_status(db, order_id, "canceled", None, from_paypal=True)
+        db.commit()
+
+    pp.during_capture = cancel_meanwhile
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result == SweepResult(canceled=0, marked_paid=0, flagged=1)
+    db.refresh(payment)
+    assert payment.status == PaymentStatus.captured
+    assert _order_status(db, order_id) == "canceled"
+
+
+def test_one_failure_does_not_stop_the_sweep(
+    client: TestClient,
+    db: Session,
+    pp: SweepPayPal,
+    make_listing: Callable[..., Listing],
+    customer_headers: dict[str, str],
+) -> None:
+    _first_id, first = _checkout_aged(client, db, customer_headers, make_listing(), 40)
+    second_id, _second = _checkout_aged(
+        client, db, customer_headers, make_listing(), 35
+    )
+    pp.answers[first.paypal_order_id] = RuntimeError("boom")
+    result = sweep_once(db, now=utcnow(), paypal=pp)  # type: ignore[arg-type]
+    assert result.canceled == 1
+    assert _order_status(db, second_id) == "canceled"
+    db.refresh(first)
+    assert first.status == PaymentStatus.created
+
+
+def test_the_sweeper_survives_a_failed_pass(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[int] = []
+
+    def failing(*_args: object, **_kwargs: object) -> SweepResult:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("database down")
+        raise asyncio.CancelledError
+
+    async def no_wait(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(payment_sweep, "sweep_once", failing)
+    monkeypatch.setattr(payment_sweep.asyncio, "sleep", no_wait)
+    monkeypatch.setattr(paypal, "client", lambda: object())
+    with contextlib.suppress(asyncio.CancelledError):
+        asyncio.run(payment_sweep.run_sweeper(lambda: db))
+    assert len(calls) == 2
