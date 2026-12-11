@@ -64,18 +64,26 @@ STAR_SERIAL = "A38164927*"
         # eight of a ladder, shuffled) else 7 Digit Scattered (seven
         # consecutive). A note may earn one of each family.
         ("A31452786B", {"scattered_ladder", "fancy_serial"}),
-        ("A67890123B", {"ladder", "fancy_serial"}),
+        # No ladder runs past 9 to 0 (the owner's ruling): 6 7 8 9 0 1 2 3
+        # is two runs. 0 starts a sequence: 0 1 2 3 4 5 6 7 is a Ladder.
+        ("A67890123B", set()),
+        ("A01234567B", {"ladder", "fancy_serial"}),
+        ("A76543210B", {"ladder", "fancy_serial"}),
         (
             "A81234567B",
             {"scattered_ladder", "7_digit_ladder", "fancy_serial"},
         ),
         ("A12345670B", {"scattered_ladder", "7_digit_ladder", "fancy_serial"}),
         ("A76543215B", {"7_digit_ladder", "fancy_serial"}),
-        ("A90123457B", {"7_digit_ladder", "high_serial", "fancy_serial"}),
+        ("A90123457B", {"partial_ladder", "high_serial", "fancy_serial"}),
         ("A31527640B", {"scattered_ladder", "fancy_serial"}),
         ("A31527649B", {"7_digit_scattered_ladder", "fancy_serial"}),
         ("A31527641B", {"7_digit_scattered_ladder", "fancy_serial"}),
-        ("A90816234B", {"7_digit_scattered_ladder", "high_serial", "fancy_serial"}),
+        # Seven in sequence never wraps past 9 to 0: 5 6 7 8 9 0 1 is not
+        # seven consecutive digits, nor is 8 9 0 1 2 3 4.
+        ("F95781086J", {"high_serial"}),
+        ("A90816234B", {"high_serial"}),
+        ("A30126545B", {"7_digit_scattered_ladder", "fancy_serial"}),
         ("A31527655B", set()),
         (
             "A12345567B",
@@ -85,10 +93,11 @@ STAR_SERIAL = "A38164927*"
             "A12345679B",
             {"7_digit_ladder", "fancy_serial"},
         ),
-        ("A89012555B", {"partial_ladder", "fancy_serial"}),
+        ("A89012555B", set()),
+        ("A56789555B", {"partial_ladder", "fancy_serial"}),
         ("A00112233B", {"partial_ladder", "fancy_serial"}),
         ("A33112200B", {"partial_ladder", "fancy_serial"}),
-        ("A99001122B", {"high_serial", "partial_ladder", "fancy_serial"}),
+        ("A99001122B", {"high_serial"}),
         ("A10203040B", set()),
         ("A12321555B", set()),
         ("A11111112B", {"binary", "7_in_a_row", "fancy_serial"}),
@@ -191,13 +200,13 @@ def test_every_derived_designation_is_seeded() -> None:
 #: "The order of serial attributes", where each is counted over every
 #: eight-digit serial. Then those no serial measures, in their old order.
 RAREST_FIRST = [
-    "solid_serial",
     "ladder",
+    "solid_serial",
     "double_quad",
     "super_radar",
     "super_repeater",
-    "7_in_a_row",
     "7_digit_ladder",
+    "7_in_a_row",
     "rotator",
     "6_in_a_row",
     "low_serial",
@@ -206,12 +215,12 @@ RAREST_FIRST = [
     "binary",
     "6_of_a_kind",
     "5_in_a_row",
-    "birthday",
     "partial_ladder",
+    "birthday",
     "bookends",
+    "scattered_ladder",
     "5_of_a_kind",
     "flipper",
-    "scattered_ladder",
     "quad",
     "trinary",
     "7_digit_scattered_ladder",

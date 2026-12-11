@@ -55,7 +55,7 @@
       "label": "Solid Serial Number",
       "applies_to": "currency",
       "attribute_group": "serial",
-      "sort_order": 10
+      "sort_order": 12
     },
     {
       "code": "radar",
@@ -83,7 +83,7 @@
       "label": "Birthday Serial",
       "applies_to": "currency",
       "attribute_group": "serial",
-      "sort_order": 38
+      "sort_order": 40
     },
     {
       "code": "district_zip",
@@ -125,21 +125,21 @@
       "label": "Ladder Serial",
       "applies_to": "currency",
       "attribute_group": "serial",
-      "sort_order": 12
+      "sort_order": 10
     },
     {
       "code": "scattered_ladder",
       "label": "Scattered Ladder",
       "applies_to": "currency",
       "attribute_group": "serial",
-      "sort_order": 48
+      "sort_order": 44
     },
     {
       "code": "7_digit_ladder",
       "label": "7 Digit Ladder",
       "applies_to": "currency",
       "attribute_group": "serial",
-      "sort_order": 21
+      "sort_order": 20
     },
     {
       "code": "7_digit_scattered_ladder",
@@ -153,7 +153,7 @@
       "label": "Partial Ladder",
       "applies_to": "currency",
       "attribute_group": "serial",
-      "sort_order": 40
+      "sort_order": 38
     },
     {
       "code": "specimen",
@@ -216,14 +216,14 @@
       "label": "7 in a row",
       "applies_to": "currency",
       "attribute_group": "serial",
-      "sort_order": 20
+      "sort_order": 21
     },
     {
       "code": "5_of_a_kind",
       "label": "5 of a Kind",
       "applies_to": "currency",
       "attribute_group": "serial",
-      "sort_order": 44
+      "sort_order": 46
     },
     {
       "code": "6_of_a_kind",
@@ -258,7 +258,7 @@
       "label": "Flipper",
       "applies_to": "currency",
       "attribute_group": "serial",
-      "sort_order": 46
+      "sort_order": 48
     },
     {
       "code": "rotator",

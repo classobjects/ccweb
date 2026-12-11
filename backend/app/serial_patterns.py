@@ -217,22 +217,20 @@ SEVEN_DIGIT_RUN = 7
 def _steps_one_way(d: str, run: int = PARTIAL_LADDER_RUN) -> bool:
     """True when a stretch of `run` positions steps by one.
 
-    Every step in the stretch is +1 mod 10, or every step is -1 mod 10; a
-    run past 9 to 0 or past 0 to 9 counts.
+    Every step in the stretch is +1, or every step is -1. A run never
+    passes 9 to 0 or 0 to 9: 8 9 0 1 2 is two runs (the owner's ruling).
     """
     for start in range(len(d) - run + 1):
         window = [int(c) for c in d[start : start + run]]
-        steps = {(b - a) % 10 for a, b in pairwise(window)}
-        if steps in ({1}, {9}):
+        steps = {b - a for a, b in pairwise(window)}
+        if steps in ({1}, {-1}):
             return True
     return False
 
 
-def _consecutive_mod10(digits: set[int]) -> bool:
-    """True when the digits are consecutive, running past 9 to 0 allowed."""
-    return any(
-        {(first + i) % 10 for i in range(len(digits))} == digits for first in digits
-    )
+def _consecutive(digits: set[int]) -> bool:
+    """True when the digits are consecutive within 0 to 9 (no 9 to 0)."""
+    return max(digits) - min(digits) == len(digits) - 1
 
 
 def _four_pairs_in_sequence(d: str) -> bool:
@@ -241,13 +239,17 @@ def _four_pairs_in_sequence(d: str) -> bool:
     if any(p[0] != p[1] for p in pairs):
         return False
     digits = {int(p[0]) for p in pairs}
-    return len(digits) == len(pairs) and _consecutive_mod10(digits)
+    return len(digits) == len(pairs) and _consecutive(digits)
 
 
 def _has_consecutive(digits: set[int], count: int) -> bool:
-    """True when `count` consecutive digits (9 to 0 allowed) are all present."""
+    """True when `count` consecutive digits are all present, 0 to 9 only.
+
+    No run past 9 to 0: 5 6 7 8 9 0 1 is two runs, not seven in sequence
+    (the owner's ruling, for F95781086J, as for every ladder).
+    """
     return any(
-        {(first + i) % 10 for i in range(count)} <= digits for first in range(10)
+        set(range(first, first + count)) <= digits for first in range(10 - count + 1)
     )
 
 
@@ -258,7 +260,8 @@ def _ladder_family(d: str) -> set[str]:
     7 Digit Ladder (seven in a row step one way), else Partial Ladder (five
     do, or four consecutive pairs). By the digits present, in any order:
     Scattered Ladder (all eight distinct and consecutive), else 7 Digit
-    Scattered Ladder (seven consecutive). Within a family only the most a
+    Scattered Ladder (seven consecutive, never running past 9 to 0). Within
+    a family only the most a
     serial earns is recorded, and a 7 Digit Ladder is not also a 7 Digit
     Scattered Ladder: its seven say that already (the owner's rule, as
     for District ZIP and ZIP Code).
@@ -270,7 +273,7 @@ def _ladder_family(d: str) -> set[str]:
         found.add("7_digit_ladder")
     elif _steps_one_way(d) or _four_pairs_in_sequence(d):
         found.add("partial_ladder")
-    if len(digits) == SERIAL_DIGITS and _consecutive_mod10(digits):
+    if len(digits) == SERIAL_DIGITS and _consecutive(digits):
         found.add("scattered_ladder")
     elif not seven_in_a_row and _has_consecutive(digits, SEVEN_DIGIT_RUN):
         found.add("7_digit_scattered_ladder")
@@ -387,9 +390,7 @@ def _pattern_designations(d: str) -> set[str]:
     if _is_double_quad(d):
         found.add("double_quad")
 
-    ascending = "".join(str((int(d[0]) + i) % 10) for i in range(SERIAL_DIGITS))
-    descending = "".join(str((int(d[0]) - i) % 10) for i in range(SERIAL_DIGITS))
-    if d in (ascending, descending):
+    if _steps_one_way(d, SERIAL_DIGITS):
         found.add("ladder")
     else:
         found |= _ladder_family(d)

@@ -128,13 +128,13 @@ the twelve.
 
 | Sort | Attribute | Serials of 10^8 | One in |
 |---|---|---:|---:|
-| 10 | Solid Serial Number | 10 | 10,000,000 |
-| 12 | Ladder Serial | 20 | 5,000,000 |
+| 10 | Ladder Serial | 6 | 16,666,667 |
+| 12 | Solid Serial Number | 10 | 10,000,000 |
 | 14 | Double Quad Serial | 90 | 1,111,111 |
 | 16 | Super Radar Serial | 90 | 1,111,111 |
 | 18 | Super Repeater Serial | 90 | 1,111,111 |
-| 20 | 7 in a row | 180 | 555,556 |
-| 21 | 7 Digit Ladder | 360 | 277,778 |
+| 20 | 7 Digit Ladder | 148 | 675,676 |
+| 21 | 7 in a row | 180 | 555,556 |
 | 22 | Rotator Serial | 625 | 160,000 |
 | 24 | 6 in a row | 2,610 | 38,314 |
 | 26 | Low Serial Number | 10,000 | 10,000 |
@@ -143,16 +143,16 @@ the twelve.
 | 32 | Binary Serial | 11,430 | 8,749 |
 | 34 | 6 of a Kind | 20,250 | 4,938 |
 | 36 | 5 in a row | 34,200 | 2,924 |
-| 38 | Birthday Serial | 67,332 | 1,485 |
-| 40 | Partial Ladder | 73,860 | 1,354 |
+| 38 | Partial Ladder | 45,014 | 2,222 |
+| 40 | Birthday Serial | 67,332 | 1,485 |
 | 42 | Bookends | 99,990 | 1,000 |
-| 44 | 5 of a Kind | 379,080 | 264 |
-| 46 | Flipper | 390,625 | 256 |
-| 48 | Scattered Ladder | 403,180 | 248 |
+| 44 | Scattered Ladder | 120,954 | 827 |
+| 46 | 5 of a Kind | 379,080 | 264 |
+| 48 | Flipper | 390,625 | 256 |
 | 50 | Quad | 422,820 | 237 |
 | 52 | Trinary Serial | 695,520 | 144 |
-| 53 | 7 Digit Scattered Ladder | 1,814,080 | 55 |
-| 54 | Fancy Serial | 4,043,841 | 25 |
+| 53 | 7 Digit Scattered Ladder | 806,264 | 124 |
+| 54 | Fancy Serial | 2,731,942 | 37 |
 | 55 | District ZIP Serial | 5,594,104 (mean of 12) | 17.9 |
 | 56 | High Serial Number | 10,000,000 | 10 |
 | 57 | ZIP Code Serial | 55,899,675 | 1.8 |
@@ -185,10 +185,12 @@ with its rule in `derived_by`:
     serial within the note's type, face and series.
   - **The ladders short of a Ladder** come in two families, and a note
     may earn one of each. By the digits' places: **7 Digit Ladder** (seven
-    positions in a row step one way, 9 to 0 allowed), else **Partial
+    positions in a row step one way), else **Partial
     Ladder** (five do, or four consecutive pairs). By the digits present,
     in any order: **Scattered Ladder** (all eight distinct and
     consecutive), else **7 Digit Scattered Ladder** (seven consecutive).
+    No ladder runs past 9 to 0 (the owner's ruling): 5 6 7 8 9 0 1 is
+    two runs, not seven in sequence, and 0 1 2 3 4 5 6 7 is a Ladder.
     A 7 Digit Ladder is not also a 7 Digit Scattered Ladder: its seven
     say that already (the owner's rule, as for District ZIP and ZIP
     Code).
