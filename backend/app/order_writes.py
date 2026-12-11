@@ -548,6 +548,7 @@ def place_order(
         placed_by_id=placed_by.id,
         notes=notes,
         total_amount=total,
+        subtotal_amount=total,
         external_order_id=external_order_id,
     )
     # Added now, not after the loop: a share needs its line's id, which does
@@ -1024,11 +1025,15 @@ def revise_order(
             record(SalesOrderChangeKind.notes, None, order.notes, notes)
             order.notes = notes
 
-        new_total = sum(
+        new_subtotal = sum(
             (item.unit_price * item.quantity for item in order.items), Decimal("0.00")
         )
+        # The total is the lines plus what the order was charged for shipping
+        # and tax (`ck_sales_order_total_is_sum`); an edit moves only the lines.
+        new_total = new_subtotal + order.shipping_amount + order.tax_amount
         if new_total != old_total:
             record(SalesOrderChangeKind.total, None, money(old_total), money(new_total))
+            order.subtotal_amount = new_subtotal
             order.total_amount = new_total
 
         if changes:

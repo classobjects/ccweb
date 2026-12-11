@@ -699,6 +699,27 @@ class SalesOrder(VersionedMixin, TimestampMixin, Base):
         server_default=text("0.00"),
         nullable=False,
     )
+    #: What the total is made of: the lines, the shipping charged and the
+    #: sales tax (`ck_sales_order_total_is_sum`). An order from before the
+    #: parts existed has its whole total as subtotal.
+    subtotal_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default=text("0"),
+        nullable=False,
+    )
+    shipping_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default=text("0"),
+        nullable=False,
+    )
+    tax_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default=text("0"),
+        nullable=False,
+    )
     placed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False, index=True
     )
@@ -729,6 +750,10 @@ class SalesOrder(VersionedMixin, TimestampMixin, Base):
 
     __table_args__ = (
         CheckConstraint("total_amount >= 0", name="ck_sales_order_total_non_negative"),
+        CheckConstraint(
+            "total_amount = subtotal_amount + shipping_amount + tax_amount",
+            name="ck_sales_order_total_is_sum",
+        ),
     )
 
 

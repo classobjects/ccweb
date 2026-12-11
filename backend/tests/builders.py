@@ -247,6 +247,7 @@ def foreign_order(db: Session, email: str) -> SalesOrder:
         sales_venue_id=store_venue_id(db),
         sales_order_status_id=pending,
         total_amount=Decimal("1.00"),
+        subtotal_amount=Decimal("1.00"),
     )
     db.add(order)
     db.commit()

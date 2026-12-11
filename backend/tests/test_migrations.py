@@ -18,14 +18,15 @@ from pathlib import Path
 
 import pytest
 from alembic.autogenerate import compare_metadata
-from alembic.command import current, upgrade
+from alembic.command import current, downgrade, upgrade
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from app.config import settings
 from app.database import Base
 from app.models.views import ALL_VIEWS
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 
 from tests.conftest import TEST_URL, drop_database
 
@@ -216,7 +217,7 @@ def test_the_baseline_seeds_the_fee_kinds(migrated_url: str) -> None:
 
 #: A hand-written restatement of a *subset* of the models' CHECK constraints
 #: -- not generated from the models, and not a claim of completeness: the
-#: models declare many more `ck_*` constraints than the 6 here. What this
+#: models declare many more `ck_*` constraints than the 7 here. What this
 #: independence buys, given how Alembic's `compare_metadata` behaves:
 #:
 #: - `compare_metadata` (the diff `test_migrations_match_models` runs) *does*
@@ -245,6 +246,9 @@ _CHECKS_THE_SELLING_WORK_ADDED: dict[tuple[str, str], str] = {
     ("listing", "ck_listing_price_non_negative"): ("CHECK ((price >= (0)::numeric))"),
     ("listing", "ck_listing_quantity_non_negative"): (
         "CHECK ((quantity_available >= 0))"
+    ),
+    ("sales_order", "ck_sales_order_total_is_sum"): (
+        "CHECK ((total_amount = ((subtotal_amount + shipping_amount) + tax_amount)))"
     ),
     ("sales_order_fee", "ck_sales_order_fee_non_negative"): (
         "CHECK ((amount >= (0)::numeric))"
@@ -592,4 +596,161 @@ def test_the_baseline_views_and_functions_are_the_apps(
     )
     assert differing == [], (
         f"the migrations and the app define these differently: {differing}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Verified email, order totals and the mail outbox
+# ---------------------------------------------------------------------------
+
+STORE_ACCOUNTS_BEFORE = "c3f7a2d9e5b1"
+
+
+def _config(url: str) -> Config:
+    """Alembic's configuration, aimed at the database at `url` and no other."""
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    config.set_main_option("sqlalchemy.url", url)
+    return config
+
+
+@pytest.fixture
+def before_store_accounts() -> Iterator[str]:
+    """A throwaway database at the revision before the store accounts.
+
+    It holds one login and one order of 42.50, written as that revision's
+    schema allowed, for the upgrade to carry forward.
+    """
+    name = f"{TEST_URL.database}_store_accounts"
+    admin = create_engine(
+        TEST_URL.set(database="postgres"), isolation_level="AUTOCOMMIT"
+    )
+    with admin.connect() as conn:
+        drop_database(conn, name)
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    url = TEST_URL.set(database=name).render_as_string(hide_password=False)
+    try:
+        upgrade(_config(url), STORE_ACCOUNTS_BEFORE)
+        engine = create_engine(url)
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users (email, full_name, hashed_password, role, "
+                    "is_active, token_version, created_at) "
+                    "VALUES ('old@example.com', '', 'x', 'customer', true, 1, now())"
+                )
+            )
+            ids = {
+                table: conn.execute(
+                    text(
+                        f"INSERT INTO {table} (code, label, sort_order, is_active, "
+                        "source) VALUES ('t', 't', 0, true, 'manual') RETURNING id"
+                    )
+                ).scalar_one()
+                for table in ("sales_venue_kind", "sales_order_status")
+            }
+            venue = conn.execute(
+                text(
+                    "INSERT INTO sales_venue (code, name, sales_venue_kind_id, "
+                    "created_at, updated_at) VALUES ('t', 't', :kind, now(), now()) "
+                    "RETURNING id"
+                ),
+                {"kind": ids["sales_venue_kind"]},
+            ).scalar_one()
+            customer = conn.execute(
+                text(
+                    "INSERT INTO customer (display_name, created_at, updated_at) "
+                    "VALUES ('Old Buyer', now(), now()) RETURNING id"
+                )
+            ).scalar_one()
+            conn.execute(
+                text(
+                    "INSERT INTO sales_order (customer_id, sales_order_status_id, "
+                    "sales_venue_id, total_amount, placed_at, created_at, "
+                    "updated_at) VALUES (:c, :s, :v, 42.50, now(), now(), now())"
+                ),
+                {"c": customer, "s": ids["sales_order_status"], "v": venue},
+            )
+        engine.dispose()
+        yield url
+    finally:
+        with admin.connect() as conn:
+            drop_database(conn, name)
+        admin.dispose()
+
+
+def _scalar_row(url: str, sql: str) -> tuple[object, ...]:
+    """The one row `sql` returns from the database at `url`."""
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            return tuple(conn.execute(text(sql)).one())
+    finally:
+        engine.dispose()
+
+
+def test_store_accounts_upgrade_marks_existing_users_verified(
+    before_store_accounts: str,
+) -> None:
+    """A login made before verification existed is not locked out by it."""
+    upgrade(_config(before_store_accounts), "head")
+
+    (verified,) = _scalar_row(
+        before_store_accounts,
+        "SELECT email_verified_at IS NOT NULL FROM users "
+        "WHERE email = 'old@example.com'",
+    )
+    assert verified is True
+
+
+def test_store_accounts_upgrade_fills_subtotals(before_store_accounts: str) -> None:
+    """An existing order's whole total becomes its subtotal."""
+    upgrade(_config(before_store_accounts), "head")
+
+    row = _scalar_row(
+        before_store_accounts,
+        "SELECT subtotal_amount, shipping_amount, tax_amount, total_amount "
+        "FROM sales_order",
+    )
+    assert [str(value) for value in row] == ["42.50", "0.00", "0.00", "42.50"]
+
+
+def test_the_total_must_be_the_sum(before_store_accounts: str) -> None:
+    """The database refuses a total that is not subtotal, shipping and tax."""
+    upgrade(_config(before_store_accounts), "head")
+
+    engine = create_engine(before_store_accounts)
+    try:
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text("UPDATE sales_order SET tax_amount = 1.00"))
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE sales_order SET tax_amount = 1.00, total_amount = 43.50")
+            )
+    finally:
+        engine.dispose()
+
+
+def test_store_accounts_downgrade_round_trips(before_store_accounts: str) -> None:
+    """A downgrade removes all of it, and the upgrade can be made again."""
+    config = _config(before_store_accounts)
+    upgrade(config, "head")
+    downgrade(config, STORE_ACCOUNTS_BEFORE)
+
+    engine = create_engine(before_store_accounts)
+    try:
+        inspector = inspect(engine)
+        assert "outbound_mail" not in inspector.get_table_names()
+        assert "email_verified_at" not in {
+            column["name"] for column in inspector.get_columns("users")
+        }
+        assert "subtotal_amount" not in {
+            column["name"] for column in inspector.get_columns("sales_order")
+        }
+    finally:
+        engine.dispose()
+
+    upgrade(config, "head")
+    assert _scalar_row(before_store_accounts, "SELECT count(*) FROM outbound_mail") == (
+        0,
     )

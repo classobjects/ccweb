@@ -330,6 +330,7 @@ def _build_modest_collection(db: Session, tag: str = "") -> None:
         sales_venue_id=venue.id,
         sales_order_status_id=code_id(db, SalesOrderStatus, "pending"),
         total_amount=Decimal("75.00"),
+        subtotal_amount=Decimal("75.00"),
     )
     db.add(sales_order)
     db.flush()

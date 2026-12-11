@@ -71,6 +71,7 @@ from .lifecycle import (
     LocationHistory,
     StorageLocation,
 )
+from .mail import OutboundMail
 from .reference import (
     AppliesTo,
     AttributeGroup,
@@ -251,6 +252,7 @@ __all__ = [
     "NoteIssue",
     "NoteType",
     "OfferClaim",
+    "OutboundMail",
     "PcgsType",
     "ProvenanceSource",
     "PurchaseOrder",

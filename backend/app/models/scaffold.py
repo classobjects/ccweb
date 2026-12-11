@@ -91,6 +91,16 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
+    #: When the person proved the address is theirs; null until they do.
+    #: Accounts that existed before verification were marked at the upgrade.
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    @property
+    def email_verified(self) -> bool:
+        """Whether the address has been confirmed."""
+        return self.email_verified_at is not None
 
     __table_args__ = (Index("uq_users_email", text("lower(email::text)"), unique=True),)
 
