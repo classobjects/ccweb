@@ -265,7 +265,10 @@ above:
   an address and is edited that way.
 - Sales tax is held for the state, never counted as revenue: the Sales
   report's gross is the items' prices and its net adds the shipping charged
-  and takes off the fees and any refund to the buyer, never the tax.
+  and takes off the fees and any refund to the buyer, never the tax. A
+  refund comes off at the amount PayPal returned, which includes any sales
+  tax refunded with it, and counts in the month the order falls in, not
+  the month of the refund.
 
 ### Mail
 
@@ -1579,22 +1582,44 @@ shows no PayPal buttons.
   records the payment, and the buyer is mailed a receipt.
 - **The sweep** runs every 60 seconds inside the API. A checkout still
   unpaid after `SHOP_PAYMENT_TIMEOUT` minutes is looked up at PayPal first.
-  A payment PayPal already took is recorded and the order marked paid. One
-  the buyer never approved, or that PayPal no longer knows, is voided: the
+  A payment PayPal already took is recorded and the order marked paid,
+  even one PayPal has refunded since (its refund notification then
+  records the refund). If the order was canceled meanwhile the money is
+  still recorded, and the order stays canceled and is flagged **Needs
+  attention** for a refund rather than marked paid. One the buyer never
+  approved, or that PayPal no longer knows, is voided: the
   order is canceled and its stock returned. A card that was declined is
   recorded as denied and canceled the same way. If PayPal cannot be reached
   the checkout is left for the next pass.
+- **A payment PayPal holds as pending** (PayPal sometimes reviews a
+  capture before it clears) leaves the order `pending`, with one history
+  line, "Capture pending at PayPal", and the note **Payment pending at
+  PayPal: do not cancel** unless the order already carries one. The
+  order's Payment lists the payment as *Pending at PayPal*, and the
+  buyer's order says *Payment pending*. Such an order cannot be canceled
+  by hand ("Payment pending at PayPal; wait for it to clear or fail") or
+  abandoned by the buyer. The capture route and the sweep keep asking;
+  when PayPal completes or refuses the capture, the note goes.
+- **What PayPal took** is compared with the order's total. A difference
+  is recorded, never refused: the payment carries what PayPal took and
+  the order is flagged "PayPal took ...; the order total is ...", after
+  any note it had. An order cannot be revised while its checkout is open
+  ("Checkout in progress"), since PayPal holds the total the buyer
+  approved.
 - **Refund** (the order's **Payment**, in the console) gives money back
   through PayPal, all that is left or an amount. A full refund sets the order
   `refunded`; a partial one is recorded and leaves its status. A full refund
   of an order not yet shipped returns its stock; the page asks first.
   `refunded` and `paid` on an order PayPal took money for are PayPal's alone:
   the status control does not offer them, and such an order cannot be
-  canceled by hand until it is fully refunded.
+  canceled by hand until it is fully refunded. Refunding a payment that
+  came after the order was canceled leaves the order canceled; once all
+  of it is refunded, its **Needs attention** note clears itself.
 - **Notifications** (the webhook) are verified with PayPal's own check
   before anything is read, and each is handled once. They record a capture
   the buyer's browser never reported, a denied capture, a refund, and a
-  dispute. A dispute, a refund made on PayPal's own site, and a payment that
+  dispute. A denied capture leaves the order `pending` and flagged
+  "PayPal denied the payment", for the owner to cancel or follow up. A dispute, a refund made on PayPal's own site, and a payment that
   came after the order was canceled flag the order **Needs attention** and
   mail `SHOP_OWNER_EMAIL`. A refund made on PayPal's site cannot be refused:
   its money is recorded and its stock is kept, and the owner decides about
@@ -1615,6 +1640,9 @@ shows no PayPal buttons.
   does, the refund shows no admin name.
 - A capture recorded from a notification shows the method as PayPal with no
   hint.
+- `PAYMENT.CAPTURE.REVERSED` (PayPal taking money back, as on a
+  chargeback) is not handled yet: a follow-up. It is stored and ignored;
+  check the payment on PayPal.
 - PayPal keeps a request id for a limited time. If a console refund keeps
   answering that it "may have been made", check the payment on PayPal and
   wait for its notification, which records the refund.

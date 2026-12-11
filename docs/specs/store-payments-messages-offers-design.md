@@ -206,14 +206,20 @@ is rounded half-up to the cent on the taxable sum, not per line.
 - The store order is placed (stock taken, `pending`) when the buyer starts
   paying. A **sweep** (every 60 seconds, in the API) takes one the buyer
   abandons after `SHOP_PAYMENT_TIMEOUT` (default 30 minutes): it asks
-  PayPal first, records a payment PayPal already took, and otherwise voids
-  the payment, cancels the order and returns its stock.
+  PayPal first, records a payment PayPal already took (even one refunded
+  since; flagged, not marked paid, when the order was canceled meanwhile),
+  notes a capture PayPal holds as pending and leaves it, and otherwise
+  voids the payment, cancels the order and returns its stock.
 - At checkout a buyer paying by card may tick **Save this card for next
   time** (PayPal's save-during-purchase). PayPal advises against saving a
   PayPal account during a purchase, so that is offered on the Account page
   only.
-- A payment PayPal holds as pending says so, and the buyer is mailed when it
-  clears. A decline lets the buyer try another method on the same order; a
+- A payment PayPal holds as pending is written down once (a history line,
+  and the attention "Payment pending at PayPal: do not cancel" unless the
+  order has one); the console lists it as pending and the buyer's order
+  says so. The order cannot be canceled by hand or abandoned meanwhile.
+  The buyer is mailed when it clears, and the note goes when it clears or
+  fails. A decline lets the buyer try another method on the same order; a
   denial closes the payment and needs a new checkout.
 
 ### Saved payment methods
@@ -250,7 +256,13 @@ is rounded half-up to the cent on the taxable sum, not per line.
   `.DENIED` and `.REFUNDED`, and `CUSTOMER.DISPUTE.CREATED`, `.UPDATED` and
   `.RESOLVED`; any other is stored and ignored. They record captures
   completed or denied, refunds made on PayPal's site, and disputes opened or
-  resolved; a dispute flags the order and mails the owner.
+  resolved; a dispute flags the order and mails the owner. A denied capture
+  leaves the order `pending` and flagged for the owner.
+- What PayPal took is compared with the order's total: a difference is
+  recorded and flags the order, never refused. An order cannot be revised
+  while its checkout is open.
+- A refund of a payment that came after the order was canceled leaves the
+  order canceled; refunded in full, its attention note clears.
 - A full refund of an order not yet shipped returns its stock, by the
   path order cancellation already uses. A refund made on PayPal's own site
   cannot be refused, so it records the money, flags the order, and mails
@@ -261,12 +273,15 @@ is rounded half-up to the cent on the taxable sum, not per line.
   administrator's filter) and **Mark handled** clears it. Every payment,
   refund, dispute and flag is a line in the order's history.
 - The Sales report's net takes off the refunds made on an order, once per
-  order, beside the fees.
+  order, beside the fees: at the amount PayPal returned, sales tax refunded
+  with it included, in the month the order falls in.
 
 Known limits, each documented for the owner in
 `docs/system-administration.md`:
 
 - A refund PayPal reports `PENDING` that later fails is not revisited.
+- `PAYMENT.CAPTURE.REVERSED` is not handled yet (stored and ignored): a
+  follow-up.
 - A console refund that PayPal's notification records first shows no admin
   name.
 - A capture recorded from a notification shows its method as PayPal, with no
