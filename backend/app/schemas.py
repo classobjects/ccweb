@@ -171,8 +171,15 @@ class UserOut(BaseModel):
     full_name: str
     role: UserRole
     is_active: bool
+    email_verified: bool
     theme: Theme
     created_at: datetime
+
+
+class VerifyEmailRequest(BaseModel):
+    """The token a verification link carries."""
+
+    token: str
 
 
 class UserPreferences(BaseModel):

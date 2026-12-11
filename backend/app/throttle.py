@@ -178,8 +178,13 @@ SIGN_IN_FAILURES_BY_ACCOUNT = Limit(attempts=20, window_seconds=15 * 60)
 #: address has an account, so the answers themselves are what is limited.
 REGISTRATIONS_BY_ADDRESS = Limit(attempts=5, window_seconds=60 * 60)
 
+#: Verification mails requested again by one account: each is a mail sent
+#: to whoever holds the address, so the count is the account's, not the caller's.
+VERIFICATION_MAILS_BY_USER = Limit(attempts=3, window_seconds=60 * 60)
+
 ALL_LIMITS = (
     SIGN_IN_FAILURES_BY_ADDRESS,
     SIGN_IN_FAILURES_BY_ACCOUNT,
     REGISTRATIONS_BY_ADDRESS,
+    VERIFICATION_MAILS_BY_USER,
 )

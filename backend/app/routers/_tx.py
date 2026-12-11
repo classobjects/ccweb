@@ -23,7 +23,7 @@ duplicate a unique index refuses, read as a 409 in the caller's wording.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from fastapi import HTTPException, status
@@ -109,15 +109,24 @@ def delete_unused(db: Session, statement: Delete, in_use_detail: str) -> None:
         ) from exc
 
 
-def commit_unique(db: Session, taken_detail: str) -> None:
+def commit_unique(
+    db: Session, taken_detail: str, *, after_flush: Callable[[], None] | None = None
+) -> None:
     """Commit a row a unique index guards; a refusal is a 409 with `taken_detail`.
 
     A handler checks for a duplicate before it writes, and two requests at
     once both pass that check. The index stops the second at the database,
     and it should read as the same 409 the check gives rather than an
     unhandled 500.
+
+    `after_flush` runs once the rows are flushed -- so their ids exist and the
+    index has had its say -- and before the commit, so what it adds (a queued
+    mail naming the new id) is in the same transaction.
     """
     try:
+        if after_flush is not None:
+            db.flush()
+            after_flush()
         db.commit()
     except IntegrityError as exc:
         db.rollback()

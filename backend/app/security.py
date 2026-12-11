@@ -12,6 +12,7 @@ from typing import Any, Literal
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from fastapi import HTTPException, status
 from pydantic import validate_email
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -21,7 +22,16 @@ from .models import User
 
 _hasher = PasswordHasher()
 
-TokenType = Literal["access", "refresh"]
+TokenType = Literal["access", "refresh", "verify_email"]
+
+#: How long a mailed verification link works.
+VERIFICATION_LINK_HOURS = 48
+
+#: Said for every bad link -- malformed, expired, the wrong kind, or for an
+#: address the account no longer has -- so none tells which part failed.
+INVALID_VERIFICATION_LINK = (
+    "This link has expired or is not valid. Request a new one from your account."
+)
 
 
 def normalize_email(address: str) -> str:
@@ -104,7 +114,11 @@ def needs_rehash(hashed: str) -> bool:
 
 
 def _create_token(
-    subject: str, token_type: TokenType, expires: timedelta, token_version: int
+    subject: str,
+    token_type: TokenType,
+    expires: timedelta,
+    token_version: int,
+    claims: dict[str, Any] | None = None,
 ) -> str:
     """Issue a signed JWT carrying its own type.
 
@@ -123,6 +137,7 @@ def _create_token(
         # bumps the stored value, which invalidates every token issued before
         # it -- the only revocation available without a token store.
         "tv": token_version,
+        **(claims or {}),
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
@@ -163,3 +178,38 @@ def decode_token(token: str, expected_type: TokenType) -> dict[str, Any]:
             f"expected a {expected_type} token, got {payload.get('type')!r}"
         )
     return payload
+
+
+def create_verification_token(user: User) -> str:
+    """The token a mailed link carries: this account, at this address.
+
+    The address is inside it (`em`), so a link mailed to an address the
+    account has since left verifies nothing.
+    """
+    return _create_token(
+        str(user.id),
+        "verify_email",
+        timedelta(hours=VERIFICATION_LINK_HOURS),
+        user.token_version,
+        {"em": normalize_email_if_valid(user.email)},
+    )
+
+
+def verified_user(db: Session, token: str) -> User:
+    """The account a verification link names, or a 400 for any link that fails.
+
+    Bad, expired, of another kind, for a missing account, or for an address
+    the account no longer has: one refusal for all.
+    """
+    refusal = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_VERIFICATION_LINK
+    )
+    try:
+        decoded = decode_token(token, expected_type="verify_email")
+        user = db.get(User, int(decoded["sub"]))
+        address = decoded["em"]
+    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        raise refusal from None
+    if user is None or address != normalize_email_if_valid(user.email):
+        raise refusal
+    return user

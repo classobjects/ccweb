@@ -26,7 +26,7 @@ from .config import Settings, settings
 from .media_check import startup_session
 from .models import OutboundMail
 
-__all__ = ["queue_mail", "run_sender", "send_due", "smtp_transport"]
+__all__ = ["queue_mail", "run_sender", "send_due", "shop_link", "smtp_transport"]
 
 _log = logging.getLogger(__name__)
 
@@ -36,6 +36,18 @@ BATCH_SIZE = 50
 SEND_INTERVAL_SECONDS = 30
 #: A failed message waits 2**attempts minutes, but never longer than this.
 MAX_BACKOFF = timedelta(hours=6)
+
+
+def shop_link(path: str) -> str:
+    """An absolute address on the shop, for a link in a mail.
+
+    The public domain (`CCWEB_SITE_DOMAIN`), over https; with none set, as in
+    development, the first allowed browser origin -- the dev server's.
+    """
+    domain = settings.ccweb_site_domain
+    if domain:
+        return f"https://{domain}{path}"
+    return f"{settings.cors_origins[0]}{path}"
 
 
 def queue_mail(db: Session, to: str, subject: str, body: str) -> OutboundMail:

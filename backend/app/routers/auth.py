@@ -5,27 +5,40 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.orm import Session
 
 from .. import throttle
 from ..config import settings
 from ..deps import SHOP_CLOSED, CurrentUser, DbSession
+from ..mail import queue_mail, shop_link
 from ..models import User, UserRole
-from ..schemas import RefreshRequest, TokenPair, UserCreate, UserOut, UserPreferences
+from ..schemas import (
+    RefreshRequest,
+    TokenPair,
+    UserCreate,
+    UserOut,
+    UserPreferences,
+    VerifyEmailRequest,
+)
 from ..security import (
     UNKNOWN_ACCOUNT_HASH,
+    VERIFICATION_LINK_HOURS,
     account_by_email,
     create_access_token,
     create_refresh_token,
+    create_verification_token,
     decode_token,
     hash_password,
     needs_rehash,
     normalize_email,
     normalize_email_if_valid,
+    verified_user,
     verify_password,
 )
 from ._tx import commit_unique
@@ -82,10 +95,52 @@ def register(payload: UserCreate, request: Request, db: DbSession) -> User:
     db.add(user)
     # Two registrations of one email at once both pass the check above;
     # the unique index stops the second, and it should read as the same
-    # 409 rather than a 500 -- as `users.create_user` already does.
-    commit_unique(db, "An account with that email already exists")
+    # 409 rather than a 500 -- as `users.create_user` already does. The mail
+    # is queued once the id exists and before the commit, so the account and
+    # its mail are one transaction.
+    commit_unique(
+        db,
+        "An account with that email already exists",
+        after_flush=lambda: _queue_verification_mail(db, user),
+    )
     db.refresh(user)
     return user
+
+
+def _queue_verification_mail(db: Session, user: User) -> None:
+    """Queue the mail whose link verifies the account's address."""
+    link = shop_link(f"/verify-email?token={create_verification_token(user)}")
+    queue_mail(
+        db,
+        user.email,
+        "Confirm your email for Class Objects",
+        f"Confirm this email address for your Class Objects account by opening "
+        f"this link:\n\n{link}\n\nThe link works for {VERIFICATION_LINK_HOURS} "
+        f"hours. If you did not create an account, ignore this message.\n",
+    )
+
+
+@router.post("/verify-email", response_model=UserOut)
+def verify_email(body: VerifyEmailRequest, db: DbSession) -> User:
+    """Mark the address a mailed link names as verified.
+
+    The first time stays: opening the link again changes nothing.
+    """
+    user = verified_user(db, body.token)
+    if user.email_verified_at is None:
+        user.email_verified_at = datetime.now(UTC)
+        db.commit()
+    return user
+
+
+@router.post("/verify-email/resend", status_code=status.HTTP_204_NO_CONTENT)
+def resend_verification(user: CurrentUser, db: DbSession) -> None:
+    """Mail the signed-in account a fresh link, at most three an hour."""
+    throttle.VERIFICATION_MAILS_BY_USER.take(str(user.id))
+    if user.email_verified:
+        return
+    _queue_verification_mail(db, user)
+    db.commit()
 
 
 @router.post("/login")
