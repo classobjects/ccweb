@@ -481,12 +481,14 @@ def list_orders(
 
     Newest first, one page at a time (`limit`, `offset`), with how many
     match in the `X-Total-Count` header; `status` narrows to one status, and
-    `attention=true` to the orders carrying an attention note.
+    `attention=true` to the orders carrying an attention note (an
+    administrator's filter; a buyer's list ignores it, so it cannot reveal
+    whether an order carries one).
     Lines carry no `snapshot` here -- `GET /orders/{id}` does.
     """
     is_admin = user.role is UserRole.manager
     stmt = select(SalesOrder)
-    if attention:
+    if attention and is_admin:
         stmt = stmt.where(SalesOrder.attention.is_not(None))
     if wanted_status is not None:
         stmt = stmt.where(

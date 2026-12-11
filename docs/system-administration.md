@@ -38,7 +38,7 @@ Related documents:
 5. [Inventory items](#inventory-items) -- creating, editing, receiving, removing,
    holder labels
 6. [Entering a purchase](#entering-a-purchase)
-7. [Sales](#sales) -- sales orders
+7. [Sales](#sales) -- sales orders, [PayPal](#paypal)
 8. [Selling](#selling) -- platforms, offers, sales lots, auctions
 9. [Reports](#reports)
 10. [Reference vocabularies](#reference-vocabularies) -- values, aliases,
@@ -264,8 +264,8 @@ above:
   recorded before the amounts existed is priced by these settings if it has
   an address and is edited that way.
 - Sales tax is held for the state, never counted as revenue: the Sales
-  report's gross is the items' prices and its net adds the shipping charged,
-  never the tax.
+  report's gross is the items' prices and its net adds the shipping charged
+  and takes off the fees and any refund to the buyer, never the tax.
 
 ### Mail
 
@@ -1484,7 +1484,9 @@ Orders past `paid` cannot be revised.
 
 **Payment adjustments.** `payment_adjustment_due` flags a paid order whose
 total changed after payment. It stays set until someone handles the refund
-or extra charge outside the system; nothing in ccwebdb moves money.
+or extra charge outside the system. On an order paid through PayPal the
+refund is made with **Refund** instead (see [PayPal](#paypal)); every other
+order is settled outside the system.
 
 **History.** Every save -- placement and each revision -- is recorded: who
 made it, and for a revision, what changed line by line and the total's old
@@ -1520,6 +1522,102 @@ The item editor lists an item's **Sales**, each "sold as" it was then
 
 Older copies are never rewritten; a reader asks for `lot` first. The lot half
 is the only lasting record of which coins a sold group held.
+
+### PayPal
+
+With `PAYPAL_CLIENT_ID` set, the shop takes payment itself: the buyer pays
+with PayPal, Venmo or a card at checkout, and the server captures the
+payment. Without it the shop behaves as before and an order's payment is
+arranged outside the system. The settings are in
+[settings.md](settings.md#the-shop-and-purchases): `PAYPAL_ENV`,
+`PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` and
+`SHOP_PAYMENT_TIMEOUT`.
+
+#### Setting it up
+
+**Do the sandbox first.** At developer.paypal.com, under Apps & Credentials,
+make a **Sandbox** app, and try a whole purchase, a refund and a saved card
+with sandbox accounts before a live app is made. PayPal's field names were
+checked against its documentation but the sandbox run is the real test.
+
+1. Under the app, copy the client id and the secret into the server's `.env`
+   as `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`, with
+   `PAYPAL_ENV=sandbox`. **The secret goes in the server's `.env` and
+   nowhere else:** not a chat, a ticket, a committed file or a service
+   template.
+2. Under the app's Webhooks, add `https://<domain>/api/paypal/webhook`,
+   subscribed to exactly these events, and copy its webhook id into
+   `PAYPAL_WEBHOOK_ID`:
+   - `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED` and
+     `PAYMENT.CAPTURE.REFUNDED`;
+   - `CUSTOMER.DISPUTE.CREATED`, `CUSTOMER.DISPUTE.UPDATED` and
+     `CUSTOMER.DISPUTE.RESOLVED`.
+
+   Any other event is stored and ignored.
+3. Restart the API. It refuses to start with only one of the id and the
+   secret, and logs a warning when `PAYPAL_WEBHOOK_ID` is missing.
+4. For live, make a **Live** app, request **Vault** (saved payment methods)
+   on it, which PayPal enables on request, and repeat steps 1 to 3 with
+   `PAYPAL_ENV=live`. The sandbox and live ids, secrets and webhook ids are
+   different; never mix them.
+
+**Deploy the release before the settings.** The API refuses a name in `.env`
+that it does not know (`extra="forbid"`), and stops at its next start. Never
+add the `PAYPAL_*` lines to a server's `.env` before the release that knows
+them is deployed.
+
+The web server's Content-Security-Policy must allow PayPal: scripts, frames
+and connections to `*.paypal.com`, images from `*.paypalobjects.com`, and
+frames from `*.venmo.com`. The Caddyfile in `deploy/` and the public site's
+block in the deployment documents carry it; a server running an older block
+shows no PayPal buttons.
+
+#### What the shop does
+
+- **Checkout** places the order and takes its stock when the buyer starts
+  paying. A captured payment makes the order `paid`. The order's history
+  records the payment, and the buyer is mailed a receipt.
+- **The sweep** runs every 60 seconds inside the API. A checkout still
+  unpaid after `SHOP_PAYMENT_TIMEOUT` minutes is looked up at PayPal first.
+  A payment PayPal already took is recorded and the order marked paid. One
+  the buyer never approved, or that PayPal no longer knows, is voided: the
+  order is canceled and its stock returned. A card that was declined is
+  recorded as denied and canceled the same way. If PayPal cannot be reached
+  the checkout is left for the next pass.
+- **Refund** (the order's **Payment**, in the console) gives money back
+  through PayPal, all that is left or an amount. A full refund sets the order
+  `refunded`; a partial one is recorded and leaves its status. A full refund
+  of an order not yet shipped returns its stock; the page asks first.
+  `refunded` and `paid` on an order PayPal took money for are PayPal's alone:
+  the status control does not offer them, and such an order cannot be
+  canceled by hand until it is fully refunded.
+- **Notifications** (the webhook) are verified with PayPal's own check
+  before anything is read, and each is handled once. They record a capture
+  the buyer's browser never reported, a denied capture, a refund, and a
+  dispute. A dispute, a refund made on PayPal's own site, and a payment that
+  came after the order was canceled flag the order **Needs attention** and
+  mail `SHOP_OWNER_EMAIL`. A refund made on PayPal's site cannot be refused:
+  its money is recorded and its stock is kept, and the owner decides about
+  the stock. **Mark handled** in the order's Payment clears the flag.
+- **Saved payment methods** are PayPal's: the shop keeps only PayPal's token
+  and a hint like "Visa ending 4242", never a card number.
+
+#### Limits
+
+- Venmo can be *paid with* at checkout but not *saved* from the Account page
+  in this release. PayPal documents saving Venmo only for its newer v6
+  SDK, which is a follow-up.
+- Saving a method during a purchase is offered for cards only. A PayPal
+  account is saved from the Account page.
+- A refund PayPal reports `PENDING` and that later fails is not revisited.
+  Check the payment on PayPal.
+- When PayPal's notification records a console refund before the console
+  does, the refund shows no admin name.
+- A capture recorded from a notification shows the method as PayPal with no
+  hint.
+- PayPal keeps a request id for a limited time. If a console refund keeps
+  answering that it "may have been made", check the payment on PayPal and
+  wait for its notification, which records the refund.
 
 ## Selling
 

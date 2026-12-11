@@ -204,20 +204,30 @@ is rounded half-up to the cent on the taxable sum, not per line.
   successful capture makes the store order `paid` and records the payment
   (PayPal order and capture ids, method, amount, time).
 - The store order is placed (stock taken, `pending`) when the buyer starts
-  paying. One the buyer abandons is canceled, and its stock returned, after
-  `SHOP_PAYMENT_TIMEOUT` (default 30 minutes).
-- At checkout the buyer may tick **Save this payment method** (PayPal's
-  save-during-purchase), which is what makes offers possible without a
-  separate step.
+  paying. A **sweep** (every 60 seconds, in the API) takes one the buyer
+  abandons after `SHOP_PAYMENT_TIMEOUT` (default 30 minutes): it asks
+  PayPal first, records a payment PayPal already took, and otherwise voids
+  the payment, cancels the order and returns its stock.
+- At checkout a buyer paying by card may tick **Save this card for next
+  time** (PayPal's save-during-purchase). PayPal advises against saving a
+  PayPal account during a purchase, so that is offered on the Account page
+  only.
+- A payment PayPal holds as pending says so, and the buyer is mailed when it
+  clears. A decline lets the buyer try another method on the same order; a
+  denial closes the payment and needs a new checkout.
 
 ### Saved payment methods
 
 - The **Account** page lists saved methods by their display hint, adds one
   without a purchase (PayPal's save-without-purchase flow: setup token,
   buyer approval, payment token), and removes one (deleted at PayPal too).
-- Stored per method: the PayPal payment-token id, PayPal's customer id for
-  the buyer, the kind (`paypal`, `venmo`, `card`), the display hint, and
-  which one is the default. Nothing else.
+  It can make one the default.
+- A PayPal account or a card can be added there. **Venmo can be paid with at
+  checkout but not saved**: PayPal documents saving Venmo only for its v6
+  SDK, which is a follow-up.
+- Stored per method: the PayPal payment-token id, the kind (`paypal`,
+  `venmo`, `card`), the display hint, and which one is the default; PayPal's
+  customer id for the buyer is kept on the customer. Nothing else.
 
 ### Order status and payments
 
@@ -231,21 +241,46 @@ is rounded half-up to the cent on the taxable sum, not per line.
 
 - The console's order view gains **Refund**: full or a stated amount, sent
   to PayPal against the capture. A full refund sets the order `refunded`; a
-  partial one is recorded on the order and leaves its status.
+  partial one is recorded on the order and leaves its status. Every refund
+  carries a PayPal request id built from the payment and the attempt, so a
+  retry after a timeout replays the same refund rather than making a second.
 - PayPal **webhooks** (`POST /api/paypal/webhook`) are verified with
   PayPal's signature check before anything is read, and handled once each
-  (event id kept). They record captures completed or denied, refunds made
-  on PayPal's site, and disputes opened or resolved; a dispute flags the
-  order and mails the owner.
+  (event id kept). The events handled are `PAYMENT.CAPTURE.COMPLETED`,
+  `.DENIED` and `.REFUNDED`, and `CUSTOMER.DISPUTE.CREATED`, `.UPDATED` and
+  `.RESOLVED`; any other is stored and ignored. They record captures
+  completed or denied, refunds made on PayPal's site, and disputes opened or
+  resolved; a dispute flags the order and mails the owner.
 - A full refund of an order not yet shipped returns its stock, by the
   path order cancellation already uses. A refund made on PayPal's own site
   cannot be refused, so it records the money, flags the order, and mails
   the owner to decide about the stock.
+- An order carries an **attention** note: why the owner must look at it (a
+  dispute, a refund made on PayPal, a payment that arrived after the order
+  was canceled). The console lists the orders carrying one (an
+  administrator's filter) and **Mark handled** clears it. Every payment,
+  refund, dispute and flag is a line in the order's history.
+- The Sales report's net takes off the refunds made on an order, once per
+  order, beside the fees.
+
+Known limits, each documented for the owner in
+`docs/system-administration.md`:
+
+- A refund PayPal reports `PENDING` that later fails is not revisited.
+- A console refund that PayPal's notification records first shows no admin
+  name.
+- A capture recorded from a notification shows its method as PayPal, with no
+  hint.
+- PayPal keeps request ids for a limited time; a console refund that keeps
+  answering "may have been made" is settled by checking PayPal and waiting
+  for the notification.
 
 ### Settings
 
 `PAYPAL_ENV` (`sandbox` or `live`), `PAYPAL_CLIENT_ID`,
-`PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`.
+`PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, and `SHOP_PAYMENT_TIMEOUT`.
+Unset `PAYPAL_CLIENT_ID`, payments are off and the shop behaves as in
+Release 1.
 
 ## Release 3: messages
 

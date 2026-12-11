@@ -313,7 +313,7 @@ def test_order_vault_body_for_paypal_and_card() -> None:
             request_id="r",
             total=totals,
             reference="R",
-            vault=VaultRequest(kind=kind, paypal_customer_id="C"),  # type: ignore[arg-type]
+            vault=VaultRequest(kind=kind, paypal_customer_id="C"),
         )
     pp, card = (json.loads(r.content)["payment_source"] for r in _calls(seen))
     assert pp["paypal"]["attributes"] == {

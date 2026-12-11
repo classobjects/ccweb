@@ -966,6 +966,22 @@ share, and a lot line one per member. Shares sum exactly to their line
 Net payout is `total_amount − sum(sales_order_fee.amount)`, computed when
 asked and never stored.
 
+**Payments.** An order the shop takes through PayPal has these tables. A
+payment is never deleted: `RESTRICT` keeps it with its order.
+
+| Table | Columns | Notes |
+|---|---|---|
+| `payment` | `sales_order_id`, `paypal_order_id`, `capture_id`, `method`, `display_hint`, `amount`, `status`, `created_at`, `captured_at`, `save_method`, `capture_attempts`, `refund_attempts` | one PayPal payment for an order. `method` and `capture_id` are null until it is captured. `display_hint` is what PayPal named the source ("Visa ending 4242"), when it named one. `capture_attempts` and `refund_attempts` end the PayPal request id of the next capture or console refund, and move only when PayPal has answered for certain, so a retry after a timeout replays the same request rather than making a second |
+| `payment_refund` | `payment_id`, `paypal_refund_id`, `amount` (> 0), `source`, `refunded_by_id`, `refunded_at` | money returned, made in the console or on PayPal's own site. `paypal_refund_id` is unique, so the console and PayPal's notification of the same refund record it once |
+| `payment_dispute` | `payment_id`, `paypal_dispute_id`, `reason`, `status`, `opened_at`, `resolved_at` | a dispute the buyer opened with PayPal. `paypal_dispute_id` is unique |
+| `saved_payment_method` | `customer_id`, `paypal_token_id`, `kind`, `display_hint`, `is_default`, `created_at` | a method kept in PayPal's vault: PayPal's token and a hint to recognise it by, never a card number. `uq_saved_payment_method_default` allows one default per customer |
+| `paypal_webhook_event` | `event_id`, `event_type`, `resource_id`, `received_at` | a notification PayPal sent, kept so a repeat delivery is recognised. `event_id` is unique |
+
+`customer.paypal_customer_id` (unique) is PayPal's id for the buyer, set when
+a method is first saved. `sales_order.attention` is text, null when nothing
+needs a look: why the owner must (a dispute, a refund made on PayPal, a
+payment that arrived after the order was canceled), cleared by hand.
+
 - `app.order_writes` writes orders, lines and share rows with their
   amounts, and is the one place stock moves.
 - `app.sales_writes` writes `sales_order_fee` and fills in `fee_amount`.
@@ -1046,7 +1062,10 @@ are reference tables (§4).
 | `auction_status` | draft, scheduled, consigned, closed, settled, canceled | `auction` |
 | `auction_lot_result` | sold, unsold, withdrawn | `auction_lot` |
 | `address_kind` | shipping, billing | `address` |
-| `sales_order_change_kind` | placed, line_added, line_removed, quantity, unit_price, customer, notes, status, total | `sales_order_change` |
+| `sales_order_change_kind` | placed, line_added, line_removed, quantity, unit_price, customer, notes, status, total, payment, refund, dispute, attention | `sales_order_change` |
+| `payment_method_kind` | paypal, venmo, card | `payment`, `saved_payment_method` |
+| `payment_status` | created, captured, denied, voided | `payment` |
+| `payment_refund_source` | console, paypal | `payment_refund` |
 | `user_role` | manager, customer | `users` |
 | `user_theme` | auto, light, dark | `users` |
 

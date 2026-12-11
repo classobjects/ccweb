@@ -185,10 +185,11 @@ def _start(
     client: TestClient,
     headers: dict[str, str],
     listing: Listing,
+    quantity: int = 1,
     **extra: object,
 ) -> int:
     """Check out one listing and return the order id."""
-    response = _checkout(client, headers, listing, **extra)
+    response = _checkout(client, headers, listing, quantity, **extra)
     assert response.status_code == 200, response.text
     return int(response.json()["order_id"])
 

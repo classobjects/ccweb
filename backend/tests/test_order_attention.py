@@ -193,6 +193,21 @@ def test_the_console_sees_payments_refunds_and_disputes_and_the_buyer_does_not(
     assert mine["attention"] is None
 
 
+def test_a_buyer_cannot_narrow_the_list_by_attention(
+    client: TestClient,
+    db: Session,
+    pp: RefundPayPal,
+    listing: Listing,
+    customer_headers: dict[str, str],
+) -> None:
+    order_id, _payment = paid_order(client, db, customer_headers, listing)
+
+    listed = client.get("/api/orders?attention=true", headers=customer_headers)
+
+    assert [o["id"] for o in listed.json()] == [order_id]
+    assert listed.headers["X-Total-Count"] == "1"
+
+
 def test_the_list_narrows_to_orders_needing_attention(
     client: TestClient,
     db: Session,

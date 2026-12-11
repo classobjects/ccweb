@@ -25,6 +25,10 @@ from app.models import (
     Listing,
     ListingFormat,
     ListingStatus,
+    Payment,
+    PaymentRefund,
+    PaymentRefundSource,
+    PaymentStatus,
     SalesLot,
     SalesLotItem,
     SalesLotStatus,
@@ -830,6 +834,61 @@ def test_shipping_on_a_two_item_order_counts_once(
     assert row["gross"] == Decimal("150.00")
     assert row["net"] == Decimal("155.00")
     assert row["gain"] == Decimal("55.00")
+
+
+def test_net_subtracts_refunds_once_per_order(
+    db: Session, make_item: ItemFactory, admin_user: User
+) -> None:
+    venue = _venue(db, "ebay")
+    lot = lot_writes.create_lot(db, title="Two coins", description="")
+    for name, cost in (("A", "30.00"), ("B", "70.00")):
+        lot_writes.add_member(db, lot, priced_item(make_item, name, Decimal(cost)))
+    listing = offering_writes.offer(
+        db,
+        lot=lot,
+        venue=venue,
+        listing_format=ListingFormat.fixed_price,
+        price=Decimal("150.00"),
+        title="Two coins",
+        description="",
+        external_id=None,
+    )
+    order = sales_writes.record_sale(
+        db,
+        listing,
+        price=Decimal("150.00"),
+        buyer_username="amy",
+        external_order_id=None,
+        fees=[],
+        recorded_by=admin_user,
+    )
+    payment = Payment(
+        sales_order_id=order.id,
+        paypal_order_id="PP-REPORT",
+        capture_id="CAP-REPORT",
+        amount=Decimal("150.00"),
+        status=PaymentStatus.captured,
+    )
+    db.add(payment)
+    db.flush()
+    for refund_id, amount in (("RF-1", "10.00"), ("RF-2", "20.00")):
+        db.add(
+            PaymentRefund(
+                payment_id=payment.id,
+                paypal_refund_id=refund_id,
+                amount=Decimal(amount),
+                source=PaymentRefundSource.console,
+            )
+        )
+    db.commit()
+
+    result = SL_SALES.run(db, SalesParams())
+    row = result.rows[0]
+    assert row["gross"] == Decimal("150.00")
+    assert row["net"] == Decimal("120.00")
+    assert row["gain"] == Decimal("20.00")
+    assert result.totals is not None
+    assert result.totals["net"] == Decimal("120.00")
 
 
 def test_an_order_with_no_shipping_is_unchanged(

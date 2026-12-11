@@ -166,6 +166,13 @@ describe('OrderPayments', () => {
     expect(screen.queryByRole('button', { name: 'Refund' })).toBeNull()
   })
 
+  it('refunds against the newest captured payment, not an older one with money left', () => {
+    const newest = { ...PAYMENT, refundable: '0.00' }
+    const older = { ...PAYMENT, refundable: '40.00' }
+    show({ ...ORDER, payments: [older, newest] })
+    expect(screen.queryByRole('button', { name: 'Refund' })).toBeNull()
+  })
+
   it('marks the attention note handled at the order version', async () => {
     api.clearOrderAttention.mockResolvedValue({ ...ORDER, attention: null, version: 4 })
     const { user, onSaved } = show()

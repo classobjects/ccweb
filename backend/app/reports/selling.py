@@ -29,7 +29,7 @@ of its own) could not support anyway.
 
 `sl_sales`: month x venue, over orders placed in range whose status is a
 completed or in-progress sale -- never `canceled` or `refunded` -- orders,
-gross, fees, net (gross plus shipping charged, less fees; never sales tax),
+gross, fees, net (gross plus shipping charged, less fees and refunds; never sales tax),
 cost basis and gain, the last two from
 `sales_order_item_share` (specific identification, spec Decisions) so an
 order's own gain is exactly the sum of its items'. `sl_fulfillment`: orders
@@ -84,6 +84,8 @@ from ..models import (
     ItemStatusHistory,
     Listing,
     ListingStatus,
+    Payment,
+    PaymentRefund,
     SalesLot,
     SalesLotItem,
     SalesOrder,
@@ -448,6 +450,7 @@ class _SalesGroup:
     gross: Decimal = Decimal("0")
     fees: Decimal = Decimal("0")
     shipping: Decimal = Decimal("0")
+    refunded: Decimal = Decimal("0")
     cost_basis: Decimal = Decimal("0")
 
 
@@ -529,21 +532,32 @@ def _sl_sales(db: Session, params: SalesParams) -> ReportResult:
     items' gains, per share, with no second path to drift from it.
 
     An item's net is its order's subtotal plus the shipping charged, less
-    fees; sales tax is held for the state and never enters. `gross` stays the
-    items' prices, so shipping is added to `net` alone, once per order (not
-    once per share) to the bucket the order falls in. An order recorded before
-    shipping was charged has `shipping_amount` 0 and does not move.
+    fees and less what was refunded to the buyer; sales tax is held for the
+    state and never enters. `gross` stays the items' prices, so shipping and
+    refunds touch `net` alone, once per order (not once per share) in the
+    bucket the order falls in. An order recorded before shipping was charged
+    has `shipping_amount` 0, and one never refunded has no refunds; neither
+    moves.
 
     `live_item()` excludes a deleted or split item's share outright -- an
     order with no live item at all does not appear here, and the app's own
     writers have no path that leaves a sold item non-live, so no note
     describes it.
     """
+    refunded = (
+        select(func.coalesce(func.sum(PaymentRefund.amount), ZERO_MONEY))
+        .select_from(PaymentRefund)
+        .join(Payment, Payment.id == PaymentRefund.payment_id)
+        .where(Payment.sales_order_id == SalesOrder.id)
+        .correlate(SalesOrder)
+        .scalar_subquery()
+    )
     stmt = (
         select(
             SalesOrder.id.label("order_id"),
             SalesOrder.placed_at,
             SalesOrder.shipping_amount,
+            refunded.label("refunded"),
             SalesVenue.name.label("venue_name"),
             SalesOrderItemShare.amount,
             SalesOrderItemShare.fee_amount,
@@ -573,8 +587,9 @@ def _sl_sales(db: Session, params: SalesParams) -> ReportResult:
         key = (day.replace(day=1), row["venue_name"])
         group = groups.setdefault(key, _SalesGroup())
         if row["order_id"] not in group.orders:
-            # The order's shipping, once, however many shares it has.
+            # The order's shipping and refunds, once, however many shares it has.
             group.shipping += row["shipping_amount"]
+            group.refunded += row["refunded"]
         group.orders.add(row["order_id"])
         group.gross += row["amount"]
         group.fees += row["fee_amount"]
@@ -595,11 +610,12 @@ def _sl_sales(db: Session, params: SalesParams) -> ReportResult:
     total_gross = Decimal("0")
     total_fees = Decimal("0")
     total_shipping = Decimal("0")
+    total_refunded = Decimal("0")
     total_basis = Decimal("0")
     for key in sorted(groups):
         period_start_date, venue_name = key
         group = groups[key]
-        net = group.gross + group.shipping - group.fees
+        net = group.gross + group.shipping - group.fees - group.refunded
         gain = net - group.cost_basis
         rows.append(
             {
@@ -618,9 +634,10 @@ def _sl_sales(db: Session, params: SalesParams) -> ReportResult:
         total_gross += group.gross
         total_fees += group.fees
         total_shipping += group.shipping
+        total_refunded += group.refunded
         total_basis += group.cost_basis
 
-    total_net = total_gross + total_shipping - total_fees
+    total_net = total_gross + total_shipping - total_fees - total_refunded
     totals: dict[str, object] = {
         "period": "All periods",
         "venue": None,

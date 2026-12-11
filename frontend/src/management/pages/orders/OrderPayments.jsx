@@ -12,14 +12,12 @@ import HelpScope from '../../HelpScope'
 const fromCents = (cents) =>
   `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
 
-/** The payment a refund goes against: the newest one with money left. */
+/**
+ * The payment a refund goes against: the newest captured one, as the server
+ * picks it, whether or not money is left on it.
+ */
 function refundablePayment(order) {
-  return [...(order.payments ?? [])]
-    .reverse()
-    .find(
-      (p) =>
-        p.status === 'captured' && isMoney(p.refundable) && toCents(p.refundable) > 0,
-    )
+  return [...(order.payments ?? [])].reverse().find((p) => p.status === 'captured')
 }
 
 /** What the buyer paid with: PayPal's own name for it, else the kind. */
@@ -161,7 +159,7 @@ export default function OrderPayments({ order, onClose, onSaved, onReload }) {
         </section>
       ))}
 
-      {payment && (
+      {payment && isMoney(left) && toCents(left) > 0 && (
         <HelpScope>
           <p>{money(left)} can still be refunded.</p>
           <div className="row">
