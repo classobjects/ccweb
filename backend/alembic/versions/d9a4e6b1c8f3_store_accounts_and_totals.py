@@ -11,7 +11,7 @@ order's subtotal is its old total, shipping and tax zero); and `outbound_mail`,
 the queue the mail sender reads. A downgrade drops all of it.
 
 Revision ID: d9a4e6b1c8f3
-Revises: c3f7a2d9e5b1
+Revises: a6e3c9f2d7b4
 Create Date: 2026-12-10 20:00:00.000000
 
 """
@@ -24,7 +24,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "d9a4e6b1c8f3"
-down_revision: str | None = "c3f7a2d9e5b1"
+down_revision: str | None = "a6e3c9f2d7b4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

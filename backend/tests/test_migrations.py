@@ -603,7 +603,7 @@ def test_the_baseline_views_and_functions_are_the_apps(
 # Verified email, order totals and the mail outbox
 # ---------------------------------------------------------------------------
 
-STORE_ACCOUNTS_BEFORE = "c3f7a2d9e5b1"
+STORE_ACCOUNTS_BEFORE = "a6e3c9f2d7b4"
 
 
 def _config(url: str) -> Config:
