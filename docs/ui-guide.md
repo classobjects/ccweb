@@ -38,7 +38,7 @@ group opens a list of its pages:
 |---|---|
 | **Inventory** | Coins, Currency, Labels, Scan a label, Photos, Order lookup |
 | **Procurement** | Purchases, Receive |
-| **Selling** | Listings, Lots, Auctions, Sales, Platforms, Spot prices |
+| **Selling** | Listings, Lots, Auctions, Sales, Messages, Platforms, Spot prices |
 | **Settings** | People, Vocabularies, Lists |
 
 **Reports** is a single page, so it is a plain link between Selling and
@@ -827,6 +827,37 @@ The fields of the Sales page and of an order, new or edited:
 
 ![An order's history](images/ui-guide/sales_history.png)
 
+#### Messages
+
+Each buyer with a shop account has one conversation with the shop. **Messages**
+lists them, the ones with unread messages first, then the rest newest first:
+the customer, their email, when the last message came, the start of it, and how
+many are unread (0 where none). A phone shows each as a card. Choose a
+customer to open the conversation.
+
+A conversation shows the thread, oldest first, each message with who wrote it
+and when, and the listing or order it is about as a link. **Show earlier
+messages** appears above a long thread. Opening it marks the buyer's
+messages read, and so does replying. A message is shown as typed, never as
+markup. The buyer is mailed that you wrote, not what you wrote; the mail
+goes to the buyer's login email, and only when it is confirmed.
+
+**Messages**, beside a customer on the People page's Customers tab, opens
+their conversation, starting it if there is none. It is offered only for a
+customer with a shop login.
+
+**Block messages**, at the top of a conversation, stops that buyer sending
+messages, and, once the shop takes offers, offers. They can still read, and you can
+still write to them; **Unblock messages** undoes it. The setting
+`SHOP_MESSAGES_PER_DAY` limits how many messages a buyer may send in a day
+([settings.md](settings.md)); you are not limited.
+
+The fields of a conversation:
+
+| Field | Shown | What it is |
+|---|---|---|
+| **Your reply** | a conversation | Plain text, up to 4000 characters; it is shown to the buyer as typed, never as markup. The buyer is told by email that you wrote, not what you wrote. You may write to a buyer you have blocked. |
+
 #### Platforms
 
 Where items are sold: each platform's kind, the purchase source of the same
@@ -1112,6 +1143,22 @@ purchase. Venmo cannot be saved from there.
 order says "Paid by" the card or account used:
 
 ![A customer's orders](images/ui-guide/shop_orders.png)
+
+**Messages**, in the shop's menu once signed in, is the customer's one
+conversation with the seller. It shows the thread, oldest first, the seller's
+messages marked as the seller's, and the number of the seller's unread
+messages beside its link. Opening the page marks them read. **Show earlier
+messages** appears above a long thread. The box takes plain text up to 4,000
+characters and counts them; **Send** is off while it is empty or over. A
+customer must have confirmed their email address to send, and is told so
+where the box would be; one the seller has blocked can read but not write,
+and is told that too. A customer may send a limited number a day; past it,
+the page says how many ([system-administration.md](system-administration.md#messages)).
+
+**Ask a question**, on an item's page, opens Messages with that item named,
+and **Message the seller**, on an order in Orders, opens it with that order
+named. **Remove** beside "About" sends the message without naming it. The
+seller is mailed that a message came, not its text.
 
 Customers sign in or register here. An account made by registering in the shop
 is always a customer.

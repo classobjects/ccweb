@@ -301,23 +301,58 @@ Release 1.
 
 ## Release 3: messages
 
-- **One conversation per buyer**, between that buyer and the owner. Each
-  message may name what it is about: a listing, an order or an offer.
-  Any verified buyer may write, before buying included (*Ask a question*
-  on a listing's page, as on eBay).
-- Plain text, up to 4,000 characters. No attachments.
-- **Store:** a Messages page in the account; *Ask a question* on a
-  listing; *Message the seller* on each order (and, in release 4, offer).
-- **Console:** a Messages page, conversations with unread messages first;
-  the customer's record links to theirs. Messages the owner has read and
-  the buyer has read are tracked separately.
-- **Mail:** a new message mails the other side, with a link to the
-  conversation. The mail is a notice, not the message: replies are made
-  in the store or console (answering by email would need inbound mail
-  processing, a non-goal).
-- **Limits:** a buyer may send at most `SHOP_MESSAGES_PER_DAY` messages
-  (default 20); the owner is not limited. The owner can block a buyer
-  from messaging, which also stops their offers.
+- **One conversation per buyer**, between that buyer and the owner
+  (`uq_conversation_customer`). A buyer is a customer whose login is a
+  store account; a customer with no login has none. Each message may name
+  what it is about: a listing or an order (release 4 adds an offer), never
+  more than one. Any buyer with a verified email may write, before buying
+  included (*Ask a question* on a listing's page, as on eBay); an unverified
+  buyer can read but not send.
+- **Plain text, 1 to 4,000 characters** after trimming, counted in
+  characters, not bytes. No attachments, no markup: the store and the
+  console show a message as text, never as HTML, and a long unbroken word
+  wraps inside its bubble.
+- **What a message names.** A buyer may name only a listing the store
+  sells and only their own order; anything else is answered 404 `Not found`,
+  as a missing id is, so a buyer learns nothing about other buyers. The
+  owner may name any listing and only the buyer's own orders.
+- **Routes.** Every rule lives in `app/messaging.py`; the routers are thin.
+  - Store, for a signed-in customer: `GET /api/messages` (newest page, or
+    the page before `?before=`), `POST /api/messages`,
+    `POST /api/messages/read` and `GET /api/messages/unread`.
+  - Console, for a manager: `GET /api/conversations`,
+    `GET /api/conversations/{id}` (paged by `?before=` too),
+    `POST /api/conversations/{id}/messages` and
+    `POST /api/conversations/{id}/read`.
+  - Console, on the customer: `POST /api/customers/{id}/conversation` opens
+    the customer's conversation (409 when the customer has no store login),
+    and `PUT /api/customers/{id}/blocked` blocks or unblocks.
+- **Store:** a **Messages** page in the account, with the number of unread
+  messages beside its link; **Ask a question** on a listing's page and
+  **Message the seller** on each order, which open it with that listing or
+  order named (removable before sending). A buyer who cannot write sees why
+  where the box would be.
+- **Console:** a **Messages** page listing conversations, those with
+  unread messages first, and one page per conversation; **Messages** on the
+  customer's row in People opens theirs. The owner's read position and the
+  buyer's are separate (`owner_read_to`, `buyer_read_to`): opening a thread
+  and replying move only the reader's own, never backwards.
+- **Mail is a notice, not the message.** It names who wrote and links to the
+  conversation; it never contains the message text. A buyer's message goes
+  to `SHOP_OWNER_EMAIL` (unset: no mail); the owner's goes to the buyer's
+  login email, only when verified. One notice goes per run of unread
+  messages: none when the recipient already has an unread message from that
+  side. Mail is queued in the message's own transaction and never fails or
+  rolls back the message.
+- **Limit:** a buyer may send at most `SHOP_MESSAGES_PER_DAY` messages
+  (default 20, 1 to 1000) in any rolling 24 hours, counted from the stored
+  messages under the conversation's row lock, so two sends at once cannot
+  both pass the last place. Over it: 429 `You can send at most N messages
+  a day`. The owner is not limited.
+- **Blocking:** `customer.blocked_at`. A blocked buyer can still read; a
+  send is refused 403 `Messages to the seller are turned off for this
+  account`. The owner may still write to them. Release 4 refuses a blocked
+  buyer's offers by the same column.
 
 ## Release 4: offers
 

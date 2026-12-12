@@ -38,7 +38,8 @@ Related documents:
 5. [Inventory items](#inventory-items) -- creating, editing, receiving, removing,
    holder labels
 6. [Entering a purchase](#entering-a-purchase)
-7. [Sales](#sales) -- sales orders, [PayPal](#paypal)
+7. [Sales](#sales) -- sales orders, [PayPal](#paypal),
+   [Messages](#messages)
 8. [Selling](#selling) -- platforms, offers, sales lots, auctions
 9. [Reports](#reports)
 10. [Reference vocabularies](#reference-vocabularies) -- values, aliases,
@@ -272,8 +273,11 @@ above:
 
 ### Mail
 
-The shop sends mail (so far, the link that confirms a new account's email
-address). A message is written to the `outbound_mail` table in the same
+The shop sends mail: the link that confirms a new account's email address,
+a buyer's receipt and, for the owner at
+`SHOP_OWNER_EMAIL`, a notice of a paid order, a dispute, a refund made on
+PayPal's own site, a payment that came after an order was canceled, and a
+message from a buyer. A row is written to the `outbound_mail` table in the same
 transaction as the change it reports, so it exists exactly when the change
 does. A sender inside the API process sends the due messages every 30
 seconds, so a message leaves within half a minute of the change. If the mail
@@ -1657,6 +1661,36 @@ shows no PayPal buttons.
 - PayPal keeps a request id for a limited time. If a console refund keeps
   answering that it "may have been made", check the payment on PayPal and
   wait for its notification, which records the refund.
+
+### Messages
+
+Each buyer with a shop login has one conversation with the shop, kept in the
+`conversation` and `message` tables (the screens are in
+[ui-guide.md](ui-guide.md#messages); the design is in
+[specs/store-payments-messages-offers-design.md](specs/store-payments-messages-offers-design.md)).
+A message is plain text of 1 to 4,000 characters. A buyer must have confirmed
+their email address to send.
+
+- **What `SHOP_OWNER_EMAIL` receives.** Besides the PayPal notices under
+  *PayPal*, a notice that a buyer wrote. It names the buyer and links to the
+  conversation in the console; it never carries the message text. The owner's
+  reply is mailed to the buyer's login email, only when it is confirmed, and
+  also without the text. One notice goes for each run of unread messages: a
+  second message to a side that has not read the first sends nothing. Unset
+  `SHOP_OWNER_EMAIL`, the owner is not mailed, and finds buyers' messages in
+  the console's Messages page, which lists unread ones first. Mail waits in
+  the outbox under *Mail*.
+- **The daily limit.** A buyer may send at most `SHOP_MESSAGES_PER_DAY`
+  messages (default 20) in any rolling 24 hours, counted from the stored
+  messages. Past it the shop answers "You can send at most N messages a day".
+  The owner is not limited. Change it in `.env`, then restart the API
+  ([settings.md](settings.md)).
+- **Blocking.** **Block messages** in a conversation (`PUT
+  /api/customers/{id}/blocked`) sets the customer's `blocked_at`. The buyer
+  can still read but cannot send: "Messages to the seller are turned off for
+  this account". The owner can still write to them, and the customer's name
+  and email are untouched. It also stops their offers, once the shop takes
+  offers. **Unblock messages** clears it.
 
 ## Selling
 

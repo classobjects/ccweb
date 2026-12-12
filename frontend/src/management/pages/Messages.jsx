@@ -84,7 +84,11 @@ function ConversationList() {
               <div className="cell-scroll">{c.preview}</div>
             </td>
             <td data-label="Unread">
-              {c.unread > 0 && <span className="badge">{c.unread} unread</span>}
+              {c.unread > 0 ? (
+                <span className="badge">{c.unread} unread</span>
+              ) : (
+                <span className="muted">0</span>
+              )}
             </td>
           </tr>
         ))}
@@ -224,5 +228,7 @@ export default function Messages() {
   if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(number)) {
     return <p className="error">Not found</p>
   }
+  // Keyed by id: the shared `useThread` loads once, on mount, and relies on this
+  // remount to load another conversation when the address changes.
   return <Conversation key={number} id={number} />
 }

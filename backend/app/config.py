@@ -142,7 +142,10 @@ class Settings(RuntimeFields):
     # Comma-separated in the environment. `NoDecode` stops pydantic-settings
     # reading the value as JSON, which "bullion, coin" is not.
     shop_tax_exempt_kinds: Annotated[list[str], NoDecode] = Field(default_factory=list)
-    # The owner's address. Nothing sends to it yet.
+    # The owner's address. The shop mails it a notice when an order is paid, when
+    # PayPal reports a dispute, a refund made on PayPal's own site or a payment
+    # that came after an order was canceled, and when a buyer sends a message
+    # (naming the buyer, never the text). Unset, none of these is sent.
     shop_owner_email: str | None = None
 
     # --- outgoing mail ---------------------------------------------------------

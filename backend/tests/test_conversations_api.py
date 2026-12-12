@@ -20,6 +20,7 @@ from app.models import (
     UserRole,
 )
 from app.models.base import utcnow
+from app.routers.messages import PAGE_SIZE
 from app.sales_venues import store_venue_id
 from app.security import hash_password
 from fastapi.testclient import TestClient
@@ -169,6 +170,49 @@ def test_the_list_makes_the_same_queries_however_many_conversations(
         _say(db, _buyer(db, n)[1], "hi")
 
     assert listing_cost() == few
+    assert few > 0
+
+
+def test_the_owner_pages_back_with_before(
+    client: TestClient, db: Session, admin_headers: dict[str, str]
+) -> None:
+    _, customer = _buyer(db, 1)
+    conversation = messaging.conversation_for(db, customer)
+    db.add_all(
+        Message(conversation_id=conversation.id, from_owner=False, body=f"m{n}")
+        for n in range(PAGE_SIZE + 5)
+    )
+    db.commit()
+
+    newest = client.get(f"{URL}/{conversation.id}", headers=admin_headers).json()
+    assert newest["older"] is True
+    assert len(newest["messages"]) == PAGE_SIZE
+    first_id = newest["messages"][0]["id"]
+    earlier = client.get(
+        f"{URL}/{conversation.id}?before={first_id}", headers=admin_headers
+    ).json()
+
+    assert earlier["older"] is False
+    assert [m["body"] for m in earlier["messages"]] == [f"m{n}" for n in range(5)]
+    assert all(m["id"] < first_id for m in earlier["messages"])
+
+
+def test_blocking_leaves_the_customers_name_and_email(
+    client: TestClient, db: Session, admin_headers: dict[str, str]
+) -> None:
+    _, customer = _buyer(db, 1)
+    name, email = customer.display_name, customer.email
+
+    response = client.put(
+        f"/api/customers/{customer.id}/blocked",
+        json={"blocked": True},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 204
+    db.refresh(customer)
+    assert customer.blocked_at is not None
+    assert (customer.display_name, customer.email) == (name, email)
 
 
 def test_owner_reply_mails_the_buyer(
@@ -259,6 +303,7 @@ def test_read_marks_the_owners_side_only(
         return row
 
     assert summary()["unread"] == 2
+    buyer_marker = conversation.buyer_read_to
     read = client.post(
         f"{URL}/{conversation.id}/read",
         json={"through": first.id},
@@ -272,6 +317,8 @@ def test_read_marks_the_owners_side_only(
         headers=admin_headers,
     )
     assert summary()["unread"] == 0
+    db.refresh(conversation)
+    assert conversation.buyer_read_to == buyer_marker
     assert (
         client.post(
             f"{URL}/999999/read", json={"through": 1}, headers=admin_headers
