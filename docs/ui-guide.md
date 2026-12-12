@@ -46,10 +46,14 @@ group opens a list of its pages:
 Settings. A group's list closes when you choose a page, press Escape, or
 click elsewhere. The group holding the page you are on is underlined.
 
-**Theme** sits beside your sign-in name, at the right of the header, in the
-console and in the shop. It shows the pages light or dark, or choose
-**Automatic** to follow the device's own setting. The choice is saved to your account, so
-every computer and phone you sign in on shows the same.
+**Account** is the person icon at the right end of the header, after the menu.
+Press it to open a small panel with your sign-in email (**Signed in as**), the
+**Theme** choice and **Sign out**. The panel closes when you choose Sign out,
+press Escape, or click elsewhere; changing the theme leaves it open. Theme
+shows the pages light or dark, or choose **Automatic** to follow the device's
+own setting. The choice is saved to your account, so every computer and phone
+you sign in on shows the same. The shop's header shows the Theme box beside
+the sign-in name.
 
 The band at the bottom of the window explains whichever field has focus, on
 every page. In this guide, each form is followed by a table of its fields with

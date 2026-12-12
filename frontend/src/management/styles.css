@@ -842,6 +842,64 @@ fieldset.identify {
   border-left-color: var(--accent);
 }
 
+/* The account menu: a person icon at the right of the header, its panel
+   dropping under it and aligned to its right edge. The panel is a fixed
+   width, so a long unbroken email wraps inside it and never widens the page. */
+.user-menu {
+  position: relative;
+  margin-left: auto;
+}
+.user-menu-button {
+  display: inline-flex;
+  padding: 4px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.user-menu-button:hover,
+.user-menu-button[aria-expanded='true'] {
+  color: var(--accent);
+}
+.user-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 16rem;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
+}
+.user-menu-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+}
+.user-menu-email {
+  overflow-wrap: anywhere;
+}
+.user-menu-signout {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 /* --- Reports ------------------------------------------------------------- */
 /* The catalog beside the report: a narrow column of links by group. */
 .reports-layout {

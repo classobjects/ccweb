@@ -8,11 +8,11 @@ import { useAuth } from '../shared/auth-context'
 import RequireSignIn from '../shared/RequireSignIn'
 import { sideFor } from '../shared/kinds'
 import SiteLogo from '../shared/SiteLogo'
-import ThemeSwitch from '../shared/ThemeSwitch'
 import { SHOP_NAME } from '../shared/site'
 import { useRequest } from '../shared/useRequest'
 import { api } from './api'
 import ConsoleMenu from './ConsoleMenu'
+import UserMenu from './UserMenu'
 import { HelpBar, HelpProvider } from './HelpBar'
 import AdminPeople from './pages/AdminPeople'
 import Auctions from './pages/Auctions'
@@ -82,7 +82,6 @@ function ConsoleHome() {
  * the menu and the band and a field's explanation is always in sight.
  */
 function Console() {
-  const { user, logout } = useAuth()
   // Once a signed-in console has loaded, fetch the label reader's files
   // while the browser is idle, so the first scan opens at once.
   useEffect(() => prefetchLabelReader(), [])
@@ -101,13 +100,7 @@ function Console() {
 
           <ConsoleMenu />
 
-          <div className="account">
-            <ThemeSwitch />
-            <span className="muted">{user.email}</span>
-            <button className="link" onClick={logout}>
-              Sign out
-            </button>
-          </div>
+          <UserMenu />
         </header>
 
         <main className="content">
