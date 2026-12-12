@@ -31,7 +31,9 @@ from .models import (
     Message,
     SalesOrder,
     User,
+    UserRole,
 )
+from .models.base import utcnow
 
 __all__ = [
     "MAX_BODY_LENGTH",
@@ -61,18 +63,14 @@ class MessageRefused(Exception):
 
 
 def public_listing_title(listing: Listing) -> str:
-    """What the catalog calls a listing: its own title, else its item's, else its lot's.
+    """What the catalog calls a listing: its own title, else its item's, else "".
 
     The catalog's rule (`routers.catalog.to_catalog_item`), not the console's
-    order-line wording, which can differ.
+    order-line wording, which can differ. A lot listing shows only its own
+    title: the lot's name is the office's working name, never shown to a buyer.
     """
-    if listing.title:
-        return listing.title
     item = listing.inventory_item
-    if item is not None and item.source_title:
-        return item.source_title
-    lot = listing.sales_lot
-    return lot.title if lot is not None else ""
+    return listing.title or (item.source_title if item is not None else "") or ""
 
 
 def conversation_for(
@@ -85,7 +83,8 @@ def conversation_for(
     winner's row and carries on in the same transaction. `lock=True` re-reads
     the row `FOR UPDATE`, which is how `send` serializes the daily count.
     """
-    if customer.user_id is None:
+    login = db.get(User, customer.user_id) if customer.user_id is not None else None
+    if login is None or login.role is not UserRole.customer:
         raise MessageRefused(409, "This customer has no store account")
     by_customer = select(Conversation).where(Conversation.customer_id == customer.id)
     conversation = db.scalar(by_customer)
@@ -167,12 +166,19 @@ def _refuse_buyer(db: Session, conversation: Conversation, sender: User) -> None
         .where(
             Message.conversation_id == conversation.id,
             Message.from_owner.is_(False),
-            Message.created_at > func.now() - timedelta(hours=24),
+            # `created_at` is stamped by Python's clock (`utcnow`), so the
+            # cutoff comes from the same clock, not the database's `now()`.
+            Message.created_at > utcnow() - timedelta(hours=24),
         )
     )
     limit = settings.shop_messages_per_day
     if (sent or 0) >= limit:
         raise MessageRefused(429, f"You can send at most {limit} messages a day")
+
+
+def _one_line(text: str) -> str:
+    """The text with each carriage return and line feed made a space."""
+    return text.replace("\r", " ").replace("\n", " ")
 
 
 def _notify(
@@ -196,8 +202,9 @@ def _notify(
         queue_mail(
             db,
             settings.shop_owner_email,
-            # The subject column holds 255 characters; a name can too.
-            f"New message from {customer.display_name[:200]}",
+            # The subject column holds 255 characters; a name can too. A line
+            # break would make the header unsendable and lose the notice.
+            f"New message from {_one_line(customer.display_name)[:200]}",
             f"{customer.display_name} sent you a message.\n\n"
             f"Read it: {shop_link(f'/management/messages/{conversation.id}')}\n",
         )

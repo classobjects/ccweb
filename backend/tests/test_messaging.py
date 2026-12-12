@@ -42,6 +42,7 @@ from tests.conftest import build_listing
 
 OWNER_EMAIL = "owner@example.com"
 MARKER = "UNIQUE-MARKER-7f3a9c"
+THESE_ADDRESSES = [OWNER_EMAIL, "buyer@example.com", "other@example.com"]
 
 
 def _buyer(
@@ -84,9 +85,15 @@ def _buyer_sends(
 
 
 def _mails(db: Session) -> list[OutboundMail]:
-    """Every queued mail, oldest first."""
+    """The mail queued for this module's own addresses, oldest first."""
     db.flush()
-    return list(db.scalars(select(OutboundMail).order_by(OutboundMail.id)).all())
+    return list(
+        db.scalars(
+            select(OutboundMail)
+            .where(OutboundMail.to_address.in_(THESE_ADDRESSES))
+            .order_by(OutboundMail.id)
+        ).all()
+    )
 
 
 def _refusal(call: object) -> MessageRefused:
@@ -195,6 +202,9 @@ def race_sessions(engine: Engine) -> Iterator[sessionmaker[Session]]:
         conversations = select(Conversation.id).where(
             Conversation.customer_id.in_(customers)
         )
+        cleanup.query(OutboundMail).filter(
+            OutboundMail.to_address.in_([OWNER_EMAIL, "race-messenger@example.com"])
+        ).delete(synchronize_session=False)
         cleanup.query(Message).filter(
             Message.conversation_id.in_(conversations)
         ).delete(synchronize_session=False)
@@ -371,6 +381,76 @@ def test_one_notice_per_unread_run(
     assert len(_mails(db)) == 2
 
 
+def test_one_notice_per_unread_run_to_the_buyer(db: Session) -> None:
+    user, customer = _buyer(db)
+    owner = _owner(db)
+    conversation = messaging.conversation_for(db, customer)
+
+    for text in ("one", "two"):
+        last = messaging.send(
+            db, conversation, sender=owner, from_owner=True, body=text
+        )
+
+    assert len(_mails(db)) == 1
+
+    messaging.mark_read(db, conversation, by_owner=False, through=last.id)
+    messaging.send(db, conversation, sender=owner, from_owner=True, body="three")
+
+    assert len(_mails(db)) == 2
+    assert user.email_verified
+
+
+def test_the_daily_count_is_this_buyers_own_buyer_messages(db: Session) -> None:
+    user, customer = _buyer(db)
+    other_user, other = _buyer(db, "other@example.com")
+    owner = _owner(db)
+    conversation = messaging.conversation_for(db, customer)
+    other_conversation = messaging.conversation_for(db, other)
+    for _ in range(5):
+        messaging.send(db, conversation, sender=owner, from_owner=True, body="hi")
+    for number in range(20):
+        messaging.send(
+            db,
+            other_conversation,
+            sender=other_user,
+            from_owner=False,
+            body=f"other {number}",
+        )
+
+    for number in range(20):
+        _buyer_sends(db, user, customer, f"mine {number}")
+    refused = _refusal(lambda: _buyer_sends(db, user, customer, "21st"))
+
+    assert refused.status == 429
+
+
+def test_a_login_that_is_not_a_store_login_has_no_conversation(db: Session) -> None:
+    manager = _owner(db)
+    customer = customer_for_user(db, manager)
+
+    refused = _refusal(lambda: messaging.conversation_for(db, customer))
+
+    assert (refused.status, refused.detail) == (
+        409,
+        "This customer has no store account",
+    )
+
+
+def test_a_line_break_in_a_name_stays_out_of_the_mail_subject(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "shop_owner_email", OWNER_EMAIL)
+    user, customer = _buyer(db)
+    customer.display_name = "Pat\r\nBcc: x@example.com\nBuyer"
+
+    _buyer_sends(db, user, customer)
+
+    (mail,) = _mails(db)
+    assert mail.subject == "New message from Pat  Bcc: x@example.com Buyer"
+    assert "\r" not in mail.subject
+    assert "\n" not in mail.subject
+
+
 def test_no_owner_mail_without_shop_owner_email(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -458,9 +538,8 @@ def test_public_listing_title_follows_the_catalog() -> None:
     assert messaging.public_listing_title(Listing(title="", inventory_item=item)) == (
         "Morgan dollar"
     )
-    assert (
-        messaging.public_listing_title(Listing(title="", sales_lot=lot)) == "Silver lot"
-    )
+    # A lot's own name is the office's working name; the catalog never shows it.
+    assert messaging.public_listing_title(Listing(title="", sales_lot=lot)) == ""
     assert messaging.public_listing_title(
         Listing(title="Lot title", sales_lot=lot)
     ) == ("Lot title")

@@ -216,6 +216,19 @@ def _the_shop_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _messages_have_the_default_limit_and_no_owner_mail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every test starts with 20 messages a day and no owner mail, whatever `.env` says.
+
+    A test of the owner's notice sets `shop_owner_email`, and one of another
+    limit sets `shop_messages_per_day`, itself.
+    """
+    monkeypatch.setattr(settings, "shop_messages_per_day", 20)
+    monkeypatch.setattr(settings, "shop_owner_email", None)
+
+
+@pytest.fixture(autouse=True)
 def _the_shop_charges_no_shipping_or_tax(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every test starts with free shipping and no sales tax, whatever `.env` says.
 
