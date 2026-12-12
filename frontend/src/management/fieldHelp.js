@@ -618,6 +618,29 @@ export const FIELD_HELP = {
       'plate from different eras make a mule; the Friedberg web search asks about ' +
       'both and answers with an m suffix when it is one.',
   },
+  charter_number: {
+    title: 'Charter number',
+    text:
+      'A National Bank Note only: the charter number the Comptroller of the Currency ' +
+      'gave the issuing bank, printed on the face (often as "Charter 1234"), 1 to ' +
+      '99999. With the bank and its town it is much of what a National is worth, ' +
+      'and it goes in Suggest description as "Charter 1234."',
+  },
+  bank_name: {
+    title: 'Bank name',
+    text:
+      "A National Bank Note only: the bank that issued it, as written -- PMG's " +
+      'cert page names it, e.g. "The First NB" from "The First NB Adairville ' +
+      'Kentucky". Up to 200 characters; Suggest description says it before the ' +
+      'town. Inventory search finds a note by it.',
+  },
+  bank_town: {
+    title: 'Bank town',
+    text:
+      'A National Bank Note only: the town and state of the issuing bank, free ' +
+      'text such as "Adairville, Kentucky". Up to 100 characters; Suggest ' +
+      'description says it after the bank. Inventory search finds a note by it.',
+  },
   printing_facility: {
     title: 'Printed at',
     text:

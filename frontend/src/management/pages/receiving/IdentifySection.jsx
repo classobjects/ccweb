@@ -10,6 +10,9 @@ import { useDebounced } from '../../../shared/useDebounced'
 import { useRequest } from '../../../shared/useRequest'
 import SerialPair from '../inventory/SerialPair'
 
+//: The longest text the server keeps for each box that has a limit.
+const MAX_LENGTH = { series_letter: 4, bank_name: 200, bank_town: 100 }
+
 //: How long typing must pause before the facts are looked up again.
 const SUGGEST_DELAY_MS = 250
 
@@ -20,6 +23,9 @@ const LABELS = {
   serial_number: 'Serial number',
   face_plate_number: 'Face plate',
   back_plate_number: 'Back plate',
+  charter_number: 'Charter number',
+  bank_name: 'Bank name',
+  bank_town: 'Bank town',
   year_start: 'Year',
   mint: 'Mint',
 }
@@ -139,7 +145,7 @@ export default function IdentifySection({ item, values, onChange, disabled }) {
       <input
         type={NUMBERS.has(key) ? 'number' : 'text'}
         inputMode={key === 'back_plate_number' ? 'numeric' : undefined}
-        maxLength={key === 'series_letter' ? 4 : undefined}
+        maxLength={MAX_LENGTH[key]}
         value={values[key]}
         onChange={set(key)}
         // One box cannot hold a range of years; the full editor can.
@@ -158,7 +164,7 @@ export default function IdentifySection({ item, values, onChange, disabled }) {
       <legend>Identify</legend>
       <p className="muted">{kindLabel}</p>
       <div className="filter-grid">
-        {identifyKeys(kind).map((key) => (
+        {identifyKeys(kind, item.note_type).map((key) => (
           <label key={key} data-help={key}>
             {LABELS[key]}
             {control(key)}

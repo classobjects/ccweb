@@ -1,7 +1,12 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
-import { fieldFitsKind, isCurrencyKind } from '../shared/kinds'
+import {
+  BANK_FIELDS,
+  NATIONAL_BANK_NOTE,
+  fieldFitsKind,
+  isCurrencyKind,
+} from '../shared/kinds'
 
 /**
  * The fields that identify a piece of this kind, in the order they are
@@ -10,9 +15,10 @@ import { fieldFitsKind, isCurrencyKind } from '../shared/kinds'
  * follow from them (`docs/specs/identify-first-entry-design.md`).
  *
  * Whether the kind has a mint is asked of `fieldFitsKind`, the one list of
- * which fields are a coin's.
+ * which fields are a coin's. A National Bank Note (`noteType`) is asked its
+ * charter, bank and town too: they identify one as much as its serial does.
  */
-export function identifyKeys(kind) {
+export function identifyKeys(kind, noteType = null) {
   return isCurrencyKind(kind)
     ? [
         'series_year',
@@ -21,6 +27,7 @@ export function identifyKeys(kind) {
         'serial_number',
         'face_plate_number',
         'back_plate_number',
+        ...(noteType === NATIONAL_BANK_NOTE ? BANK_FIELDS : []),
       ]
     : ['year_start', ...(fieldFitsKind('mint', kind) ? ['mint'] : []), 'denomination']
 }
@@ -38,12 +45,12 @@ export function isYearRange(start, end) {
 }
 
 //: The facts that are numbers; the rest cross as text.
-export const NUMBERS = new Set(['series_year', 'year_start'])
+export const NUMBERS = new Set(['series_year', 'year_start', 'charter_number'])
 
 /** An item's identifying facts as the section's text, blank for unknown. */
 export function identifyValues(item) {
   return Object.fromEntries(
-    identifyKeys(item.item_kind).map((key) => [
+    identifyKeys(item.item_kind, item.note_type).map((key) => [
       key,
       item[key] == null ? '' : String(item[key]),
     ]),
@@ -67,7 +74,7 @@ function sent(key, text) {
 export function identifyChanges(item, values) {
   const changes = {}
   const base = {}
-  for (const key of identifyKeys(item.item_kind)) {
+  for (const key of identifyKeys(item.item_kind, item.note_type)) {
     const before = item[key] ?? null
     const after = sent(key, values[key])
     if (after === before) continue

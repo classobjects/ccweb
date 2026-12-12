@@ -251,6 +251,9 @@ value.
 | `printing_facility` | `dc` \| `fw` (check constraint); null when not known. Read from the face plate when there is one: `FW` before the plate number means Fort Worth (`app.plates`) |
 | `coolness_index` | numeric(5,2) null, check 0 to 100 (`ck_currency_detail_coolness_index`). The "Coolness Index" CoolNumbers.com gives a serial, typed by the owner |
 | `star_run_size` | integer null, check above 0 (`ck_currency_detail_star_run_size`). The size of a star note's print run, typed by the owner |
+| `charter_number` | integer null, check 1 to 99999 (`ck_currency_detail_charter_number`). A National Bank Note's charter |
+| `bank_name` | varchar(200) null. The bank that issued a National, as written (`The First NB`); trimmed, blank stored as null |
+| `bank_town` | varchar(100) null. The bank's town and state, free text (`Adairville, Kentucky`); trimmed, blank stored as null |
 
 A series letter (`1957-B`) and a mint mark (`1921-D`) look alike but mean
 different things. They are therefore separate columns on separate tables.

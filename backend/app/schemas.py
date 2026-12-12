@@ -148,6 +148,14 @@ FacePlate = Annotated[
 BackPlate = Annotated[
     str | None, Field(max_length=16), AfterValidator(plates.back_plate)
 ]
+#: A National Bank Note's charter number, as printed on it: 1 to 99999.
+CharterNumber = Annotated[int | None, Field(ge=1, le=99999)]
+#: The bank that issued a National, as written ("The First NB"); trimmed,
+#: and blank clears it.
+BankName = Annotated[str | None, Field(max_length=200), AfterValidator(_strip_or_none)]
+#: The bank's town and state, free text ("Adairville, Kentucky"); trimmed,
+#: and blank clears it.
+BankTown = Annotated[str | None, Field(max_length=100), AfterValidator(_strip_or_none)]
 
 # --------------------------------------------------------------------------
 # Auth / users
@@ -1442,6 +1450,10 @@ class ItemDetailOut(InventoryItemOut):
     #: Typed by the owner: a percentage with two decimals, and a star run's size.
     coolness_index: Decimal | None = None
     star_run_size: int | None = None
+    #: A National Bank Note's charter, issuing bank and its town, as typed.
+    charter_number: int | None = None
+    bank_name: str | None = None
+    bank_town: str | None = None
     #: The Friedberg number attached to the note, if any. Set through
     #: `POST`/`DELETE /inventory/{id}/friedberg`, never by a PATCH.
     friedberg_id: int | None = None
@@ -1593,6 +1605,12 @@ class InventoryItemUpdate(BaseModel):
     coolness_index: CoolnessIndex = None
     #: A star run's size, a whole number above 0.
     star_run_size: int | None = Field(default=None, gt=0)
+    #: A National Bank Note's charter number, 1 to 99999.
+    charter_number: CharterNumber = None
+    #: The issuing bank as written; blank clears it.
+    bank_name: BankName = None
+    #: The bank's town and state, free text; blank clears it.
+    bank_town: BankTown = None
 
     #: Required, as true, to change an item that is up for sale: a listing
     #: offers it or an unshipped order holds it (app.sale_state).
@@ -1674,6 +1692,9 @@ _CURRENCY_ONLY_FIELDS: tuple[str, ...] = (
     "printing_facility",
     "coolness_index",
     "star_run_size",
+    "charter_number",
+    "bank_name",
+    "bank_town",
 )
 
 
@@ -1783,6 +1804,12 @@ class ItemCreate(BaseModel):
     coolness_index: CoolnessIndex = None
     #: A star run's size, a whole number above 0.
     star_run_size: int | None = Field(default=None, gt=0)
+    #: A National Bank Note's charter number, 1 to 99999.
+    charter_number: CharterNumber = None
+    #: The issuing bank as written; blank clears it.
+    bank_name: BankName = None
+    #: The bank's town and state, free text; blank clears it.
+    bank_town: BankTown = None
 
     #: Fields whose value is a suggestion the form filled from the facts and
     #: the person left as it was, by field name. They are recorded as derived

@@ -3,7 +3,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Fragment } from 'react'
 
-import { PRINTING_FACILITIES } from '../../../shared/kinds'
+import {
+  BANK_FIELDS,
+  NATIONAL_BANK_NOTE,
+  PRINTING_FACILITIES,
+} from '../../../shared/kinds'
 import { ReferenceSelect } from '../../../shared/reference'
 import { AccessLabel } from '../../AccessLabel'
 import { FIELD_HELP } from '../../fieldHelp'
@@ -35,6 +39,27 @@ const NOTE_TEXT_FIELDS = [
 const NOTE_RECORDED_FIELDS = {
   coolness_index: ['Coolness index', { min: 0, max: 100, step: 0.01 }],
   star_run_size: ['Star run size', { min: 1, step: 1 }],
+}
+
+//: A National Bank Note's bank, typed as PMG's cert page names it ("The
+//: First NB Adairville Kentucky"): the charter is a number, the bank and its
+//: town free text, each as long as the server keeps.
+const BANK_BOXES = {
+  charter_number: ['Charter number', { type: 'number', min: 1, max: 99999, step: 1 }],
+  bank_name: ['Bank name', { type: 'text', maxLength: 200 }],
+  bank_town: ['Bank town', { type: 'text', maxLength: 100 }],
+}
+
+/**
+ * Whether the form asks for a National's bank: on a National Bank Note, and
+ * on any other note that still holds one, so a value recorded before its
+ * type was corrected can be seen and cleared.
+ */
+function asksForBank(value) {
+  return (
+    value('note_type') === NATIONAL_BANK_NOTE ||
+    BANK_FIELDS.some((key) => value(key) !== '' && value(key) != null)
+  )
 }
 
 /**
@@ -164,6 +189,23 @@ export default function NoteFields({ value, set, setNumber, setField, side }) {
           <span />
         </label>
       ))}
+      {/* After the classifiers: the note type among them is what asks. */}
+      {asksForBank(value) &&
+        BANK_FIELDS.map((key) => {
+          const [label, props] = BANK_BOXES[key]
+          return (
+            <label key={key} className="field" data-help={key}>
+              <span>{label}</span>
+              <input
+                {...props}
+                value={value(key)}
+                onChange={props.type === 'number' ? setNumber(key) : set(key)}
+              />
+              {side(key, key)}
+              <span />
+            </label>
+          )
+        })}
     </>
   )
 }

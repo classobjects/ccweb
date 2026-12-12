@@ -873,6 +873,17 @@ class CurrencyDetail(Base):
     #: from mycurrencycollection.com's star note lookup.
     star_run_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
+    # -- a National Bank Note's bank ----------------------------------------
+    # A National's value depends heavily on the bank that issued it, so its
+    # charter, the bank's name and its town are recorded as typed -- PMG's
+    # cert page names the bank ("The First NB Adairville Kentucky").
+    #: The bank's charter number, printed on the note: 1 to 99999.
+    charter_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: The issuing bank as written, e.g. `The First NB`.
+    bank_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: The bank's town and state as written, e.g. `Adairville, Kentucky`.
+    bank_town: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
     item: Mapped[InventoryItem] = relationship(back_populates="currency_detail")
 
     __table_args__ = (
@@ -891,5 +902,9 @@ class CurrencyDetail(Base):
         CheckConstraint(
             "star_run_size IS NULL OR star_run_size > 0",
             name="ck_currency_detail_star_run_size",
+        ),
+        CheckConstraint(
+            "charter_number IS NULL OR charter_number BETWEEN 1 AND 99999",
+            name="ck_currency_detail_charter_number",
         ),
     )

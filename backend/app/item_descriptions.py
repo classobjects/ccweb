@@ -294,12 +294,30 @@ def _note(db: Session, item: InventoryItem, given: Features | None) -> list[str]
 
     second = _class_and_seal(db, detail, note_type)
     sentences = [" ".join(part) for part in (first, second) if part]
+    sentences.extend(_bank(detail))
     if (fr := _friedberg(db, detail)) is not None:
         sentences.append(fr)
     if (certs := _certificates(db, item)) is not None:
         sentences.append(certs)
     if (packed := _packaging(db, item, sentences)) is not None:
         sentences.append(packed)
+    return sentences
+
+
+def _bank(detail: CurrencyDetail) -> list[str]:
+    """``The First NB, Adairville, Kentucky``, ``Charter 1234``: a National's bank.
+
+    Said on any note that records them, whatever its type says: the console
+    asks for them on a National. A part not recorded is left out, and with
+    none there is no sentence. The bank and its town make one sentence, the
+    charter another; a bank typed with a closing period is not given two.
+    """
+    sentences: list[str] = []
+    place = ", ".join(part for part in (detail.bank_name, detail.bank_town) if part)
+    if place:
+        sentences.append(place.removesuffix("."))
+    if detail.charter_number is not None:
+        sentences.append(f"Charter {detail.charter_number}")
     return sentences
 
 

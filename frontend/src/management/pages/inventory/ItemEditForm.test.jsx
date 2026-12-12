@@ -2931,6 +2931,54 @@ describe('ItemEditForm: a note is identified first', () => {
   })
 })
 
+describe("ItemEditForm: a National Bank Note's bank", () => {
+  const BANK = ['Charter number', 'Bank name', 'Bank town']
+
+  it('is asked of a National and saved with it', async () => {
+    const user = userEvent.setup()
+    api.getInventoryItem.mockResolvedValue({
+      ...item,
+      item_kind: 'currency',
+      note_type: 'national_bank_note',
+      charter_number: null,
+      bank_name: null,
+      bank_town: null,
+    })
+    api.updateInventoryItem.mockResolvedValue({})
+    render(<ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />)
+    await screen.findByDisplayValue('Mercury Dime')
+    for (const label of BANK) expect(screen.getByLabelText(label)).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Charter number'), '1234')
+    await user.type(screen.getByLabelText('Bank name'), 'The First NB')
+    await user.type(screen.getByLabelText('Bank town'), 'Adairville, Kentucky')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(api.updateInventoryItem).toHaveBeenCalled())
+    expect(api.updateInventoryItem.mock.calls[0][1]).toMatchObject({
+      bank_name: 'The First NB',
+      bank_town: 'Adairville, Kentucky',
+    })
+    expect(Number(api.updateInventoryItem.mock.calls[0][1].charter_number)).toBe(1234)
+  })
+
+  it('is not asked of any other note, nor of a coin', async () => {
+    for (const fields of [
+      { item_kind: 'currency', note_type: 'frn' },
+      { item_kind: 'currency', note_type: null },
+      { item_kind: 'coin' },
+    ]) {
+      api.getInventoryItem.mockResolvedValue({ ...item, ...fields })
+      const { unmount } = render(
+        <ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />,
+      )
+      await screen.findByDisplayValue('Mercury Dime')
+      for (const label of BANK) expect(screen.queryByLabelText(label)).toBeNull()
+      unmount()
+    }
+  })
+})
+
 describe('ItemEditForm: photographs wait for Save', () => {
   const EBAY = 'https://i.ebayimg.com/images/g/bJgAAeSwrAtp0lb2/s-l1600.webp'
 

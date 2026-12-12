@@ -88,6 +88,10 @@ beforeEach(() => {
 describe('Every field has help', () => {
   it.each([
     ['a banknote', { item_kind: 'currency', serial_number: 'F12344321R' }],
+    [
+      'a National Bank Note',
+      { item_kind: 'currency', note_type: 'national_bank_note', charter_number: 1234 },
+    ],
     ['a coin', { item_kind: 'coin', mint: 'S' }],
     ['a bullion item', { item_kind: 'bullion', serial_number: 'PAMP-0042' }],
   ])('in the item editor for %s', async (_what, kind) => {

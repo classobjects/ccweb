@@ -34,6 +34,13 @@ export function sideFor(itemKind) {
   return isCurrencyKind(itemKind) ? 'currency' : 'coin'
 }
 
+//: The note type whose bank the forms ask for: a National Bank Note's value
+//: depends heavily on the bank that issued it and its charter.
+export const NATIONAL_BANK_NOTE = 'national_bank_note'
+
+//: A National's bank, in the order the forms ask for it.
+export const BANK_FIELDS = ['charter_number', 'bank_name', 'bank_town']
+
 //: Fields a banknote does not have. Coin, bullion, set, medal and token all do.
 //: The years among them: a note's year is its series year, and it holds no
 //: other -- the server refuses one sent for a note.
@@ -59,6 +66,9 @@ export const CURRENCY_ONLY_FIELDS = new Set([
   'printing_facility',
   'coolness_index',
   'star_run_size',
+  'charter_number',
+  'bank_name',
+  'bank_town',
   'note_type',
   'seal_color',
   'fed_district',

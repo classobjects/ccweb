@@ -38,6 +38,21 @@ describe('identifyKeys', () => {
     ])
   })
 
+  it('asks a National Bank Note for its charter, bank and town after its plates', () => {
+    expect(identifyKeys('currency', 'national_bank_note')).toEqual([
+      'series_year',
+      'series_letter',
+      'denomination',
+      'serial_number',
+      'face_plate_number',
+      'back_plate_number',
+      'charter_number',
+      'bank_name',
+      'bank_town',
+    ])
+    expect(identifyKeys('currency', 'frn')).not.toContain('charter_number')
+  })
+
   it('asks anything else for its year, mint and face value', () => {
     for (const kind of ['coin', 'bullion', 'medal', 'set']) {
       expect(identifyKeys(kind)).toEqual(['year_start', 'mint', 'denomination'])
@@ -111,6 +126,25 @@ describe('identifyChanges', () => {
   it('sends a cleared fact as null', () => {
     const values = { ...identifyValues(NOTE), series_letter: '' }
     expect(identifyChanges(NOTE, values).changes).toEqual({ series_letter: null })
+  })
+
+  it("sends a National's charter as a number and its bank as typed", () => {
+    const national = {
+      ...NOTE,
+      note_type: 'national_bank_note',
+      charter_number: null,
+      bank_name: null,
+      bank_town: null,
+    }
+    const values = {
+      ...identifyValues(national),
+      charter_number: '1234',
+      bank_name: ' The First NB ',
+    }
+    expect(identifyChanges(national, values)).toEqual({
+      changes: { charter_number: 1234, bank_name: 'The First NB' },
+      base: { charter_number: null, bank_name: null },
+    })
   })
 
   it("moves a coin's single year as both ends", () => {

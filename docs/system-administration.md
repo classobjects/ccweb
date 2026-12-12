@@ -948,6 +948,11 @@ any other kind:
 - `printing_facility` (`dc` or `fw`). It is read from the face plate when one
   is sent. A location sent beside a face plate that says otherwise is
   refused.
+- a National Bank Note's `charter_number` (1 to 99999), `bank_name` (up to
+  200 characters) and `bank_town` (up to 100). The two texts are trimmed,
+  and blank clears them. The suggested description says them after the
+  note's class and seal, and the currency search's free text finds a note
+  by its bank or town.
 
 **Two more note fields** are typed by the owner from
 mycurrencycollection.com, and are never filled in by the system. Each is

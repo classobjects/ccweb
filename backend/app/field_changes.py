@@ -65,6 +65,7 @@ NUMERIC_FIELDS: frozenset[str] = frozenset(
         "series_year",
         "coolness_index",
         "star_run_size",
+        "charter_number",
         "piece_count",
         "storage_location_id",
     }

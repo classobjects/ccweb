@@ -298,6 +298,14 @@ _C_DESCRIPTION = "i.description"
 #: "funnyback" note may carry that word only here, so a search that skipped
 #: the rating could not find it.
 _C_RATING = "i.rating"
+#: A National's bank and its town, as one text the free-text search reads:
+#: "Adairville" or "First NB" finds the note. A subquery rather than the
+#: `cud` join, so the search adds no join the filters and facets would then
+#: carry.
+_C_NOTE_BANK = (
+    "(SELECT concat_ws(' ', cud_q.bank_name, cud_q.bank_town)"
+    " FROM currency_detail cud_q WHERE cud_q.inventory_item_id = i.id)"
+)
 _C_YEAR_START = "i.year_start"
 _C_SERIES_YEAR = "cud.series_year"
 _C_GRADE_VALUE = "g.numeric_value"
@@ -581,7 +589,13 @@ CURRENCY_VIEW = ViewSpec(
         "year_min": Filt(_C_SERIES_YEAR, "gte", (_J_CUR_DETAIL,), integer=True),
         "year_max": Filt(_C_SERIES_YEAR, "lte", (_J_CUR_DETAIL,), integer=True),
     },
-    search_columns=(_C_SOURCE_TITLE, _C_DESCRIPTION, _C_RATING, _C_ITEM_CODE),
+    search_columns=(
+        _C_SOURCE_TITLE,
+        _C_DESCRIPTION,
+        _C_RATING,
+        _C_ITEM_CODE,
+        _C_NOTE_BANK,
+    ),
     named=(
         *_NAMED_SHARED,
         Named("note_type", NoteType, _held_in("currency_detail", "note_type_id")),

@@ -34,6 +34,7 @@ export const NUMERIC_FIELDS = new Set([
   'series_year',
   'coolness_index',
   'star_run_size',
+  'charter_number',
   'piece_count',
   'storage_location_id',
 ])

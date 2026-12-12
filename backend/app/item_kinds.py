@@ -50,6 +50,9 @@ _NOTE_COLUMNS: tuple[str, ...] = (
     "printing_facility",
     "coolness_index",
     "star_run_size",
+    "charter_number",
+    "bank_name",
+    "bank_town",
     # Cleared through `DELETE /inventory/{id}/friedberg`, not a PATCH.
     "friedberg_id",
 )

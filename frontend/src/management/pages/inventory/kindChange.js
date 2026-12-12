@@ -45,6 +45,9 @@ const NOTE_SCALARS = [
   'printing_facility',
   'coolness_index',
   'star_run_size',
+  'charter_number',
+  'bank_name',
+  'bank_town',
 ]
 
 //: What a coin weighs and is made of: a note that kept them would go on

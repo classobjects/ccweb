@@ -863,6 +863,37 @@ describe('ReceiptPanel: Identify', () => {
     ).toBeTruthy()
   })
 
+  it('asks a National for its charter, bank and town, and saves them', async () => {
+    api.getInventoryItem.mockResolvedValue({
+      ...NOTE,
+      note_type: 'national_bank_note',
+      charter_number: null,
+      bank_name: null,
+      bank_town: null,
+    })
+    renderWithProviders(<ReceiptPanel itemIds={[412]} onDone={vi.fn()} />)
+    const charter = await screen.findByRole('spinbutton', { name: /charter number/i })
+    await userEvent.type(charter, '1234')
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /bank town/i }),
+      'Adairville',
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^receive$/i }))
+
+    await waitFor(() => expect(api.receiveItems).toHaveBeenCalled())
+    expect(api.updateInventoryItem).toHaveBeenCalledWith(412, {
+      charter_number: 1234,
+      bank_town: 'Adairville',
+      base: { charter_number: null, bank_town: null },
+    })
+  })
+
+  it('asks no other note for a bank', async () => {
+    await openNote()
+    expect(screen.queryByRole('spinbutton', { name: /charter number/i })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: /bank name/i })).toBeNull()
+  })
+
   it('saves only what changed, with what it was, before the receipt', async () => {
     const serial = await openNote()
     await retypeSerial(serial, 'A12345678B')

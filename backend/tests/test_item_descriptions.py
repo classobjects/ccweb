@@ -290,6 +290,77 @@ def test_a_friedberg_number_not_known_is_not_said(db: Session, status: str) -> N
     assert text.endswith("Green Seal.")
 
 
+def _national(db: Session, **bank: object) -> InventoryItem:
+    """A National Bank Note with these bank fields (made-up bank and charter)."""
+    item = _note(db)
+    detail = item.currency_detail
+    assert detail is not None
+    detail.note_type_id = code_id(db, NoteType, "national_bank_note")
+    detail.seal_color_id = code_id(db, SealColor, "brown")
+    for column, value in bank.items():
+        setattr(detail, column, value)
+    db.flush()
+    return item
+
+
+@pytest.mark.parametrize(
+    ("bank", "sentence"),
+    [
+        (
+            {
+                "bank_name": "The First NB",
+                "bank_town": "Testville, Kentucky",
+                "charter_number": 99001,
+            },
+            "The First NB, Testville, Kentucky. Charter 99001.",
+        ),
+        (
+            {"bank_name": "The First NB", "bank_town": "Testville, Kentucky"},
+            "The First NB, Testville, Kentucky.",
+        ),
+        ({"charter_number": 99001}, "Charter 99001."),
+        ({"bank_name": "The First NB"}, "The First NB."),
+        (
+            {"bank_town": "Testville, Kentucky", "charter_number": 99001},
+            "Testville, Kentucky. Charter 99001.",
+        ),
+    ],
+)
+def test_a_nationals_bank_and_charter_follow_its_class_and_seal(
+    db: Session, bank: dict[str, object], sentence: str
+) -> None:
+    item = _national(db, **bank)
+    words = _label(db, NoteType, "national_bank_note")
+    seal = _label(db, SealColor, "brown")
+    assert suggested_description(db, item).endswith(
+        f"S/N F12344321R. {words} {seal}. {sentence}"
+    )
+
+
+def test_the_bank_comes_before_the_friedberg_number(db: Session) -> None:
+    item = _national(db, bank_name="The First NB", charter_number=99001)
+    _with_friedberg(db, item, "confirmed")
+    seal = _label(db, SealColor, "brown")
+    assert suggested_description(db, item).endswith(
+        f"{seal}. The First NB. Charter 99001. Fr 9901-F*."
+    )
+
+
+def test_a_national_with_no_bank_recorded_says_nothing_of_one(db: Session) -> None:
+    text = suggested_description(db, _national(db))
+    assert text.endswith(f"{_label(db, SealColor, 'brown')}.")
+    assert "Charter" not in text
+
+
+def test_any_note_holding_a_bank_says_it(db: Session) -> None:
+    """Said wherever recorded: a note whose type is not yet set, or is wrong."""
+    item = _note(db)
+    assert item.currency_detail is not None
+    item.currency_detail.bank_name = "The First NB"
+    db.flush()
+    assert suggested_description(db, item).endswith("Green Seal. The First NB.")
+
+
 def test_several_certificates_are_listed_in_the_order_recorded(db: Session) -> None:
     item = build_item(
         db,

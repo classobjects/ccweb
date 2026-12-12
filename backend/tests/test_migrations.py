@@ -963,3 +963,64 @@ def test_messages_downgrade_round_trips(before_messages: str) -> None:
 
     upgrade(config, "head")
     assert _scalar_row(before_messages, "SELECT count(*) FROM message") == (0,)
+
+
+# ---------------------------------------------------------------------------
+# A National's bank and charter
+# ---------------------------------------------------------------------------
+
+BANK_FIELDS_BEFORE = "b7d2e4f8a1c3"
+BANK_COLUMNS = {"charter_number", "bank_name", "bank_town"}
+
+
+@pytest.fixture
+def before_bank_fields() -> Iterator[str]:
+    """A throwaway database at the revision before a note's bank fields."""
+    name = f"{TEST_URL.database}_bank_fields"
+    admin = create_engine(
+        TEST_URL.set(database="postgres"), isolation_level="AUTOCOMMIT"
+    )
+    with admin.connect() as conn:
+        drop_database(conn, name)
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    url = TEST_URL.set(database=name).render_as_string(hide_password=False)
+    try:
+        upgrade(_config(url), BANK_FIELDS_BEFORE)
+        yield url
+    finally:
+        with admin.connect() as conn:
+            drop_database(conn, name)
+        admin.dispose()
+
+
+def test_bank_fields_downgrade_round_trips(before_bank_fields: str) -> None:
+    """The upgrade adds the three columns and the charter's range; down removes them."""
+    config = _config(before_bank_fields)
+    upgrade(config, "head")
+
+    engine = create_engine(before_bank_fields)
+    try:
+        inspector = inspect(engine)
+        columns = {c["name"]: c for c in inspector.get_columns("currency_detail")}
+        assert set(columns) >= BANK_COLUMNS
+        assert all(columns[name]["nullable"] for name in BANK_COLUMNS)
+        assert str(columns["bank_name"]["type"]) == "VARCHAR(200)"
+        assert str(columns["bank_town"]["type"]) == "VARCHAR(100)"
+        checks = {c["name"] for c in inspector.get_check_constraints("currency_detail")}
+        assert "ck_currency_detail_charter_number" in checks
+    finally:
+        engine.dispose()
+
+    downgrade(config, BANK_FIELDS_BEFORE)
+
+    engine = create_engine(before_bank_fields)
+    try:
+        inspector = inspect(engine)
+        left = {c["name"] for c in inspector.get_columns("currency_detail")}
+        assert not BANK_COLUMNS & left
+        checks = {c["name"] for c in inspector.get_check_constraints("currency_detail")}
+        assert "ck_currency_detail_charter_number" not in checks
+    finally:
+        engine.dispose()
+
+    upgrade(config, "head")

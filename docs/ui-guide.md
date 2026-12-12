@@ -206,7 +206,10 @@ Everything recorded about one item is here. Changes are held until **Save**.
 ![The item editor for a coin](images/ui-guide/editor_coin.png)
 
 A note has its own fields, such as series, serial, plates, seal, signatures and
-district. Most of them follow from the series and serial:
+district. Most of them follow from the series and serial. A National Bank Note
+also has its bank's charter number, name and town, shown once Note type says
+National Bank Note (or while another note still holds one, so it can be
+cleared):
 
 ![The item editor for a note](images/ui-guide/editor_note.png)
 
@@ -252,6 +255,9 @@ an order suited to each.
 | **Seal color** | a note | As under *Search and filters (Coins and Currency)*. |
 | **Signatures** | a note | The two signatures printed on the face: the Treasurer of the United States on the left, the Secretary of the Treasury on the right. Each series letter usually has its own pair. |
 | **Reserve Bank** | a note | As under *Search and filters (Coins and Currency)*. |
+| **Charter number** | a National Bank Note | A National Bank Note only: the charter number the Comptroller of the Currency gave the issuing bank, printed on the face (often as "Charter 1234"), 1 to 99999. With the bank and its town it is much of what a National is worth, and it goes in Suggest description as "Charter 1234." |
+| **Bank name** | a National Bank Note | A National Bank Note only: the bank that issued it, as written -- PMG's cert page names it, e.g. "The First NB" from "The First NB Adairville Kentucky". Up to 200 characters; Suggest description says it before the town. Inventory search finds a note by it. |
+| **Bank town** | a National Bank Note | A National Bank Note only: the town and state of the issuing bank, free text such as "Adairville, Kentucky". Up to 100 characters; Suggest description says it after the bank. Inventory search finds a note by it. |
 | **Strike type** | not a note | As under *Search and filters (Coins and Currency)*. |
 | **Grade** |  | As under *The bulk bar*. |
 | **Grade designation** |  | A qualifier the grader adds to the grade, such as DCAM (Deep Cameo) on a proof, RD (Red) on copper, or EPQ (Exceptional Paper Quality) on a note. Only the ones that fit the item's kind are offered. |
@@ -578,8 +584,9 @@ The search's fields:
 Click a line to open it:
 
 1. Confirm the facts that identify the piece: a note's series year and
-   letter, denomination, serial and plates, or a coin's year, mint and
-   denomination. They are saved only with Receive.
+   letter, denomination, serial and plates (and a National Bank Note's
+   charter, bank and town), or a coin's year, mint and denomination. They
+   are saved only with Receive.
 2. Give the arrival date, storage location, any note and photographs.
 3. Choose one of **Receive**, **Missing**, **Returned** or **Canceled**.
 
@@ -605,6 +612,9 @@ Photo:
 | **Serial number** | a note | As under *The item editor*. |
 | **Face plate** | a note | As under *The item editor*. |
 | **Back plate** | a note | As under *The item editor*. |
+| **Charter number** | a National Bank Note | As under *The item editor*. |
+| **Bank name** | a National Bank Note | As under *The item editor*. |
+| **Bank town** | a National Bank Note | As under *The item editor*. |
 | **Fr. number** | a note | As under *The item editor*. |
 | **Errors** |  | As under *The item editor*. |
 | **Arrived** |  | The day the parcel came, today unless you change it. Recorded only when the item is received; the next item you open starts with the same day, since one parcel usually holds several. |

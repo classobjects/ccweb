@@ -1353,6 +1353,9 @@ def create_item(payload: ItemCreate, db: DbSession, admin: AdminUser) -> ItemDet
                 printing_facility=_entered_facility(payload),
                 coolness_index=payload.coolness_index,
                 star_run_size=payload.star_run_size,
+                charter_number=payload.charter_number,
+                bank_name=payload.bank_name,
+                bank_town=payload.bank_town,
             )
         )
     else:
@@ -2242,6 +2245,9 @@ NOTE_SCALARS: tuple[str, ...] = (
     "printing_facility",
     "coolness_index",
     "star_run_size",
+    "charter_number",
+    "bank_name",
+    "bank_town",
 )
 
 #: Columns `app.classifier_defaults` fills, and so may hold empty.
