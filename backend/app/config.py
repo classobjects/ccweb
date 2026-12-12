@@ -167,6 +167,10 @@ class Settings(RuntimeFields):
     paypal_webhook_id: str | None = None
     shop_payment_timeout: int = Field(default=30, ge=5, le=1440)
 
+    # --- messages --------------------------------------------------------------
+    # The most messages one buyer may send the shop in any rolling 24 hours.
+    shop_messages_per_day: int = Field(default=20, ge=1, le=1000)
+
     # Seeded administrator, created by `python -m app.seed`. No default
     # password: `seed` refuses to create the account without a strong one.
     first_admin_email: str = "admin@example.com"

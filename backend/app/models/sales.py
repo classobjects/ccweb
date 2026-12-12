@@ -59,11 +59,13 @@ __all__ = [
     "Address",
     "AddressKind",
     "ClaimState",
+    "Conversation",
     "Customer",
     "Listing",
     "ListingFormat",
     "ListingStatus",
     "ListingStatusHistory",
+    "Message",
     "OfferClaim",
     "Payment",
     "PaymentDispute",
@@ -625,6 +627,11 @@ class Customer(TimestampMixin, Base):
     venue_username: Mapped[str | None] = mapped_column(String(128), nullable=True)
     #: PayPal's id for this buyer, once they have saved a payment method.
     paypal_customer_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    #: When the owner turned off this buyer's messages (and, from release 4,
+    #: offers) to the shop; null for a buyer who may write.
+    blocked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     addresses: Mapped[list[Address]] = relationship(
         back_populates="customer", cascade=_CASCADE_ALL_DELETE_ORPHAN
@@ -1180,6 +1187,83 @@ class PaypalWebhookEvent(Base):
 
     __table_args__ = (
         UniqueConstraint("event_id", name="uq_paypal_webhook_event_event"),
+    )
+
+
+class Conversation(Base):
+    """The one conversation between a buyer and the shop owner.
+
+    `buyer_read_to` and `owner_read_to` are message ids: everything up to and
+    including that id has been read by that side. They name no foreign key,
+    so a read mark never blocks the deletion of anything.
+    """
+
+    __tablename__ = "conversation"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("customer.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("now()"),
+        nullable=False,
+    )
+    last_message_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    buyer_read_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    owner_read_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    customer: Mapped[Customer] = relationship()
+    messages: Mapped[list[Message]] = relationship(
+        back_populates="conversation", order_by="Message.id"
+    )
+
+    __table_args__ = (UniqueConstraint("customer_id", name="uq_conversation_customer"),)
+
+
+class Message(Base):
+    """One message in a conversation, plain text, from the buyer or the owner."""
+
+    __tablename__ = "message"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("conversation.id", ondelete="RESTRICT"), nullable=False
+    )
+    from_owner: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    #: The login that wrote it; null once that login is deleted.
+    sent_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey(_FK_USERS, ondelete=_ON_DELETE_SET_NULL), nullable=True
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    #: What the message is about: at most one of a listing or an order.
+    listing_id: Mapped[int | None] = mapped_column(
+        ForeignKey(_FK_LISTING, ondelete=_ON_DELETE_SET_NULL), nullable=True
+    )
+    sales_order_id: Mapped[int | None] = mapped_column(
+        ForeignKey(_FK_SALES_ORDER, ondelete=_ON_DELETE_SET_NULL), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("now()"),
+        nullable=False,
+    )
+
+    conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
+    __table_args__ = (
+        Index("ix_message_conversation_id_id", "conversation_id", "id"),
+        CheckConstraint(
+            "char_length(body) BETWEEN 1 AND 4000", name="ck_message_body_length"
+        ),
+        CheckConstraint(
+            "num_nonnulls(listing_id, sales_order_id) <= 1",
+            name="ck_message_one_subject",
+        ),
     )
 
 

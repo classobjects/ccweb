@@ -982,6 +982,18 @@ a method is first saved. `sales_order.attention` is text, null when nothing
 needs a look: why the owner must (a dispute, a refund made on PayPal, a
 payment that arrived after the order was canceled), cleared by hand.
 
+**Messages.** One conversation per buyer, between that buyer and the shop
+owner. `RESTRICT` keeps a conversation with its customer, and a message with
+its conversation.
+
+| Table | Columns | Notes |
+|---|---|---|
+| `conversation` | `customer_id`, `created_at`, `last_message_at`, `buyer_read_to`, `owner_read_to` | `uq_conversation_customer` allows one per customer. `last_message_at` is null until the first message and is indexed, for the owner's list. `buyer_read_to` and `owner_read_to` are message ids, with no foreign key: everything up to and including that id has been read by that side |
+| `message` | `conversation_id`, `from_owner`, `sent_by_id`, `body`, `listing_id`, `sales_order_id`, `created_at` | plain text. `ck_message_body_length` holds `char_length(body)` to 1 through 4000, in characters, not bytes. `ck_message_one_subject` allows at most one of `listing_id` and `sales_order_id`. `sent_by_id`, `listing_id` and `sales_order_id` are set null when their row is deleted. `ix_message_conversation_id_id` serves reading a conversation in order |
+
+`customer.blocked_at` is null for a buyer who may write; when set, the buyer
+can still read but the shop refuses what they send.
+
 - `app.order_writes` writes orders, lines and share rows with their
   amounts, and is the one place stock moves.
 - `app.sales_writes` writes `sales_order_fee` and fills in `fee_amount`.

@@ -892,3 +892,68 @@ def test_payments_downgrade_round_trips(before_payments: str) -> None:
     assert isinstance(kinds, str)
     for kind in ("payment", "refund", "dispute", "attention"):
         assert kind in kinds.split(",")
+
+
+# ---------------------------------------------------------------------------
+# Messages
+# ---------------------------------------------------------------------------
+
+MESSAGES_BEFORE = "e3b7d1a9c5f2"
+
+
+@pytest.fixture
+def before_messages() -> Iterator[str]:
+    """A throwaway database at the revision before the message tables."""
+    name = f"{TEST_URL.database}_messages"
+    admin = create_engine(
+        TEST_URL.set(database="postgres"), isolation_level="AUTOCOMMIT"
+    )
+    with admin.connect() as conn:
+        drop_database(conn, name)
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    url = TEST_URL.set(database=name).render_as_string(hide_password=False)
+    try:
+        upgrade(_config(url), MESSAGES_BEFORE)
+        yield url
+    finally:
+        with admin.connect() as conn:
+            drop_database(conn, name)
+        admin.dispose()
+
+
+def test_messages_downgrade_round_trips(before_messages: str) -> None:
+    """A downgrade leaves no table, column or check; the upgrade can be redone."""
+    config = _config(before_messages)
+    upgrade(config, "head")
+
+    engine = create_engine(before_messages)
+    try:
+        inspector = inspect(engine)
+        assert {"conversation", "message"} <= set(inspector.get_table_names())
+        blocked = {c["name"]: c for c in inspector.get_columns("customer")}[
+            "blocked_at"
+        ]
+        assert blocked["nullable"] is True
+        checks = {c["name"] for c in inspector.get_check_constraints("message")}
+        assert checks == {"ck_message_body_length", "ck_message_one_subject"}
+        indexes = {i["name"] for i in inspector.get_indexes("message")}
+        assert "ix_message_conversation_id_id" in indexes
+        uniques = {u["name"] for u in inspector.get_unique_constraints("conversation")}
+        assert "uq_conversation_customer" in uniques
+    finally:
+        engine.dispose()
+
+    downgrade(config, MESSAGES_BEFORE)
+
+    engine = create_engine(before_messages)
+    try:
+        inspector = inspect(engine)
+        assert not {"conversation", "message"} & set(inspector.get_table_names())
+        assert "blocked_at" not in {
+            column["name"] for column in inspector.get_columns("customer")
+        }
+    finally:
+        engine.dispose()
+
+    upgrade(config, "head")
+    assert _scalar_row(before_messages, "SELECT count(*) FROM message") == (0,)
