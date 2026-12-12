@@ -161,6 +161,23 @@ describe('useThread', () => {
     expect(result.current.loadError).toBe('')
   })
 
+  it('marks nothing read through a sent message it could not refetch around', async () => {
+    // Without the newest page, the other side may have written between the
+    // last message shown and the sent one. Marking through the sent id would
+    // mark those read unseen, which the server's send deliberately avoids.
+    const { result } = await load(page([message(1)]))
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith(1))
+    send.mockResolvedValueOnce(message(5))
+    getPage.mockRejectedValueOnce(new Error('Request failed'))
+
+    await act(async () => {
+      await result.current.submit('hi', {})
+    })
+
+    expect(result.current.thread.messages.map((m) => m.id)).toEqual([1, 5])
+    expect(markRead).not.toHaveBeenCalledWith(5)
+  })
+
   it('keeps the thread and reports a refused send', async () => {
     send.mockRejectedValueOnce(new Error('Not found'))
     const { result } = await load(page([message(1)]))

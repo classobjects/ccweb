@@ -52,6 +52,9 @@ export function useThread({ getPage, send, markRead }) {
   const latest = useRef(null)
   const earlierBusy = useRef(false)
   const sendBusy = useRef(false)
+  // A sent message shown without the newest page around it: not marked read
+  // through, since the other side may have written in between unseen.
+  const unrefetched = useRef(null)
 
   // Kept current after each render, before the effects below read them.
   useEffect(() => {
@@ -78,7 +81,7 @@ export function useThread({ getPage, send, markRead }) {
   // side's. An empty thread has nothing to mark.
   const newest = thread?.messages.at(-1)?.id ?? null
   useEffect(() => {
-    if (newest === null) return
+    if (newest === null || newest === unrefetched.current) return
     Promise.resolve(calls.current.markRead(newest)).catch(() => {})
   }, [newest])
 
@@ -122,6 +125,7 @@ export function useThread({ getPage, send, markRead }) {
       } catch {
         newest = null
       }
+      unrefetched.current = newest ? null : sent.id
       setThread((now) => mergeNewest(now, sent, newest))
       return true
     } catch (err) {

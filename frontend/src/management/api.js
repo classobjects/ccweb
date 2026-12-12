@@ -559,7 +559,7 @@ export const api = {
   // customer with no store account.
   openCustomerConversation: (customerId) =>
     send(`/api/customers/${customerId}/conversation`, { method: 'POST' }),
-  // Blocking stops the buyer's messages and offers; the owner may still write.
+  // Blocking stops the buyer's messages; the owner may still write.
   setCustomerBlocked: (customerId, blocked) =>
     send(`/api/customers/${customerId}/blocked`, { method: 'PUT', body: { blocked } }),
 }
