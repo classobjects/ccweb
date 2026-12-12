@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 from app.pmg_cert import (
+    MAX_BLOCK,
     cert_key,
     national_bank,
     parse_record,
@@ -106,6 +107,16 @@ def test_a_national_s_description_splits_into_bank_and_town(
         "The First NB of Kentucky, $10 1929 Ty. 1 Small Size",
         # A town that does not start as a name does.
         "The First NB at Testville Kentucky, $10 1929 Ty. 1 Small Size",
+        # A name that runs on past "of": any town word that belongs to a
+        # name leaves it unsplit.
+        "The National Bank of Commerce of Seattle Washington, $10 1929 Ty. 1 "
+        "Small Size",
+        "The First NB of Testville Bank Kentucky, $10 1929 Ty. 1 Small Size",
+        # A bank named by nothing but an article and its bank words is the
+        # start of a longer name.
+        "The Bank of North America Philadelphia Pennsylvania, $10 1929 Ty. 1 "
+        "Small Size",
+        "The National Bank Testville Kentucky, $10 1929 Ty. 1 Small Size",
     ],
 )
 def test_anything_else_is_no_split(title: str) -> None:
@@ -182,6 +193,16 @@ def test_the_page_s_serial_is_read() -> None:
     page = parse_record(_record("9900001-050", "x", serial="B175109 / 23217"))
     assert page is not None
     assert page.serial == "B175109 / 23217"
+
+
+def test_only_the_start_of_a_long_block_is_read() -> None:
+    """A real page's note is some 3.5 KB; past the cap nothing is searched."""
+    record = _record("9900001-001", "x" + " pad" * MAX_BLOCK)
+    page = parse_record(record)
+    assert page is not None
+    assert page.cert == "9900001-001"
+    assert page.serial == ""
+    assert page.grade == ""
 
 
 @pytest.mark.parametrize(

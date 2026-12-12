@@ -173,8 +173,13 @@ issuing bank. The console copies them onto the notes in the collection.
    holds the certificate, by its exact serial (step 2 of
    [How a note is matched](#how-a-note-is-matched-to-the-collection); no
    near serials). The pages matched by neither are listed above the table
-   with the reason: two notes with one serial, a note graded by another
-   service, no serial on the page.
+   with the reason:
+   - the note with the serial already holds a certificate -- most often a
+     mistyped one, such as `26090646011` for `2609646-011`: correct it in
+     the item editor, then choose the file again;
+   - two notes have the serial, or two pages give one note's serial;
+   - the note is graded by another service;
+   - the page gives no serial (`None~...`), or no note has it.
    - **Record PMG cert** is ticked on a note matched by serial: it records
      the certificate, and PMG as the grading service when the note has
      none. **Grade**, offered when the note has no grade, starts unticked.
@@ -186,7 +191,9 @@ issuing bank. The console copies them onto the notes in the collection.
      differ. The charter number is not on the page; type it in the item
      editor.
 4. Check **Population as of**: it starts on the day the file was saved.
-5. Press **Apply**. A note for sale asks first.
+5. Press **Apply**. A note for sale asks first. A note matched by serial
+   that changed since the preview is left alone and named under the result;
+   the rest are written.
 
 The server reads only the file you choose. What each field means is in
 [ui-guide.md](ui-guide.md#pmg-certs).

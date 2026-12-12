@@ -20,20 +20,21 @@ Two steps, so nothing is written unseen:
      serial_key`; the Treasury serial of a National's two). Exact only:
      never a near serial, and two notes with it is no match. A note graded
      by another service, or already holding a certificate, is not matched
-     either. Such a note is offered PMG's certificate, PMG as its grading
-     service when it has none, and, when it has no grade, the note grade
-     PMG's maps to.
+     either, nor is a note that two pages' serials name. Such a note is
+     offered PMG's certificate, PMG as its grading service when it has
+     none, and, when it has no grade, the note grade PMG's maps to.
 
   Each match shows its population now and the page's, and, for a National
   Bank Note whose description splits (`app.pmg_cert.national_bank`), its
   bank and town now and the page's. Every page matched by neither is listed
   with the reason.
-* **Apply** takes the changes the owner chose, checks each against the
-  database again, and writes them in one transaction. A malformed change is
-  a 422 and a bank changed since the preview a 409, and either writes
-  nothing. A note matched by serial that has moved since -- its serial, its
-  grading service, its grade -- is left alone and listed with the reason,
-  and the rest are written. The population goes through the population
+* **Apply** locks the items named, checks each change against the database
+  again, and writes them in one transaction. A malformed change is a 422
+  and a bank changed since the preview a 409, and either writes nothing
+  (`apply` lists them). A note matched by serial that has moved since --
+  deleted, its serial, its grading service, its grade -- is left alone and
+  listed with the reason, and the rest are written. The population goes
+  through the population
   PUT's writer (`inventory.record_population`); everything else through the
   item edit's own steps (`inventory.edit_for_import`), so it is in the
   item's history and its blank description is written, as an edit leaves
@@ -107,6 +108,33 @@ def _unprocessable(detail: str) -> HTTPException:
     )
 
 
+def _storable(records: object) -> bool:
+    """Whether every string in the parsed file can be stored and sent back.
+
+    JSON can spell a NUL (the escape u0000), which PostgreSQL text refuses,
+    and a lone surrogate (u+D800 on its own), which no UTF-8 response can
+    carry. Walked
+    with a list, not by recursion: the parser already bounded the depth,
+    and this adds no frames of its own.
+    """
+    pending = [records]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            pending.extend(value.keys())
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+        elif isinstance(value, str):
+            if "\x00" in value:
+                return False
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:
+                return False
+    return True
+
+
 def _read_pages(file: UploadFile) -> dict[str, CertPage]:
     """The uploaded file's cert pages, by cert; a 422 for anything else.
 
@@ -121,11 +149,17 @@ def _read_pages(file: UploadFile) -> dict[str, CertPage]:
         )
     try:
         records = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise _unprocessable(
             "The file is not JSON: choose the pmg-INVOICE-certs.json the console "
             "script saved."
         ) from exc
+    if not _storable(records):
+        raise _unprocessable(
+            "The file holds a character no cert page has (a NUL, or half of a "
+            "pair of UTF-16 code units): choose the pmg-INVOICE-certs.json the "
+            "console script saved."
+        )
     try:
         pages = parse_records(records)
     except ValueError as exc:
@@ -152,7 +186,8 @@ def _held(
     """The certificates PMG-graded items hold among `keys` (`cert_key` form).
 
     A certificate is PMG's when its own grading service is, or, recorded
-    with none, its item's is. A deleted item holds nothing.
+    with none, its item's is. A deleted item, or a lot broken into its
+    pieces, holds nothing.
     """
     wanted = list(keys)
     pmg = _pmg_id(db)
@@ -167,6 +202,7 @@ def _held(
         .where(
             stored_key.in_(wanted),
             InventoryItem.deleted_at.is_(None),
+            InventoryItem.split_at.is_(None),
             func.coalesce(
                 ItemCertification.grading_service_id, InventoryItem.grading_service_id
             )
@@ -178,7 +214,10 @@ def _held(
 
 
 def _with_serial(db: Session, serial: str) -> list[InventoryItem]:
-    """The notes, not deleted, whose serial is `serial`, spaces and case ignored."""
+    """The notes whose serial is `serial`, spaces and case ignored.
+
+    Not a deleted one, nor a lot broken into its pieces.
+    """
     stored = func.upper(
         func.regexp_replace(CurrencyDetail.serial_number, r"\s+", "", "g")
     )
@@ -186,7 +225,11 @@ def _with_serial(db: Session, serial: str) -> list[InventoryItem]:
         db.scalars(
             select(InventoryItem)
             .join(CurrencyDetail, CurrencyDetail.inventory_item_id == InventoryItem.id)
-            .where(stored == serial_key(serial), InventoryItem.deleted_at.is_(None))
+            .where(
+                stored == serial_key(serial),
+                InventoryItem.deleted_at.is_(None),
+                InventoryItem.split_at.is_(None),
+            )
             .order_by(InventoryItem.item_code)
         )
     )
@@ -344,6 +387,15 @@ def _row(
     )
 
 
+def _twice(item: InventoryItem, certs_of: dict[int, list[str]]) -> str:
+    """Why pages whose serial names one note match it with none of them."""
+    certs = certs_of[item.id]
+    return (
+        f"{len(certs)} pages have {item.item_code}'s serial: certificates "
+        f"{', '.join(certs)}. A note holds one; record the right one in its editor."
+    )
+
+
 @router.post("/preview")
 def preview(
     db: DbSession, _admin: AdminUser, file: UploadFile = File(...)
@@ -361,16 +413,24 @@ def preview(
     held = _held(db, by_key)
     matched = {cert_key(cert.cert_number) for cert, _item in held}
     pmg = _pmg_id(db)
+    tried = {
+        cert: _serial_match(db, page, pmg)
+        for cert, page in pages.items()
+        if cert_key(cert) not in matched
+    }
+    certs_of: dict[int, list[str]] = {}
+    for cert, (item, _reason) in tried.items():
+        if item is not None:
+            certs_of.setdefault(item.id, []).append(cert)
     by_serial: list[tuple[InventoryItem, CertPage]] = []
     unmatched: list[PmgCertMissOut] = []
-    for cert, page in pages.items():
-        if cert_key(cert) in matched:
-            continue
-        item, reason = _serial_match(db, page, pmg)
-        if item is None:
+    for cert, (item, reason) in tried.items():
+        if item is not None and len(certs_of[item.id]) > 1:
+            unmatched.append(PmgCertMissOut(cert=cert, reason=_twice(item, certs_of)))
+        elif item is None:
             unmatched.append(PmgCertMissOut(cert=cert, reason=reason))
         else:
-            by_serial.append((item, page))
+            by_serial.append((item, pages[cert]))
     items = [item for _cert, item in held] + [item for item, _page in by_serial]
     selling = sale_state.for_sale(db, [item.id for item in items])
     rows = [
@@ -473,16 +533,25 @@ def _check_record(
 ) -> tuple[InventoryItem, str | None]:
     """A serial match's note, and why it is refused now (None if it is not).
 
-    A note that is gone, is not a note, or is sent a bank it cannot hold is
-    a 422, as any malformed change is.
+    An id that is no item, an item that is not a note, a paper quality sent
+    without its grade, or a bank for a note that cannot hold one is a 422,
+    as any malformed change is. A note deleted since the preview is refused
+    as one that moved.
     """
     item = db.get(InventoryItem, change.item_id)
-    if item is None or item.deleted_at is not None or item.currency_detail is None:
+    if item is None or item.currency_detail is None:
         raise _unprocessable(
             f"Item {change.item_id} is not a note in the collection. "
             "Nothing was changed."
         )
+    if record.grade_designation is not None and record.grade is None:
+        raise _unprocessable(
+            f"{item.item_code}: paper quality {record.grade_designation} was sent "
+            "without the grade it qualifies. Nothing was changed."
+        )
     _refuse_bank_on_other_notes(db, item, change)
+    if item.deleted_at is not None:
+        return item, f"{item.item_code} was deleted since the preview."
     return item, _record_refusal(db, item, change, record)
 
 
@@ -559,20 +628,70 @@ def _write(db: Session, checked: _Checked, pop_as_of: date, user_id: int) -> Non
     )
 
 
+def _refuse_two_certs_for_one_note(db: Session, changes: list[PmgCertChangeIn]) -> None:
+    """422 when two changes would each record a certificate on one note."""
+    seen: dict[int, str] = {}
+    for change in changes:
+        if change.record_cert is None:
+            continue
+        if change.item_id in seen:
+            item = db.get(InventoryItem, change.item_id)
+            name = item.item_code if item is not None else f"Item {change.item_id}"
+            raise _unprocessable(
+                f"{name} was sent two certificates to record, "
+                f"{seen[change.item_id]} and {change.cert_number}; a note holds "
+                "one. Nothing was changed."
+            )
+        seen[change.item_id] = change.cert_number
+
+
+def _lock(db: Session, changes: list[PmgCertChangeIn]) -> None:
+    """Take the rows of the items the changes name FOR UPDATE, in id order.
+
+    Before any is checked, so nothing an edit could move -- a serial, a
+    grade, a bank -- changes between the checks and the writes; in id order,
+    so two writers taking the same items cannot each hold what the other
+    waits for. Only the ids are selected: the items are read after, under
+    the lock.
+    """
+    ids = sorted({change.item_id for change in changes})
+    if ids:
+        db.execute(
+            select(InventoryItem.id)
+            .where(InventoryItem.id.in_(ids))
+            .order_by(InventoryItem.id)
+            .with_for_update()
+        )
+
+
 @router.post("/apply")
 def apply(payload: PmgCertApplyIn, db: DbSession, admin: AdminUser) -> PmgCertApplyOut:
     """Write the changes chosen from the preview.
 
-    Each is checked again: the item holds that PMG certificate, or, for a
-    note matched by serial (`record_cert`), the serial still names it alone;
-    a bank goes on a National, and the bank and town are still what the
-    preview showed (409). A malformed change (422), a moved bank (409) and
-    a note for sale changed without `acknowledge_for_sale` (409, "For sale
-    ...") write nothing. A note matched by serial that moved since the
-    preview is left alone and listed in `refused`; the rest are written,
-    together. The population is written with `pop_as_of`, the day the pages
-    were saved; for a note matched by serial, to the certificate recorded.
+    The items named are locked first (`_lock`), then each change is checked
+    again: the item holds that PMG certificate, or, for a note matched by
+    serial (`record_cert`), the serial still names it alone; a bank goes on
+    a National, and the bank and town are still what the preview showed.
+
+    These stop the whole Apply, and nothing is written:
+
+    * 422: two certificates to record on one note; an item that does not
+      hold the certificate named, is not PMG's, or is deleted (a change with
+      no `record_cert`); an id that is no note; a change with nothing in it;
+      a bank for a note that is not a National; a paper quality without its
+      grade.
+    * 409: a bank or town changed since the preview; a note for sale
+      changed without `acknowledge_for_sale` ("For sale ...").
+
+    A note matched by serial that moved since the preview -- deleted, its
+    serial no longer its alone, graded elsewhere, given a certificate or a
+    grade, or its certificate now on another note -- is left alone and
+    listed in `refused`; the rest are written, together. The population is
+    written with `pop_as_of`, the day the pages were saved; for a note
+    matched by serial, to the certificate recorded.
     """
+    _refuse_two_certs_for_one_note(db, payload.changes)
+    _lock(db, payload.changes)
     checked: list[_Checked] = []
     refused: list[PmgCertRefusedOut] = []
     for change in payload.changes:

@@ -85,55 +85,63 @@ function PreviewRow({ row, chosen, onChoose }) {
   return (
     <tr>
       <td data-label="Item">
-        <span className="whole-id">{row.item_code}</span>
-        <div className="cell-scroll">{row.description}</div>
-        {row.for_sale && <strong>For sale</strong>}
+        <div className="cell-stack">
+          <span className="whole-id">{row.item_code}</span>
+          <div className="cell-scroll">{row.description}</div>
+          {row.for_sale && <strong>For sale</strong>}
+        </div>
       </td>
       <td data-label="Cert">
-        <span className="whole-id">{row.cert}</span> {row.grade}
-        {row.matched_by === 'serial' && (
-          <SerialChoices row={row} chosen={chosen} onChoose={onChoose} />
-        )}
+        <div className="cell-stack">
+          <span className="whole-id">{row.cert}</span> {row.grade}
+          {row.matched_by === 'serial' && (
+            <SerialChoices row={row} chosen={chosen} onChoose={onChoose} />
+          )}
+        </div>
       </td>
       <td data-label="Population">
-        {hasPopulation(row) ? (
-          <label data-help="pmg_certs_population" className="checkbox">
-            <input
-              type="checkbox"
-              aria-label={`Population for ${row.item_code}`}
-              checked={chosen.population}
-              disabled={blocked}
-              onChange={(e) => onChoose({ ...chosen, population: e.target.checked })}
-            />
-            {/* */}
-            {population(row.new_pop_at_grade, row.new_pop_higher)}
-          </label>
-        ) : (
-          <span className="muted">PMG gives none</span>
-        )}
-        <div className="muted">
-          Now: {population(row.pop_at_grade, row.pop_higher)}
-          {row.pop_as_of ? ` (${date(row.pop_as_of)})` : ''}
+        <div className="cell-stack">
+          {hasPopulation(row) ? (
+            <label data-help="pmg_certs_population" className="checkbox">
+              <input
+                type="checkbox"
+                aria-label={`Population for ${row.item_code}`}
+                checked={chosen.population}
+                disabled={blocked}
+                onChange={(e) => onChoose({ ...chosen, population: e.target.checked })}
+              />
+              {/* */}
+              {population(row.new_pop_at_grade, row.new_pop_higher)}
+            </label>
+          ) : (
+            <span className="muted">PMG gives none</span>
+          )}
+          <div className="muted">
+            Now: {population(row.pop_at_grade, row.pop_higher)}
+            {row.pop_as_of ? ` (${date(row.pop_as_of)})` : ''}
+          </div>
         </div>
       </td>
       <td data-label="Bank and town">
-        {(bank === 'fill' || bank === 'differs') && (
-          <label data-help="pmg_certs_bank" className="checkbox">
-            <input
-              type="checkbox"
-              aria-label={`Bank and town for ${row.item_code}`}
-              checked={chosen.bank}
-              disabled={blocked}
-              onChange={(e) => onChoose({ ...chosen, bank: e.target.checked })}
-            />
-            {/* */}
-            {place(row.new_bank_name, row.new_bank_town)}
-          </label>
-        )}
-        {bank === 'differs' && (
-          <div className="muted">Now: {place(row.bank_name, row.bank_town)}</div>
-        )}
-        {bank === 'same' && <span className="muted">Already recorded</span>}
+        <div className="cell-stack">
+          {(bank === 'fill' || bank === 'differs') && (
+            <label data-help="pmg_certs_bank" className="checkbox">
+              <input
+                type="checkbox"
+                aria-label={`Bank and town for ${row.item_code}`}
+                checked={chosen.bank}
+                disabled={blocked}
+                onChange={(e) => onChoose({ ...chosen, bank: e.target.checked })}
+              />
+              {/* */}
+              {place(row.new_bank_name, row.new_bank_town)}
+            </label>
+          )}
+          {bank === 'differs' && (
+            <div className="muted">Now: {place(row.bank_name, row.bank_town)}</div>
+          )}
+          {bank === 'same' && <span className="muted">Already recorded</span>}
+        </div>
       </td>
     </tr>
   )
@@ -146,7 +154,9 @@ function PreviewRow({ row, chosen, onChoose }) {
  * sends it for a preview: each note of the collection a page matches, with
  * its population and, for a National Bank Note, its bank and town -- now,
  * and as the page has them. Nothing is written until Apply, which sends the
- * ticked changes; the server checks each again and writes them all or none.
+ * ticked changes; the server checks each again. A malformed change, or a
+ * bank changed since, writes nothing; otherwise the rest are written
+ * together.
  *
  * A page whose certificate no note holds is matched by the note's exact
  * serial, and offers to record the certificate on it; the pages matched by
@@ -157,6 +167,10 @@ function PreviewRow({ row, chosen, onChoose }) {
  * which the date box starts on and the owner can correct. A bank change on
  * a note that is for sale is refused with the server's own message, shown
  * in place with "Apply anyway", as Photos does.
+ *
+ * Each cell's content is one `cell-stack` block: on a phone a stacked cell
+ * is a flex row of its label and its content, and the pieces of a cell
+ * left side by side there would run past the card and be cut off.
  */
 export default function PmgCerts() {
   const [preview, setPreview] = useState(null)
@@ -220,7 +234,8 @@ export default function PmgCerts() {
       <h1>PMG certs</h1>
       <p className="muted">
         Fill population, and a National&apos;s bank and town, from the cert pages your
-        browser saved for a PMG submission. Nothing is written until you apply.
+        browser saved for a PMG submission, and record a certificate (and a grade) on a
+        note found by its serial. Nothing is written until you apply.
       </p>
       <div className="filter-grid">
         <label data-help="pmg_certs_file">

@@ -41,6 +41,11 @@ NoteSide = Literal["obverse", "reverse"]
 #: that was looked at (001, 002, 020).
 PMG_FILE: dict[NoteSide, str] = {"obverse": "REV", "reverse": "OBV"}
 
+#: The most of a page's note block read. A real one is some 3.5 KB; the
+#: fields are found by lazy searches, which a block of megabytes from a file
+#: that only looks like the script's would make slow.
+MAX_BLOCK = 20_000
+
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _IMAGE = re.compile(rf"/({_UUID})/(?:TN_)?PMG(\d+-\d{{3}})_(?:OBV|REV)\.jpg")
 
@@ -88,7 +93,7 @@ def parse_record(record: dict[str, object]) -> CertPage | None:
     if start < 0:
         return None
     end = text.find("If the information", start)
-    block = text[start : end if end >= 0 else len(text)]
+    block = text[start : end if end >= 0 else len(text)][:MAX_BLOCK]
     cert_found = re.match(r"PMG Cert: (\d+-\d{3})", block)
     if not cert_found:
         return None
@@ -234,9 +239,13 @@ _BANK_ENDINGS: tuple[tuple[str, ...], ...] = (
     ("Trust", "Co."),
 )
 
-#: Words that cannot start a town: a bank's name running on in a way
-#: `_BANK_ENDINGS` does not know.
+#: Words no town holds: a bank's name running on in a way `_BANK_ENDINGS`
+#: does not know ("The National Bank of Commerce of Seattle").
 _NOT_A_TOWN = frozenset({"&", "and", "of", "Trust", "Co.", "Company", "Savings"})
+
+#: Words that do not name a bank by themselves: "The Bank" and "The National
+#: Bank" are the start of a longer name ("The Bank of North America").
+_NO_NAME = frozenset({"The", "A", "National"}) | _BANK_WORDS
 
 
 def _bank_end(words: list[str], start: int) -> int:
@@ -263,10 +272,12 @@ def national_bank(title: str) -> tuple[str, str] | None:
     Arkansas", as the bank's own name and its town are recorded.
 
     None when the description is not a National's, when no bank word comes
-    before the state, when it ends in no state, when no town is left, or
-    when the town would start with a word that is still part of a name
-    (`_NOT_A_TOWN`) or not with a capital: a description read wrong would
-    put a wrong bank on the note, so no split is better than a guess.
+    before the state, when it ends in no state, when the bank is no more
+    than an article and bank words ("The Bank", `_NO_NAME`), when no town
+    is left, when a word of the town is still part of a name (`_NOT_A_TOWN`,
+    a bank word), or when the town does not start with a capital: a
+    description read wrong would put a wrong bank on the note, so no split
+    is better than a guess.
     """
     head, dollar, rest = title.partition(", $")
     if not dollar or not _NATIONAL.search(rest):
@@ -281,9 +292,15 @@ def national_bank(title: str) -> tuple[str, str] | None:
     if bank_end is None:
         return None
     name_end = _bank_end(words, bank_end + 1)
+    if not set(words[:name_end]) - _NO_NAME:
+        return None
     town_at = name_end + 1 if words[name_end : name_end + 1] == ["of"] else name_end
     town = words[town_at:state_at]
-    if not town or town[0] in _NOT_A_TOWN or not town[0][:1].isupper():
+    if (
+        not town
+        or not town[0][:1].isupper()
+        or any(word in _NOT_A_TOWN or word in _BANK_WORDS for word in town)
+    ):
         return None
     bank = " ".join(words[:name_end])
     return bank, f"{' '.join(town)}, {' '.join(words[state_at:])}"

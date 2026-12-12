@@ -209,6 +209,22 @@ describe('PMG certs', () => {
     expect(screen.getByRole('button', { name: /Apply/ })).toBeDisabled()
   })
 
+  it('keeps each cell to one block, so a stacked card wraps its lines', async () => {
+    // On a phone a cell is a flex row of its label and its content; content
+    // in several pieces would sit on one line and be cut off.
+    const user = userEvent.setup()
+    api.previewPmgCerts.mockResolvedValue({
+      pages: 1,
+      rows: [BY_SERIAL],
+      unmatched: [],
+    })
+    await preview(user)
+    for (const cell of rowOf('CC-000010').querySelectorAll('td')) {
+      expect([...cell.children].map((child) => child.className)).toEqual(['cell-stack'])
+      expect(cell.childNodes).toHaveLength(1)
+    }
+  })
+
   it('says which notes matched by serial were left alone, and why', async () => {
     const user = userEvent.setup()
     api.previewPmgCerts.mockResolvedValue({

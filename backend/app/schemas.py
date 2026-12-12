@@ -1614,7 +1614,12 @@ class PmgCertChangeIn(BaseModel):
 
 
 class PmgCertApplyIn(BaseModel):
-    """The chosen changes, written together or not at all."""
+    """The chosen changes, written together in one transaction.
+
+    A malformed change or a bank moved since the preview writes none of
+    them; a note matched by serial that moved since is left out, and named
+    in the answer's `refused` (`routers.pmg_certs.apply`).
+    """
 
     model_config = ConfigDict(extra="forbid")
 

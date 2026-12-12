@@ -475,10 +475,12 @@ a page matches. A page is matched in one of two ways, in this order:
    two serials (`B175109 / 23217`); the first, the Treasury's, is the one
    looked for. A serial one digit off is not a match, and neither is a
    serial two notes share. A note graded by another service, or one that
-   already holds a certificate, is not matched either.
+   already holds a certificate, is not matched either, and nor is a note
+   whose serial two pages give: a note holds one certificate.
 
-A deleted note matches nothing. The pages matched by neither are listed
-above the table, each with the reason. Each row shows:
+A deleted note matches nothing, nor does a lot split into its pieces. The
+pages matched by neither are listed above the table, each with the reason.
+Each row shows:
 
 - **Item:** the item code and description, and **For sale** when a listing
   offers it or an unshipped order holds it.
@@ -502,17 +504,27 @@ above the table, each with the reason. Each row shows:
   Trust Company" or "Trust Co."; an "of" before the town belongs to
   neither ("The First NB of Fort Smith Arkansas" is "The First NB" in "Fort
   Smith, Arkansas"). A description that does not read as a National's
-  bank, town and state offers none. The charter number is not on PMG's page, so it is never
+  bank, town and state offers none: one whose town would hold a word of a
+  name ("of", "Bank", "Trust"), or whose bank is only "The Bank" or "The
+  National Bank". The charter number is not on PMG's page, so it is never
   filled.
 
-**Apply** writes the ticked changes. Each is checked again first. A note
-whose bank or town was changed since the preview stops the whole Apply, and
-the file must be chosen again. A note matched by serial that changed since
-(its serial, its grading service, its grade, or the certificate now on
-another note) is left alone and listed with the reason under the result;
-the rest are written. A bank change on a note for
-sale asks first, naming its listing or order: **Apply anyway** goes ahead,
-**Leave it** goes back to the preview. The certificate, grading service,
+**Apply** writes the ticked changes. The notes are held while it works, so
+nothing changes them between the checks and the writes. Each change is
+checked again first, and these stop the whole Apply, writing nothing:
+
+- a bank or town changed since the preview: choose the file again;
+- a change the page could not have sent: two certificates for one note, a
+  note that no longer holds its certificate or is not PMG's, an item that
+  is not a note, a bank for a note that is not a National, a paper quality
+  without its grade.
+
+A note matched by serial that changed since (deleted, its serial, its
+grading service, its grade, or the certificate now on another note) is
+left alone and listed with the reason under the result; the rest are
+written. A bank change on a note for sale asks first, naming its listing
+or order: **Apply anyway** goes ahead, **Leave it** goes back to the
+preview. The certificate, grading service,
 grade, bank and town are saved as an edit saves them: in the item's
 history, with a blank description written from the record. The population
 replaces the certificate's, dated **Population as of**; on a note matched

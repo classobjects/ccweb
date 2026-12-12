@@ -117,7 +117,8 @@ export const api = {
       { method: 'PUT', body: population },
     ),
   // PMG certs: the cert pages the owner's browser saved, uploaded whole.
-  // The preview writes nothing; apply writes the chosen changes, all or none.
+  // The preview writes nothing; apply writes the chosen changes together,
+  // leaving out a note matched by serial that moved since (its `refused`).
   previewPmgCerts: (file) => {
     const form = new FormData()
     form.append('file', file)

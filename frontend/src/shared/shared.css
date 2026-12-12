@@ -347,6 +347,19 @@ table.stacks td {
     min-width: 0;
     max-width: none;
   }
+
+  /* A cell of several pieces -- a value, then choices under it -- holds
+     them in one `cell-stack`: the row is its label and that one block,
+     which wraps in the card's width, rather than every piece side by side
+     on one line running past the card. */
+  table.stacks td > .cell-stack {
+    flex: 1;
+    min-width: 0;
+  }
+
+  table.stacks td > .cell-stack > .cell-scroll {
+    max-width: none;
+  }
 }
 
 .table tbody tr:last-child td {

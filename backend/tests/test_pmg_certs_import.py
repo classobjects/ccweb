@@ -29,7 +29,7 @@ from app.models import (
 from app.routers import pmg_certs
 from fastapi.testclient import TestClient
 from httpx import Response
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from tests.builders import build_bare_item, code_id
@@ -228,6 +228,27 @@ def test_the_preview_says_which_notes_are_for_sale(
         (b"[]", "no PMG cert page"),
         (json.dumps([{"text": "Blocked"}]).encode(), "no PMG cert page"),
         (b"\xff\xfe", "not JSON"),
+        # Nested past what a parser follows.
+        (b"[" * 100_000 + b"]" * 100_000, "not JSON"),
+        # A character no text column takes: a NUL, a lone surrogate.
+        (
+            json.dumps([_page("9900001-001", serial="A1\x00")]).encode(),
+            "character no cert page",
+        ),
+        (
+            json.dumps([_page("9900001-001", title="T\ud800")]).encode(),
+            "character no cert page",
+        ),
+    ],
+    ids=[
+        "text",
+        "object",
+        "empty",
+        "no_page",
+        "not_utf8",
+        "deep",
+        "nul",
+        "surrogate",
     ],
 )
 def test_the_preview_refuses_anything_but_the_saved_file(
@@ -547,6 +568,8 @@ def test_no_grade_is_offered_to_a_graded_note_or_from_an_odd_grade(
         ("near", "A12345678A", "No note has serial A12345678A"),
         ("twice", "A12345678A", "2 notes have serial A12345678A"),
         ("deleted", "A12345678A", "No note has serial A12345678A"),
+        # A lot broken into its parts is no longer a note of the collection.
+        ("split", "A12345678A", "No note has serial A12345678A"),
         ("pcgs", "A12345678A", "graded by PCGS"),
     ],
 )
@@ -566,6 +589,10 @@ def test_a_page_matched_by_neither_says_why(
     if setup == "deleted":
         gone = _note(db, None, serial_number="A12345678A")
         gone.deleted_at = gone.created_at
+        db.commit()
+    if setup == "split":
+        lot = _note(db, None, serial_number="A12345678A")
+        lot.split_at = lot.created_at
         db.commit()
     if setup == "pcgs":
         _note(db, None, grader="PCGS", serial_number="A12345678A")
@@ -650,7 +677,9 @@ def test_apply_leaves_a_grading_service_already_pmg_and_an_unchosen_grade(
     assert _cert(db, item).cert_number == "9900001-001"
 
 
-@pytest.mark.parametrize("moved", ["serial", "twice", "grade", "graded_elsewhere"])
+@pytest.mark.parametrize(
+    "moved", ["serial", "twice", "grade", "graded_elsewhere", "deleted"]
+)
 def test_apply_refuses_a_serial_row_that_moved_and_writes_the_rest(
     client: TestClient, admin_headers: dict[str, str], db: Session, moved: str
 ) -> None:
@@ -665,6 +694,8 @@ def test_apply_refuses_a_serial_row_that_moved_and_writes_the_rest(
         stale.grade_id = code_id(db, Grade, "N40")
     if moved == "graded_elsewhere":
         stale.grading_service_id = code_id(db, GradingService, "PCGS")
+    if moved == "deleted":
+        stale.deleted_at = stale.created_at
     db.commit()
     population = {"pop_at_grade": 1, "pop_higher": 2}
     response = _apply(
@@ -699,4 +730,137 @@ def test_apply_refuses_a_serial_row_that_moved_and_writes_the_rest(
             )
         ).all()
         == []
+    )
+
+
+def test_pages_whose_serial_names_one_note_twice_match_neither(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """Two certificates for one note is a mistake to settle, not to record."""
+    item = _note(db, None, grader=None, serial_number="A12345678A")
+    body = _preview(
+        client,
+        admin_headers,
+        [
+            _page("9900001-001", serial="A12345678A"),
+            _page("9900001-002", serial="A12345678A"),
+        ],
+    )
+    assert body["rows"] == []
+    assert [miss["cert"] for miss in body["unmatched"]] == [
+        "9900001-001",
+        "9900001-002",
+    ]
+    for miss in body["unmatched"]:
+        assert item.item_code in miss["reason"]
+        assert "9900001-001" in miss["reason"]
+        assert "9900001-002" in miss["reason"]
+
+
+def test_apply_refuses_two_certs_recorded_on_one_note(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db, None, grader=None, serial_number="A12345678A")
+    response = _apply(
+        client,
+        admin_headers,
+        [
+            {"item_id": item.id, "cert_number": cert, "record_cert": _record()}
+            for cert in ("9900001-001", "9900001-002")
+        ],
+    )
+    assert response.status_code == 422, response.text
+    assert item.item_code in response.json()["detail"]
+    db.expire_all()
+    assert (
+        db.scalars(
+            select(ItemCertification).where(
+                ItemCertification.inventory_item_id == item.id
+            )
+        ).all()
+        == []
+    )
+
+
+def test_apply_refuses_a_paper_quality_without_its_grade(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db, None, grader=None, serial_number="A12345678A")
+    response = _apply(
+        client,
+        admin_headers,
+        [
+            {
+                "item_id": item.id,
+                "cert_number": "9900001-001",
+                "record_cert": _record(designation="EPQ"),
+            }
+        ],
+    )
+    assert response.status_code == 422, response.text
+    assert "EPQ" in response.json()["detail"]
+    assert db.get_one(InventoryItem, item.id).grade_designation_id is None
+
+
+def test_a_split_lot_s_cert_is_matched_by_no_rule(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    lot = _note(db, "9900001-001", serial_number="A12345678A")
+    lot.split_at = lot.created_at
+    db.commit()
+    body = _preview(client, admin_headers, [_page("9900001-001", serial="A12345678A")])
+    assert body["rows"] == []
+    assert [miss["cert"] for miss in body["unmatched"]] == ["9900001-001"]
+
+
+def test_apply_locks_the_notes_it_checks_before_checking_them(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """Nothing moves between the checks and the writes: the rows are locked."""
+    first = _note(db, "9900001-001")
+    second = _note(db, None, grader=None, serial_number="A12345678A")
+    statements: list[str] = []
+
+    def seen(
+        _conn: object,
+        _cursor: object,
+        statement: str,
+        _params: object,
+        _context: object,
+        _many: bool,
+    ) -> None:
+        """Keep each statement the apply sends."""
+        statements.append(" ".join(statement.split()))
+
+    bind = db.get_bind()
+    event.listen(bind, "before_cursor_execute", seen)
+    try:
+        response = _apply(
+            client,
+            admin_headers,
+            [
+                {
+                    "item_id": second.id,
+                    "cert_number": "9900001-002",
+                    "record_cert": _record(),
+                },
+                {
+                    "item_id": first.id,
+                    "cert_number": "9900001-001",
+                    "population": {"pop_at_grade": 1, "pop_higher": 2},
+                },
+            ],
+        )
+    finally:
+        event.remove(bind, "before_cursor_execute", seen)
+    assert response.status_code == 200, response.text
+    locks = [
+        sql
+        for sql in statements
+        if "FROM inventory_item" in sql and sql.endswith("FOR UPDATE")
+    ]
+    assert locks, statements
+    assert "ORDER BY inventory_item.id" in locks[0]
+    assert statements.index(locks[0]) < min(
+        i for i, sql in enumerate(statements) if "item_certification" in sql
     )
