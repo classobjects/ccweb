@@ -126,11 +126,13 @@ export default function CoinDetail() {
         </section>
       )}
 
-      <p>
-        <Link to={user ? `/messages?listing=${coin.id}` : '/login'}>
-          Ask a question
-        </Link>
-      </p>
+      {(!user || user.role === 'customer') && (
+        <p>
+          <Link to={user ? `/messages?listing=${coin.id}` : '/login'}>
+            Ask a question
+          </Link>
+        </p>
+      )}
 
       {!withdrawn && (
         <button disabled={coin.quantity_available === 0} onClick={() => add(coin, 1)}>

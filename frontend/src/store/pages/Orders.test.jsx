@@ -115,6 +115,14 @@ describe('Orders', () => {
     expect(await screen.findByText('Paid. Thank you.')).toBeInTheDocument()
   })
 
+  it('offers staff no Message the seller', async () => {
+    api.listMyOrders.mockResolvedValue([ORDER])
+    renderWithProviders(<Orders />, { auth: adminAuth() })
+
+    await screen.findByText(/order #42/i)
+    expect(screen.queryByRole('link', { name: 'Message the seller' })).toBeNull()
+  })
+
   it('offers Message the seller on each order', async () => {
     api.listMyOrders.mockResolvedValue([ORDER, { ...ORDER, id: 43 }])
     renderWithProviders(<Orders />, { auth: customerAuth() })

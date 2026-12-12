@@ -278,3 +278,12 @@
   gap: 12px;
   margin-top: 8px;
 }
+
+.composer-count.over {
+  color: var(--danger);
+}
+
+.bubble-subject {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

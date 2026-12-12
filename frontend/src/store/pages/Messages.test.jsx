@@ -190,6 +190,70 @@ describe('Messages', () => {
     expect(send).toBeDisabled()
   })
 
+  it('asks for the earlier page once on a double click', async () => {
+    let resolve
+    api.getThread
+      .mockResolvedValueOnce(thread([message(5)], { older: true }))
+      .mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    show()
+
+    const more = await screen.findByRole('button', { name: 'Show earlier messages' })
+    fireEvent.click(more)
+    fireEvent.click(more)
+    resolve(thread([message(4)]))
+
+    await screen.findByText('message 4')
+    expect(api.getThread).toHaveBeenCalledTimes(2)
+    expect(screen.getAllByText('message 4')).toHaveLength(1)
+  })
+
+  it('tells the shell when it has marked messages read', async () => {
+    const heard = vi.fn()
+    window.addEventListener('ccweb:messages-read', heard)
+    api.getThread.mockResolvedValue(thread([message(2)]))
+    show()
+    await waitFor(() => expect(heard).toHaveBeenCalled())
+    window.removeEventListener('ccweb:messages-read', heard)
+  })
+
+  it('posts no read marker on an empty thread', async () => {
+    api.getThread.mockResolvedValue(thread([]))
+    show()
+    await screen.findByText('No messages yet.')
+    expect(api.markMessagesRead).not.toHaveBeenCalled()
+  })
+
+  it('counts an emoji as one character', async () => {
+    api.getThread.mockResolvedValue(thread([]))
+    show()
+    const box = await screen.findByRole('textbox')
+    fireEvent.change(box, { target: { value: '\u{1F600}'.repeat(4000) } })
+    expect(screen.getByText('4000 / 4000')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('ignores an address id that is not a safe integer', async () => {
+    api.getThread.mockResolvedValue(thread([]))
+    show('/messages?listing=99999999999999999999')
+    await screen.findByRole('textbox')
+    expect(screen.queryByText(/About:/)).not.toBeInTheDocument()
+  })
+
+  it('clears an earlier load error when a later load succeeds', async () => {
+    api.getThread
+      .mockResolvedValueOnce(thread([message(5)], { older: true }))
+      .mockRejectedValueOnce(new Error('Request failed'))
+      .mockResolvedValueOnce(thread([message(4)]))
+    show()
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Show earlier messages' }),
+    )
+    expect(await screen.findByText('Request failed')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show earlier messages' }))
+    await screen.findByText('message 4')
+    expect(screen.queryByText('Request failed')).not.toBeInTheDocument()
+  })
+
   it('replaces the composer when the email is unconfirmed', async () => {
     api.getThread.mockResolvedValue(
       thread([message(1)], { can_send: false, cannot_send_reason: 'email_unverified' }),

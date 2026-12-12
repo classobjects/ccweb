@@ -14,6 +14,7 @@ vi.mock('../../shared/api', () => ({ api: { getCatalogItem: vi.fn() } }))
 import { api } from '../../shared/api'
 import CoinDetail from './CoinDetail'
 import {
+  adminAuth,
   customerAuth,
   emptyCart,
   emptyReference,
@@ -303,6 +304,14 @@ describe('a lot in the shop', () => {
       'href',
       '/login',
     )
+  })
+
+  it('offers staff no question to ask', async () => {
+    api.getCatalogItem.mockResolvedValue(COIN)
+    show({ auth: adminAuth() })
+
+    await screen.findByText('Morgan Dollar 1921')
+    expect(screen.queryByRole('link', { name: 'Ask a question' })).toBeNull()
   })
 
   it('leaves a single coin alone', async () => {

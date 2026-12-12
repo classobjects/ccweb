@@ -235,6 +235,24 @@ describe('the Messages link', () => {
     expect(api.getUnreadMessages).not.toHaveBeenCalled()
   })
 
+  it('reads the count again when the Messages page says it marked read', async () => {
+    api.getUnreadMessages.mockResolvedValue({ unread: 2 })
+    await renderShop(<StoreApp />, { auth: customerAuth() })
+    await screen.findByRole('link', { name: 'Messages (2)' })
+    api.getUnreadMessages.mockResolvedValue({ unread: 0 })
+    act(() => {
+      window.dispatchEvent(new Event('ccweb:messages-read'))
+    })
+    expect(await screen.findByRole('link', { name: 'Messages' })).toBeInTheDocument()
+  })
+
+  it('hides the link from a manager', async () => {
+    api.getUnreadMessages.mockResolvedValue({ unread: 5 })
+    await renderShop(<StoreApp />, { auth: adminAuth() })
+    expect(screen.queryByRole('link', { name: /messages/i })).not.toBeInTheDocument()
+    expect(api.getUnreadMessages).not.toHaveBeenCalled()
+  })
+
   it('reads the count again on each route change', async () => {
     api.getUnreadMessages.mockResolvedValue({ unread: 1 })
     await renderShop(<StoreApp />, { auth: customerAuth() })

@@ -4,6 +4,7 @@
 import { Link, useLocation } from 'react-router-dom'
 
 import { api } from '../../shared/api'
+import { useAuth } from '../../shared/auth-context'
 import { date, money } from '../../shared/format'
 import { useRequest } from '../../shared/useRequest'
 
@@ -25,6 +26,7 @@ function Figure({ label, value }) {
  * shop has no admin view.
  */
 export default function Orders() {
+  const { user } = useAuth()
   const { data, error, busy } = useRequest('mine', () => api.listMyOrders())
   const orders = data ?? []
   // What the page the buyer came from has to say, such as that a payment went through.
@@ -48,9 +50,11 @@ export default function Orders() {
             <span className="grow" />
             <strong>{money(order.total_amount)}</strong>
           </header>
-          <p className="small">
-            <Link to={`/messages?order=${order.id}`}>Message the seller</Link>
-          </p>
+          {user?.role === 'customer' && (
+            <p className="small">
+              <Link to={`/messages?order=${order.id}`}>Message the seller</Link>
+            </p>
+          )}
           {order.paid_with && <p className="muted small">Paid by {order.paid_with}</p>}
           {order.payment_pending && (
             <p className="notice small">

@@ -20,7 +20,9 @@ function announceRead() {
 
 /** A positive whole number from the address, or null. */
 function idFrom(value) {
-  return /^[1-9]\d*$/.test(value ?? '') ? Number(value) : null
+  return /^[1-9]\d*$/.test(value ?? '') && Number.isSafeInteger(Number(value))
+    ? Number(value)
+    : null
 }
 
 /** What a message is about, as a link; nothing when it is about nothing. */
@@ -45,7 +47,9 @@ function Bubble({ message }) {
       <header className="bubble-head small muted">
         <strong>{message.from_owner ? 'Seller' : 'You'}</strong>
         <span>{dateTime(message.created_at)}</span>
-        <Subject message={message} />
+        <span className="bubble-subject">
+          <Subject message={message} />
+        </span>
       </header>
       <p className="bubble-body" data-testid="message-body">
         {message.body}
@@ -67,6 +71,7 @@ export default function Messages() {
   const [text, setText] = useState('')
   const [sendError, setSendError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [about, setAbout] = useState(() => {
     const listing = idFrom(params.get('listing'))
     if (listing !== null) return { listing_id: listing }
@@ -101,20 +106,29 @@ export default function Messages() {
   }, [newest])
 
   async function showEarlier() {
+    if (loadingEarlier) return
+    setLoadingEarlier(true)
+    setLoadError('')
     try {
       const page = await api.getThread(thread.messages[0].id)
-      setThread((now) => ({
-        ...now,
-        older: page.older,
-        messages: [...page.messages, ...now.messages],
-      }))
+      setThread((now) => {
+        const have = new Set(now.messages.map((m) => m.id))
+        return {
+          ...now,
+          older: page.older,
+          messages: [...page.messages.filter((m) => !have.has(m.id)), ...now.messages],
+        }
+      })
     } catch (err) {
       setLoadError(err?.message ?? String(err))
+    } finally {
+      setLoadingEarlier(false)
     }
   }
 
   async function send(event) {
     event.preventDefault()
+    if (busy) return
     setBusy(true)
     setSendError('')
     try {
@@ -174,7 +188,9 @@ export default function Messages() {
           onChange={(e) => setText(e.target.value)}
         />
         <div className="composer-foot">
-          <span className={length > MAX_LENGTH ? 'error small' : 'muted small'}>
+          <span
+            className={`composer-count small ${length > MAX_LENGTH ? 'over' : 'muted'}`}
+          >
             {length} / {MAX_LENGTH}
           </span>
           <button type="submit" disabled={busy || length === 0 || length > MAX_LENGTH}>
@@ -190,7 +206,7 @@ export default function Messages() {
       <h1>Messages</h1>
       {loadError && <p className="error">{loadError}</p>}
       {thread.older && (
-        <button type="button" onClick={showEarlier}>
+        <button type="button" disabled={loadingEarlier} onClick={showEarlier}>
           Show earlier messages
         </button>
       )}
