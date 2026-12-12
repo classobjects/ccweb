@@ -3801,3 +3801,51 @@ class ItemSetOut(BaseModel):
     name: str | None
     notes: str | None
     members: list[ItemSetMemberOut]
+
+
+class MessageIn(BaseModel):
+    """A message a buyer sends; `messaging.clean_body` applies the real rule."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: The edge limit only keeps a huge body cheap to refuse.
+    body: str = Field(max_length=8000)
+    listing_id: int | None = None
+    sales_order_id: int | None = None
+
+
+class MessageOut(BaseModel):
+    """One message as either side reads it; never who, only which side, wrote it."""
+
+    id: int
+    from_owner: bool
+    body: str
+    created_at: datetime
+    listing_id: int | None
+    #: The catalog's title for the listing; null when there is no listing or it
+    #: has no public title.
+    listing_title: str | None
+    sales_order_id: int | None
+
+
+class ThreadOut(BaseModel):
+    """The buyer's conversation: the newest messages, oldest first."""
+
+    messages: list[MessageOut]
+    #: More messages lie before the first one returned.
+    older: bool
+    can_send: bool
+    cannot_send_reason: Literal["email_unverified", "blocked"] | None
+    unread: int
+
+
+class ReadIn(BaseModel):
+    """Mark messages read up to and including this message id."""
+
+    through: int = Field(ge=1)
+
+
+class UnreadOut(BaseModel):
+    """How many of the other side's messages are unread."""
+
+    unread: int

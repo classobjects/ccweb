@@ -12,6 +12,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
@@ -42,6 +44,7 @@ from .routers import (
     item_sets,
     labels,
     lots,
+    messages,
     metal_prices,
     offers,
     orders,
@@ -126,6 +129,7 @@ async def _never_stored(
 
 app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(account.router, prefix=settings.api_prefix)
+app.include_router(messages.router, prefix=settings.api_prefix)
 app.include_router(catalog.router, prefix=settings.api_prefix)
 app.include_router(catalog.shop_router, prefix=settings.api_prefix)
 app.include_router(images.router, prefix=settings.api_prefix)
@@ -324,6 +328,32 @@ def _number_recorded(_request: Request, exc: Exception) -> JSONResponse:
 _NUL_REFUSED = "cannot contain NUL (0x00) bytes"
 
 
+def _unencodable(value: object) -> object:
+    """The value with any lone surrogate in a string written as an escape."""
+    if isinstance(value, str):
+        return value.encode("utf-8", "backslashreplace").decode("utf-8")
+    return value
+
+
+def _invalid_request(_request: Request, exc: Exception) -> JSONResponse:
+    """FastAPI's own 422 for a malformed request, safe to send back.
+
+    The default handler echoes each rejected `input` into the answer. A JSON
+    string holding a lone surrogate (the JSON escape for U+D800) is rejected and then
+    cannot be encoded as UTF-8, so the answer itself failed: a 500 for what is
+    the caller's mistake. The echoed strings are made encodable first.
+    """
+    assert isinstance(exc, RequestValidationError)
+    errors = [
+        {**error, "input": _unencodable(error["input"])} if "input" in error else error
+        for error in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": jsonable_encoder(errors)},
+    )
+
+
 def _nul_in_text(_request: Request, exc: Exception) -> JSONResponse:
     """A NUL character in a value bound as text: the caller's input, a 422.
 
@@ -344,6 +374,7 @@ def _nul_in_text(_request: Request, exc: Exception) -> JSONResponse:
 
 
 app.add_exception_handler(DataError, _nul_in_text)
+app.add_exception_handler(RequestValidationError, _invalid_request)
 app.add_exception_handler(inventory.FieldConflicts, _field_conflicts)
 app.add_exception_handler(friedberg.NumberRecorded, _number_recorded)
 app.add_exception_handler(friedberg.CombinationRecorded, _combination_recorded)
