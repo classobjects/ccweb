@@ -13,7 +13,12 @@ vi.mock('../../shared/api', () => ({ api: { getCatalogItem: vi.fn() } }))
 
 import { api } from '../../shared/api'
 import CoinDetail from './CoinDetail'
-import { emptyCart, emptyReference, renderWithProviders } from '../../test/helpers'
+import {
+  customerAuth,
+  emptyCart,
+  emptyReference,
+  renderWithProviders,
+} from '../../test/helpers'
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -278,6 +283,26 @@ describe('a lot in the shop', () => {
     expect(await screen.findByText('1881-S Morgan Dollar')).toBeInTheDocument()
     expect(screen.getByText('Lot of 3 items')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sold out' })).toBeDisabled()
+  })
+
+  it("Ask a question links to the listing's thread", async () => {
+    api.getCatalogItem.mockResolvedValue(COIN)
+    show({ auth: customerAuth() })
+
+    expect(await screen.findByRole('link', { name: 'Ask a question' })).toHaveAttribute(
+      'href',
+      '/messages?listing=7',
+    )
+  })
+
+  it('sends a signed-out visitor who asks a question to sign in', async () => {
+    api.getCatalogItem.mockResolvedValue(COIN)
+    show()
+
+    expect(await screen.findByRole('link', { name: 'Ask a question' })).toHaveAttribute(
+      'href',
+      '/login',
+    )
   })
 
   it('leaves a single coin alone', async () => {

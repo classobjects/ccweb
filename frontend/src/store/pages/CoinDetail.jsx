@@ -4,6 +4,7 @@
 import { Link, useParams } from 'react-router-dom'
 
 import { api } from '../../shared/api'
+import { useAuth } from '../../shared/auth-context'
 import { useReference } from '../../shared/reference-context'
 import { useRequest } from '../../shared/useRequest'
 import { useCart } from '../cart-context'
@@ -44,6 +45,7 @@ export default function CoinDetail() {
   const { data: coin, error, busy } = useRequest(id, () => api.getCatalogItem(id))
   const kinds = useReference('item_kind')
   const { add } = useCart()
+  const { user } = useAuth()
 
   // Following a link to another entry changes `id` without remounting, so
   // the previous entry is still in `coin` until the new one arrives.
@@ -123,6 +125,12 @@ export default function CoinDetail() {
           </ul>
         </section>
       )}
+
+      <p>
+        <Link to={user ? `/messages?listing=${coin.id}` : '/login'}>
+          Ask a question
+        </Link>
+      </p>
 
       {!withdrawn && (
         <button disabled={coin.quantity_available === 0} onClick={() => add(coin, 1)}>

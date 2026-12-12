@@ -204,6 +204,49 @@ describe('shop before opening day', () => {
   })
 })
 
+describe('the Messages link', () => {
+  beforeEach(() => {
+    api.getUnreadMessages = vi.fn()
+  })
+
+  it('shows the unread count', async () => {
+    api.getUnreadMessages.mockResolvedValue({ unread: 3 })
+    await renderShop(<StoreApp />, { auth: customerAuth() })
+    expect(await screen.findByRole('link', { name: 'Messages (3)' })).toHaveAttribute(
+      'href',
+      '/messages',
+    )
+  })
+
+  it('shows no count for none, and none when the count cannot be read', async () => {
+    api.getUnreadMessages.mockResolvedValue({ unread: 0 })
+    const { unmount } = await renderShop(<StoreApp />, { auth: customerAuth() })
+    expect(await screen.findByRole('link', { name: 'Messages' })).toBeInTheDocument()
+    unmount()
+
+    api.getUnreadMessages.mockRejectedValue(new Error('nope'))
+    await renderShop(<StoreApp />, { auth: customerAuth() })
+    expect(await screen.findByRole('link', { name: 'Messages' })).toBeInTheDocument()
+  })
+
+  it('is absent when nobody is signed in, and is not asked for', async () => {
+    await renderShop(<StoreApp />)
+    expect(screen.queryByRole('link', { name: /messages/i })).not.toBeInTheDocument()
+    expect(api.getUnreadMessages).not.toHaveBeenCalled()
+  })
+
+  it('reads the count again on each route change', async () => {
+    api.getUnreadMessages.mockResolvedValue({ unread: 1 })
+    await renderShop(<StoreApp />, { auth: customerAuth() })
+    await screen.findByRole('link', { name: 'Messages (1)' })
+    api.getUnreadMessages.mockResolvedValue({ unread: 4 })
+    await userEvent.click(screen.getByRole('link', { name: /^cart/i }))
+    expect(
+      await screen.findByRole('link', { name: 'Messages (4)' }),
+    ).toBeInTheDocument()
+  })
+})
+
 describe("the shop's name and owner", () => {
   /**
    * Render the shop as built with `env` as its settings. The name is read

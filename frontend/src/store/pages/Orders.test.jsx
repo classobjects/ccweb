@@ -114,4 +114,15 @@ describe('Orders', () => {
 
     expect(await screen.findByText('Paid. Thank you.')).toBeInTheDocument()
   })
+
+  it('offers Message the seller on each order', async () => {
+    api.listMyOrders.mockResolvedValue([ORDER, { ...ORDER, id: 43 }])
+    renderWithProviders(<Orders />, { auth: customerAuth() })
+
+    const links = await screen.findAllByRole('link', { name: 'Message the seller' })
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/messages?order=42',
+      '/messages?order=43',
+    ])
+  })
 })

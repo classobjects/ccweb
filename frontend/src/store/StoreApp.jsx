@@ -1,7 +1,8 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
-import { Link, NavLink, Route, Routes } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 
 import { api } from '../shared/api'
 import { useAuth } from '../shared/auth-context'
@@ -17,9 +18,50 @@ import Cart from './pages/Cart'
 import Catalog from './pages/Catalog'
 import CoinDetail from './pages/CoinDetail'
 import Login from './pages/Login'
+import Messages from './pages/Messages'
 import Orders from './pages/Orders'
 import Register from './pages/Register'
 import VerifyEmail from './pages/VerifyEmail'
+
+/**
+ * How many of the owner's messages a signed-in customer has not read.
+ *
+ * Read again on each route change, and when the Messages page says it has
+ * marked them read -- never on a timer. A count that cannot be read (a
+ * failed request, someone who is not a customer) is no count, not an error.
+ */
+function useUnreadMessages(user) {
+  const { pathname } = useLocation()
+  const [unread, setUnread] = useState(0)
+  const [nudge, setNudge] = useState(0)
+  const isCustomer = user?.role === 'customer'
+
+  useEffect(() => {
+    const again = () => setNudge((n) => n + 1)
+    window.addEventListener('ccweb:messages-read', again)
+    return () => window.removeEventListener('ccweb:messages-read', again)
+  }, [])
+
+  useEffect(() => {
+    if (!isCustomer) return undefined
+    let canceled = false
+    Promise.resolve()
+      .then(() => api.getUnreadMessages())
+      .then(
+        (answer) => {
+          if (!canceled) setUnread(answer?.unread ?? 0)
+        },
+        () => {
+          if (!canceled) setUnread(0)
+        },
+      )
+    return () => {
+      canceled = true
+    }
+  }, [isCustomer, pathname, nudge])
+
+  return isCustomer ? unread : 0
+}
 
 /** The shop's logo and name, which link home on every page, the closed one too. */
 function Brand() {
@@ -100,6 +142,7 @@ export default function StoreApp() {
   const { user, loading, logout } = useAuth()
   const { count } = useCart()
   const shop = useRequest('shop', () => api.getShop())
+  const unread = useUnreadMessages(user)
 
   if (loading || (shop.data === undefined && !shop.error)) {
     return (
@@ -124,6 +167,9 @@ export default function StoreApp() {
           <NavLink to="/">Catalog</NavLink>
           <NavLink to="/cart">Cart{count > 0 ? ` (${count})` : ''}</NavLink>
           {user && <NavLink to="/orders">Orders</NavLink>}
+          {user?.role === 'customer' && (
+            <NavLink to="/messages">Messages{unread > 0 ? ` (${unread})` : ''}</NavLink>
+          )}
           {user && <NavLink to="/account">Account</NavLink>}
         </nav>
 
@@ -165,6 +211,14 @@ export default function StoreApp() {
             element={
               <RequireSignIn>
                 <Account />
+              </RequireSignIn>
+            }
+          />
+          <Route
+            path="/messages"
+            element={
+              <RequireSignIn>
+                <Messages />
               </RequireSignIn>
             }
           />

@@ -452,6 +452,20 @@ export const api = {
   // order, and changing status, are console tools in management/api.js.
   listMyOrders: () => send('/api/orders?mine=true'),
 
+  // messages with the shop owner (a customer's own conversation)
+  // The newest page, or the one before message id `before`: {messages
+  // (oldest first), older, can_send, cannot_send_reason}.
+  getThread: (before) => send(withQuery('/api/messages', { before })),
+  // `about` is `{listing_id}` or `{sales_order_id}`, or empty. A refusal is
+  // an error whose message is the sentence to show.
+  sendMessage: (body, about = {}) =>
+    send('/api/messages', { method: 'POST', body: { body, ...about } }),
+  // Marks the owner's messages read up to and including `through`; 204.
+  markMessagesRead: (through) =>
+    send('/api/messages/read', { method: 'POST', body: { through } }),
+  // {unread: n}: the owner's messages not yet read.
+  getUnreadMessages: () => send('/api/messages/unread'),
+
   // paying through PayPal (only while the shop's `paypal_client_id` is set)
   //
   // Places the order and opens the PayPal order for it: {order_id,

@@ -1,7 +1,7 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 import { api } from '../../shared/api'
 import { date, money } from '../../shared/format'
@@ -48,6 +48,9 @@ export default function Orders() {
             <span className="grow" />
             <strong>{money(order.total_amount)}</strong>
           </header>
+          <p className="small">
+            <Link to={`/messages?order=${order.id}`}>Message the seller</Link>
+          </p>
           {order.paid_with && <p className="muted small">Paid by {order.paid_with}</p>}
           {order.payment_pending && (
             <p className="notice small">
