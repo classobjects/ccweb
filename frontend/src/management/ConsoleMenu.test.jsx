@@ -18,6 +18,7 @@ const GROUPS = [
       ['Labels', '/labels'],
       ['Scan a label', '/scan'],
       ['Photos', '/photos'],
+      ['PMG certs', '/pmg-certs'],
       ['Order lookup', '/order-lookup'],
     ],
   ],
@@ -97,8 +98,8 @@ describe('ConsoleMenu', () => {
       await user.click(group(name))
       hrefs.push(...pages(name).map(([, href]) => href))
     }
-    expect(hrefs).toHaveLength(19)
-    expect(new Set(hrefs).size).toBe(19)
+    expect(hrefs).toHaveLength(20)
+    expect(new Set(hrefs).size).toBe(20)
   })
 
   it('the Selling menu links to Messages', async () => {

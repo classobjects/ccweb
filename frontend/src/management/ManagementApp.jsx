@@ -27,6 +27,7 @@ import NewPurchase from './pages/NewPurchase'
 import OrderLookup from './pages/OrderLookup'
 import Orders from './pages/Orders'
 import Photos from './pages/Photos'
+import PmgCerts from './pages/PmgCerts'
 import Platforms from './pages/Platforms'
 import Receiving from './pages/Receiving'
 import Reports from './pages/Reports'
@@ -111,6 +112,7 @@ function Console() {
             <Route path="/labels" element={<Labels />} />
             <Route path="/scan" element={<ScanLabel />} />
             <Route path="/photos" element={<Photos />} />
+            <Route path="/pmg-certs" element={<PmgCerts />} />
             <Route path="/order-lookup" element={<OrderLookup />} />
             <Route path="/receiving" element={<Receiving />} />
             <Route path="/purchases" element={<NewPurchase />} />

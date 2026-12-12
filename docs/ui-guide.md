@@ -37,7 +37,7 @@ group opens a list of its pages:
 
 | Group | Pages |
 |---|---|
-| **Inventory** | Coins, Currency, Labels, Scan a label, Photos, Order lookup |
+| **Inventory** | Coins, Currency, Labels, Scan a label, Photos, PMG certs, Order lookup |
 | **Procurement** | Purchases, Receive |
 | **Selling** | Listings, Lots, Auctions, Sales, Messages, Platforms, Spot prices |
 | **Settings** | People, Vocabularies, Lists |
@@ -457,6 +457,54 @@ Its one field:
 | Field | What it is |
 |---|---|
 | **Item code (each photograph)** | The code of the item this photograph shows, as CC-000123. Type it and press Find or Enter, choose the match, then Link. |
+
+#### PMG certs
+
+Fills notes from the cert pages your own browser saved for a PMG submission:
+the `pmg-INVOICE-certs.json` file of
+[PMG submission results](pmg-submission-results.md), step 3. Nothing is
+fetched from PMG, and nothing is written until **Apply**.
+
+Choose the file, and the page shows what it would change: one row per note
+of the collection whose PMG certificate a page names, matched whether the
+certificate was typed with its dash (`2609646-019`) or without it. A note
+must be graded by PMG and not deleted. The certs no such note holds are
+listed above the table. Each row shows:
+
+- **Item:** the item code and description, and **For sale** when a listing
+  offers it or an unshipped order holds it.
+- **Cert:** PMG's certificate and grade.
+- **Population:** PMG's Total Graded, in this grade and higher, ticked, with
+  what the certificate records now under it. A page for a note PMG did not
+  grade gives none.
+- **Bank and town:** on a National Bank Note only, the bank and its town
+  read from PMG's Note Description ("The First NB" and "Adairville,
+  Kentucky"). Ticked when the note records neither; unticked, with the
+  note's own under it, when the two differ; left out when they are already
+  the same. A description that does not read as a National's bank, town and
+  state offers none. The charter number is not on PMG's page, so it is never
+  filled.
+
+**Apply** writes the ticked changes, all of them or none. Each is checked
+again first; a note whose bank or town was changed since the preview is
+refused, and the file must be chosen again. A bank change on a note for
+sale asks first, naming its listing or order: **Apply anyway** goes ahead,
+**Leave it** goes back to the preview. The bank and town are saved as an
+edit saves them: in the item's history, with a blank description written
+from the record. The population replaces the certificate's, dated
+**Population as of**. A line then says how many populations and banks
+were written, and on which items.
+
+On a phone each row stacks into a card.
+
+Its fields:
+
+| Field | What it is |
+|---|---|
+| **Saved cert pages** | The pmg-INVOICE-certs.json file the console script saved from your own browser (PMG submission results, step 3). Choosing it shows what it would change; nothing is written until Apply. Nothing is fetched from PMG. |
+| **Population as of** | The day the population was read: it starts on the day the file was saved, in Eastern time. Change it if the file was saved later than the pages were read. |
+| **Population (each note)** | PMG's Total Graded: how many notes it has graded in this grade, and how many higher. Ticked, it replaces the population recorded on the certificate, dated Population as of. |
+| **Bank and town (each note)** | A National Bank Note only: the issuing bank and its town and state, read from PMG's Note Description. Ticked when the note has none; unticked, with the note's own shown under it, when the two differ. Saved as an edit is: in the history, and a blank description is written. |
 
 #### Order lookup
 

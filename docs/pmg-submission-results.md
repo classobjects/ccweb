@@ -20,7 +20,9 @@ below says which one does it.
   values are a publisher's kind of data, so they stay in your own folder,
   never in this repository or the database.
 - The tool is `backend/pmg_submission/`. Its module docstrings explain each
-  file's format in more detail than this page.
+  file's format in more detail than this page. The cert pages are read by
+  `backend/app/pmg_cert.py`, which the console's PMG certs import (step 3a)
+  shares.
 
 ## What you need
 
@@ -158,6 +160,30 @@ page in it. It also prints the first note's cert page address.
    Move it into the submission folder.
 
 For 50 notes this takes about 75 seconds.
+
+### 3a. Fill the notes from the cert pages (console)
+
+The cert pages hold PMG's population and, for a National Bank Note, the
+issuing bank. The console copies them onto the notes in the collection.
+
+1. In the console, open **Inventory > PMG certs**.
+2. Under **Saved cert pages**, choose `pmg-INVOICE-certs.json`.
+3. Read the preview. It has one row per note whose PMG certificate a page
+   names, written with its dash or without it. The certs no PMG-graded note
+   holds are listed above the table: record those certificates on their
+   items, then choose the file again.
+   - **Population** is ticked for every note PMG gave one.
+   - **Bank and town** is offered for a National Bank Note whose description
+     reads as bank, town and state: "The First NB Adairville Kentucky"
+     becomes "The First NB" in "Adairville, Kentucky". It is ticked when the
+     note records no bank or town, and unticked, showing both, when they
+     differ. The charter number is not on the page; type it in the item
+     editor.
+4. Check **Population as of**: it starts on the day the file was saved.
+5. Press **Apply**. A note for sale asks first.
+
+The server reads only the file you choose. What each field means is in
+[ui-guide.md](ui-guide.md#pmg-certs).
 
 ### 4. Write the worksheet (tool)
 

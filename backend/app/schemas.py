@@ -1489,6 +1489,107 @@ CertNumber = Annotated[
 ]
 
 
+# --------------------------------------------------------------------------
+# PMG certs import: saved cert pages -> population and a National's bank
+# --------------------------------------------------------------------------
+
+
+class PmgCertRowOut(BaseModel):
+    """One note a saved cert page matched: what it holds, and what the page says.
+
+    `new_*` is the page's reading; None where it says nothing -- no
+    population on a page PMG did not grade, no bank unless the note is a
+    National and its description splits (`app.pmg_cert.national_bank`).
+    """
+
+    item_id: int
+    item_code: str
+    description: str
+    #: The certificate as the item holds it, with or without its dash.
+    cert_number: str
+    #: The certificate as PMG writes it, `INVOICE-LINE`.
+    cert: str
+    #: PMG's grade, as its page gives it ("30 EPQ").
+    grade: str
+    #: An offer or an unshipped order holds it: a bank change needs saying so.
+    for_sale: bool
+    pop_at_grade: int | None
+    pop_higher: int | None
+    pop_as_of: date | None
+    new_pop_at_grade: int | None
+    new_pop_higher: int | None
+    bank_name: str | None
+    bank_town: str | None
+    new_bank_name: str | None
+    new_bank_town: str | None
+
+
+class PmgCertPreviewOut(BaseModel):
+    """What the saved cert pages would change, before anything is written."""
+
+    #: The cert pages read from the file.
+    pages: int
+    rows: list[PmgCertRowOut]
+    #: PMG's certs that no PMG-graded item holds, in the file's order.
+    unmatched: list[str]
+
+
+class PmgPopulationIn(BaseModel):
+    """A cert page's population, as the preview read it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pop_at_grade: int = Field(ge=0, le=2**31 - 1)
+    pop_higher: int = Field(ge=0, le=2**31 - 1)
+
+
+class PmgBankIn(BaseModel):
+    """A National's bank and town to write, and what the preview showed it held.
+
+    `was_*` is the note's value when the preview was read: a value changed
+    since is not overwritten unseen.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    bank_name: BankName = None
+    bank_town: BankTown = None
+    was_bank_name: BankName = None
+    was_bank_town: BankTown = None
+
+
+class PmgCertChangeIn(BaseModel):
+    """The changes chosen for one note: its population, its bank, or both."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    cert_number: CertNumber
+    population: PmgPopulationIn | None = None
+    bank: PmgBankIn | None = None
+
+
+class PmgCertApplyIn(BaseModel):
+    """The chosen changes, written together or not at all."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: The day the pages were saved: the population's `pop_as_of`.
+    pop_as_of: date
+    changes: list[PmgCertChangeIn] = Field(max_length=5000)
+    #: Required, as true, to change the bank of a note that is for sale.
+    acknowledge_for_sale: bool = False
+
+
+class PmgCertApplyOut(BaseModel):
+    """What the import wrote."""
+
+    populations: int
+    banks: int
+    #: The items changed, by code, in the order sent.
+    items: list[str]
+
+
 class InventoryItemUpdate(BaseModel):
     """A partial edit to an item, in the item's own vocabulary.
 

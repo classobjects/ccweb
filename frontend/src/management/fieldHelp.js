@@ -1521,6 +1521,35 @@ export const FIELD_HELP = {
     text: 'Anything about the place: where the key is, what shelf.',
   },
   // -- the Photos page --------------------------------------------------------
+  pmg_certs_file: {
+    title: 'Saved cert pages',
+    text:
+      'The pmg-INVOICE-certs.json file the console script saved from your own ' +
+      'browser (PMG submission results, step 3). Choosing it shows what it ' +
+      'would change; nothing is written until Apply. Nothing is fetched from PMG.',
+  },
+  pmg_certs_as_of: {
+    title: 'Population as of',
+    text:
+      'The day the population was read: it starts on the day the file was ' +
+      'saved, in Eastern time. Change it if the file was saved later than the ' +
+      'pages were read.',
+  },
+  pmg_certs_population: {
+    title: 'Population',
+    text:
+      "PMG's Total Graded: how many notes it has graded in this grade, and how " +
+      'many higher. Ticked, it replaces the population recorded on the ' +
+      'certificate, dated Population as of.',
+  },
+  pmg_certs_bank: {
+    title: 'Bank and town',
+    text:
+      'A National Bank Note only: the issuing bank and its town and state, read ' +
+      "from PMG's Note Description. Ticked when the note has none; unticked, " +
+      "with the note's own shown under it, when the two differ. Saved as an " +
+      'edit is: in the history, and a blank description is written.',
+  },
   photo_link_item: {
     title: 'Item code',
     text:

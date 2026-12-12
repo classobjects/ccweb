@@ -30,6 +30,7 @@ vi.mock('./pages/OrderLookup', () => ({ default: () => 'page:order-lookup' }))
 vi.mock('./pages/Messages', () => ({ default: () => 'page:messages' }))
 vi.mock('./pages/Orders', () => ({ default: () => 'page:sales' }))
 vi.mock('./pages/Photos', () => ({ default: () => 'page:photos' }))
+vi.mock('./pages/PmgCerts', () => ({ default: () => 'page:pmg-certs' }))
 vi.mock('./pages/Platforms', () => ({ default: () => 'page:platforms' }))
 vi.mock('./pages/Receiving', () => ({ default: () => 'page:receiving' }))
 vi.mock('./pages/Reports', () => ({ default: () => 'page:reports' }))
@@ -52,6 +53,7 @@ const MENU_PAGES = [
   ['/labels', 'page:labels'],
   ['/scan', 'page:scan'],
   ['/photos', 'page:photos'],
+  ['/pmg-certs', 'page:pmg-certs'],
   ['/order-lookup', 'page:order-lookup'],
   ['/purchases', 'page:purchases'],
   ['/receiving', 'page:receiving'],

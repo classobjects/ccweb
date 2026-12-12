@@ -39,6 +39,16 @@ scheme.
 - **The software never fetches, parses or stores search results.** The
   console can build the text of a web search for a note. What the owner
   reads there and types in is theirs to record.
+- **A grading service's page about the owner's own note is read, never
+  fetched.** PMG's cert page for a note the owner submitted gives its
+  population (how many PMG has graded in that grade, and higher) and, for a
+  National, its issuing bank and town. The owner's own browser saves those
+  pages ([pmg-submission-results.md](pmg-submission-results.md), step 3),
+  and the console's PMG certs import reads that uploaded file and nothing
+  else (`app/pmg_cert.py`, `app/routers/pmg_certs.py`). What it writes goes
+  onto the owner's notes as typed facts would: no PMG page is requested,
+  stored whole or shipped. The list of US states it matches a bank's town
+  against is a fact.
 - **The format of a number is not the catalog.** Normalizing how a typed
   number is written (`app/fr_format.py`,
   `frontend/src/management/friedberg-format.js`) restates no mapping.

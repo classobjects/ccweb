@@ -33,7 +33,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from .cert import CertPage
+from app.pmg_cert import CertPage
+
 from .invoice import LineItem
 
 FILLED = (

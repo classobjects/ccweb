@@ -1692,11 +1692,46 @@ def set_cert_population(
         ),
         "No such certificate on this item",
     )
-    row.pop_at_grade = payload.pop_at_grade
-    row.pop_higher = payload.pop_higher
-    row.pop_as_of = payload.pop_as_of
+    record_population(row, payload)
     db.commit()
     return _certification_out(db, row)
+
+
+def record_population(row: ItemCertification, reading: CertPopulationIn) -> None:
+    """Replace a certificate's population with one reading; the caller commits.
+
+    The single writer of the three, shared by the PUT above and the PMG certs
+    import (`routers.pmg_certs`). The population is not one of the fields
+    the item editor saves, so neither the item's version nor its change log
+    moves.
+    """
+    row.pop_at_grade = reading.pop_at_grade
+    row.pop_higher = reading.pop_higher
+    row.pop_as_of = reading.pop_as_of
+
+
+def edit_note_bank(
+    db: Session,
+    item: InventoryItem,
+    bank_name: str | None,
+    bank_town: str | None,
+    user_id: int,
+) -> None:
+    """Set a note's bank and town by the item edit's own steps; the caller commits.
+
+    For the PMG certs import (`routers.pmg_certs`), which writes many notes
+    in one transaction and so cannot go through `update_item`'s commit. The
+    steps are the edit's: the note's columns set (`_note_changes`,
+    `_set_notes_and_detail`, which move the item's version), then
+    `_finish_edit`, which runs the rules, writes a blank description from
+    the record, and logs each field that moved in the item's history. The
+    caller has checked the note and its for-sale standing.
+    """
+    data: dict[str, Any] = {"bank_name": bank_name, "bank_town": bank_town}
+    before = field_values(db, item)
+    changes = _note_changes(db, data, item.currency_detail)
+    _set_notes_and_detail(db, [item], changes, kind_changed=False)
+    _finish_edit(db, item, data, dict(data), before, user_id, None)
 
 
 def _set_certifications(db: Session, item: InventoryItem, numbers: list[str]) -> bool:

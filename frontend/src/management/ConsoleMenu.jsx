@@ -21,6 +21,7 @@ const MENU = [
       ['/labels', 'Labels'],
       ['/scan', 'Scan a label'],
       ['/photos', 'Photos'],
+      ['/pmg-certs', 'PMG certs'],
       ['/order-lookup', 'Order lookup'],
     ],
   ],

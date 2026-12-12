@@ -24,8 +24,8 @@ from decimal import Decimal
 from pathlib import Path
 
 import httpx
+from app.pmg_cert import CertPage, NoteSide, read_certs_json
 
-from .cert import CertPage, NoteSide, read_certs_json
 from .console import certs_filename, console_script
 from .costs import Purchase, find_purchases, newest_backup
 from .invoice import LineItem, export_url, read_invoice_csv, tracking_url

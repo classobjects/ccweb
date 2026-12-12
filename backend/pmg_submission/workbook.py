@@ -18,13 +18,13 @@ from decimal import Decimal
 from pathlib import Path
 
 from app.cell_text import keep_text
+from app.pmg_cert import CertPage, NoteSide
 from openpyxl import Workbook
 from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
-from .cert import CertPage, NoteSide
 from .costs import Purchase
 from .invoice import (
     LineItem,

@@ -15,9 +15,9 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from app.pmg_cert import parse_record, read_certs_json
 from openpyxl import Workbook, load_workbook
 from pmg_submission.__main__ import _with_sellers, main
-from pmg_submission.cert import parse_record, read_certs_json
 from pmg_submission.console import console_script
 from pmg_submission.costs import Purchase, find_purchases
 from pmg_submission.invoice import (

@@ -116,6 +116,14 @@ export const api = {
       `/api/inventory/${id}/certifications/${encodeURIComponent(certNumber)}/population`,
       { method: 'PUT', body: population },
     ),
+  // PMG certs: the cert pages the owner's browser saved, uploaded whole.
+  // The preview writes nothing; apply writes the chosen changes, all or none.
+  previewPmgCerts: (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return send('/api/pmg-certs/preview', { method: 'POST', body: form })
+  },
+  applyPmgCerts: (body) => send('/api/pmg-certs/apply', { method: 'POST', body }),
   // The star note of a note's serial number already in the collection, or a
   // star note's plain twin. `serial` is the one typed, saved or not.
   getSerialPairs: (id, serial) =>
