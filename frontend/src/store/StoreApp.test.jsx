@@ -144,7 +144,7 @@ describe('shop shell', () => {
 
     // The redirect to sign-in lands a render after the shell itself does.
     await user.type(await screen.findByLabelText(/email/i), 'buyer@example.com')
-    await user.type(screen.getByLabelText(/password/i), 'hunter2')
+    await user.type(screen.getByLabelText(/^password/i), 'hunter2')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(

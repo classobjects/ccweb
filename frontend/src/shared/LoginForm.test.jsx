@@ -12,7 +12,7 @@ describe('LoginForm', () => {
   it('renders the fields both applications need', () => {
     renderWithProviders(<LoginForm defaultRedirect="/" />)
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/password/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^password/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /sign in/i })).toBeEnabled()
   })
 
@@ -32,7 +32,7 @@ describe('LoginForm', () => {
     })
 
     await user.type(screen.getByLabelText(/email/i), 'buyer@example.com')
-    await user.type(screen.getByLabelText(/password/i), 'hunter2')
+    await user.type(screen.getByLabelText(/^password/i), 'hunter2')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     await waitFor(() =>
@@ -48,7 +48,7 @@ describe('LoginForm', () => {
     })
 
     await user.type(screen.getByLabelText(/email/i), 'buyer@example.com')
-    await user.type(screen.getByLabelText(/password/i), 'wrong')
+    await user.type(screen.getByLabelText(/^password/i), 'wrong')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByText('Incorrect email or password')).toBeInTheDocument()

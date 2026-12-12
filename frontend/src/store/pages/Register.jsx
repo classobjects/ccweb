@@ -6,6 +6,8 @@ import { Link } from 'react-router-dom'
 
 import { useAuth } from '../../shared/auth-context'
 
+import PasswordField from '../../shared/PasswordField'
+
 /**
  * The shop's registration form: name, email and a password. A new account
  * is a customer's, is signed in at once, and lands on the catalog; a
@@ -70,18 +72,14 @@ export default function Register() {
             onChange={update('email')}
           />
         </label>
-        <label>
-          Password{/* */}
-          <input
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            value={form.password}
-            onChange={update('password')}
-          />
-          <span className="muted small">At least 8 characters.</span>
-        </label>
+        <PasswordField
+          autoComplete="new-password"
+          required
+          minLength={8}
+          value={form.password}
+          onChange={update('password')}
+          hint="At least 8 characters."
+        />
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={busy}>
           {busy ? 'Creating...' : 'Create account'}

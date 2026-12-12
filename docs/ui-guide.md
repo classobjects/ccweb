@@ -25,7 +25,8 @@ is shown by its first rows and its last.
 
 The management console is where the business is run. It shows costs, sellers
 and customers, so only a manager can sign in to it. (Its address is
-`/management` on the site.)
+`/management` on the site.) Tick **Show password** under the password box to
+see what was typed; untick it to hide it again.
 
 ![The console's sign-in page](images/ui-guide/login.png)
 
@@ -1160,7 +1161,8 @@ named. **Remove** beside "About" sends the message without naming it. The
 seller is mailed that a message came, not its text.
 
 Customers sign in or register here. An account made by registering in the shop
-is always a customer.
+is always a customer. Both pages have a **Show password** box under the
+password, to check what was typed.
 
 ![The shop's sign-in page](images/ui-guide/shop_login.png)
 

@@ -70,7 +70,7 @@ describe('management console shell', () => {
     )
 
     await user.type(screen.getByLabelText(/email/i), 'admin@example.com')
-    await user.type(screen.getByLabelText(/password/i), 'hunter2')
+    await user.type(screen.getByLabelText(/^password/i), 'hunter2')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(

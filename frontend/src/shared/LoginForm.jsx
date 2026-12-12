@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import PasswordField from './PasswordField'
 import { useAuth } from './auth-context'
 
 /**
@@ -51,16 +52,12 @@ export default function LoginForm({ defaultRedirect = '/', footer = null }) {
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
-        <label>
-          Password{/* */}
-          <input
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
+        <PasswordField
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={busy}>
           {busy ? 'Signing in...' : 'Sign in'}
