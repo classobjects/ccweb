@@ -182,6 +182,12 @@ export default defineConfig(({ command, mode }) => {
       env: {
         TZ: 'UTC',
       },
+      // A time limit catches a test that hangs, not one that is slow. The
+      // heaviest tests -- a hundred full table rows rendered four times, the
+      // item editor -- take about 2 s alone and crossed Vitest's default 5 s
+      // whenever the whole suite ran at once, a different test failing each
+      // run. 20 s still stops a hang well inside the gate.
+      testTimeout: 20_000,
       coverage: {
         provider: 'v8',
         // lcov is what SonarQube reads; text keeps the number visible in the
