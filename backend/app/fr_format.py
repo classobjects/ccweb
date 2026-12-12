@@ -4,7 +4,8 @@
 """The shape of a Friedberg number, checked where one is saved or confirmed.
 
 Only the *form* is known here -- a Military Payment Certificate's `M`,
-digits, an optional letter, a district, a mule's `m`, a star, a seal shade --
+digits, an optional letter, a district or a National's type, a mule's
+`m`, a star, a seal shade --
 never which number belongs to which
 note: that mapping is the publisher's arrangement, which
 `docs/reference-data.md` forbids shipping. The form is what
@@ -21,7 +22,10 @@ from __future__ import annotations
 import re
 
 __all__ = [
+    "CHARTER_TYPE_SQL",
     "DISTRICT_SQL_PATTERN",
+    "TYPE_SQL_PATTERN",
+    "fr_charter_type",
     "fr_district",
     "fr_problem",
     "fr_traits",
@@ -42,6 +46,8 @@ _PREFIX = re.compile(r"^fr[\s.#-]*(?=m?(?a:\d))", re.IGNORECASE)
 #: district `-A` to `-L`, `m` for
 #: a mule (`9907-Em`; without a district the optional letter already holds
 #: it), and `*` for a star note.
+#: In place of a district, `-1` or `-2` for a 1929 National Bank Note's
+#: Type 1 or Type 2, as PMG writes it (`1801-1`); no mule's `m` follows it.
 #: Then, after a space, `LGS` or `DGS` for a light or dark green seal --
 #: `9908-B LGS`. The seal is a catalog fact of its own,
 #: so the two shades are already two types; the suffix keeps their numbers
@@ -50,7 +56,7 @@ _PREFIX = re.compile(r"^fr[\s.#-]*(?=m?(?a:\d))", re.IGNORECASE)
 #: rule refuses.
 _FORM = re.compile(
     r"^M?(?P<digits>\d+)[A-Za-z]?(?:sub\d{1,3})?"
-    r"(?:-(?P<district>[A-L])m?)?\*?(?: (?:LGS|DGS))?$",
+    r"(?:-(?P<district>[A-L])m?|-(?P<type>[12]))?\*?(?: (?:LGS|DGS))?$",
     re.ASCII,
 )
 #: `_FORM`'s district for PostgreSQL, whose `substring(text, pattern)` gives
@@ -59,6 +65,11 @@ _FORM = re.compile(
 DISTRICT_SQL_PATTERN = (
     r"^M?[0-9]+[A-Za-z]?(?:sub[0-9]{1,3})?-([A-L])m?[*]?(?: (?:LGS|DGS))?$"
 )
+#: `_FORM`'s National type for PostgreSQL, as `DISTRICT_SQL_PATTERN` is its
+#: district: the generated `charter_type` reads it with this. Its groups are
+#: plain ones, as `VARIETY_SQL`'s are: PostgreSQL refuses `(?:` in a
+#: generated column's pattern, and returns the first group either way.
+TYPE_SQL_PATTERN = r"-([12])[*]?( (LGS|DGS))?$"
 #: The letters of a seal shade typed at the end, any case: with space before
 #: them they are taken off before the rest is cleaned, and put back as
 #: ` LGS` / ` DGS`.
@@ -161,6 +172,9 @@ VARIETY_SQL = (
     "coalesce(substring(fr_number from '^M?[0-9]+([A-Za-z]?(sub[0-9]{1,3})?)'), '')"
 )
 
+#: `fr_charter_type` for the generated `charter_type` column.
+CHARTER_TYPE_SQL = f"CAST(substring(fr_number from '{TYPE_SQL_PATTERN}') AS integer)"
+
 
 def fr_variety(number: str) -> str:
     """The variety `number` (already normalized) names, or `""` for none.
@@ -205,12 +219,25 @@ def fr_district(number: str) -> str | None:
     return match["district"] if match else None
 
 
+def fr_charter_type(number: str) -> int | None:
+    """The 1929 National type, 1 or 2, `number` (already normalized) carries.
+
+    PMG numbers Type 1 and Type 2 of one National `1801-1` and `1801-2`:
+    every other catalog fact is the same, so the type is part of the
+    identity, as a star or a mule is. None for a number without one, and
+    for text not in a number's form. `TYPE_SQL_PATTERN` is the same rule
+    for the generated column.
+    """
+    match = _FORM.fullmatch(number)
+    return int(match["type"]) if match and match["type"] else None
+
+
 def fr_problem(number: str) -> str | None:
     """Why `number` (already normalized) is not a Friedberg number, or None."""
     if not number:
         return "A Friedberg number is needed."
     if number.endswith("-"):
-        return f"{number} ends with a hyphen: its district letter is missing."
+        return f"{number} ends with a hyphen: its district letter or type is missing."
     # `fullmatch`: `$` alone would let a trailing line break through.
     match = _FORM.fullmatch(number)
     if match is None:
@@ -218,7 +245,8 @@ def fr_problem(number: str) -> str | None:
             f"{number} is not in the form of a Friedberg number: M for a Military "
             "Payment Certificate, then digits, then an optional letter, then sub "
             "and up to 3 digits for a sub-number, then -A "
-            "to -L for a district, then m for a mule, then * for a star note, "
+            "to -L for a district and m for a mule, or -1 or -2 for a 1929 "
+            "National's type, then * for a star note, "
             "then LGS or DGS for a seal shade."
         )
     digits = len(match["digits"])

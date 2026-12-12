@@ -38,7 +38,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..fr_format import VARIETY_SQL
+from ..fr_format import CHARTER_TYPE_SQL, VARIETY_SQL
 from .base import Base, ProvenanceSource, TimestampMixin, enum_column, utcnow
 
 __all__ = [
@@ -270,6 +270,13 @@ class FriedbergNumber(TimestampMixin, Base):
     variety: Mapped[str] = mapped_column(
         String(8), Computed(VARIETY_SQL, persisted=True), nullable=False
     )
+    #: A 1929 National Bank Note's Type 1 or Type 2, read from the number
+    #: (`1801-1`, `1801-2`) -- `app.fr_format.fr_charter_type` -- else None.
+    #: Generated, and part of the identity below: the two types share every
+    #: other catalog fact.
+    charter_type: Mapped[int | None] = mapped_column(
+        Integer, Computed(CHARTER_TYPE_SQL, persisted=True), nullable=True
+    )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     source: Mapped[ProvenanceSource] = mapped_column(
@@ -308,6 +315,7 @@ class FriedbergNumber(TimestampMixin, Base):
             "is_star",
             "is_mule",
             "variety",
+            "charter_type",
             unique=True,
             postgresql_nulls_not_distinct=True,
             postgresql_where=text(

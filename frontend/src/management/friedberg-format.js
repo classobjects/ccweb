@@ -19,9 +19,10 @@ const PREFIX = /^fr[\s.#-]*(?=m?\d)/i
 // M for a Military Payment Certificate (M801, its replacement M801r), 1 to 4
 // digits, an optional letter, a sub-number (sub18, as the catalog numbers a
 // variety under its main number: 1613sub18), a district -A to -L, m for a mule
-// (9907-Em), * for a star note.
+// (9907-Em), * for a star note. In place of a district, -1 or -2 for a 1929
+// National Bank Note's Type 1 or Type 2, as PMG writes it (1801-1).
 // Then, after a space, LGS or DGS for a light or dark green seal (9908-B LGS).
-const FORM = /^M?(\d+)[A-Za-z]?(?:sub\d{1,3})?(?:-[A-L]m?)?\*?(?: (?:LGS|DGS))?$/
+const FORM = /^M?(\d+)[A-Za-z]?(?:sub\d{1,3})?(?:-[A-L]m?|-[12])?\*?(?: (?:LGS|DGS))?$/
 // A seal shade typed at the end, any case and spacing: these three letters
 // last, with space before them.
 const SHADE_LETTERS = /^(lgs|dgs)$/i
@@ -120,13 +121,13 @@ export function frVariety(number) {
 export function frProblem(number) {
   if (!number) return 'A Friedberg number is needed.'
   if (number.endsWith('-')) {
-    return `${number} ends with a hyphen: its district letter is missing.`
+    return `${number} ends with a hyphen: its district letter or type is missing.`
   }
   const match = FORM.exec(number)
   if (!match) {
     return (
       `${number} is not in the form of a Friedberg number: M for a Military ` +
-      'Payment Certificate, then digits, then an optional letter, then sub and up to 3 digits for a sub-number, then -A to -L for a district, then m for a mule, then * ' +
+      "Payment Certificate, then digits, then an optional letter, then sub and up to 3 digits for a sub-number, then -A to -L for a district and m for a mule, or -1 or -2 for a 1929 National's type, then * " +
       'for a star note, then LGS or DGS for a seal shade.'
     )
   }

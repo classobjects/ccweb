@@ -25,6 +25,8 @@ describe('normalizeFr', () => {
     ['FR#9905-d', '9905-D'],
     ['fr 9912', '9912'],
     ['FR-9905-D', '9905-D'],
+    ['Fr. 1801 - 1', '1801-1'],
+    [' 1801-2* ', '1801-2*'],
     ['French', 'French'],
     // The label comes off only before a digit 0 to 9.
     [`Fr. ${FULL_WIDTH_9}${FULL_WIDTH_9}`, `Fr. ${FULL_WIDTH_9}${FULL_WIDTH_9}`],
@@ -118,6 +120,10 @@ describe('frProblem', () => {
     '1613sub18',
     '1613Asub2-B*',
     '1613sub18 LGS',
+    // A 1929 National Bank Note's type, as PMG writes it: Fr. 1801-1.
+    '1801-1',
+    '1801-2',
+    '1801-1*',
   ])('passes %j', (number) => {
     expect(frProblem(number)).toBeNull()
   })
@@ -146,6 +152,13 @@ describe('frProblem', () => {
     ['M', 'form'],
     ['9901M2', 'form'],
     ['M99010', '5 digits'],
+    // A National's type is 1 or 2, one digit, never beside a district.
+    ['1801-3', 'form'],
+    ['1801-0', 'form'],
+    ['1801-12', 'form'],
+    ['1801-1m', 'form'],
+    ['1801-A1', 'form'],
+    ['1801-1-A', 'form'],
   ])('names the slip in %j', (number, says) => {
     expect(frProblem(number)).toContain(says)
   })

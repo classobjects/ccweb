@@ -40,6 +40,7 @@ from ..classifier_defaults import refresh_items
 from ..deps import AdminUser, DbSession
 from ..fr_format import (
     DISTRICT_SQL_PATTERN,
+    fr_charter_type,
     fr_district,
     fr_problem,
     fr_traits,
@@ -202,6 +203,11 @@ def _same_combination(
         for column, value in identity.items()
     ]
     conditions += [FriedbergNumber.is_star.is_(star), FriedbergNumber.is_mule.is_(mule)]
+    # A National's Type 1 and Type 2 (`1801-1`, `1801-2`) differ in nothing
+    # else, so the type always tells two types apart, as the index holds it.
+    conditions.append(
+        FriedbergNumber.charter_type.is_not_distinct_from(fr_charter_type(number))
+    )
     # The variety (`1613N` beside `1613`) is left out unless asked for: a
     # letter typed for a type on file is far more often a slip than a new
     # variety, so it is refused and the console offers both readings. Asked

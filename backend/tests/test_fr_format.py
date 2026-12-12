@@ -14,6 +14,8 @@ import re
 import pytest
 from app.fr_format import (
     DISTRICT_SQL_PATTERN,
+    TYPE_SQL_PATTERN,
+    fr_charter_type,
     fr_district,
     fr_problem,
     fr_traits,
@@ -126,6 +128,10 @@ def test_the_cleaning_at_its_edges(typed: str, kept: str) -> None:
         "1613sub18",
         "1613Asub2-B*",
         "1613sub18 LGS",
+        # A 1929 National Bank Note's type, as PMG writes it: Fr. 1801-1.
+        "1801-1",
+        "1801-2",
+        "1801-1*",
     ],
 )
 def test_a_well_formed_number_passes(number: str) -> None:
@@ -159,6 +165,13 @@ def test_a_well_formed_number_passes(number: str) -> None:
         ("M", "form"),
         ("9901M2", "form"),
         ("M99010", "5 digits"),
+        # A National's type is 1 or 2, one digit, never beside a district.
+        ("1801-3", "form"),
+        ("1801-0", "form"),
+        ("1801-12", "form"),
+        ("1801-1m", "form"),
+        ("1801-A1", "form"),
+        ("1801-1-A", "form"),
     ],
 )
 def test_a_slip_is_named(number: str, says: str) -> None:
@@ -222,3 +235,41 @@ def test_the_district_is_read_from_the_number(
     # `test_friedberg.py` asks the database itself.
     found = re.search(DISTRICT_SQL_PATTERN, number)
     assert (found.group(1) if found else None) == district
+
+
+@pytest.mark.parametrize(
+    ("typed", "kept"),
+    [
+        ("1801-1", "1801-1"),
+        ("Fr. 1801-2", "1801-2"),
+        ("1801 - 1", "1801-1"),
+        (" 1801-1* ", "1801-1*"),
+    ],
+)
+def test_a_nationals_type_is_cleaned_like_a_district(typed: str, kept: str) -> None:
+    assert normalize_fr(typed) == kept
+    assert fr_problem(kept) is None
+
+
+@pytest.mark.parametrize(
+    ("number", "charter_type"),
+    [
+        ("1801-1", 1),
+        ("1801-2", 2),
+        ("1801-1*", 1),
+        ("1801-2* LGS", 2),
+        # A district or no suffix is no type, and the type is no district.
+        ("1801", None),
+        ("9901-B", None),
+        ("12A", None),
+        ("1801-3", None),
+    ],
+)
+def test_a_nationals_type_is_read_from_the_number(
+    number: str, charter_type: int | None
+) -> None:
+    assert fr_charter_type(number) == charter_type
+    if charter_type is not None:
+        assert fr_district(number) is None
+    found = re.search(TYPE_SQL_PATTERN, number)
+    assert (int(found.group(1)) if found else None) == charter_type

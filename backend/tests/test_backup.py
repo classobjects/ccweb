@@ -68,6 +68,7 @@ def test_generated_columns_are_read_from_the_models() -> None:
         "friedberg_number.is_star",
         "friedberg_number.is_mule",
         "friedberg_number.variety",
+        "friedberg_number.charter_type",
     }, "a generated column was added or removed; the backup skips whatever it finds"
 
     # And the derivation is genuinely reading the schema, not returning a

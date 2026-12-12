@@ -14,7 +14,7 @@ from collections.abc import Collection
 from typing import Any
 
 import pytest
-from app.fr_format import fr_traits, fr_variety
+from app.fr_format import fr_charter_type, fr_traits, fr_variety
 from app.models import (
     CurrencyDetail,
     Denomination,
@@ -488,6 +488,58 @@ def test_a_seal_shade_is_part_of_the_number(
     # A star note of the same shade is a type of its own too: the star is
     # read past the shade.
     assert star.status_code == 201, star.text
+
+
+def _national(fr_number: str) -> dict[str, object]:
+    """A fully known 1929 $10 National, differing from its sibling only by type."""
+    return {
+        "fr_number": fr_number,
+        "note_type": "national_bank_note",
+        "denomination": "usd_note_10",
+        "series_year": 1929,
+        "seal_color": "brown",
+    }
+
+
+def test_a_nationals_two_types_are_two_numbers(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    """`1801-1` beside `1801-2`: the type is all that tells them apart.
+
+    Type 1 and Type 2 share every other catalog fact, so the number's type
+    is part of the identity, as a star's or a mule's is. The same type
+    twice is still one type.
+    """
+    one = client.post("/api/friedberg", json=_national("1801-1"), headers=admin_headers)
+    two = client.post("/api/friedberg", json=_national("1801-2"), headers=admin_headers)
+    star = client.post(
+        "/api/friedberg", json=_national("1801-1*"), headers=admin_headers
+    )
+    again = client.post(
+        "/api/friedberg", json=_national("Fr. 1801 - 1"), headers=admin_headers
+    )
+    assert one.status_code == 201, one.text
+    assert two.status_code == 201, two.text
+    assert two.json()["fr_number"] == "1801-2"
+    assert star.status_code == 201, star.text
+    assert again.status_code == 409, again.text
+
+
+def test_the_database_reads_a_nationals_type_as_fr_charter_type_does(
+    db: Session,
+) -> None:
+    """The generated column and `fr_charter_type` are one rule written twice."""
+    numbers = ["1811-1", "1811-2", "1812-1*", "1812-2* LGS", "1813", "1813-B"]
+    for number in numbers:
+        db.add(FriedbergNumber(fr_number=number, source=ProvenanceSource.manual))
+    db.flush()
+    stored = {
+        row.fr_number: row.charter_type
+        for row in db.scalars(
+            select(FriedbergNumber).where(FriedbergNumber.fr_number.in_(numbers))
+        )
+    }
+    assert stored == {number: fr_charter_type(number) for number in numbers}
 
 
 def test_the_database_reads_star_and_mule_as_fr_traits_does(db: Session) -> None:
