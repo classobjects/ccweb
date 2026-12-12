@@ -16,6 +16,7 @@ included. A refusal is a `MessageRefused`, which a router turns into an
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -39,8 +40,10 @@ __all__ = [
     "MAX_BODY_LENGTH",
     "MessageRefused",
     "buyer_unread_total",
+    "cannot_send_reason",
     "clean_body",
     "conversation_for",
+    "existing_conversation",
     "mark_read",
     "public_listing_title",
     "send",
@@ -71,6 +74,28 @@ def public_listing_title(listing: Listing) -> str:
     """
     item = listing.inventory_item
     return listing.title or (item.source_title if item is not None else "") or ""
+
+
+def existing_conversation(db: Session, customer_id: int) -> Conversation | None:
+    """The customer's conversation if there is one; never creates it."""
+    return db.scalar(
+        select(Conversation).where(Conversation.customer_id == customer_id)
+    )
+
+
+def cannot_send_reason(
+    user: User, customer: Customer | None
+) -> Literal["email_unverified", "blocked"] | None:
+    """Why this buyer may not write now, or None when they may.
+
+    An unverified email is named before a block. A login with no customer yet
+    cannot be blocked.
+    """
+    if not user.email_verified:
+        return "email_unverified"
+    if customer is not None and customer.blocked_at is not None:
+        return "blocked"
+    return None
 
 
 def conversation_for(
@@ -153,10 +178,11 @@ def _subject_allowed(
 
 def _refuse_buyer(db: Session, conversation: Conversation, sender: User) -> None:
     """The checks only a buyer's message meets: verified, unblocked, under the limit."""
-    if not sender.email_verified:
-        raise MessageRefused(403, "Confirm your email address before sending messages")
     db.refresh(conversation.customer)
-    if conversation.customer.blocked_at is not None:
+    reason = cannot_send_reason(sender, conversation.customer)
+    if reason == "email_unverified":
+        raise MessageRefused(403, "Confirm your email address before sending messages")
+    if reason == "blocked":
         raise MessageRefused(
             403, "Messages to the seller are turned off for this account"
         )
@@ -297,7 +323,5 @@ def unread_for(conversation: Conversation, *, owner: bool) -> int:
 
 def buyer_unread_total(db: Session, customer: Customer) -> int:
     """How many of the owner's messages this buyer has not read."""
-    conversation = db.scalar(
-        select(Conversation).where(Conversation.customer_id == customer.id)
-    )
+    conversation = existing_conversation(db, customer.id)
     return 0 if conversation is None else unread_for(conversation, owner=False)

@@ -20,12 +20,13 @@ from app.models import (
 from app.models.base import utcnow
 from app.order_writes import customer_for_user
 from app.sales_venues import store_venue_id
+from app.security import hash_password
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tests.builders import code_id
-from tests.conftest import build_listing
+from tests.conftest import _token_headers, build_listing
 
 URL = "/api/messages"
 OWNER_EMAIL = "owner-msg@example.com"
@@ -196,7 +197,7 @@ def test_a_buyer_cannot_name_what_is_not_theirs(
         assert response.status_code == 404, subject
         assert response.json() == {"detail": "Not found"}
 
-    assert db.scalar(select(func.count()).select_from(Message)) == before[1] == 0
+    assert _count(db) == before == (0, 0)
 
 
 def test_a_manager_is_refused(
@@ -229,7 +230,8 @@ def test_unread_counts_only_the_sellers_messages(
     customer_headers: dict[str, str],
 ) -> None:
     customer = _customer(db, customer_user)
-    client.post(URL, json={"body": "mine"}, headers=customer_headers)
+    mine = client.post(URL, json={"body": "mine"}, headers=customer_headers)
+    assert mine.status_code == 201
     first = _owner_writes(db, customer, "one")
     second = _owner_writes(db, customer, "two")
 
@@ -265,7 +267,8 @@ def test_the_thread_carries_no_sender_identity(
     customer_headers: dict[str, str],
 ) -> None:
     _owner_writes(db, _customer(db, customer_user), "Welcome")
-    client.post(URL, json={"body": "thanks"}, headers=customer_headers)
+    thanks = client.post(URL, json={"body": "thanks"}, headers=customer_headers)
+    assert thanks.status_code == 201
 
     response = client.get(URL, headers=customer_headers)
 
@@ -302,7 +305,7 @@ def test_a_refusal_stores_nothing_and_says_why(
     assert sent.json() == {
         "detail": "Messages to the seller are turned off for this account"
     }
-    assert db.scalar(select(func.count()).select_from(Message)) == 0
+    assert _count(db)[1] == 0
 
     customer_user.email_verified_at = None
     db.commit()
@@ -310,14 +313,96 @@ def test_a_refusal_stores_nothing_and_says_why(
     assert thread["cannot_send_reason"] == "email_unverified"
 
 
+def _post_raw(
+    client: TestClient, headers: dict[str, str], raw: bytes
+) -> tuple[int, str]:
+    """POST raw JSON bytes to /api/messages; the status and the answer's text."""
+    response = client.post(
+        URL, content=raw, headers={**headers, "Content-Type": "application/json"}
+    )
+    return response.status_code, response.text
+
+
 def test_a_lone_surrogate_is_refused_not_500(
     client: TestClient, db: Session, customer_headers: dict[str, str]
 ) -> None:
+    for raw in (
+        b'{"body": "bad \\ud800 text"}',
+        b'{"x": "\\ud800"}',
+        b'{"body": "hi", "\\ud800": 1}',
+        b'{"body": ["\\ud800"], "listing_id": {"k": "\\udc00"}}',
+    ):
+        code, text = _post_raw(client, customer_headers, raw)
+        assert code == 422, (raw, text)
+    assert _count(db) == (0, 0)
+
+
+def test_an_ordinary_422_keeps_its_shape(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
     response = client.post(
-        URL,
-        content=b'{"body": "bad \\ud800 text"}',
-        headers={**customer_headers, "Content-Type": "application/json"},
+        "/api/customers/1/addresses", json={"line1": 5}, headers=admin_headers
     )
 
     assert response.status_code == 422
-    assert db.scalar(select(func.count()).select_from(Message)) == 0
+    detail = response.json()["detail"]
+    assert isinstance(detail, list) and detail
+    line1 = next(e for e in detail if e["loc"] == ["body", "line1"])
+    assert line1 == {
+        "type": "string_type",
+        "loc": ["body", "line1"],
+        "msg": "Input should be a valid string",
+        "input": 5,
+    }
+
+
+def test_a_page_is_200_and_older_says_whether_more_lie_before(
+    client: TestClient,
+    db: Session,
+    customer_user: User,
+    customer_headers: dict[str, str],
+) -> None:
+    conversation = messaging.conversation_for(db, _customer(db, customer_user))
+    db.add_all(
+        Message(conversation_id=conversation.id, from_owner=False, body=f"m{n}")
+        for n in range(200)
+    )
+    db.commit()
+
+    exact = client.get(URL, headers=customer_headers).json()
+    assert len(exact["messages"]) == 200
+    assert exact["older"] is False
+
+    db.add(Message(conversation_id=conversation.id, from_owner=False, body="m200"))
+    db.commit()
+    more = client.get(URL, headers=customer_headers).json()
+    assert len(more["messages"]) == 200
+    assert more["older"] is True
+    assert more["messages"][0]["body"] == "m1"
+    rest = client.get(
+        f"{URL}?before={more['messages'][0]['id']}", headers=customer_headers
+    ).json()
+    assert [m["body"] for m in rest["messages"]] == ["m0"]
+    assert rest["older"] is False
+
+
+def test_reading_never_creates_a_customer(client: TestClient, db: Session) -> None:
+    login = User(
+        email="nocustomer@example.com",
+        full_name="No Customer",
+        hashed_password=hash_password("x" * 12),
+        role=UserRole.customer,
+        email_verified_at=utcnow(),
+    )
+    db.add(login)
+    db.commit()
+    headers = _token_headers(client, login.email, "x" * 12)
+
+    thread = client.get(URL, headers=headers)
+    unread = client.get(f"{URL}/unread", headers=headers)
+    read = client.post(f"{URL}/read", json={"through": 3}, headers=headers)
+
+    assert thread.json()["can_send"] is True
+    assert unread.json() == {"unread": 0}
+    assert read.status_code == 204
+    assert db.scalar(select(func.count()).select_from(Customer)) == 0

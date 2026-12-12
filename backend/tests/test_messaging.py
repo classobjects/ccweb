@@ -620,3 +620,25 @@ def test_a_buyer_names_only_the_stores_listings_and_their_own_orders(
     )
     assert (foreign.status, foreign.detail) == (404, "Not found")
     assert db.scalar(select(Message.id).where(Message.body == "no")) is None
+
+
+def test_cannot_send_reason_names_the_first_thing_in_the_way(db: Session) -> None:
+    user, customer = _buyer(db)
+    assert messaging.cannot_send_reason(user, customer) is None
+    assert messaging.cannot_send_reason(user, None) is None
+
+    customer.blocked_at = utcnow()
+    assert messaging.cannot_send_reason(user, customer) == "blocked"
+
+    user.email_verified_at = None
+    assert messaging.cannot_send_reason(user, customer) == "email_unverified"
+    assert messaging.cannot_send_reason(user, None) == "email_unverified"
+
+
+def test_existing_conversation_never_creates_one(db: Session) -> None:
+    _, customer = _buyer(db)
+
+    assert messaging.existing_conversation(db, customer.id) is None
+    assert db.scalar(select(Conversation.id)) is None
+    made = messaging.conversation_for(db, customer)
+    assert messaging.existing_conversation(db, customer.id) is made

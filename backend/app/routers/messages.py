@@ -10,8 +10,6 @@ a refusal. Reading never marks anything read: only `POST /read` does.
 
 from __future__ import annotations
 
-from typing import Literal
-
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -19,7 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import messaging
 from ..deps import DbSession
 from ..messaging import MessageRefused
-from ..models import Conversation, Customer, Listing, Message, User
+from ..models import Customer, Listing, Message, User
 from ..order_writes import customer_for_user
 from ..schemas import MessageIn, MessageOut, ReadIn, ThreadOut, UnreadOut
 from .account import Buyer
@@ -67,30 +65,19 @@ def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
     ]
 
 
-def _existing_conversation(db: Session, customer: Customer) -> Conversation | None:
-    """The customer's conversation if it exists; reading never creates one."""
-    return db.scalar(
-        select(Conversation).where(Conversation.customer_id == customer.id)
-    )
-
-
-def _cannot_send(
-    user: User, customer: Customer
-) -> Literal["email_unverified", "blocked"] | None:
-    """Why this buyer cannot write now, unverified first; None when they can."""
-    if not user.email_verified:
-        return "email_unverified"
-    if customer.blocked_at is not None:
-        return "blocked"
-    return None
+def _customer_of(db: Session, user: User) -> Customer | None:
+    """The login's customer if it has one; reading never creates it."""
+    return db.scalar(select(Customer).where(Customer.user_id == user.id))
 
 
 @router.get("", response_model=ThreadOut)
 def get_thread(db: DbSession, user: Buyer, before: int | None = None) -> ThreadOut:
     """The buyer's newest messages (or the page before `before`), oldest first."""
-    customer = customer_for_user(db, user)
-    reason = _cannot_send(user, customer)
-    conversation = _existing_conversation(db, customer)
+    customer = _customer_of(db, user)
+    reason = messaging.cannot_send_reason(user, customer)
+    conversation = (
+        messaging.existing_conversation(db, customer.id) if customer else None
+    )
     if conversation is None:
         return ThreadOut(
             messages=[],
@@ -140,8 +127,10 @@ def send_message(body: MessageIn, db: DbSession, user: Buyer) -> MessageOut:
 @router.post("/read", status_code=status.HTTP_204_NO_CONTENT)
 def mark_read(body: ReadIn, db: DbSession, user: Buyer) -> Response:
     """Mark the owner's messages read up to `through`; nothing to do with none."""
-    customer = customer_for_user(db, user)
-    conversation = _existing_conversation(db, customer)
+    customer = _customer_of(db, user)
+    conversation = (
+        messaging.existing_conversation(db, customer.id) if customer else None
+    )
     if conversation is not None:
         try:
             messaging.mark_read(db, conversation, by_owner=False, through=body.through)
@@ -155,5 +144,7 @@ def mark_read(body: ReadIn, db: DbSession, user: Buyer) -> Response:
 @router.get("/unread", response_model=UnreadOut)
 def unread(db: DbSession, user: Buyer) -> UnreadOut:
     """How many of the owner's messages this buyer has not read."""
-    customer = customer_for_user(db, user)
+    customer = _customer_of(db, user)
+    if customer is None:
+        return UnreadOut(unread=0)
     return UnreadOut(unread=messaging.buyer_unread_total(db, customer))

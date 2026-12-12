@@ -328,32 +328,6 @@ def _number_recorded(_request: Request, exc: Exception) -> JSONResponse:
 _NUL_REFUSED = "cannot contain NUL (0x00) bytes"
 
 
-def _unencodable(value: object) -> object:
-    """The value with any lone surrogate in a string written as an escape."""
-    if isinstance(value, str):
-        return value.encode("utf-8", "backslashreplace").decode("utf-8")
-    return value
-
-
-def _invalid_request(_request: Request, exc: Exception) -> JSONResponse:
-    """FastAPI's own 422 for a malformed request, safe to send back.
-
-    The default handler echoes each rejected `input` into the answer. A JSON
-    string holding a lone surrogate (the JSON escape for U+D800) is rejected and then
-    cannot be encoded as UTF-8, so the answer itself failed: a 500 for what is
-    the caller's mistake. The echoed strings are made encodable first.
-    """
-    assert isinstance(exc, RequestValidationError)
-    errors = [
-        {**error, "input": _unencodable(error["input"])} if "input" in error else error
-        for error in exc.errors()
-    ]
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        content={"detail": jsonable_encoder(errors)},
-    )
-
-
 def _nul_in_text(_request: Request, exc: Exception) -> JSONResponse:
     """A NUL character in a value bound as text: the caller's input, a 422.
 
@@ -370,6 +344,37 @@ def _nul_in_text(_request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={"detail": "Text cannot contain a NUL character"},
+    )
+
+
+def _encodable(value: object) -> object:
+    """The value with every string made UTF-8 encodable, recursively.
+
+    A lone surrogate is written as an escape; a string without one is
+    unchanged. Keys are treated the same as values.
+    """
+    if isinstance(value, str):
+        return value.encode("utf-8", "backslashreplace").decode("utf-8")
+    if isinstance(value, dict):
+        return {_encodable(k): _encodable(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_encodable(item) for item in value]
+    return value
+
+
+def _invalid_request(_request: Request, exc: Exception) -> JSONResponse:
+    """FastAPI's own 422 for a malformed request, safe to send back.
+
+    The default handler echoes what it rejected (`input`, a key in `loc`, a
+    `ctx` value). JSON holding a lone surrogate (the escape for U+D800) is
+    rejected and then cannot be encoded as UTF-8, so the answer itself failed:
+    a 500 for the caller's mistake. Every string in the answer is made
+    encodable first, wherever it sits.
+    """
+    assert isinstance(exc, RequestValidationError)
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": _encodable(jsonable_encoder(exc.errors()))},
     )
 
 
