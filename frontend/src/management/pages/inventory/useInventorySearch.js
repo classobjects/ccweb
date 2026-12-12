@@ -61,10 +61,14 @@ export function useInventorySearch(view) {
     // with older ones.
     let canceled = false
 
+    // The default only when the address names no sort, as for `current`.
+    // Merged under an asked sort, its `desc` would fill the gap an ascending
+    // sort leaves -- `apply` drops an empty `desc` -- and every column
+    // would come back newest-first whichever way its header pointed.
+    const asked = Object.fromEntries(new URLSearchParams(query))
     api
       .searchInventory(view, {
-        ...NEWEST_FIRST,
-        ...Object.fromEntries(new URLSearchParams(query)),
+        ...(asked.sort ? asked : { ...asked, ...NEWEST_FIRST }),
         facets: true,
         limit: PAGE_SIZE,
       })

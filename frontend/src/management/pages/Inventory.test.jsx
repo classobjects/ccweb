@@ -488,6 +488,33 @@ describe('Inventory with no sort asked for', () => {
     const code = await screen.findByRole('columnheader', { name: /Code/ })
     await userEvent.click(within(code).getByRole('button'))
     await waitFor(() => expect(code).toHaveAttribute('aria-sort', 'ascending'))
+    // The request, not only the arrow: the default's `desc` must not ride
+    // along with a sort the address now names.
+    const [, params] = api.searchInventory.mock.calls.at(-1)
+    expect(params).toMatchObject({ sort: 'item_code' })
+    expect(params.desc).not.toBe('true')
+  })
+})
+
+describe('Inventory sorted by a column, ascending', () => {
+  // An ascending sort is written to the address with no `desc` at all, so
+  // the newest-first default must not fill it in.
+  it('asks the server for that column ascending', async () => {
+    api.searchInventory.mockResolvedValue({
+      rows,
+      total: 900,
+      facets: {},
+      issues: {},
+      sortable: ['item_code', 'total_cost'],
+    })
+    renderWithProviders(<InventoryCurrency />, {
+      auth: adminAuth(),
+      route: '/inventory/currency?sort=total_cost',
+    })
+    await screen.findByRole('button', { name: 'CC-000007' })
+    const [, params] = api.searchInventory.mock.calls.at(-1)
+    expect(params).toMatchObject({ sort: 'total_cost' })
+    expect(params.desc).not.toBe('true')
   })
 })
 
