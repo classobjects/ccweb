@@ -38,11 +38,11 @@ def _conversation(db: Session) -> Conversation:
     return conversation
 
 
-def _refused(db: Session, row: object) -> None:
-    """Assert the database refuses `row`, leaving the session usable."""
+def _refused(db: Session, row: object, constraint: str) -> None:
+    """Assert the database refuses `row` by `constraint`, leaving the session usable."""
     savepoint = db.begin_nested()
     db.add(row)
-    with pytest.raises(IntegrityError):
+    with pytest.raises(IntegrityError, match=constraint):
         db.flush()
     savepoint.rollback()
 
@@ -50,7 +50,11 @@ def _refused(db: Session, row: object) -> None:
 def test_one_conversation_per_customer(db: Session) -> None:
     conversation = _conversation(db)
 
-    _refused(db, Conversation(customer_id=conversation.customer_id))
+    _refused(
+        db,
+        Conversation(customer_id=conversation.customer_id),
+        "uq_conversation_customer",
+    )
 
 
 def test_a_conversation_starts_empty_and_a_customer_unblocked(db: Session) -> None:
@@ -109,6 +113,7 @@ def test_a_message_names_at_most_one_subject(db: Session) -> None:
             listing_id=listing.id,
             sales_order_id=order.id,
         ),
+        "ck_message_one_subject",
     )
 
 

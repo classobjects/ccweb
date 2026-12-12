@@ -217,7 +217,7 @@ def test_the_baseline_seeds_the_fee_kinds(migrated_url: str) -> None:
 
 #: A hand-written restatement of a *subset* of the models' CHECK constraints
 #: -- not generated from the models, and not a claim of completeness: the
-#: models declare many more `ck_*` constraints than the 7 here. What this
+#: models declare many more `ck_*` constraints than the 9 here. What this
 #: independence buys, given how Alembic's `compare_metadata` behaves:
 #:
 #: - `compare_metadata` (the diff `test_migrations_match_models` runs) *does*
@@ -246,6 +246,12 @@ _CHECKS_THE_SELLING_WORK_ADDED: dict[tuple[str, str], str] = {
     ("listing", "ck_listing_price_non_negative"): ("CHECK ((price >= (0)::numeric))"),
     ("listing", "ck_listing_quantity_non_negative"): (
         "CHECK ((quantity_available >= 0))"
+    ),
+    ("message", "ck_message_body_length"): (
+        "CHECK (((char_length(body) >= 1) AND (char_length(body) <= 4000)))"
+    ),
+    ("message", "ck_message_one_subject"): (
+        "CHECK ((num_nonnulls(listing_id, sales_order_id) <= 1))"
     ),
     ("sales_order", "ck_sales_order_total_is_sum"): (
         "CHECK ((total_amount = ((subtotal_amount + shipping_amount) + tax_amount)))"
