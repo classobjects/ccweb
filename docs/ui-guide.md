@@ -847,8 +847,7 @@ their conversation, starting it if there is none. It is offered only for a
 customer with a shop login.
 
 **Block messages**, at the top of a conversation, stops that buyer sending
-messages, and, once the shop takes offers, offers. They can still read, and you can
-still write to them; **Unblock messages** undoes it. The setting
+messages. They can still read, and you can still write to them; **Unblock messages** undoes it. The setting
 `SHOP_MESSAGES_PER_DAY` limits how many messages a buyer may send in a day
 ([settings.md](settings.md)); you are not limited.
 

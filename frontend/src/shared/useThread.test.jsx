@@ -115,6 +115,52 @@ describe('useThread', () => {
     expect(result.current.busy).toBe(false)
   })
 
+  it('refetches the newest page after a send and merges it, oldest first', async () => {
+    const { result } = await load(page([message(1), message(3)], true))
+    send.mockResolvedValueOnce(message(5))
+    // The other side wrote 4 while the sender was away; 5 is the sent message.
+    getPage.mockResolvedValueOnce(page([message(3), message(4), message(5)], true))
+    markRead.mockClear()
+
+    await act(async () => {
+      await result.current.submit('hi', {})
+    })
+
+    expect(getPage).toHaveBeenLastCalledWith(undefined)
+    expect(result.current.thread.messages.map((m) => m.id)).toEqual([1, 3, 4, 5])
+    expect(result.current.thread.older).toBe(true)
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith(5))
+  })
+
+  it('shows the newest page alone when it leaves a gap after what was shown', async () => {
+    const { result } = await load(page([message(1)]))
+    send.mockResolvedValueOnce(message(9))
+    getPage.mockResolvedValueOnce(page([message(7), message(8), message(9)], true))
+
+    await act(async () => {
+      await result.current.submit('hi', {})
+    })
+
+    expect(result.current.thread.messages.map((m) => m.id)).toEqual([7, 8, 9])
+    expect(result.current.thread.older).toBe(true)
+  })
+
+  it('shows the sent message when the refetch fails, without an error', async () => {
+    const { result } = await load(page([message(1)]))
+    send.mockResolvedValueOnce(message(2))
+    getPage.mockRejectedValueOnce(new Error('Request failed'))
+
+    let ok
+    await act(async () => {
+      ok = await result.current.submit('hi', {})
+    })
+
+    expect(ok).toBe(true)
+    expect(result.current.thread.messages.map((m) => m.id)).toEqual([1, 2])
+    expect(result.current.sendError).toBe('')
+    expect(result.current.loadError).toBe('')
+  })
+
   it('keeps the thread and reports a refused send', async () => {
     send.mockRejectedValueOnce(new Error('Not found'))
     const { result } = await load(page([message(1)]))

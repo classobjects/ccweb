@@ -19,6 +19,7 @@ from app.models import (
     Customer,
     InventoryItem,
     Listing,
+    ListingStatus,
     Message,
     OutboundMail,
     SalesLot,
@@ -620,6 +621,78 @@ def test_a_buyer_names_only_the_stores_listings_and_their_own_orders(
     )
     assert (foreign.status, foreign.detail) == (404, "Not found")
     assert db.scalar(select(Message.id).where(Message.body == "no")) is None
+
+
+@pytest.mark.parametrize("status", [ListingStatus.ended, ListingStatus.paused])
+def test_a_buyer_cannot_name_a_listing_no_longer_on_sale(
+    db: Session, status: ListingStatus
+) -> None:
+    user, customer = _buyer(db)
+    owner = _owner(db)
+    off_sale = build_listing(db)
+    off_sale.status = status
+    db.flush()
+
+    refused = _refusal(
+        lambda: _buyer_sends(db, user, customer, "why", listing_id=off_sale.id)
+    )
+
+    assert (refused.status, refused.detail) == (404, "Not found")
+    assert db.scalar(select(Message.id).where(Message.body == "why")) is None
+    # The owner's rule is unchanged: any listing may be named.
+    conversation = messaging.conversation_for(db, customer)
+    named = messaging.send(
+        db,
+        conversation,
+        sender=owner,
+        from_owner=True,
+        body="about it",
+        listing_id=off_sale.id,
+    )
+    assert named.listing_id == off_sale.id
+
+
+def test_a_reply_does_not_mark_the_other_sides_message_read_for_the_sender(
+    db: Session,
+) -> None:
+    user, customer = _buyer(db)
+    owner = _owner(db)
+    conversation = messaging.conversation_for(db, customer)
+    asked = _buyer_sends(db, user, customer, "question")
+
+    messaging.send(db, conversation, sender=owner, from_owner=True, body="answer")
+
+    # The owner never read the question: it stays unread for them.
+    assert conversation.owner_read_to is None
+    assert messaging.unread_for(conversation, owner=True) == 1
+    assert conversation.buyer_read_to == asked.id
+
+
+def test_a_buyer_reply_leaves_the_owners_unread_message_unread(db: Session) -> None:
+    user, customer = _buyer(db)
+    owner = _owner(db)
+    conversation = messaging.conversation_for(db, customer)
+    messaging.send(db, conversation, sender=owner, from_owner=True, body="news")
+
+    _buyer_sends(db, user, customer, "reply")
+
+    assert conversation.buyer_read_to is None
+    assert messaging.unread_for(conversation, owner=False) == 1
+
+
+def test_a_send_moves_the_marker_when_nothing_was_unread(db: Session) -> None:
+    user, customer = _buyer(db)
+    owner = _owner(db)
+    conversation = messaging.conversation_for(db, customer)
+    question = _buyer_sends(db, user, customer, "question")
+    messaging.mark_read(db, conversation, by_owner=True, through=question.id)
+
+    answer = messaging.send(
+        db, conversation, sender=owner, from_owner=True, body="answer"
+    )
+
+    assert conversation.owner_read_to == answer.id
+    assert messaging.unread_for(conversation, owner=True) == 0
 
 
 def test_cannot_send_reason_names_the_first_thing_in_the_way(db: Session) -> None:

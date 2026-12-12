@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
 import { screen } from '@testing-library/react'
-import { Link, Route, Routes } from 'react-router-dom'
+import { Link, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Only the method the page is supposed to call. That is deliberate: a page
@@ -304,6 +304,25 @@ describe('a lot in the shop', () => {
       'href',
       '/login',
     )
+  })
+
+  it('brings a signed-out visitor back to the question after signing in', async () => {
+    /** Stands in for the sign-in page: says where it was asked to return to. */
+    function CameFrom() {
+      return <p>sign in, then {useLocation().state?.from}</p>
+    }
+    api.getCatalogItem.mockResolvedValue(COIN)
+    renderWithProviders(
+      <Routes>
+        <Route path="/coin/:id" element={<CoinDetail />} />
+        <Route path="/login" element={<CameFrom />} />
+      </Routes>,
+      { route: '/coin/7' },
+    )
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Ask a question' }))
+
+    expect(screen.getByText('sign in, then /messages?listing=7')).toBeInTheDocument()
   })
 
   it('offers staff no question to ask', async () => {

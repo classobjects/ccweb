@@ -233,7 +233,8 @@ describe('console conversation', () => {
     api.setCustomerBlocked.mockResolvedValue(null)
     show('/messages/4')
 
-    expect(await screen.findByText(/also stops offers/i)).toBeInTheDocument()
+    expect(await screen.findByText(/stops their messages/i)).toBeInTheDocument()
+    expect(screen.queryByText(/offers/i)).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Block messages' }))
     await waitFor(() =>
       expect(api.setCustomerBlocked).toHaveBeenLastCalledWith(104, true),

@@ -313,8 +313,10 @@ Release 1.
   console show a message as text, never as HTML, and a long unbroken word
   wraps inside its bubble.
 - **What a message names.** A buyer may name only a listing the store
-  sells and only their own order; anything else is answered 404 `Not found`,
-  as a missing id is, so a buyer learns nothing about other buyers. The
+  has on sale now and only their own order; anything else, an ended or
+  paused listing included, is answered 404 `Not found`, as a missing id is,
+  so a buyer learns nothing about other buyers or about what was taken off
+  sale (the catalog answers such a listing 410 and shows nothing of it). The
   owner may name any listing and only the buyer's own orders.
 - **Routes.** Every rule lives in `app/messaging.py`; the routers are thin.
   - Store, for a signed-in customer: `GET /api/messages` (newest page, or
@@ -336,7 +338,10 @@ Release 1.
   unread messages first, and one page per conversation; **Messages** on the
   customer's row in People opens theirs. The owner's read position and the
   buyer's are separate (`owner_read_to`, `buyer_read_to`): opening a thread
-  and replying move only the reader's own, never backwards.
+  moves only the reader's own, never backwards. A reply moves the sender's
+  own only when the sender had nothing unread, so a message the sender never
+  saw is not marked read; the page then fetches the newest page after a send
+  and marks read through what it shows.
 - **Mail is a notice, not the message.** It names who wrote and links to the
   conversation; it never contains the message text. A buyer's message goes
   to `SHOP_OWNER_EMAIL` (unset: no mail); the owner's goes to the buyer's
@@ -351,8 +356,8 @@ Release 1.
   a day`. The owner is not limited.
 - **Blocking:** `customer.blocked_at`. A blocked buyer can still read; a
   send is refused 403 `Messages to the seller are turned off for this
-  account`. The owner may still write to them. Release 4 refuses a blocked
-  buyer's offers by the same column.
+  account`. The owner may still write to them. Release 4 will make blocking
+  stop offers too: it refuses a blocked buyer's offers by the same column.
 
 ## Release 4: offers
 

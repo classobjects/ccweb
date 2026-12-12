@@ -153,7 +153,8 @@ def _subject_allowed(
     """Refuse a subject the sender may not name.
 
     At most one of a listing or an order (422). A buyer may name a listing the
-    shop sells (the catalog's own rule) and their own order; the owner any
+    shop has on sale now (what the catalog serves them; an ended or paused one
+    is a 404, so its title is never shown) and their own order; the owner any
     listing and only this customer's orders. Anything else is the same 404 as
     a missing id, so a buyer learns nothing about other buyers or listings.
     """
@@ -162,7 +163,7 @@ def _subject_allowed(
     if listing_id is not None:
         stmt = select(Listing.id).where(Listing.id == listing_id)
         if not from_owner:
-            stmt = stmt.where(*offering_writes.shop_listing_filters(active_only=False))
+            stmt = stmt.where(*offering_writes.shop_listing_filters())
         if db.scalar(stmt) is None:
             raise MessageRefused(404, _NOT_FOUND)
     if sales_order_id is not None:
@@ -250,8 +251,9 @@ def send(
 
     The conversation row is locked first, so two sends from one buyer count
     the day's messages one after the other. The sender's own read marker moves
-    to the new message, and one notice is queued when the other side had
-    nothing unread.
+    to the new message only when the sender had nothing unread; otherwise it
+    stays, so a message the sender never saw is not marked read. One notice is
+    queued when the other side had nothing unread.
     """
     text = clean_body(body)
     locked = conversation_for(db, conversation.customer, lock=True)
@@ -259,6 +261,9 @@ def send(
         _refuse_buyer(db, locked, sender)
     _subject_allowed(db, locked, from_owner, listing_id, sales_order_id)
     first_unread = unread_for(locked, owner=not from_owner) == 0
+    # Read before the new message exists: a sender with something unread has not
+    # seen it, and sending must not mark it read. `mark_read` is the way to read.
+    sender_caught_up = unread_for(locked, owner=from_owner) == 0
     message = Message(
         conversation_id=locked.id,
         from_owner=from_owner,
@@ -270,10 +275,11 @@ def send(
     db.add(message)
     db.flush()
     locked.last_message_at = message.created_at
-    if from_owner:
-        locked.owner_read_to = message.id
-    else:
-        locked.buyer_read_to = message.id
+    if sender_caught_up:
+        if from_owner:
+            locked.owner_read_to = message.id
+        else:
+            locked.buyer_read_to = message.id
     _notify(db, locked, from_owner=from_owner, first_unread=first_unread)
     db.flush()
     return message

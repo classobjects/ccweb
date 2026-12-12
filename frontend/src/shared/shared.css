@@ -142,6 +142,15 @@ body {
   white-space: nowrap;
 }
 
+/* The signed-in name is the one thing here a person chooses, so it may be
+   long and unbroken: it wraps inside the header, never widening the page. */
+.account > .muted {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* The light/dark choice beside the account name: a small dropdown, its
    word muted like the email next to it. */
 .theme-switch {

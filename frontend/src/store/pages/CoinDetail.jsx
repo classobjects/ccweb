@@ -128,7 +128,11 @@ export default function CoinDetail() {
 
       {(!user || user.role === 'customer') && (
         <p>
-          <Link to={user ? `/messages?listing=${coin.id}` : '/login'}>
+          {/* A signed-out visitor returns to the question after signing in. */}
+          <Link
+            to={user ? `/messages?listing=${coin.id}` : '/login'}
+            state={user ? undefined : { from: `/messages?listing=${coin.id}` }}
+          >
             Ask a question
           </Link>
         </p>

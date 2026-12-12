@@ -162,8 +162,8 @@ function Conversation({ id }) {
         </button>
         <p className="small muted">
           {thread.blocked
-            ? 'This buyer cannot send you messages or offers. You can still write to them.'
-            : 'Blocking this buyer also stops offers. You can still write to them.'}
+            ? 'This buyer cannot send you messages. You can still write to them.'
+            : 'Blocking this buyer stops their messages. You can still write to them.'}
         </p>
       </div>
       {loadError && <p className="error">{loadError}</p>}

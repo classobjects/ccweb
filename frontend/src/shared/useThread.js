@@ -9,6 +9,23 @@ function problem(err) {
 }
 
 /**
+ * The thread shown plus the sent message and, when it was fetched, the newest page.
+ *
+ * Deduped by id, oldest first. A newest page that starts after everything
+ * shown, with older messages still behind it, would leave a gap that "show
+ * earlier" could never fill, so that page then replaces what was shown.
+ */
+function mergeNewest(now, sent, newest) {
+  if (!newest?.messages) return { ...now, messages: [...now.messages, sent] }
+  const shownLast = now.messages.at(-1)?.id ?? 0
+  const first = newest.messages[0]?.id ?? 0
+  if (newest.older && first > shownLast) return { ...now, ...newest }
+  const byId = new Map()
+  for (const m of [...now.messages, ...newest.messages, sent]) byId.set(m.id, m)
+  return { ...now, messages: [...byId.values()].sort((a, b) => a.id - b.id) }
+}
+
+/**
  * A conversation's thread, shared by the shop's Messages page and the console's.
  *
  * `getPage(before)` returns `{messages, older, ...}`, oldest first: the newest
@@ -95,7 +112,17 @@ export function useThread({ getPage, send, markRead }) {
     setSendError('')
     try {
       const sent = await calls.current.send(text, about)
-      setThread((now) => ({ ...now, messages: [...now.messages, sent] }))
+      // The other side may have written while this side was away, and the
+      // server no longer marks those read on a send. Fetch the true newest page
+      // so mark-read runs through what is really newest; if that fails, the
+      // sent message is still shown and no error is raised for it.
+      let newest = null
+      try {
+        newest = await calls.current.getPage(undefined)
+      } catch {
+        newest = null
+      }
+      setThread((now) => mergeNewest(now, sent, newest))
       return true
     } catch (err) {
       setSendError(problem(err))

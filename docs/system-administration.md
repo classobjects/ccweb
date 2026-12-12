@@ -1689,8 +1689,7 @@ their email address to send.
   /api/customers/{id}/blocked`) sets the customer's `blocked_at`. The buyer
   can still read but cannot send: "Messages to the seller are turned off for
   this account". The owner can still write to them, and the customer's name
-  and email are untouched. It also stops their offers, once the shop takes
-  offers. **Unblock messages** clears it.
+  and email are untouched. **Unblock messages** clears it.
 
 ## Selling
 
