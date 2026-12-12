@@ -19,6 +19,7 @@ vi.mock('../api', () => ({
 import { api } from '../api'
 import Messages from './Messages'
 import { adminAuth, renderWithProviders } from '../../test/helpers'
+import { uncovered } from '../../test/helpCoverage'
 
 const summary = (id, extra = {}) => ({
   id,
@@ -272,5 +273,76 @@ describe('console conversation', () => {
     api.getConversation.mockRejectedValue(new Error('Not found'))
     show('/messages/4')
     expect(await screen.findByText('Not found')).toHaveClass('error')
+  })
+
+  it('shows an address id that is not a number as not found', () => {
+    show('/messages/abc')
+    expect(screen.getByText('Not found')).toHaveClass('error')
+    show('/messages/99999999999999999999')
+    expect(screen.getAllByText('Not found')).toHaveLength(2)
+    expect(api.getConversation).not.toHaveBeenCalled()
+  })
+
+  it('sends once while a send is out', async () => {
+    api.getConversation.mockResolvedValue(conversation([]))
+    api.sendConversationMessage.mockReturnValue(new Promise(() => {}))
+    show('/messages/4')
+
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'hello' } })
+    const form = screen.getByRole('button', { name: 'Send' }).closest('form')
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+
+    expect(api.sendConversationMessage).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+  })
+
+  it('shows a failed Show earlier as an error and keeps the thread', async () => {
+    api.getConversation
+      .mockResolvedValueOnce(conversation([message(5)], { older: true }))
+      .mockRejectedValueOnce(new Error('Request failed'))
+    show('/messages/4')
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Show earlier messages' }),
+    )
+
+    expect(await screen.findByText('Request failed')).toHaveClass('error')
+    expect(screen.getByText('message 5')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show earlier messages' })).toBeEnabled()
+  })
+
+  it('shows script and image markup as text', async () => {
+    const script = '<script>alert(1)</script>'
+    const img = '<img src=x onerror="alert(2)">'
+    api.getConversation.mockResolvedValue(
+      conversation([message(1, { body: script }), message(2, { body: img })]),
+    )
+    const { container } = show('/messages/4')
+
+    expect(await screen.findByText(script)).toBeInTheDocument()
+    expect(screen.getByText(img)).toBeInTheDocument()
+    expect(container.querySelector('script, img')).toBeNull()
+  })
+
+  it('explains the reply box', async () => {
+    api.getConversation.mockResolvedValue(conversation([message(1)]))
+    show('/messages/4')
+    await screen.findByRole('textbox')
+    expect(uncovered(document.body)).toEqual([])
+  })
+})
+
+describe('console Messages list rows', () => {
+  it('labels every cell of a stacked row', async () => {
+    api.listConversations.mockResolvedValue([summary(1, { unread: 2 })])
+    show('/messages')
+    await screen.findByText('2 unread')
+    const cells = [...screen.getAllByRole('row')[1].querySelectorAll('td')]
+    expect(cells.every((td) => td.hasAttribute('data-label'))).toBe(true)
+    expect(screen.getByText('2 unread').closest('td')).toHaveAttribute(
+      'data-label',
+      'Unread',
+    )
   })
 })

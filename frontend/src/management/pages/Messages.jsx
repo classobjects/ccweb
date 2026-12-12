@@ -5,48 +5,18 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { dateTime } from '../../shared/format'
+import MessageBubble from '../../shared/MessageBubble'
+import { MAX_MESSAGE_LENGTH, messageLength, useThread } from '../../shared/useThread'
 import { api } from '../api'
-
-//: The longest message, in characters; the server refuses more.
-const MAX_LENGTH = 4000
+import HelpScope from '../HelpScope'
 
 /** The message of a failure, whatever was thrown. */
 function problem(err) {
   return err?.message ?? String(err)
 }
 
-/** What a message is about, as a link into the console; nothing when it is about nothing. */
-function Subject({ message }) {
-  if (message.listing_id !== null) {
-    return (
-      <Link to="/listings">
-        {message.listing_title || `Listing #${message.listing_id}`}
-      </Link>
-    )
-  }
-  if (message.sales_order_id !== null) {
-    return <Link to="/sales">Order #{message.sales_order_id}</Link>
-  }
-  return null
-}
-
-/** One message as a bubble: who, when, what it is about, then its text. */
-function Bubble({ message, buyer }) {
-  return (
-    <article className={`bubble ${message.from_owner ? 'from-owner' : 'from-buyer'}`}>
-      <header className="bubble-head small muted">
-        <strong>{message.from_owner ? 'You' : buyer}</strong>
-        <span>{dateTime(message.created_at)}</span>
-        <span className="bubble-subject">
-          <Subject message={message} />
-        </span>
-      </header>
-      <p className="bubble-body" data-testid="message-body">
-        {message.body}
-      </p>
-    </article>
-  )
-}
+const listingTo = () => '/listings'
+const orderTo = () => '/sales'
 
 /** The conversations, those with unread messages first. */
 function ConversationList() {
@@ -91,14 +61,16 @@ function ConversationList() {
           <th>Email</th>
           <th>Last message</th>
           <th>Message</th>
-          <th />
+          <th>Unread</th>
         </tr>
       </thead>
       <tbody>
         {ordered.map((c) => (
           <tr key={c.id}>
             <td data-label="Customer">
-              <Link to={`/messages/${c.id}`}>{c.customer_name}</Link>
+              <Link className="wrap-anywhere" to={`/messages/${c.id}`}>
+                {c.customer_name}
+              </Link>
             </td>
             <td className="mono" data-label="Email">
               <div className="cell-scroll">
@@ -111,7 +83,9 @@ function ConversationList() {
             <td data-label="Message">
               <div className="cell-scroll">{c.preview}</div>
             </td>
-            <td>{c.unread > 0 && <span className="badge">{c.unread} unread</span>}</td>
+            <td data-label="Unread">
+              {c.unread > 0 && <span className="badge">{c.unread} unread</span>}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -126,73 +100,27 @@ function ConversationList() {
  * one shown. A message is always shown as text, never as markup.
  */
 function Conversation({ id }) {
-  const [thread, setThread] = useState(null)
-  const [loadError, setLoadError] = useState('')
   const [text, setText] = useState('')
-  const [sendError, setSendError] = useState('')
-  const [busy, setBusy] = useState(false)
   const [blockBusy, setBlockBusy] = useState(false)
   const [blockError, setBlockError] = useState('')
-  const [loadingEarlier, setLoadingEarlier] = useState(false)
-
-  const newest = thread?.messages.at(-1)?.id ?? null
-
-  useEffect(() => {
-    let canceled = false
-    api.getConversation(id, undefined).then(
-      (first) => {
-        if (!canceled) setThread(first)
-      },
-      (err) => {
-        if (!canceled) setLoadError(problem(err))
-      },
-    )
-    return () => {
-      canceled = true
-    }
-  }, [id])
-
-  // The newest id shown, whoever wrote it: the server only counts the buyer's.
-  useEffect(() => {
-    if (newest === null) return
-    api.markConversationRead(id, newest).catch(() => {})
-  }, [id, newest])
-
-  async function showEarlier() {
-    if (loadingEarlier) return
-    setLoadingEarlier(true)
-    setLoadError('')
-    try {
-      const page = await api.getConversation(id, thread.messages[0].id)
-      setThread((now) => {
-        const have = new Set(now.messages.map((m) => m.id))
-        return {
-          ...now,
-          older: page.older,
-          messages: [...page.messages.filter((m) => !have.has(m.id)), ...now.messages],
-        }
-      })
-    } catch (err) {
-      setLoadError(problem(err))
-    } finally {
-      setLoadingEarlier(false)
-    }
-  }
+  const {
+    thread,
+    setThread,
+    loadError,
+    loadingEarlier,
+    showEarlier,
+    busy,
+    sendError,
+    submit,
+  } = useThread({
+    getPage: (before) => api.getConversation(id, before),
+    send: (body, about) => api.sendConversationMessage(id, body, about),
+    markRead: (through) => api.markConversationRead(id, through),
+  })
 
   async function send(event) {
     event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    setSendError('')
-    try {
-      const sent = await api.sendConversationMessage(id, text, {})
-      setThread((now) => ({ ...now, messages: [...now.messages, sent] }))
-      setText('')
-    } catch (err) {
-      setSendError(problem(err))
-    } finally {
-      setBusy(false)
-    }
+    if (await submit(text, {})) setText('')
   }
 
   async function toggleBlocked() {
@@ -212,7 +140,7 @@ function Conversation({ id }) {
   if (loadError && !thread) return <p className="error">{loadError}</p>
   if (!thread) return <p className="muted">Loading...</p>
 
-  const length = [...text.trim()].length
+  const length = messageLength(text)
 
   return (
     <section className="messages">
@@ -220,7 +148,9 @@ function Conversation({ id }) {
         <Link to="/messages">All conversations</Link>
       </p>
       <h1>Conversation with {thread.customer_name}</h1>
-      {thread.customer_email && <p className="mono small">{thread.customer_email}</p>}
+      {thread.customer_email && (
+        <p className="mono small thread-email">{thread.customer_email}</p>
+      )}
       <div className="block-control">
         {blockError && <p className="error">{blockError}</p>}
         <button type="button" disabled={blockBusy} onClick={toggleBlocked}>
@@ -240,23 +170,37 @@ function Conversation({ id }) {
       )}
       {thread.messages.length === 0 && <p className="muted">No messages yet.</p>}
       {thread.messages.map((message) => (
-        <Bubble key={message.id} message={message} buyer={thread.customer_name} />
+        <MessageBubble
+          key={message.id}
+          message={message}
+          who={message.from_owner ? 'You' : thread.customer_name}
+          mine={message.from_owner}
+          listingTo={listingTo}
+          orderTo={orderTo}
+        />
       ))}
       <form className="composer" onSubmit={send}>
         {sendError && <p className="error">{sendError}</p>}
-        <textarea
-          aria-label="Your reply"
-          rows={4}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
+        <HelpScope>
+          <div data-help="reply">
+            <textarea
+              aria-label="Your reply"
+              rows={4}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </div>
+        </HelpScope>
         <div className="composer-foot">
           <span
-            className={`composer-count small ${length > MAX_LENGTH ? 'over' : 'muted'}`}
+            className={`composer-count small ${length > MAX_MESSAGE_LENGTH ? 'over' : 'muted'}`}
           >
-            {length} / {MAX_LENGTH}
+            {length} / {MAX_MESSAGE_LENGTH}
           </span>
-          <button type="submit" disabled={busy || length === 0 || length > MAX_LENGTH}>
+          <button
+            type="submit"
+            disabled={busy || length === 0 || length > MAX_MESSAGE_LENGTH}
+          >
             Send
           </button>
         </div>

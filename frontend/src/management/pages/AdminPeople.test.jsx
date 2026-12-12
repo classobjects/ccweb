@@ -389,11 +389,15 @@ describe('AdminPeople: Messages', () => {
   })
 
   it('shows the refusal when no conversation can be opened', async () => {
-    api.openCustomerConversation.mockRejectedValue(new Error('No store account'))
+    api.openCustomerConversation.mockRejectedValue(
+      new Error('This customer has no store account'),
+    )
     const user = await showCustomers()
 
     await user.click(screen.getByRole('button', { name: 'Messages' }))
 
-    expect(await screen.findByText('No store account')).toHaveClass('error')
+    expect(await screen.findByText('This customer has no store account')).toHaveClass(
+      'error',
+    )
   })
 })

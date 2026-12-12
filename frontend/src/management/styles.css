@@ -1018,56 +1018,7 @@ output.serial-pair {
   margin: 1em 0;
 }
 
-/* --- messages ------------------------------------------------------------ */
-/* A bubble wraps long unbroken text inside itself, never widening the page. */
-.messages {
-  max-width: 100%;
-}
-
-.bubble {
-  max-width: 90%;
-  margin: 8px 0;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-sizing: border-box;
-}
-
-.bubble.from-owner {
-  margin-left: auto;
-}
-
-.bubble-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-
-.bubble-subject {
-  min-width: 0;
+/* A name that may be one long unbroken word wraps inside its cell. */
+.wrap-anywhere {
   overflow-wrap: anywhere;
-}
-
-.bubble-body {
-  margin: 4px 0 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.composer textarea {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.composer-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.composer-count.over {
-  color: var(--danger);
 }

@@ -1892,4 +1892,12 @@ export const FIELD_HELP = {
     title: 'Tracking address',
     text: "The carrier's tracking page address, with {tracking} where the tracking number goes.",
   },
+  // -- the Messages page ----------------------------------------------------
+  reply: {
+    title: 'Your reply',
+    text:
+      'Plain text, up to 4000 characters; it is shown to the buyer as typed, ' +
+      'never as markup. The buyer is told by email that you wrote, not what ' +
+      'you wrote. You may write to a buyer you have blocked.',
+  },
 }

@@ -511,3 +511,64 @@ button.link {
   font-family: monospace;
   font-size: 0.85rem;
 }
+
+/* --- messages: the thread and its composer, in the shop and the console ---- */
+/* A bubble wraps long unbroken text inside itself, never widening the page. */
+.messages {
+  max-width: 100%;
+}
+
+.messages h1,
+.messages .thread-email {
+  overflow-wrap: anywhere;
+}
+
+.bubble {
+  max-width: 90%;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-sizing: border-box;
+}
+
+/* The reader's own messages sit to the right. */
+.bubble.mine {
+  margin-left: auto;
+}
+
+.bubble-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.bubble-head strong,
+.bubble-subject {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bubble-body {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.composer textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.composer-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.composer-count.over {
+  color: var(--danger);
+}

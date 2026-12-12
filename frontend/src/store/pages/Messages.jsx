@@ -1,14 +1,12 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { api } from '../../shared/api'
-import { dateTime } from '../../shared/format'
-
-//: The longest message, in characters; the server refuses more.
-const MAX_LENGTH = 4000
+import MessageBubble from '../../shared/MessageBubble'
+import { MAX_MESSAGE_LENGTH, messageLength, useThread } from '../../shared/useThread'
 
 //: The server's own sentence for a blocked buyer (messaging.py), so page and server agree.
 const BLOCKED = 'Messages to the seller are turned off for this account'
@@ -25,38 +23,8 @@ function idFrom(value) {
     : null
 }
 
-/** What a message is about, as a link; nothing when it is about nothing. */
-function Subject({ message }) {
-  if (message.listing_id !== null) {
-    return (
-      <Link to={`/coins/${message.listing_id}`}>
-        {message.listing_title || `Listing #${message.listing_id}`}
-      </Link>
-    )
-  }
-  if (message.sales_order_id !== null) {
-    return <Link to="/orders">Order #{message.sales_order_id}</Link>
-  }
-  return null
-}
-
-/** One message as a bubble: who, when, what it is about, then its text. */
-function Bubble({ message }) {
-  return (
-    <article className={`bubble ${message.from_owner ? 'from-owner' : 'from-buyer'}`}>
-      <header className="bubble-head small muted">
-        <strong>{message.from_owner ? 'Seller' : 'You'}</strong>
-        <span>{dateTime(message.created_at)}</span>
-        <span className="bubble-subject">
-          <Subject message={message} />
-        </span>
-      </header>
-      <p className="bubble-body" data-testid="message-body">
-        {message.body}
-      </p>
-    </article>
-  )
-}
+const listingTo = (message) => `/coins/${message.listing_id}`
+const orderTo = () => '/orders'
 
 /**
  * The buyer's conversation with the shop owner.
@@ -66,80 +34,25 @@ function Bubble({ message }) {
  */
 export default function Messages() {
   const [params] = useSearchParams()
-  const [thread, setThread] = useState(null)
-  const [loadError, setLoadError] = useState('')
   const [text, setText] = useState('')
-  const [sendError, setSendError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [about, setAbout] = useState(() => {
     const listing = idFrom(params.get('listing'))
     if (listing !== null) return { listing_id: listing }
     const order = idFrom(params.get('order'))
     return order === null ? null : { sales_order_id: order }
   })
-
-  const newest = thread?.messages.at(-1)?.id ?? null
-
-  useEffect(() => {
-    let canceled = false
-    api.getThread().then(
-      (first) => {
-        if (!canceled) setThread(first)
-      },
-      (err) => {
-        if (!canceled) setLoadError(err?.message ?? String(err))
-      },
-    )
-    return () => {
-      canceled = true
-    }
-  }, [])
-
-  // The newest id shown, whoever wrote it: the server only counts the owner's.
-  useEffect(() => {
-    if (newest === null) return
-    api
-      .markMessagesRead(newest)
-      .then(announceRead)
-      .catch(() => {})
-  }, [newest])
-
-  async function showEarlier() {
-    if (loadingEarlier) return
-    setLoadingEarlier(true)
-    setLoadError('')
-    try {
-      const page = await api.getThread(thread.messages[0].id)
-      setThread((now) => {
-        const have = new Set(now.messages.map((m) => m.id))
-        return {
-          ...now,
-          older: page.older,
-          messages: [...page.messages.filter((m) => !have.has(m.id)), ...now.messages],
-        }
-      })
-    } catch (err) {
-      setLoadError(err?.message ?? String(err))
-    } finally {
-      setLoadingEarlier(false)
-    }
-  }
+  const { thread, loadError, loadingEarlier, showEarlier, busy, sendError, submit } =
+    useThread({
+      getPage: (before) => api.getThread(before),
+      send: (body, subject) => api.sendMessage(body, subject),
+      markRead: (through) => api.markMessagesRead(through).then(announceRead),
+    })
 
   async function send(event) {
     event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    setSendError('')
-    try {
-      const sent = await api.sendMessage(text, about ?? {})
-      setThread((now) => ({ ...now, messages: [...now.messages, sent] }))
+    if (await submit(text, about ?? {})) {
       setText('')
       setAbout(null)
-    } catch (err) {
-      setSendError(err?.message ?? String(err))
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -153,7 +66,7 @@ export default function Messages() {
   }
   if (!thread) return <p className="muted">Loading...</p>
 
-  const length = [...text.trim()].length
+  const length = messageLength(text)
   const aboutText = about?.listing_id
     ? `Listing #${about.listing_id}`
     : about?.sales_order_id
@@ -189,11 +102,14 @@ export default function Messages() {
         />
         <div className="composer-foot">
           <span
-            className={`composer-count small ${length > MAX_LENGTH ? 'over' : 'muted'}`}
+            className={`composer-count small ${length > MAX_MESSAGE_LENGTH ? 'over' : 'muted'}`}
           >
-            {length} / {MAX_LENGTH}
+            {length} / {MAX_MESSAGE_LENGTH}
           </span>
-          <button type="submit" disabled={busy || length === 0 || length > MAX_LENGTH}>
+          <button
+            type="submit"
+            disabled={busy || length === 0 || length > MAX_MESSAGE_LENGTH}
+          >
             Send
           </button>
         </div>
@@ -212,7 +128,14 @@ export default function Messages() {
       )}
       {thread.messages.length === 0 && <p className="muted">No messages yet.</p>}
       {thread.messages.map((message) => (
-        <Bubble key={message.id} message={message} />
+        <MessageBubble
+          key={message.id}
+          message={message}
+          who={message.from_owner ? 'Seller' : 'You'}
+          mine={!message.from_owner}
+          listingTo={listingTo}
+          orderTo={orderTo}
+        />
       ))}
       {composer}
     </section>
