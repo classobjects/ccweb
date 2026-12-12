@@ -13,6 +13,22 @@ import { findEntries } from './reference-match'
 //: A short list is quicker to read than to search.
 export const FIND_FROM = 10
 
+//: A grade written with its number last -- a note's "Choice Very Fine 35",
+//: "Gem Unc 70" -- and the number with any plus.
+const NUMBER_LAST = /^(.*\D)\s+(\d+\+?)$/
+
+/**
+ * The text a picker shows for one value: a grade leads with its number
+ * ("35 Choice Very Fine"), so typing 35 in the list finds it, as a coin's
+ * grade ("69+") already does. The stored label is unchanged: descriptions
+ * and holder labels still say "Choice Very Fine 35".
+ */
+function optionText(table, label) {
+  if (table !== 'grade') return label
+  const parts = NUMBER_LAST.exec(label)
+  return parts ? `${parts[2]} ${parts[1]}` : label
+}
+
 /**
  * A dropdown over one vocabulary.
  *
@@ -312,7 +328,7 @@ export function ReferenceSelect({
         {allowAdd && <option value={ADD}>+ Add a new value...</option>}
         {offered.map(({ entry, match }) => (
           <option key={entry.code} value={entry.code}>
-            {entry.label}
+            {optionText(table, entry.label)}
             {match.alias ? ` (${match.alias})` : ''}
             {entry.is_active === false ? ' (retired)' : ''}
           </option>

@@ -1179,7 +1179,8 @@ describe('Grade choices', () => {
 
   it('offers a note only paper-money grades', async () => {
     const options = await gradeOptions('currency')
-    expect(options).toContain('Choice Uncirculated 64')
+    // A grade leads with its number in the picker.
+    expect(options).toContain('64 Choice Uncirculated')
     expect(options).not.toContain('MS-65')
     expect(options).not.toContain('UNC')
   })
@@ -1188,7 +1189,7 @@ describe('Grade choices', () => {
     const options = await gradeOptions('coin')
     expect(options).toContain('MS-65')
     expect(options).toContain('UNC')
-    expect(options).not.toContain('Choice Uncirculated 64')
+    expect(options).not.toContain('64 Choice Uncirculated')
   })
 
   // 65 is MS65 or PR65 by its strike type; a note has none to choose.

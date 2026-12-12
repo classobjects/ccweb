@@ -158,7 +158,7 @@ The bulk bar's fields:
 |---|---|---|
 | **Field to change** | Year and Metal on Coins only | Which one field to set on every selected item. The value beside it replaces what each item holds. All of them are changed or none: if any one is refused, nothing is. Grade is typed as on an item (65, MS65); country, denomination and metal are typed as their code. |
 | **New value: Year** | Coins | The date struck on the coin. |
-| **New value: Grade** |  | The condition, on the 1 to 70 scale graders use -- 70 is perfect. Coins and notes each have their own scale in this list. |
+| **New value: Grade** |  | The condition, on the 1 to 70 scale graders use -- 70 is perfect. Coins and notes each have their own scale in this list. Each grade starts with its number (35 Choice Very Fine), so typing the number in the list finds it; descriptions and labels still write Choice Very Fine 35. |
 | **New value: Country** |  | As under *Search and filters (Coins and Currency)*. |
 | **New value: Denomination** |  | As under *Search and filters (Coins and Currency)*. |
 | **New value: Metal** | Coins | As under *Search and filters (Coins and Currency)*. |

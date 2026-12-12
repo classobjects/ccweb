@@ -59,6 +59,35 @@ function offered() {
     .map((o) => o.textContent)
 }
 
+describe('ReferenceSelect: grades', () => {
+  const GRADES = [
+    value('N70', 'Gem Unc 70'),
+    value('N35', 'Choice Very Fine 35'),
+    value('69_plus', '69+'),
+    value('ungraded', 'Ungraded'),
+  ]
+
+  function gradeOptions() {
+    renderWithProviders(<ReferenceSelect table="grade" value="" onChange={vi.fn()} />, {
+      reference: emptyReference({ tables: { grade: GRADES } }),
+    })
+    return within(screen.getByRole('combobox', { name: 'grade' }))
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+  }
+
+  it('leads each grade with its number, so typing the number finds it', () => {
+    expect(gradeOptions()).toEqual(
+      expect.arrayContaining(['70 Gem Unc', '35 Choice Very Fine', '69+', 'Ungraded']),
+    )
+  })
+
+  it('leaves other vocabularies as they are labeled', () => {
+    renderPicker({}, [value('ink_smear_2', 'Ink Smear 2'), ...SERIES])
+    expect(offered()).toContain('Ink Smear 2')
+  })
+})
+
 describe('codeFromLabel', () => {
   it.each([
     ['Mismatched Serial', 'mismatched_serial'],

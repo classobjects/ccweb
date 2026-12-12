@@ -271,7 +271,8 @@ export const FIELD_HELP = {
     title: 'Grade',
     text:
       'The condition, on the 1 to 70 scale graders use -- 70 is perfect. Coins and ' +
-      'notes each have their own scale in this list.',
+      'notes each have their own scale in this list. Each grade starts with its ' +
+      'number (35 Choice Very Fine), so typing the number in the list finds it.',
   },
   grade_designation: {
     title: 'Grade designation',
