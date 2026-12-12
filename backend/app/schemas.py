@@ -3849,3 +3849,40 @@ class UnreadOut(BaseModel):
     """How many of the other side's messages are unread."""
 
     unread: int
+
+
+class ConversationSummaryOut(BaseModel):
+    """One conversation as the owner's list shows it."""
+
+    id: int
+    customer_id: int
+    customer_name: str
+    customer_email: str | None
+    last_message_at: datetime | None
+    #: The newest message's first 120 characters; empty before any message.
+    preview: str
+    #: The buyer's messages the owner has not read.
+    unread: int
+    blocked: bool
+
+
+class ConversationOut(ConversationSummaryOut):
+    """A conversation with its newest messages, oldest first."""
+
+    messages: list[MessageOut]
+    #: More messages lie before the first one returned.
+    older: bool
+
+
+class ConversationRefOut(BaseModel):
+    """The id of a customer's conversation."""
+
+    id: int
+
+
+class BlockedIn(BaseModel):
+    """Turn a buyer's messages to the shop off or on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    blocked: bool

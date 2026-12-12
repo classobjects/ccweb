@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import messaging
 from ..deps import DbSession
 from ..messaging import MessageRefused
-from ..models import Customer, Listing, Message, User
+from ..models import Conversation, Customer, Listing, Message, User
 from ..order_writes import customer_for_user
 from ..schemas import MessageIn, MessageOut, ReadIn, ThreadOut, UnreadOut
 from .account import Buyer
@@ -65,6 +65,21 @@ def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
     ]
 
 
+def thread_page(
+    db: Session, conversation: Conversation, before: int | None
+) -> tuple[list[MessageOut], bool]:
+    """The newest page of a thread (or the page before `before`), oldest first.
+
+    The second value says whether more messages lie before the page.
+    """
+    stmt = select(Message).where(Message.conversation_id == conversation.id)
+    if before is not None:
+        stmt = stmt.where(Message.id < before)
+    page = list(db.scalars(stmt.order_by(Message.id.desc()).limit(PAGE_SIZE + 1)).all())
+    older = len(page) > PAGE_SIZE
+    return messages_out(db, page[:PAGE_SIZE][::-1]), older
+
+
 def _customer_of(db: Session, user: User) -> Customer | None:
     """The login's customer if it has one; reading never creates it."""
     return db.scalar(select(Customer).where(Customer.user_id == user.id))
@@ -86,14 +101,9 @@ def get_thread(db: DbSession, user: Buyer, before: int | None = None) -> ThreadO
             cannot_send_reason=reason,
             unread=0,
         )
-    stmt = select(Message).where(Message.conversation_id == conversation.id)
-    if before is not None:
-        stmt = stmt.where(Message.id < before)
-    page = list(db.scalars(stmt.order_by(Message.id.desc()).limit(PAGE_SIZE + 1)).all())
-    older = len(page) > PAGE_SIZE
-    page = page[:PAGE_SIZE][::-1]
+    page, older = thread_page(db, conversation, before)
     return ThreadOut(
-        messages=messages_out(db, page),
+        messages=page,
         older=older,
         can_send=reason is None,
         cannot_send_reason=reason,

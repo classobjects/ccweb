@@ -305,7 +305,7 @@ def test_a_refusal_stores_nothing_and_says_why(
     assert sent.json() == {
         "detail": "Messages to the seller are turned off for this account"
     }
-    assert _count(db)[1] == 0
+    assert _count(db) == (0, 0)
 
     customer_user.email_verified_at = None
     db.commit()

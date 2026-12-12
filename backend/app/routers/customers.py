@@ -15,23 +15,29 @@ row in place would quietly rewrite history.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from .. import messaging
 from ..account_state import add_address as record_address
 from ..account_state import us_ship_to
 from ..deps import AdminUser, DbSession
+from ..messaging import MessageRefused
 from ..models import Customer
+from ..models.base import utcnow
 from ..order_writes import Line, place_order
 from ..schemas import (
     AddressIn,
     AdminOrderCreate,
+    BlockedIn,
+    ConversationRefOut,
     CustomerOut,
     CustomerUpdate,
     OrderOut,
 )
 from ._resolve import get_or_404, refuse_null_required
+from .messages import refusal
 from .orders import order_out
 
 router = APIRouter(prefix="/customers", tags=["customers"])
@@ -100,6 +106,38 @@ def add_address(
     db.commit()
     db.refresh(customer)
     return customer
+
+
+@router.post("/{customer_id}/conversation", response_model=ConversationRefOut)
+def open_conversation(
+    customer_id: int, db: DbSession, _: AdminUser
+) -> ConversationRefOut:
+    """The customer's conversation, made now if there is none yet.
+
+    A customer with no store login has none (409): there is no one to read it.
+    """
+    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    try:
+        conversation = messaging.conversation_for(db, customer)
+    except MessageRefused as exc:
+        db.rollback()
+        raise refusal(exc) from exc
+    db.commit()
+    return ConversationRefOut(id=conversation.id)
+
+
+@router.put("/{customer_id}/blocked", status_code=status.HTTP_204_NO_CONTENT)
+def set_blocked(
+    customer_id: int, body: BlockedIn, db: DbSession, _: AdminUser
+) -> Response:
+    """Turn this buyer's messages to the shop off or on; nothing else changes."""
+    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    if not body.blocked:
+        customer.blocked_at = None
+    elif customer.blocked_at is None:
+        customer.blocked_at = utcnow()
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{customer_id}/orders", status_code=status.HTTP_201_CREATED)

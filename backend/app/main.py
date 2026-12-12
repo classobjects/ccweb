@@ -35,6 +35,7 @@ from .routers import (
     acquisitions,
     auth,
     catalog,
+    conversations,
     customers,
     defaults,
     friedberg,
@@ -130,6 +131,7 @@ async def _never_stored(
 app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(account.router, prefix=settings.api_prefix)
 app.include_router(messages.router, prefix=settings.api_prefix)
+app.include_router(conversations.router, prefix=settings.api_prefix)
 app.include_router(catalog.router, prefix=settings.api_prefix)
 app.include_router(catalog.shop_router, prefix=settings.api_prefix)
 app.include_router(images.router, prefix=settings.api_prefix)
