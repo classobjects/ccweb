@@ -37,11 +37,51 @@ function notes(n) {
 }
 
 /**
+ * A note matched by serial: the tick that records PMG's certificate on it
+ * (with PMG as its grading service when it has none), and the grade PMG's
+ * maps to, offered unticked to a note with no grade.
+ */
+function SerialChoices({ row, chosen, onChoose }) {
+  return (
+    <>
+      <div className="muted">Matched by serial {row.serial}</div>
+      <label data-help="pmg_certs_record" className="checkbox">
+        <input
+          type="checkbox"
+          aria-label={`Record PMG cert ${row.cert} on ${row.item_code}`}
+          checked={chosen.record}
+          onChange={(e) => onChoose({ ...chosen, record: e.target.checked })}
+        />
+        {/* */}
+        Record PMG cert {row.cert} on this item
+        {row.grading_service ? '' : ', and grading service PMG'}
+      </label>
+      {row.new_grade && (
+        <label data-help="pmg_certs_grade" className="checkbox">
+          <input
+            type="checkbox"
+            aria-label={`Grade for ${row.item_code}`}
+            checked={chosen.grade}
+            disabled={!chosen.record}
+            onChange={(e) => onChoose({ ...chosen, grade: e.target.checked })}
+          />
+          {/* */}
+          Grade {row.new_grade_label}
+          {row.new_grade_designation ? ` ${row.new_grade_designation}` : ''}
+        </label>
+      )}
+    </>
+  )
+}
+
+/**
  * One previewed note: the item, PMG's cert, and a tick for each change the
  * page offers. A bank already recorded as the page has it is not offered.
+ * A note matched by serial has its other changes only with its certificate.
  */
 function PreviewRow({ row, chosen, onChoose }) {
   const bank = bankState(row)
+  const blocked = row.matched_by === 'serial' && !chosen.record
   return (
     <tr>
       <td data-label="Item">
@@ -51,6 +91,9 @@ function PreviewRow({ row, chosen, onChoose }) {
       </td>
       <td data-label="Cert">
         <span className="whole-id">{row.cert}</span> {row.grade}
+        {row.matched_by === 'serial' && (
+          <SerialChoices row={row} chosen={chosen} onChoose={onChoose} />
+        )}
       </td>
       <td data-label="Population">
         {hasPopulation(row) ? (
@@ -59,6 +102,7 @@ function PreviewRow({ row, chosen, onChoose }) {
               type="checkbox"
               aria-label={`Population for ${row.item_code}`}
               checked={chosen.population}
+              disabled={blocked}
               onChange={(e) => onChoose({ ...chosen, population: e.target.checked })}
             />
             {/* */}
@@ -79,6 +123,7 @@ function PreviewRow({ row, chosen, onChoose }) {
               type="checkbox"
               aria-label={`Bank and town for ${row.item_code}`}
               checked={chosen.bank}
+              disabled={blocked}
               onChange={(e) => onChoose({ ...chosen, bank: e.target.checked })}
             />
             {/* */}
@@ -102,6 +147,11 @@ function PreviewRow({ row, chosen, onChoose }) {
  * its population and, for a National Bank Note, its bank and town -- now,
  * and as the page has them. Nothing is written until Apply, which sends the
  * ticked changes; the server checks each again and writes them all or none.
+ *
+ * A page whose certificate no note holds is matched by the note's exact
+ * serial, and offers to record the certificate on it; the pages matched by
+ * neither are listed with the server's reason. A note matched by serial
+ * that changed before Apply is left alone, and the result names it.
  *
  * The population is dated the day the file was saved, in Eastern time,
  * which the date box starts on and the owner can correct. A bank change on
@@ -202,9 +252,19 @@ export default function PmgCerts() {
       {error && <p className="error">{error}</p>}
       {result && (
         <output className="status-line">
-          Wrote the population of {notes(result.populations)} and the bank of{' '}
-          {notes(result.banks)}: {result.items.join(', ') || 'nothing'}.
+          Recorded the cert of {notes(result.certs)} and the grade of{' '}
+          {notes(result.grades)}; wrote the population of {notes(result.populations)}{' '}
+          and the bank of {notes(result.banks)}: {result.items.join(', ') || 'nothing'}.
         </output>
+      )}
+      {result?.refused.length > 0 && (
+        <ul className="error">
+          {result.refused.map((miss) => (
+            <li key={`${miss.item_code}:${miss.cert}`}>
+              {miss.item_code}, cert {miss.cert}, left alone: {miss.reason}
+            </li>
+          ))}
+        </ul>
       )}
       {preview && (
         <>
@@ -213,9 +273,18 @@ export default function PmgCerts() {
             of the collection match.
           </output>
           {preview.unmatched.length > 0 && (
-            <p className="muted">
-              No PMG-graded item holds: {preview.unmatched.join(', ')}.
-            </p>
+            <>
+              <p className="muted">
+                {notes(preview.unmatched.length)} matched nothing, by cert or by serial:
+              </p>
+              <ul className="muted">
+                {preview.unmatched.map((miss) => (
+                  <li key={miss.cert}>
+                    <span className="whole-id">{miss.cert}</span>: {miss.reason}
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           {preview.rows.length > 0 && (
             // On a phone each row stacks into a card, a line per labeled cell.

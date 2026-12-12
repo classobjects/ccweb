@@ -1499,13 +1499,23 @@ class PmgCertRowOut(BaseModel):
 
     `new_*` is the page's reading; None where it says nothing -- no
     population on a page PMG did not grade, no bank unless the note is a
-    National and its description splits (`app.pmg_cert.national_bank`).
+    National and its description splits (`app.pmg_cert.national_bank`), no
+    grade unless the note was matched by serial, holds none, and PMG's
+    maps to exactly one note grade.
     """
 
     item_id: int
     item_code: str
     description: str
-    #: The certificate as the item holds it, with or without its dash.
+    #: "cert": the note holds the page's certificate. "serial": no note does,
+    #: and this one has the page's serial; the certificate is offered to it.
+    matched_by: Literal["cert", "serial"]
+    #: The serial looked for, as PMG prints it (the Treasury's, on a National).
+    serial: str
+    #: The note's grading service now, by code.
+    grading_service: str | None
+    #: The certificate as the item holds it, with or without its dash; for a
+    #: note matched by serial, PMG's, the one to record.
     cert_number: str
     #: The certificate as PMG writes it, `INVOICE-LINE`.
     cert: str
@@ -1522,6 +1532,18 @@ class PmgCertRowOut(BaseModel):
     bank_town: str | None
     new_bank_name: str | None
     new_bank_town: str | None
+    #: The note grade PMG's maps to ("N30"), its label, and the paper
+    #: quality ("EPQ"), offered as a choice of its own.
+    new_grade: str | None
+    new_grade_label: str | None
+    new_grade_designation: str | None
+
+
+class PmgCertMissOut(BaseModel):
+    """A page that matched no note, and why."""
+
+    cert: str
+    reason: str
 
 
 class PmgCertPreviewOut(BaseModel):
@@ -1530,8 +1552,9 @@ class PmgCertPreviewOut(BaseModel):
     #: The cert pages read from the file.
     pages: int
     rows: list[PmgCertRowOut]
-    #: PMG's certs that no PMG-graded item holds, in the file's order.
-    unmatched: list[str]
+    #: The pages that matched no note, by cert or by serial, in the file's
+    #: order.
+    unmatched: list[PmgCertMissOut]
 
 
 class PmgPopulationIn(BaseModel):
@@ -1558,8 +1581,28 @@ class PmgBankIn(BaseModel):
     was_bank_town: BankTown = None
 
 
+class PmgRecordCertIn(BaseModel):
+    """Record PMG's certificate on a note the preview matched by serial.
+
+    `serial` is the one the preview matched (`app.pmg_cert.wanted_serial`):
+    the note must still be the only one with it. With no grading service the
+    note is given PMG's. `grade` and `grade_designation`, when chosen, set a
+    grade the note does not yet have.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    serial: str = Field(min_length=1, max_length=64)
+    grade: str | None = Field(default=None, max_length=32)
+    grade_designation: str | None = Field(default=None, max_length=32)
+
+
 class PmgCertChangeIn(BaseModel):
-    """The changes chosen for one note: its population, its bank, or both."""
+    """The changes chosen for one note: its population, its bank, or both.
+
+    `record_cert` first, for a note matched by serial: `cert_number` is then
+    PMG's, recorded on it, and the population is written to it.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1567,6 +1610,7 @@ class PmgCertChangeIn(BaseModel):
     cert_number: CertNumber
     population: PmgPopulationIn | None = None
     bank: PmgBankIn | None = None
+    record_cert: PmgRecordCertIn | None = None
 
 
 class PmgCertApplyIn(BaseModel):
@@ -1581,13 +1625,26 @@ class PmgCertApplyIn(BaseModel):
     acknowledge_for_sale: bool = False
 
 
+class PmgCertRefusedOut(BaseModel):
+    """A note matched by serial that was not changed, and why."""
+
+    item_code: str
+    cert: str
+    reason: str
+
+
 class PmgCertApplyOut(BaseModel):
-    """What the import wrote."""
+    """What the import wrote, and the notes it left alone."""
 
     populations: int
     banks: int
+    #: Certificates recorded on notes matched by serial.
+    certs: int
+    grades: int
     #: The items changed, by code, in the order sent.
     items: list[str]
+    #: Notes matched by serial that changed since the preview: not written.
+    refused: list[PmgCertRefusedOut]
 
 
 class InventoryItemUpdate(BaseModel):

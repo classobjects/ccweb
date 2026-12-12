@@ -1550,6 +1550,20 @@ export const FIELD_HELP = {
       "with the note's own shown under it, when the two differ. Saved as an " +
       'edit is: in the history, and a blank description is written.',
   },
+  pmg_certs_record: {
+    title: 'Record PMG cert',
+    text:
+      'For a note matched by its serial because no note holds this certificate: ' +
+      "records PMG's certificate on it, and sets its grading service to PMG when " +
+      'it has none, as the item editor would. Untick to leave the note alone; its ' +
+      'other changes need the certificate.',
+  },
+  pmg_certs_grade: {
+    title: 'Grade',
+    text:
+      "PMG's grade as the note grade it names, with EPQ or PPQ when PMG gives one. " +
+      'Offered only to a note matched by serial that has no grade; tick to set it.',
+  },
   photo_link_item: {
     title: 'Item code',
     text:

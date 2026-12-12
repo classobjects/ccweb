@@ -10,23 +10,42 @@ uploaded file and nothing else (docs/reference-data.md).
 
 Two steps, so nothing is written unseen:
 
-* **Preview** reads the file (`app.pmg_cert`) and matches each page's cert
-  to a certificate a PMG-graded item holds -- `2609646-019` or `2609646019`,
-  as it was typed. Each match is shown with its population now and the
-  page's, and, for a National Bank Note whose description splits
-  (`app.pmg_cert.national_bank`), its bank and town now and the page's.
+* **Preview** reads the file (`app.pmg_cert`) and matches each page to a
+  note, by one of two rules, in order:
+
+  1. **Cert:** a certificate a PMG-graded item holds -- `2609646-019` or
+     `2609646019`, as it was typed.
+  2. **Serial:** when no item holds the certificate, the one note whose
+     serial is the page's, spaces and case ignored (`app.pmg_cert.
+     serial_key`; the Treasury serial of a National's two). Exact only:
+     never a near serial, and two notes with it is no match. A note graded
+     by another service, or already holding a certificate, is not matched
+     either. Such a note is offered PMG's certificate, PMG as its grading
+     service when it has none, and, when it has no grade, the note grade
+     PMG's maps to.
+
+  Each match shows its population now and the page's, and, for a National
+  Bank Note whose description splits (`app.pmg_cert.national_bank`), its
+  bank and town now and the page's. Every page matched by neither is listed
+  with the reason.
 * **Apply** takes the changes the owner chose, checks each against the
-  database again, and writes them all in one transaction, or none. The
-  population goes through the population PUT's writer
-  (`inventory.record_population`); the bank and town through the item
-  edit's own steps (`inventory.edit_note_bank`), so they are in the item's
-  history and its blank description is written, as an edit leaves them.
+  database again, and writes them in one transaction. A malformed change is
+  a 422 and a bank changed since the preview a 409, and either writes
+  nothing. A note matched by serial that has moved since -- its serial, its
+  grading service, its grade -- is left alone and listed with the reason,
+  and the rest are written. The population goes through the population
+  PUT's writer (`inventory.record_population`); everything else through the
+  item edit's own steps (`inventory.edit_for_import`), so it is in the
+  item's history and its blank description is written, as an edit leaves
+  them.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from sqlalchemy import func, select
@@ -35,23 +54,37 @@ from sqlalchemy.orm import Session
 from .. import sale_state
 from ..deps import AdminUser, DbSession
 from ..models import (
+    AppliesTo,
     CurrencyDetail,
+    Grade,
+    GradeDesignation,
     GradingService,
     InventoryItem,
     ItemCertification,
     NoteType,
 )
-from ..pmg_cert import CertPage, cert_key, national_bank, parse_records
+from ..pmg_cert import (
+    CertPage,
+    cert_key,
+    national_bank,
+    parse_records,
+    pmg_grade,
+    serial_key,
+    wanted_serial,
+)
 from ..schemas import (
     CertPopulationIn,
     PmgCertApplyIn,
     PmgCertApplyOut,
     PmgCertChangeIn,
+    PmgCertMissOut,
     PmgCertPreviewOut,
+    PmgCertRefusedOut,
     PmgCertRowOut,
+    PmgRecordCertIn,
 )
 from ._tx import committing
-from .inventory import edit_note_bank, record_population
+from .inventory import edit_for_import, record_population
 
 router = APIRouter(prefix="/pmg-certs", tags=["inventory"])
 
@@ -144,6 +177,126 @@ def _held(
     return [(cert, item) for cert, item in rows.tuples()]
 
 
+def _with_serial(db: Session, serial: str) -> list[InventoryItem]:
+    """The notes, not deleted, whose serial is `serial`, spaces and case ignored."""
+    stored = func.upper(
+        func.regexp_replace(CurrencyDetail.serial_number, r"\s+", "", "g")
+    )
+    return list(
+        db.scalars(
+            select(InventoryItem)
+            .join(CurrencyDetail, CurrencyDetail.inventory_item_id == InventoryItem.id)
+            .where(stored == serial_key(serial), InventoryItem.deleted_at.is_(None))
+            .order_by(InventoryItem.item_code)
+        )
+    )
+
+
+def _cert_numbers(db: Session, item_id: int) -> list[str]:
+    """The item's certificates, any service's, in the order recorded."""
+    return list(
+        db.scalars(
+            select(ItemCertification.cert_number)
+            .where(ItemCertification.inventory_item_id == item_id)
+            .order_by(ItemCertification.id)
+        )
+    )
+
+
+def _service_code(db: Session, service_id: int | None) -> str | None:
+    """A grading service's code, from its id."""
+    if service_id is None:
+        return None
+    return db.scalar(select(GradingService.code).where(GradingService.id == service_id))
+
+
+def _serial_match(
+    db: Session, page: CertPage, pmg: int | None
+) -> tuple[InventoryItem | None, str]:
+    """The one note a page's serial names, or None and why not.
+
+    `pmg` is PMG's id: a note graded by another service is not taken for
+    the one PMG graded, and a note already holding a certificate is not
+    given a second.
+    """
+    wanted = wanted_serial(page.serial)
+    if not wanted:
+        return None, (
+            "No note holds this certificate, and the page gives no serial "
+            f"({page.serial or 'none'}) to match one by."
+        )
+    found = _with_serial(db, wanted)
+    if not found:
+        return None, (f"No note has serial {wanted}, and none holds this certificate.")
+    if len(found) > 1:
+        codes = ", ".join(item.item_code for item in found)
+        return None, (
+            f"{len(found)} notes have serial {wanted}: {codes}. Record the "
+            "certificate on the right one."
+        )
+    item = found[0]
+    if item.grading_service_id not in (None, pmg):
+        service = _service_code(db, item.grading_service_id)
+        return None, f"{item.item_code} has serial {wanted} but is graded by {service}."
+    held = _cert_numbers(db, item.id)
+    if held:
+        return None, (
+            f"{item.item_code} has serial {wanted} but already holds certificate "
+            f"{', '.join(held)}."
+        )
+    return item, ""
+
+
+@dataclass(frozen=True)
+class _GradeOffer:
+    """A note grade PMG's maps to: its code, label and paper quality."""
+
+    code: str
+    label: str
+    designation: str | None
+
+
+def _note_grade(db: Session, code: str) -> Grade | None:
+    """The note grade with this code (`N30`), or None for any other code."""
+    if not code.startswith("N"):
+        return None
+    return db.scalar(select(Grade).where(Grade.code == code))
+
+
+def _paper_quality(db: Session, code: str) -> bool:
+    """Whether `code` is a note's grade designation (EPQ, PPQ)."""
+    return (
+        db.scalar(
+            select(GradeDesignation.id).where(
+                GradeDesignation.code == code,
+                GradeDesignation.applies_to == AppliesTo.currency,
+            )
+        )
+        is not None
+    )
+
+
+def _grade_offer(
+    db: Session, item: InventoryItem, page: CertPage
+) -> _GradeOffer | None:
+    """The grade to offer a note that has none: PMG's, mapped to one note grade.
+
+    None when the note has a grade, when PMG's is not a plain number with
+    an optional paper quality (`app.pmg_cert.pmg_grade`), or when the number
+    is no note grade or the quality no note designation.
+    """
+    if item.grade_id is not None:
+        return None
+    parsed = pmg_grade(page.grade)
+    if parsed is None:
+        return None
+    number, quality = parsed
+    grade = _note_grade(db, f"N{number}")
+    if grade is None or (quality is not None and not _paper_quality(db, quality)):
+        return None
+    return _GradeOffer(code=grade.code, label=grade.label, designation=quality)
+
+
 def _is_national(db: Session, detail: CurrencyDetail | None) -> bool:
     """Whether the note's type is a National Bank Note."""
     if detail is None or detail.note_type_id is None:
@@ -156,31 +309,38 @@ def _is_national(db: Session, detail: CurrencyDetail | None) -> bool:
 
 def _row(
     db: Session,
-    cert: ItemCertification,
     item: InventoryItem,
     page: CertPage,
+    cert: ItemCertification | None,
     for_sale: bool,
 ) -> PmgCertRowOut:
-    """One match, as the preview shows it."""
+    """One match, as the preview shows it; `cert` None for a serial match."""
     detail = item.currency_detail
     bank = national_bank(page.title) if _is_national(db, detail) else None
+    grade = _grade_offer(db, item, page) if cert is None else None
     return PmgCertRowOut(
         item_id=item.id,
         item_code=item.item_code,
         description=item.description or "",
-        cert_number=cert.cert_number,
+        matched_by="cert" if cert is not None else "serial",
+        serial=wanted_serial(page.serial),
+        grading_service=_service_code(db, item.grading_service_id),
+        cert_number=cert.cert_number if cert is not None else page.cert,
         cert=page.cert,
         grade=page.grade,
         for_sale=for_sale,
-        pop_at_grade=cert.pop_at_grade,
-        pop_higher=cert.pop_higher,
-        pop_as_of=cert.pop_as_of,
+        pop_at_grade=cert.pop_at_grade if cert is not None else None,
+        pop_higher=cert.pop_higher if cert is not None else None,
+        pop_as_of=cert.pop_as_of if cert is not None else None,
         new_pop_at_grade=page.population,
         new_pop_higher=page.higher,
         bank_name=detail.bank_name if detail else None,
         bank_town=detail.bank_town if detail else None,
         new_bank_name=bank[0] if bank else None,
         new_bank_town=bank[1] if bank else None,
+        new_grade=grade.code if grade else None,
+        new_grade_label=grade.label if grade else None,
+        new_grade_designation=grade.designation if grade else None,
     )
 
 
@@ -191,21 +351,44 @@ def preview(
     """What the saved cert pages would change; nothing is written.
 
     `file` is the `pmg-INVOICE-certs.json` the console script saved. One
-    row per certificate of a PMG-graded item that a page names; the pages
-    no such item holds are listed by cert. 422 for a file that is not the
-    script's, or holds no cert page.
+    row per certificate of a PMG-graded item that a page names, then per
+    note a page's serial names when no item holds its certificate; every
+    page matched by neither is listed with the reason. 422 for a file that
+    is not the script's, or holds no cert page.
     """
     pages = _read_pages(file)
     by_key = {cert_key(cert): page for cert, page in pages.items()}
     held = _held(db, by_key)
-    selling = sale_state.for_sale(db, [item.id for _cert, item in held])
-    rows = [
-        _row(db, cert, item, by_key[cert_key(cert.cert_number)], item.id in selling)
-        for cert, item in held
-    ]
     matched = {cert_key(cert.cert_number) for cert, _item in held}
-    unmatched = [cert for cert in pages if cert_key(cert) not in matched]
+    pmg = _pmg_id(db)
+    by_serial: list[tuple[InventoryItem, CertPage]] = []
+    unmatched: list[PmgCertMissOut] = []
+    for cert, page in pages.items():
+        if cert_key(cert) in matched:
+            continue
+        item, reason = _serial_match(db, page, pmg)
+        if item is None:
+            unmatched.append(PmgCertMissOut(cert=cert, reason=reason))
+        else:
+            by_serial.append((item, page))
+    items = [item for _cert, item in held] + [item for item, _page in by_serial]
+    selling = sale_state.for_sale(db, [item.id for item in items])
+    rows = [
+        _row(db, item, by_key[cert_key(cert.cert_number)], cert, item.id in selling)
+        for cert, item in held
+    ] + [_row(db, item, page, None, item.id in selling) for item, page in by_serial]
     return PmgCertPreviewOut(pages=len(pages), rows=rows, unmatched=unmatched)
+
+
+def _refuse_bank_on_other_notes(
+    db: Session, item: InventoryItem, change: PmgCertChangeIn
+) -> None:
+    """422 for a bank sent for a note that is not a National Bank Note."""
+    if change.bank is not None and not _is_national(db, item.currency_detail):
+        raise _unprocessable(
+            f"{item.item_code} is not a National Bank Note: it has no bank to fill. "
+            "Nothing was changed."
+        )
 
 
 def _check_change(
@@ -231,12 +414,76 @@ def _check_change(
             "Nothing was changed."
         )
     cert, item = found[0]
-    if change.bank is not None and not _is_national(db, item.currency_detail):
+    _refuse_bank_on_other_notes(db, item, change)
+    return cert, item
+
+
+def _recorded_elsewhere(db: Session, cert: str) -> str | None:
+    """The item that holds this PMG certificate now, by code, if any does."""
+    for _held_cert, item in _held(db, [cert_key(cert)]):
+        return item.item_code
+    return None
+
+
+def _record_refusal(
+    db: Session, item: InventoryItem, change: PmgCertChangeIn, record: PmgRecordCertIn
+) -> str | None:
+    """Why a note matched by serial is no longer to be changed; None if it is.
+
+    The preview's match is made again: the note must still be the only one
+    with the serial, graded by PMG or by no one, and hold no certificate,
+    and no other note may hold this one now. A grade chosen needs the note
+    still ungraded, and must be a note grade and paper quality.
+    """
+    again, reason = _serial_match(db, _page_for(change, record), _pmg_id(db))
+    if again is None or again.id != item.id:
+        return reason or f"Serial {record.serial} is no longer {item.item_code}'s."
+    elsewhere = _recorded_elsewhere(db, change.cert_number)
+    if elsewhere is not None:
+        return f"{elsewhere} holds certificate {change.cert_number} now."
+    if record.grade is not None:
+        if item.grade_id is not None:
+            return f"{item.item_code} was given a grade since the preview."
+        if _note_grade(db, record.grade) is None:
+            return f"{record.grade} is not a note grade."
+    if record.grade_designation is not None and not _paper_quality(
+        db, record.grade_designation
+    ):
+        return f"{record.grade_designation} is not a note's paper quality."
+    return None
+
+
+def _page_for(change: PmgCertChangeIn, record: PmgRecordCertIn) -> CertPage:
+    """The little of a cert page the serial match reads, from a change."""
+    return CertPage(
+        cert=change.cert_number,
+        status=None,
+        title="",
+        grade="",
+        pedigree="",
+        population=None,
+        higher=None,
+        image_folder="",
+        serial=record.serial,
+    )
+
+
+def _check_record(
+    db: Session, change: PmgCertChangeIn, record: PmgRecordCertIn
+) -> tuple[InventoryItem, str | None]:
+    """A serial match's note, and why it is refused now (None if it is not).
+
+    A note that is gone, is not a note, or is sent a bank it cannot hold is
+    a 422, as any malformed change is.
+    """
+    item = db.get(InventoryItem, change.item_id)
+    if item is None or item.deleted_at is not None or item.currency_detail is None:
         raise _unprocessable(
-            f"{item.item_code} is not a National Bank Note: it has no bank to fill. "
+            f"Item {change.item_id} is not a note in the collection. "
             "Nothing was changed."
         )
-    return cert, item
+    _refuse_bank_on_other_notes(db, item, change)
+    return item, _record_refusal(db, item, change, record)
 
 
 def _refuse_bank_moved(item: InventoryItem, change: PmgCertChangeIn) -> None:
@@ -245,7 +492,10 @@ def _refuse_bank_moved(item: InventoryItem, change: PmgCertChangeIn) -> None:
     detail = item.currency_detail
     if bank is None or detail is None:
         return
-    if (detail.bank_name, detail.bank_town) != (bank.was_bank_name, bank.was_bank_town):
+    if (detail.bank_name, detail.bank_town) != (
+        bank.was_bank_name,
+        bank.was_bank_town,
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"{item.item_code}'s bank or town was changed since the preview "
@@ -253,42 +503,117 @@ def _refuse_bank_moved(item: InventoryItem, change: PmgCertChangeIn) -> None:
         )
 
 
+@dataclass(frozen=True)
+class _Checked:
+    """A change that passed its checks: the note, and its certificate if held."""
+
+    change: PmgCertChangeIn
+    item: InventoryItem
+    cert: ItemCertification | None
+
+
+def _edit_data(item: InventoryItem, change: PmgCertChangeIn) -> dict[str, object]:
+    """The fields a change sets through the item edit's steps."""
+    data: dict[str, object] = {}
+    record = change.record_cert
+    if record is not None:
+        if item.grading_service_id is None:
+            data["grading_service"] = _PMG
+        if record.grade is not None:
+            data["grade"] = record.grade
+        if record.grade_designation is not None:
+            data["grade_designation"] = record.grade_designation
+    if change.bank is not None:
+        data["bank_name"] = change.bank.bank_name
+        data["bank_town"] = change.bank.bank_town
+    return data
+
+
+def _write(db: Session, checked: _Checked, pop_as_of: date, user_id: int) -> None:
+    """Write one change: its certificate and edit first, then its population."""
+    change, item = checked.change, checked.item
+    data = _edit_data(item, change)
+    certs = None
+    if change.record_cert is not None:
+        certs = [*_cert_numbers(db, item.id), change.cert_number]
+    if data or certs is not None:
+        edit_for_import(db, item, data, user_id, certs=certs)
+    if change.population is None:
+        return
+    cert = (
+        checked.cert
+        or db.scalars(
+            select(ItemCertification).where(
+                ItemCertification.inventory_item_id == item.id,
+                ItemCertification.cert_number == change.cert_number,
+            )
+        ).one()
+    )
+    record_population(
+        cert,
+        CertPopulationIn(
+            pop_at_grade=change.population.pop_at_grade,
+            pop_higher=change.population.pop_higher,
+            pop_as_of=pop_as_of,
+        ),
+    )
+
+
 @router.post("/apply")
 def apply(payload: PmgCertApplyIn, db: DbSession, admin: AdminUser) -> PmgCertApplyOut:
-    """Write the changes chosen from the preview: all of them, or none.
+    """Write the changes chosen from the preview.
 
-    Each is checked again: the item holds that PMG certificate, a bank goes
-    on a National, and the bank and town are still what the preview showed
-    (409). A note for sale has its bank changed only with
-    `acknowledge_for_sale` (409, "For sale ..."). The population is written
-    with `pop_as_of`, the day the pages were saved.
+    Each is checked again: the item holds that PMG certificate, or, for a
+    note matched by serial (`record_cert`), the serial still names it alone;
+    a bank goes on a National, and the bank and town are still what the
+    preview showed (409). A malformed change (422), a moved bank (409) and
+    a note for sale changed without `acknowledge_for_sale` (409, "For sale
+    ...") write nothing. A note matched by serial that moved since the
+    preview is left alone and listed in `refused`; the rest are written,
+    together. The population is written with `pop_as_of`, the day the pages
+    were saved; for a note matched by serial, to the certificate recorded.
     """
-    checked = [(change, *_check_change(db, change)) for change in payload.changes]
-    banked = [item for change, _cert, item in checked if change.bank is not None]
-    for change, _cert, item in checked:
-        _refuse_bank_moved(item, change)
-    sale_state.guard(db, banked, acknowledged=payload.acknowledge_for_sale)
+    checked: list[_Checked] = []
+    refused: list[PmgCertRefusedOut] = []
+    for change in payload.changes:
+        if change.record_cert is None:
+            cert, item = _check_change(db, change)
+            checked.append(_Checked(change, item, cert))
+            continue
+        item, reason = _check_record(db, change, change.record_cert)
+        if reason is None:
+            checked.append(_Checked(change, item, None))
+        else:
+            refused.append(
+                PmgCertRefusedOut(
+                    item_code=item.item_code, cert=change.cert_number, reason=reason
+                )
+            )
+    for one in checked:
+        _refuse_bank_moved(one.item, one.change)
+    edited = [
+        one.item
+        for one in checked
+        if one.change.bank is not None or one.change.record_cert is not None
+    ]
+    sale_state.guard(db, edited, acknowledged=payload.acknowledge_for_sale)
 
     codes: list[str] = []
+    for one in checked:
+        if one.item.item_code not in codes:
+            codes.append(one.item.item_code)
     with committing(db, "A note was changed while saving. Preview the file again."):
-        for change, cert, item in checked:
-            if change.population is not None:
-                record_population(
-                    cert,
-                    CertPopulationIn(
-                        pop_at_grade=change.population.pop_at_grade,
-                        pop_higher=change.population.pop_higher,
-                        pop_as_of=payload.pop_as_of,
-                    ),
-                )
-            if change.bank is not None:
-                edit_note_bank(
-                    db, item, change.bank.bank_name, change.bank.bank_town, admin.id
-                )
-            if item.item_code not in codes:
-                codes.append(item.item_code)
+        for one in checked:
+            _write(db, one, payload.pop_as_of, admin.id)
+    changes = [one.change for one in checked]
     return PmgCertApplyOut(
-        populations=sum(change.population is not None for change in payload.changes),
-        banks=len(banked),
+        populations=sum(change.population is not None for change in changes),
+        banks=sum(change.bank is not None for change in changes),
+        certs=sum(change.record_cert is not None for change in changes),
+        grades=sum(
+            change.record_cert is not None and change.record_cert.grade is not None
+            for change in changes
+        ),
         items=codes,
+        refused=refused,
     )

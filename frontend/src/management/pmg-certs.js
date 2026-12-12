@@ -10,6 +10,12 @@
  * gives one. A bank is ticked only where it fills empty fields; one that
  * would replace a different value starts unticked, both shown, for the owner
  * to choose; one already recorded as the page has it is not offered.
+ *
+ * A note matched by serial (`matched_by: 'serial'`) holds no certificate
+ * yet: recording PMG's on it is a choice of its own, ticked, and its other
+ * changes go only with it, since the population is written to that
+ * certificate. The grade PMG's maps to, offered to a note with none, starts
+ * unticked.
  */
 
 /** The calendar day `ms` falls on in Eastern time, as `2026-12-04`. */
@@ -52,7 +58,12 @@ export function initialChoices(rows) {
   return Object.fromEntries(
     rows.map((row) => [
       rowKey(row),
-      { population: hasPopulation(row), bank: bankState(row) === 'fill' },
+      {
+        population: hasPopulation(row),
+        bank: bankState(row) === 'fill',
+        record: row.matched_by === 'serial',
+        grade: false,
+      },
     ]),
   )
 }
@@ -66,10 +77,20 @@ export function changesFor(rows, choices) {
   const changes = []
   for (const row of rows) {
     const chosen = choices[rowKey(row)] ?? {}
+    const bySerial = row.matched_by === 'serial'
+    if (bySerial && !chosen.record) continue
     const population = chosen.population && hasPopulation(row)
     const bank = chosen.bank && ['fill', 'differs'].includes(bankState(row))
-    if (!population && !bank) continue
+    if (!bySerial && !population && !bank) continue
     const change = { item_id: row.item_id, cert_number: row.cert_number }
+    if (bySerial) {
+      const grade = Boolean(chosen.grade && row.new_grade)
+      change.record_cert = {
+        serial: row.serial,
+        grade: grade ? row.new_grade : null,
+        grade_designation: grade ? (row.new_grade_designation ?? null) : null,
+      }
+    }
     if (population) {
       change.population = {
         pop_at_grade: row.new_pop_at_grade,

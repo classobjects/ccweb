@@ -8,6 +8,8 @@ import { bankState, changesFor, easternDay, initialChoices } from './pmg-certs'
 const row = (overrides) => ({
   item_id: 7,
   item_code: 'CC-000007',
+  matched_by: 'cert',
+  serial: 'A12345678A',
   cert_number: '9900001-001',
   cert: '9900001-001',
   pop_at_grade: null,
@@ -18,6 +20,9 @@ const row = (overrides) => ({
   bank_town: null,
   new_bank_name: 'The First NB',
   new_bank_town: 'Testville, Kentucky',
+  new_grade: null,
+  new_grade_label: null,
+  new_grade_designation: null,
   ...overrides,
 })
 
@@ -55,9 +60,9 @@ describe('initialChoices', () => {
       row({ item_id: 9, new_pop_at_grade: null, new_pop_higher: null }),
     ]
     expect(initialChoices(rows)).toEqual({
-      '7:9900001-001': { population: true, bank: true },
-      '8:9900001-001': { population: true, bank: false },
-      '9:9900001-001': { population: false, bank: true },
+      '7:9900001-001': { population: true, bank: true, record: false, grade: false },
+      '8:9900001-001': { population: true, bank: false, record: false, grade: false },
+      '9:9900001-001': { population: false, bank: true, record: false, grade: false },
     })
   })
 })
@@ -95,6 +100,63 @@ describe('changesFor', () => {
           was_bank_name: 'The Old NB',
           was_bank_town: null,
         },
+      },
+    ])
+  })
+})
+
+describe('a note matched by serial', () => {
+  const bySerial = (overrides) =>
+    row({
+      matched_by: 'serial',
+      new_grade: 'N30',
+      new_grade_label: 'Very Fine 30',
+      new_grade_designation: 'EPQ',
+      ...overrides,
+    })
+
+  it('starts with its cert ticked and its grade not', () => {
+    expect(initialChoices([bySerial()])).toEqual({
+      '7:9900001-001': { population: true, bank: true, record: true, grade: false },
+    })
+  })
+
+  it('sends the cert to record, and the grade only when chosen', () => {
+    const choices = {
+      '7:9900001-001': { population: true, bank: false, record: true, grade: true },
+    }
+    expect(changesFor([bySerial()], choices)).toEqual([
+      {
+        item_id: 7,
+        cert_number: '9900001-001',
+        record_cert: { serial: 'A12345678A', grade: 'N30', grade_designation: 'EPQ' },
+        population: { pop_at_grade: 531, pop_higher: 6012 },
+      },
+    ])
+    choices['7:9900001-001'].grade = false
+    expect(changesFor([bySerial()], choices)[0].record_cert).toEqual({
+      serial: 'A12345678A',
+      grade: null,
+      grade_designation: null,
+    })
+  })
+
+  it('sends nothing for it when its cert is not to be recorded', () => {
+    const choices = {
+      '7:9900001-001': { population: true, bank: true, record: false, grade: true },
+    }
+    expect(changesFor([bySerial()], choices)).toEqual([])
+  })
+
+  it('records the cert alone when nothing else is chosen', () => {
+    const choices = {
+      '7:9900001-001': { population: false, bank: false, record: true, grade: false },
+    }
+    expect(changesFor([bySerial()], choices)).toEqual([
+      {
+        item_id: 7,
+        cert_number: '9900001-001',
+        record_cert: { serial: 'A12345678A', grade: null, grade_designation: null },
       },
     ])
   })

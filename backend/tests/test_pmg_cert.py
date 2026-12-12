@@ -10,7 +10,15 @@ places PMG prints on its public cert pages, used here only as shapes.
 from __future__ import annotations
 
 import pytest
-from app.pmg_cert import cert_key, national_bank, parse_records
+from app.pmg_cert import (
+    cert_key,
+    national_bank,
+    parse_record,
+    parse_records,
+    pmg_grade,
+    serial_key,
+    wanted_serial,
+)
 
 
 @pytest.mark.parametrize(
@@ -38,6 +46,29 @@ from app.pmg_cert import cert_key, national_bank, parse_records
         (
             "The Riggs NB Washington District of Columbia, $10 1929 Ty. 1 Small Size",
             ("The Riggs NB", "Washington, District of Columbia"),
+        ),
+        # A bank whose name runs past its bank word: a fixed list of endings.
+        (
+            "The First NB & Trust Co. Hartford Connecticut, $10 1929 Ty. 1 Small Size",
+            ("The First NB & Trust Co.", "Hartford, Connecticut"),
+        ),
+        (
+            "The Citizens NB and Trust Company Testville Kentucky, $10 1929 Ty. 2 "
+            "Small Size",
+            ("The Citizens NB and Trust Company", "Testville, Kentucky"),
+        ),
+        (
+            "The Peoples Bank Trust Co. Testville Ohio, $5 1929 Ty. 1 Small Size",
+            ("The Peoples Bank Trust Co.", "Testville, Ohio"),
+        ),
+        # "of" joins the bank to its town and belongs to neither.
+        (
+            "The First NB of Fort Smith Arkansas, $10 1929 Ty. 1 Small Size",
+            ("The First NB", "Fort Smith, Arkansas"),
+        ),
+        (
+            "The First NB & Trust Co. of Testville Kentucky, $10 1929 Ty. 1 Small Size",
+            ("The First NB & Trust Co.", "Testville, Kentucky"),
         ),
     ],
 )
@@ -67,6 +98,14 @@ def test_a_national_s_description_splits_into_bank_and_town(
         # No ", $" to end the bank's part.
         "The First NB Adairville Kentucky",
         "",
+        # An ending past the bank word that is not on the list: unsure.
+        "The First NB & Savings Co. Testville Kentucky, $10 1929 Ty. 1 Small Size",
+        "The First NB and Testville Kentucky, $10 1929 Ty. 1 Small Size",
+        "The First NB Trust Testville Kentucky, $10 1929 Ty. 1 Small Size",
+        # "of" with no town after it.
+        "The First NB of Kentucky, $10 1929 Ty. 1 Small Size",
+        # A town that does not start as a name does.
+        "The First NB at Testville Kentucky, $10 1929 Ty. 1 Small Size",
     ],
 )
 def test_anything_else_is_no_split(title: str) -> None:
@@ -78,11 +117,14 @@ def test_a_cert_number_is_matched_with_or_without_its_dash() -> None:
     assert cert_key(" 2609646 019 ") == "2609646019"
 
 
-def _record(cert: str, title: str, population: str = "") -> dict[str, object]:
+def _record(
+    cert: str, title: str, population: str = "", serial: str = "B1"
+) -> dict[str, object]:
     """One saved page, as the console script writes it."""
     text = (
         f"Hidden error text PMG Cert: {cert} Note Description: {title} "
-        f"Note #: 1801-1 Serial #: B1 Grade: 30 EPQ Grade Date 2026-12-01 "
+        f"Note #: 1801-1 Serial #: {serial} Region: US Grade: 30 EPQ "
+        "Grade Date 2026-12-01 "
         f"{population} If the information displayed above is incorrect"
     )
     return {
@@ -115,3 +157,46 @@ def test_parse_records_keeps_each_note_and_skips_the_rest() -> None:
 def test_parse_records_refuses_anything_but_a_list(records: object) -> None:
     with pytest.raises(ValueError, match="list of pages"):
         parse_records(records)
+
+
+@pytest.mark.parametrize(
+    ("printed", "wanted"),
+    [
+        ("D42121324B", "D42121324B"),
+        # A National's two serials: the Treasury's, first, is the one looked for.
+        ("B175109 / 23217", "B175109"),
+        # No serial on the note: the number is PMG's own, and matches nothing.
+        ("None~1082817", ""),
+        ("", ""),
+    ],
+)
+def test_the_serial_looked_for_is_the_note_s_own(printed: str, wanted: str) -> None:
+    assert wanted_serial(printed) == wanted
+
+
+def test_a_serial_is_compared_without_spaces_or_case() -> None:
+    assert serial_key(" d4212 1324b ") == serial_key("D42121324B") == "D42121324B"
+
+
+def test_the_page_s_serial_is_read() -> None:
+    page = parse_record(_record("9900001-050", "x", serial="B175109 / 23217"))
+    assert page is not None
+    assert page.serial == "B175109 / 23217"
+
+
+@pytest.mark.parametrize(
+    ("grade", "parsed"),
+    [
+        ("30 EPQ", (30, "EPQ")),
+        ("15", (15, None)),
+        ("66 PPQ", (66, "PPQ")),
+        ("Altered Note", None),
+        ("Choice Uncirculated 64", None),
+        ("64 Net", None),
+        ("", None),
+    ],
+)
+def test_pmg_s_grade_reads_as_a_number_and_a_paper_quality(
+    grade: str, parsed: tuple[int, str | None] | None
+) -> None:
+    assert pmg_grade(grade) == parsed

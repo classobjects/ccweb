@@ -1710,28 +1710,38 @@ def record_population(row: ItemCertification, reading: CertPopulationIn) -> None
     row.pop_as_of = reading.pop_as_of
 
 
-def edit_note_bank(
+def edit_for_import(
     db: Session,
     item: InventoryItem,
-    bank_name: str | None,
-    bank_town: str | None,
+    data: dict[str, Any],
     user_id: int,
+    *,
+    certs: list[str] | None = None,
 ) -> None:
-    """Set a note's bank and town by the item edit's own steps; the caller commits.
+    """Edit a note by the item edit's own steps, without its commit; the caller commits.
 
     For the PMG certs import (`routers.pmg_certs`), which writes many notes
-    in one transaction and so cannot go through `update_item`'s commit. The
-    steps are the edit's: the note's columns set (`_note_changes`,
-    `_set_notes_and_detail`, which move the item's version), then
-    `_finish_edit`, which runs the rules, writes a blank description from
-    the record, and logs each field that moved in the item's history. The
-    caller has checked the note and its for-sale standing.
+    in one transaction and so cannot go through `update_item`'s commit.
+    `data` holds classifiers by code (`grading_service`, `grade`,
+    `grade_designation`) and note fields (`bank_name`, `bank_town`), as an
+    edit sends them; `certs`, the note's whole set of certificates, as the
+    editor sends `cert_numbers`. The steps are `update_item`'s, in its
+    order: the note's columns resolved, the classifiers set, the note's
+    columns written (which moves the item's version), the certificates set
+    after the classifiers so a new one takes the grading service set here,
+    then `_finish_edit`, which runs the rules, writes a blank description
+    from the record, and logs each field that moved in the item's history.
+    The caller has checked the note and its for-sale standing.
     """
-    data: dict[str, Any] = {"bank_name": bank_name, "bank_town": bank_town}
+    sent = _sent_by_the_caller(data, None, certs)
     before = field_values(db, item)
-    changes = _note_changes(db, data, item.currency_detail)
-    _set_notes_and_detail(db, [item], changes, kind_changed=False)
-    _finish_edit(db, item, data, dict(data), before, user_id, None)
+    _split_grade(data)
+    note_changes = _note_changes(db, data, item.currency_detail)
+    _set_classifiers(db, item, data, user_id)
+    _set_notes_and_detail(db, [item], note_changes, kind_changed=False)
+    if certs is not None and _set_certifications(db, item, certs):
+        item.updated_at = datetime.now(UTC)
+    _finish_edit(db, item, data, sent, before, user_id, None)
 
 
 def _set_certifications(db: Session, item: InventoryItem, numbers: list[str]) -> bool:

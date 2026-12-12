@@ -68,6 +68,9 @@ class CertPage:
     population: int | None
     higher: int | None
     image_folder: str
+    #: The serial as PMG prints it: `B175109 / 23217` for a National's two,
+    #: `None~1082817` for a note with none (`wanted_serial`).
+    serial: str = ""
 
     def image_url(self, side: NoteSide, *, thumbnail: bool = False) -> str:
         """The full-size image (or PMG's thumbnail) of one side; empty if none."""
@@ -91,6 +94,7 @@ def parse_record(record: dict[str, object]) -> CertPage | None:
         return None
     cert = cert_found.group(1)
     population = re.search(r"In \S+: ([\d,]+) In Higher Grades: ([\d,]+)", block)
+    serial = re.search(r"Serial #:? (.*?) (?:Region:|Grade:)", block)
     folder = ""
     images = record.get("imgs")
     for url in images if isinstance(images, list) else []:
@@ -108,6 +112,7 @@ def parse_record(record: dict[str, object]) -> CertPage | None:
         population=_count(population.group(1)) if population else None,
         higher=_count(population.group(2)) if population else None,
         image_folder=folder,
+        serial=serial.group(1).strip() if serial else "",
     )
 
 
@@ -143,6 +148,40 @@ def cert_key(cert: str) -> str:
     ways, as they were typed.
     """
     return re.sub(r"[\s-]", "", cert)
+
+
+def wanted_serial(printed: str) -> str:
+    """The serial to look for in what PMG printed; empty for none.
+
+    PMG writes `None~1082817` when the note shows no serial (the number is
+    its own) and `B175109 / 23217` for a National's two serials, the
+    Treasury's first. Shared by the `pmg_submission` workbook's matcher and
+    the console's PMG certs import, which match a note by it.
+    """
+    if printed.startswith("None~"):
+        return ""
+    return printed.split("/")[0].strip()
+
+
+def serial_key(serial: str) -> str:
+    """A serial for comparison: no spaces, upper case."""
+    return re.sub(r"\s+", "", serial).upper()
+
+
+#: PMG's grade as its page gives it: the number, then a paper quality.
+_PMG_GRADE = re.compile(r"(\d{1,2})(?: (EPQ|PPQ))?")
+
+
+def pmg_grade(text: str) -> tuple[int, str | None] | None:
+    """PMG's grade as a number and its paper quality: "30 EPQ" is (30, "EPQ").
+
+    None for anything else -- "Altered Note", a net grade, an adjectival
+    one -- so that no grade is guessed from it.
+    """
+    found = _PMG_GRADE.fullmatch(text.strip())
+    if found is None:
+        return None
+    return int(found.group(1)), found.group(2)
 
 
 #: The fifty states and the District of Columbia: where a National's bank
@@ -186,6 +225,28 @@ def _state_at_end(words: list[str]) -> int | None:
     return None
 
 
+#: What a bank's name may run on with after its bank word, longest first:
+#: "The First NB & Trust Co.". A fixed list; any other word that reads as
+#: part of a name (`_NOT_A_TOWN`) leaves the description unsplit.
+_BANK_ENDINGS: tuple[tuple[str, ...], ...] = (
+    ("and", "Trust", "Company"),
+    ("&", "Trust", "Co."),
+    ("Trust", "Co."),
+)
+
+#: Words that cannot start a town: a bank's name running on in a way
+#: `_BANK_ENDINGS` does not know.
+_NOT_A_TOWN = frozenset({"&", "and", "of", "Trust", "Co.", "Company", "Savings"})
+
+
+def _bank_end(words: list[str], start: int) -> int:
+    """Where the bank's name ends: past any ending in `_BANK_ENDINGS`."""
+    for ending in _BANK_ENDINGS:
+        if tuple(words[start : start + len(ending)]) == ending:
+            return start + len(ending)
+    return start
+
+
 def national_bank(title: str) -> tuple[str, str] | None:
     """A National's description as its bank and town, or None.
 
@@ -193,14 +254,19 @@ def national_bank(title: str) -> tuple[str, str] | None:
 
     PMG's "Note Description" for a National names the bank, its town and its
     state before the first ", $": "The First NB Adairville Kentucky, $10 1929
-    Ty. 1 Small Size". The bank runs through the first "NB" or "Bank"; the
-    state is the trailing state name; the town is what lies between, and is
-    given as the owner writes it, "Town, State".
+    Ty. 1 Small Size". The bank runs through the first "NB" or "Bank", and
+    on through an ending in `_BANK_ENDINGS` ("The First NB & Trust Co.");
+    the state is the trailing state name; the town is what lies between,
+    and is given as the owner writes it, "Town, State". An "of" between the
+    bank and the town ("The First NB of Fort Smith Arkansas") joins them and
+    belongs to neither: the bank is "The First NB", the town "Fort Smith,
+    Arkansas", as the bank's own name and its town are recorded.
 
     None when the description is not a National's, when no bank word comes
-    before the state, when it ends in no state, or when no town is left:
-    a description read wrong would put a wrong bank on the note, so no
-    split is better than a guess.
+    before the state, when it ends in no state, when no town is left, or
+    when the town would start with a word that is still part of a name
+    (`_NOT_A_TOWN`) or not with a capital: a description read wrong would
+    put a wrong bank on the note, so no split is better than a guess.
     """
     head, dollar, rest = title.partition(", $")
     if not dollar or not _NATIONAL.search(rest):
@@ -214,8 +280,10 @@ def national_bank(title: str) -> tuple[str, str] | None:
     )
     if bank_end is None:
         return None
-    town = words[bank_end + 1 : state_at]
-    if not town:
+    name_end = _bank_end(words, bank_end + 1)
+    town_at = name_end + 1 if words[name_end : name_end + 1] == ["of"] else name_end
+    town = words[town_at:state_at]
+    if not town or town[0] in _NOT_A_TOWN or not town[0][:1].isupper():
         return None
-    bank = " ".join(words[: bank_end + 1])
+    bank = " ".join(words[:name_end])
     return bank, f"{' '.join(town)}, {' '.join(words[state_at:])}"

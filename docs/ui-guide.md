@@ -466,14 +466,31 @@ the `pmg-INVOICE-certs.json` file of
 fetched from PMG, and nothing is written until **Apply**.
 
 Choose the file, and the page shows what it would change: one row per note
-of the collection whose PMG certificate a page names, matched whether the
-certificate was typed with its dash (`2609646-019`) or without it. A note
-must be graded by PMG and not deleted. The certs no such note holds are
-listed above the table. Each row shows:
+a page matches. A page is matched in one of two ways, in this order:
+
+1. **By certificate:** a note graded by PMG holds the page's certificate,
+   typed with its dash (`2609646-019`) or without it.
+2. **By serial:** no note holds the certificate, and exactly one note has
+   the page's serial, spaces and capitals aside. On a National, PMG prints
+   two serials (`B175109 / 23217`); the first, the Treasury's, is the one
+   looked for. A serial one digit off is not a match, and neither is a
+   serial two notes share. A note graded by another service, or one that
+   already holds a certificate, is not matched either.
+
+A deleted note matches nothing. The pages matched by neither are listed
+above the table, each with the reason. Each row shows:
 
 - **Item:** the item code and description, and **For sale** when a listing
   offers it or an unshipped order holds it.
-- **Cert:** PMG's certificate and grade.
+- **Cert:** PMG's certificate and grade. On a note matched by serial, it
+  says so, and offers two more changes:
+  - **Record PMG cert** (ticked): records the certificate on the note, and
+    sets its grading service to PMG when it has none, as the item editor
+    would. The note's other changes go only with it: untick it, and the
+    row is left alone.
+  - **Grade** (unticked): offered when the note has no grade and PMG's is a
+    number that is one note grade, with EPQ or PPQ when PMG gives one:
+    "30 EPQ" is Very Fine 30, EPQ.
 - **Population:** PMG's Total Graded, in this grade and higher, ticked, with
   what the certificate records now under it. A page for a note PMG did not
   grade gives none.
@@ -481,19 +498,27 @@ listed above the table. Each row shows:
   read from PMG's Note Description ("The First NB" and "Adairville,
   Kentucky"). Ticked when the note records neither; unticked, with the
   note's own under it, when the two differ; left out when they are already
-  the same. A description that does not read as a National's bank, town and
-  state offers none. The charter number is not on PMG's page, so it is never
+  the same. A bank may run on past "NB" or "Bank" with "& Trust Co.", "and
+  Trust Company" or "Trust Co."; an "of" before the town belongs to
+  neither ("The First NB of Fort Smith Arkansas" is "The First NB" in "Fort
+  Smith, Arkansas"). A description that does not read as a National's
+  bank, town and state offers none. The charter number is not on PMG's page, so it is never
   filled.
 
-**Apply** writes the ticked changes, all of them or none. Each is checked
-again first; a note whose bank or town was changed since the preview is
-refused, and the file must be chosen again. A bank change on a note for
+**Apply** writes the ticked changes. Each is checked again first. A note
+whose bank or town was changed since the preview stops the whole Apply, and
+the file must be chosen again. A note matched by serial that changed since
+(its serial, its grading service, its grade, or the certificate now on
+another note) is left alone and listed with the reason under the result;
+the rest are written. A bank change on a note for
 sale asks first, naming its listing or order: **Apply anyway** goes ahead,
-**Leave it** goes back to the preview. The bank and town are saved as an
-edit saves them: in the item's history, with a blank description written
-from the record. The population replaces the certificate's, dated
-**Population as of**. A line then says how many populations and banks
-were written, and on which items.
+**Leave it** goes back to the preview. The certificate, grading service,
+grade, bank and town are saved as an edit saves them: in the item's
+history, with a blank description written from the record. The population
+replaces the certificate's, dated **Population as of**; on a note matched
+by serial, it goes on the certificate just recorded. A line then says how
+many certificates, grades, populations and banks were written, and on
+which items.
 
 On a phone each row stacks into a card.
 
@@ -505,6 +530,8 @@ Its fields:
 | **Population as of** | The day the population was read: it starts on the day the file was saved, in Eastern time. Change it if the file was saved later than the pages were read. |
 | **Population (each note)** | PMG's Total Graded: how many notes it has graded in this grade, and how many higher. Ticked, it replaces the population recorded on the certificate, dated Population as of. |
 | **Bank and town (each note)** | A National Bank Note only: the issuing bank and its town and state, read from PMG's Note Description. Ticked when the note has none; unticked, with the note's own shown under it, when the two differ. Saved as an edit is: in the history, and a blank description is written. |
+| **Record PMG cert (a note matched by serial)** | For a note matched by its serial because no note holds this certificate: records PMG's certificate on it, and sets its grading service to PMG when it has none, as the item editor would. Untick to leave the note alone; its other changes need the certificate. |
+| **Grade (a note matched by serial)** | PMG's grade as the note grade it names, with EPQ or PPQ when PMG gives one. Offered only to a note matched by serial that has no grade; tick to set it. |
 
 #### Order lookup
 

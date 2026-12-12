@@ -168,10 +168,16 @@ issuing bank. The console copies them onto the notes in the collection.
 
 1. In the console, open **Inventory > PMG certs**.
 2. Under **Saved cert pages**, choose `pmg-INVOICE-certs.json`.
-3. Read the preview. It has one row per note whose PMG certificate a page
-   names, written with its dash or without it. The certs no PMG-graded note
-   holds are listed above the table: record those certificates on their
-   items, then choose the file again.
+3. Read the preview. It has one row per note a page matches: by its PMG
+   certificate, written with its dash or without it, or, when no note
+   holds the certificate, by its exact serial (step 2 of
+   [How a note is matched](#how-a-note-is-matched-to-the-collection); no
+   near serials). The pages matched by neither are listed above the table
+   with the reason: two notes with one serial, a note graded by another
+   service, no serial on the page.
+   - **Record PMG cert** is ticked on a note matched by serial: it records
+     the certificate, and PMG as the grading service when the note has
+     none. **Grade**, offered when the note has no grade, starts unticked.
    - **Population** is ticked for every note PMG gave one.
    - **Bank and town** is offered for a National Bank Note whose description
      reads as bank, town and state: "The First NB Adairville Kentucky"
@@ -354,7 +360,9 @@ By serial number, in this order:
 
 1. **The worksheet's `item`**, when given, wins over everything.
 2. **An exact serial**, ignoring spaces and case
-   (`currency_detail.serial_number`, on items not deleted).
+   (`currency_detail.serial_number`, on items not deleted). The console's
+   PMG certs import (step 3a) matches by this rule alone, after the
+   certificate, and shares its code (`backend/app/pmg_cert.py`).
 3. **A near serial**: the same prefix letter, with digits one slip away from
    PMG's (one digit dropped, added or changed). This is how a typing slip
    made when the note was entered shows up. For example, ccweb's E9801342C

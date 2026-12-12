@@ -9,7 +9,8 @@ read here rather than the database, so this runs on any computer the backup
 reaches -- including one with no database. It is at most a day old.
 
 A note is matched by its serial number (`currency_detail.serial_number`),
-spaces and case ignored. When no serial matches exactly, one under the same
+spaces and case ignored (`app.pmg_cert.serial_key`, shared with the
+console's PMG certs import). When no serial matches exactly, one under the same
 prefix letter whose digits differ from PMG's by a single digit dropped,
 added or changed is offered as a *probable* match -- that is how a typing
 slip made when the note was entered shows up (E9801342C for PMG's
@@ -25,6 +26,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from app.pmg_cert import serial_key, wanted_serial
 from openpyxl import load_workbook
 from openpyxl.workbook.workbook import Workbook as Book
 
@@ -66,11 +68,6 @@ def newest_backup(folder: Path) -> Path | None:
 def _money(value: object) -> Decimal:
     """A cost cell as a Decimal; empty is zero."""
     return Decimal(str(value)) if value not in (None, "") else Decimal("0")
-
-
-def _key(serial: str) -> str:
-    """A serial for comparison: no spaces, upper case."""
-    return re.sub(r"\s+", "", serial).upper()
 
 
 def _digits(serial: str) -> str:
@@ -120,18 +117,6 @@ def _site(vendor: dict[str, Any]) -> str:
     return _web(f"https://{host}/" if host else "")
 
 
-def _wanted(printed: str) -> str:
-    """The serial to look for in what PMG printed.
-
-    PMG writes `None~1082817` when the note shows no serial (the number is
-    its own) and `B175109 / 23217` for a National's two serials, the
-    Treasury's first.
-    """
-    if printed.startswith("None~"):
-        return ""
-    return printed.split("/")[0].strip()
-
-
 def find_purchases(
     export: Path, serials: dict[str, str], item_codes: dict[str, str] | None = None
 ) -> dict[str, Purchase]:
@@ -163,12 +148,14 @@ def find_purchases(
     found = {}
     for line, printed in serials.items():
         named = (item_codes or {}).get(line, "").strip().upper()
-        wanted = _wanted(printed)
+        wanted = wanted_serial(printed)
         if named:
             matches = [by_code[named]] if named in by_code else []
             how = "item code"
         elif wanted:
-            matches = [i for i, s in serial_of.items() if _key(s) == _key(wanted)]
+            matches = [
+                i for i, s in serial_of.items() if serial_key(s) == serial_key(wanted)
+            ]
             how = "serial"
             if not matches:
                 matches = [i for i, s in serial_of.items() if _probable(wanted, s)]

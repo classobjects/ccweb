@@ -17,6 +17,8 @@ from typing import Any
 import pytest
 from app.models import (
     CurrencyDetail,
+    Grade,
+    GradeDesignation,
     GradingService,
     InventoryItem,
     ItemCertification,
@@ -40,7 +42,13 @@ NATIONAL = "The First NB Testville Kentucky, $10 1929 Ty. 1 Small Size"
 
 
 def _page(
-    cert: str, title: str = NATIONAL, at_grade: str = "531", higher: str = "6,012"
+    cert: str,
+    title: str = NATIONAL,
+    at_grade: str = "531",
+    higher: str = "6,012",
+    *,
+    serial: str = "B1",
+    grade: str = "30 EPQ",
 ) -> dict[str, object]:
     """One saved cert page, as the console script writes it."""
     population = (
@@ -55,8 +63,8 @@ def _page(
         "imgs": [],
         "text": (
             "Your search activity has exceeded our limits PMG Cert: "
-            f"{cert} Note Description: {title} Note #: 1801-1 Serial #: B1 "
-            f"Grade: 30 EPQ Grade Date 2026-12-01 {population}"
+            f"{cert} Note Description: {title} Note #: 1801-1 Serial #: {serial} "
+            f"Region: US Grade: {grade} Grade Date 2026-12-01 {population}"
             "If the information displayed above is incorrect"
         ),
     }
@@ -64,17 +72,19 @@ def _page(
 
 def _note(
     db: Session,
-    cert: str,
+    cert: str | None,
     *,
-    grader: str = "PMG",
+    grader: str | None = "PMG",
     note_type: str | None = "national_bank_note",
+    grade: str | None = None,
     **detail: object,
 ) -> InventoryItem:
-    """A graded banknote holding one certificate."""
+    """A banknote, graded and holding one certificate unless told otherwise."""
     item = build_bare_item(
         db,
         item_kind_id=code_id(db, ItemKind, "currency"),
-        grading_service_id=code_id(db, GradingService, grader),
+        grading_service_id=code_id(db, GradingService, grader) if grader else None,
+        grade_id=code_id(db, Grade, grade) if grade else None,
         description="",
     )
     db.add(
@@ -85,13 +95,14 @@ def _note(
             **detail,
         )
     )
-    db.add(
-        ItemCertification(
-            inventory_item_id=item.id,
-            grading_service_id=item.grading_service_id,
-            cert_number=cert,
+    if cert is not None:
+        db.add(
+            ItemCertification(
+                inventory_item_id=item.id,
+                grading_service_id=item.grading_service_id,
+                cert_number=cert,
+            )
         )
-    )
     db.commit()
     db.refresh(item)
     return item
@@ -191,7 +202,13 @@ def test_the_preview_lists_the_certs_no_pmg_note_holds(
         [_page("9900001-001"), _page("9900001-002"), _page("9900001-003")],
     )
     assert body["rows"] == []
-    assert body["unmatched"] == ["9900001-001", "9900001-002", "9900001-003"]
+    # Each page has a serial no note holds, so the serial finds none either.
+    assert [miss["cert"] for miss in body["unmatched"]] == [
+        "9900001-001",
+        "9900001-002",
+        "9900001-003",
+    ]
+    assert all("B1" in miss["reason"] for miss in body["unmatched"])
 
 
 def test_the_preview_says_which_notes_are_for_sale(
@@ -314,7 +331,10 @@ def test_apply_writes_the_population_with_the_date_sent(
     assert response.json() == {
         "populations": 1,
         "banks": 0,
+        "certs": 0,
+        "grades": 0,
         "items": [item.item_code],
+        "refused": [],
     }
     cert = _cert(db, item)
     assert (cert.pop_at_grade, cert.pop_higher, str(cert.pop_as_of)) == (
@@ -380,7 +400,10 @@ def test_a_population_survives_a_later_note_s_bank_edit(
     assert response.json() == {
         "populations": 2,
         "banks": 1,
+        "certs": 0,
+        "grades": 0,
         "items": [first.item_code, second.item_code],
+        "refused": [],
     }
     for item in (first, second):
         assert _cert(db, item).pop_at_grade == 531
@@ -454,3 +477,226 @@ def test_apply_writes_nothing_when_one_change_is_refused(
     )
     assert response.status_code == 422, response.text
     assert _cert(db, good).pop_at_grade is None
+
+
+# ---------------------------------------------------------------------------
+# A page whose cert no note holds: matched by the note's exact serial
+# ---------------------------------------------------------------------------
+
+
+def test_a_page_no_cert_matches_is_matched_by_exact_serial(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db, None, grader=None, serial_number="a1234 5678a")
+    body = _preview(client, admin_headers, [_page("9900001-001", serial="A12345678A")])
+    assert body["unmatched"] == []
+    row = _row(body, item)
+    assert row["matched_by"] == "serial"
+    assert row["serial"] == "A12345678A"
+    assert row["cert_number"] == "9900001-001"
+    assert row["grading_service"] is None
+    assert (row["new_grade"], row["new_grade_designation"]) == ("N30", "EPQ")
+    assert row["new_grade_label"] == "Very Fine 30"
+    assert row["new_pop_at_grade"] == 531
+    assert row["new_bank_name"] == "The First NB"
+
+
+def test_a_national_is_matched_by_its_treasury_serial(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db, None, serial_number="B175109")
+    body = _preview(
+        client, admin_headers, [_page("9900001-050", serial="B175109 / 23217")]
+    )
+    assert _row(body, item)["matched_by"] == "serial"
+
+
+def test_a_cert_match_wins_over_a_serial_match(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    by_cert = _note(db, "9900001-001")
+    _note(db, None, serial_number="A12345678A")
+    body = _preview(client, admin_headers, [_page("9900001-001", serial="A12345678A")])
+    assert [row["item_id"] for row in body["rows"]] == [by_cert.id]
+    assert body["rows"][0]["matched_by"] == "cert"
+
+
+def test_no_grade_is_offered_to_a_graded_note_or_from_an_odd_grade(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    graded = _note(db, None, grade="N40", serial_number="A00000001A")
+    odd = _note(db, None, serial_number="A00000002A")
+    body = _preview(
+        client,
+        admin_headers,
+        [
+            _page("9900001-001", serial="A00000001A"),
+            _page("9900001-002", serial="A00000002A", grade="Altered Note"),
+        ],
+    )
+    for item in (graded, odd):
+        assert _row(body, item)["new_grade"] is None
+
+
+@pytest.mark.parametrize(
+    ("setup", "serial", "says"),
+    [
+        ("none", "None~1082817", "no serial"),
+        ("none", "A12345678A", "No note has serial A12345678A"),
+        # One digit off is not a match: no near serials here.
+        ("near", "A12345678A", "No note has serial A12345678A"),
+        ("twice", "A12345678A", "2 notes have serial A12345678A"),
+        ("deleted", "A12345678A", "No note has serial A12345678A"),
+        ("pcgs", "A12345678A", "graded by PCGS"),
+    ],
+)
+def test_a_page_matched_by_neither_says_why(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    db: Session,
+    setup: str,
+    serial: str,
+    says: str,
+) -> None:
+    if setup == "near":
+        _note(db, None, serial_number="A12345679A")
+    if setup == "twice":
+        first = _note(db, None, serial_number="A12345678A")
+        second = _note(db, None, serial_number="A12345678A")
+    if setup == "deleted":
+        gone = _note(db, None, serial_number="A12345678A")
+        gone.deleted_at = gone.created_at
+        db.commit()
+    if setup == "pcgs":
+        _note(db, None, grader="PCGS", serial_number="A12345678A")
+    body = _preview(client, admin_headers, [_page("9900001-001", serial=serial)])
+    assert body["rows"] == []
+    [miss] = body["unmatched"]
+    assert miss["cert"] == "9900001-001"
+    assert says in miss["reason"]
+    if setup == "twice":
+        assert first.item_code in miss["reason"]
+        assert second.item_code in miss["reason"]
+
+
+def _record(
+    serial: str = "A12345678A",
+    grade: str | None = None,
+    designation: str | None = None,
+) -> dict[str, object]:
+    """The record-the-cert change, as the console sends it from the preview."""
+    return {"serial": serial, "grade": grade, "grade_designation": designation}
+
+
+def test_apply_records_the_cert_and_its_population_as_an_edit_does(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db, None, grader=None, serial_number="A12345678A")
+    response = _apply(
+        client,
+        admin_headers,
+        [
+            {
+                "item_id": item.id,
+                "cert_number": "9900001-001",
+                "record_cert": _record(grade="N30", designation="EPQ"),
+                "population": {"pop_at_grade": 531, "pop_higher": 6012},
+                "bank": _bank_change(),
+            }
+        ],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "populations": 1,
+        "banks": 1,
+        "certs": 1,
+        "grades": 1,
+        "items": [item.item_code],
+        "refused": [],
+    }
+    cert = _cert(db, item)
+    pmg = code_id(db, GradingService, "PMG")
+    assert (cert.cert_number, cert.grading_service_id) == ("9900001-001", pmg)
+    assert (cert.pop_at_grade, cert.pop_higher, str(cert.pop_as_of)) == (
+        531,
+        6012,
+        "2026-12-04",
+    )
+    refreshed = db.get_one(InventoryItem, item.id)
+    assert refreshed.grading_service_id == pmg
+    assert refreshed.grade_id == code_id(db, Grade, "N30")
+    assert refreshed.grade_designation_id == code_id(db, GradeDesignation, "EPQ")
+    logged = _changes(db, item)
+    assert logged["cert_numbers"] == ([], ["9900001-001"])
+    assert logged["grading_service"] == (None, "PMG")
+    assert logged["grade"][1] == "N30"
+    assert logged["bank_name"] == (None, "The First NB")
+
+
+def test_apply_leaves_a_grading_service_already_pmg_and_an_unchosen_grade(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db, None, serial_number="A12345678A")
+    response = _apply(
+        client,
+        admin_headers,
+        [{"item_id": item.id, "cert_number": "9900001-001", "record_cert": _record()}],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["grades"] == 0
+    logged = _changes(db, item)
+    assert "grading_service" not in logged
+    assert "grade" not in logged
+    assert _cert(db, item).cert_number == "9900001-001"
+
+
+@pytest.mark.parametrize("moved", ["serial", "twice", "grade", "graded_elsewhere"])
+def test_apply_refuses_a_serial_row_that_moved_and_writes_the_rest(
+    client: TestClient, admin_headers: dict[str, str], db: Session, moved: str
+) -> None:
+    kept = _note(db, "9900001-001")
+    stale = _note(db, None, grader=None, serial_number="A12345678A")
+    detail = db.get_one(CurrencyDetail, stale.id)
+    if moved == "serial":
+        detail.serial_number = "A12345678B"
+    if moved == "twice":
+        _note(db, None, serial_number="A12345678A")
+    if moved == "grade":
+        stale.grade_id = code_id(db, Grade, "N40")
+    if moved == "graded_elsewhere":
+        stale.grading_service_id = code_id(db, GradingService, "PCGS")
+    db.commit()
+    population = {"pop_at_grade": 1, "pop_higher": 2}
+    response = _apply(
+        client,
+        admin_headers,
+        [
+            {
+                "item_id": kept.id,
+                "cert_number": "9900001-001",
+                "population": population,
+            },
+            {
+                "item_id": stale.id,
+                "cert_number": "9900001-002",
+                "record_cert": _record(grade="N30"),
+                "population": population,
+            },
+        ],
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["items"] == [kept.item_code]
+    [refused] = body["refused"]
+    assert (refused["item_code"], refused["cert"]) == (stale.item_code, "9900001-002")
+    assert refused["reason"]
+    assert _cert(db, kept).pop_at_grade == 1
+    db.expire_all()
+    assert (
+        db.scalars(
+            select(ItemCertification).where(
+                ItemCertification.inventory_item_id == stale.id
+            )
+        ).all()
+        == []
+    )

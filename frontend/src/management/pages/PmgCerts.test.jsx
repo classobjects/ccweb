@@ -18,6 +18,9 @@ const row = (overrides) => ({
   item_id: 7,
   item_code: 'CC-000007',
   description: '1929 $10 National',
+  matched_by: 'cert',
+  serial: 'A12345678A',
+  grading_service: 'PMG',
   cert_number: '9900001-001',
   cert: '9900001-001',
   grade: '30 EPQ',
@@ -31,6 +34,9 @@ const row = (overrides) => ({
   bank_town: null,
   new_bank_name: 'The First NB',
   new_bank_town: 'Testville, Kentucky',
+  new_grade: null,
+  new_grade_label: null,
+  new_grade_designation: null,
   ...overrides,
 })
 
@@ -56,8 +62,22 @@ const PREVIEW = {
       bank_town: 'Testville, Kentucky',
     }),
   ],
-  unmatched: ['9900001-004'],
+  unmatched: [{ cert: '9900001-004', reason: 'No note has serial A00000004A.' }],
 }
+
+//: A note no certificate matched, found by its serial.
+const BY_SERIAL = row({
+  item_id: 10,
+  item_code: 'CC-000010',
+  matched_by: 'serial',
+  serial: 'B175109',
+  grading_service: null,
+  cert_number: '9900001-005',
+  cert: '9900001-005',
+  new_grade: 'N30',
+  new_grade_label: 'Very Fine 30',
+  new_grade_designation: 'EPQ',
+})
 
 //: The file as the browser hands it over, saved at 03:30 UTC on 5 December:
 //: the 4th in Eastern time.
@@ -89,6 +109,7 @@ describe('PMG certs', () => {
     expect(api.previewPmgCerts).toHaveBeenCalledWith(FILE)
     expect(screen.getByLabelText('Population as of')).toHaveValue('2026-12-04')
     expect(screen.getByText(/9900001-004/)).toBeInTheDocument()
+    expect(screen.getByText(/No note has serial A00000004A/)).toBeInTheDocument()
 
     const first = rowOf('CC-000007')
     expect(within(first).getByRole('checkbox', { name: /Population/ })).toBeChecked()
@@ -114,7 +135,10 @@ describe('PMG certs', () => {
     api.applyPmgCerts.mockResolvedValue({
       populations: 3,
       banks: 1,
+      certs: 0,
+      grades: 0,
       items: ['CC-000007', 'CC-000008', 'CC-000009'],
+      refused: [],
     })
     await preview(user)
     await user.click(screen.getByRole('button', { name: /Apply/ }))
@@ -141,9 +165,14 @@ describe('PMG certs', () => {
     const user = userEvent.setup()
     const refusal = new Error('For sale -- CC-000008: listing #3 at 189.00.')
     refusal.status = 409
-    api.applyPmgCerts
-      .mockRejectedValueOnce(refusal)
-      .mockResolvedValueOnce({ populations: 3, banks: 2, items: ['CC-000008'] })
+    api.applyPmgCerts.mockRejectedValueOnce(refusal).mockResolvedValueOnce({
+      populations: 3,
+      banks: 2,
+      certs: 0,
+      grades: 0,
+      items: ['CC-000008'],
+      refused: [],
+    })
     await preview(user)
     await user.click(
       within(rowOf('CC-000008')).getByRole('checkbox', { name: /Bank and town/ }),
@@ -153,6 +182,63 @@ describe('PMG certs', () => {
     await user.click(screen.getByRole('button', { name: 'Apply anyway' }))
     expect(api.applyPmgCerts.mock.calls[1][0].acknowledge_for_sale).toBe(true)
     expect(await screen.findByText(/bank of 2 notes/)).toBeInTheDocument()
+  })
+
+  it('offers a note matched by serial its cert, and its grade unticked', async () => {
+    const user = userEvent.setup()
+    api.previewPmgCerts.mockResolvedValue({
+      pages: 1,
+      rows: [BY_SERIAL],
+      unmatched: [],
+    })
+    const { container } = await preview(user)
+    const found = rowOf('CC-000010')
+    expect(within(found).getByText(/Matched by serial B175109/)).toBeInTheDocument()
+    const record = within(found).getByRole('checkbox', { name: /Record PMG cert/ })
+    expect(record).toBeChecked()
+    expect(within(found).getByText(/grading service PMG/)).toBeInTheDocument()
+    const grade = within(found).getByRole('checkbox', { name: /Grade/ })
+    expect(grade).not.toBeChecked()
+    expect(within(found).getByText(/Very Fine 30 EPQ/)).toBeInTheDocument()
+    expect(uncovered(container)).toEqual([])
+
+    // Without its certificate, nothing else of the note can be written.
+    await user.click(record)
+    expect(within(found).getByRole('checkbox', { name: /Population/ })).toBeDisabled()
+    expect(within(found).getByRole('checkbox', { name: /Grade/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Apply/ })).toBeDisabled()
+  })
+
+  it('says which notes matched by serial were left alone, and why', async () => {
+    const user = userEvent.setup()
+    api.previewPmgCerts.mockResolvedValue({
+      pages: 1,
+      rows: [BY_SERIAL],
+      unmatched: [],
+    })
+    api.applyPmgCerts.mockResolvedValue({
+      populations: 0,
+      banks: 0,
+      certs: 0,
+      grades: 0,
+      items: [],
+      refused: [
+        {
+          item_code: 'CC-000010',
+          cert: '9900001-005',
+          reason: 'Serial B175109 is no longer CC-000010.',
+        },
+      ],
+    })
+    await preview(user)
+    await user.click(screen.getByRole('checkbox', { name: /Grade/ }))
+    await user.click(screen.getByRole('button', { name: /Apply/ }))
+    expect(api.applyPmgCerts.mock.calls[0][0].changes[0].record_cert).toEqual({
+      serial: 'B175109',
+      grade: 'N30',
+      grade_designation: 'EPQ',
+    })
+    expect(await screen.findByText(/Serial B175109 is no longer/)).toBeInTheDocument()
   })
 
   it('shows the server refusing a file that is not the saved pages', async () => {
