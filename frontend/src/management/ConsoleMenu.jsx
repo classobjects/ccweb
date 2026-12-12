@@ -38,6 +38,7 @@ const MENU = [
       ['/lots', 'Lots'],
       ['/auctions', 'Auctions'],
       ['/sales', 'Sales'],
+      ['/messages', 'Messages'],
       ['/platforms', 'Platforms'],
       ['/spot-prices', 'Spot prices'],
     ],

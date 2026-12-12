@@ -27,6 +27,7 @@ vi.mock('./pages/Lists', () => ({ default: () => 'page:lists' }))
 vi.mock('./pages/Lots', () => ({ default: () => 'page:lots' }))
 vi.mock('./pages/NewPurchase', () => ({ default: () => 'page:purchases' }))
 vi.mock('./pages/OrderLookup', () => ({ default: () => 'page:order-lookup' }))
+vi.mock('./pages/Messages', () => ({ default: () => 'page:messages' }))
 vi.mock('./pages/Orders', () => ({ default: () => 'page:sales' }))
 vi.mock('./pages/Photos', () => ({ default: () => 'page:photos' }))
 vi.mock('./pages/Platforms', () => ({ default: () => 'page:platforms' }))
@@ -58,6 +59,7 @@ const MENU_PAGES = [
   ['/lots', 'page:lots'],
   ['/auctions', 'page:auctions'],
   ['/sales', 'page:sales'],
+  ['/messages', 'page:messages'],
   ['/platforms', 'page:platforms'],
   ['/spot-prices', 'page:spot-prices'],
   ['/reports', 'page:reports'],
@@ -70,6 +72,7 @@ const MENU_PAGES = [
 const ALIASES = [
   ['/purchases/new', 'page:purchases'],
   ['/orders', 'page:sales'],
+  ['/messages/7', 'page:messages'],
 ]
 
 describe('console routes', () => {

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api', () => ({
@@ -14,6 +15,7 @@ vi.mock('../api', () => ({
     setUserPassword: vi.fn(),
     updateCustomer: vi.fn(),
     addCustomerAddress: vi.fn(),
+    openCustomerConversation: vi.fn(),
   },
 }))
 
@@ -343,5 +345,55 @@ describe('Every field on the People page has help', () => {
     await user.click(screen.getAllByRole('button', { name: 'Edit' })[0])
     expect(screen.getByLabelText(/^Phone of/)).toBeVisible()
     expect(uncovered(document.body)).toEqual([])
+  })
+})
+
+describe('AdminPeople: Messages', () => {
+  const showCustomers = async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <Routes>
+        <Route path="/people" element={<AdminPeople />} />
+        <Route path="/messages/:id" element={<p>the thread page</p>} />
+      </Routes>,
+      { auth: adminAuth(), route: '/people' },
+    )
+    await screen.findByText('staff@example.com')
+    await user.click(screen.getByRole('button', { name: 'Customers' }))
+    return user
+  }
+
+  beforeEach(() => {
+    api.listCustomers.mockResolvedValue([
+      {
+        id: 5,
+        user_id: 9,
+        display_name: 'Ada',
+        email: 'ada@example.com',
+        addresses: [],
+      },
+      { id: 6, user_id: null, display_name: 'Bob', email: null, addresses: [] },
+    ])
+  })
+
+  it("People opens a customer's conversation", async () => {
+    api.openCustomerConversation.mockResolvedValue({ id: 31 })
+    const user = await showCustomers()
+
+    // Only the customer with a store account has the link.
+    expect(screen.getAllByRole('button', { name: 'Messages' })).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Messages' }))
+
+    expect(api.openCustomerConversation).toHaveBeenCalledWith(5)
+    expect(await screen.findByText('the thread page')).toBeInTheDocument()
+  })
+
+  it('shows the refusal when no conversation can be opened', async () => {
+    api.openCustomerConversation.mockRejectedValue(new Error('No store account'))
+    const user = await showCustomers()
+
+    await user.click(screen.getByRole('button', { name: 'Messages' }))
+
+    expect(await screen.findByText('No store account')).toHaveClass('error')
   })
 })

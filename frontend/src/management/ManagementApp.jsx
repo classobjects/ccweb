@@ -22,6 +22,7 @@ import Listings from './pages/Listings'
 import Lists from './pages/Lists'
 import Login from './pages/Login'
 import Lots from './pages/Lots'
+import Messages from './pages/Messages'
 import NewPurchase from './pages/NewPurchase'
 import OrderLookup from './pages/OrderLookup'
 import Orders from './pages/Orders'
@@ -127,6 +128,8 @@ function Console() {
             {/* An older address for the same page, so links and bookmarks to it
                 still land -- on /sales, where the menu marks the page shown. */}
             <Route path="/orders" element={<Navigate to="/sales" replace />} />
+            <Route path="/messages" element={<Messages />} />
+            <Route path="/messages/:id" element={<Messages />} />
             <Route path="/people" element={<AdminPeople />} />
             <Route path="/listings" element={<Listings />} />
             <Route path="/lots" element={<Lots />} />

@@ -540,4 +540,26 @@ export const api = {
     send(`/api/customers/${id}`, { method: 'PATCH', body: payload }),
   addCustomerAddress: (id, payload) =>
     send(`/api/customers/${id}/addresses`, { method: 'POST', body: payload }),
+
+  // messages -- the buyers' conversations with the owner
+  listConversations: () => send('/api/conversations'),
+  // The newest page, or the one before message id `before`: the conversation
+  // as its summary plus `{messages, older}`, messages oldest first.
+  getConversation: (id, before) =>
+    send(withQuery(`/api/conversations/${id}`, { before })),
+  // `about` is `{listing_id}` or `{sales_order_id}`, or nothing; the sent message.
+  sendConversationMessage: (id, body, about = {}) =>
+    send(`/api/conversations/${id}/messages`, {
+      method: 'POST',
+      body: { body, ...about },
+    }),
+  markConversationRead: (id, through) =>
+    send(`/api/conversations/${id}/read`, { method: 'POST', body: { through } }),
+  // `{id}` of the customer's conversation, made if there was none; 409 for a
+  // customer with no store account.
+  openCustomerConversation: (customerId) =>
+    send(`/api/customers/${customerId}/conversation`, { method: 'POST' }),
+  // Blocking stops the buyer's messages and offers; the owner may still write.
+  setCustomerBlocked: (customerId, blocked) =>
+    send(`/api/customers/${customerId}/blocked`, { method: 'PUT', body: { blocked } }),
 }

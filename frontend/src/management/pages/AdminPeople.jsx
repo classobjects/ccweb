@@ -2,6 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import { api } from '../api'
 import HelpScope from '../HelpScope'
@@ -390,6 +391,18 @@ function Customers({ notify }) {
   const [draft, setDraft] = useState({})
   // True while a row's save is out, so Ctrl+S held down sends it once.
   const [saving, setSaving] = useState(false)
+  const navigate = useNavigate()
+
+  /** Open the customer's conversation, made if there was none, and go to it. */
+  async function openMessages(customerId) {
+    setError('')
+    try {
+      const { id } = await api.openCustomerConversation(customerId)
+      navigate(`/messages/${id}`)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
 
   const load = useCallback(() => {
     api
@@ -538,6 +551,11 @@ function Customers({ notify }) {
                       <button className="link" onClick={() => setAddressFor(c.id)}>
                         New address
                       </button>
+                      {c.user_id !== null && c.user_id !== undefined && (
+                        <button className="link" onClick={() => openMessages(c.id)}>
+                          Messages
+                        </button>
+                      )}
                     </span>
                   )}
                   {addressFor === c.id && (

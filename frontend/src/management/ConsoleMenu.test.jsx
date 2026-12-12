@@ -36,6 +36,7 @@ const GROUPS = [
       ['Lots', '/lots'],
       ['Auctions', '/auctions'],
       ['Sales', '/sales'],
+      ['Messages', '/messages'],
       ['Platforms', '/platforms'],
       ['Spot prices', '/spot-prices'],
     ],
@@ -96,8 +97,17 @@ describe('ConsoleMenu', () => {
       await user.click(group(name))
       hrefs.push(...pages(name).map(([, href]) => href))
     }
-    expect(hrefs).toHaveLength(18)
-    expect(new Set(hrefs).size).toBe(18)
+    expect(hrefs).toHaveLength(19)
+    expect(new Set(hrefs).size).toBe(19)
+  })
+
+  it('the Selling menu links to Messages', async () => {
+    const user = open()
+    await user.click(group('Selling'))
+    expect(screen.getByRole('link', { name: 'Messages' })).toHaveAttribute(
+      'href',
+      '/messages',
+    )
   })
 
   it('keeps one list open at a time', async () => {
