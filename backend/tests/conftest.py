@@ -229,6 +229,21 @@ def _messages_have_the_default_limit_and_no_owner_mail(
 
 
 @pytest.fixture(autouse=True)
+def _payments_are_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test starts with PayPal unset, whatever the checkout's `.env` says.
+
+    A checkout whose `.env` names PayPal (one copied from the server) would
+    otherwise refuse every shop checkout as unpaid and start the payment
+    sweeper in each test's app. Autouse, so it runs before `client` starts
+    the app. A test of payments sets its own.
+    """
+    monkeypatch.setattr(settings, "paypal_env", "sandbox")
+    monkeypatch.setattr(settings, "paypal_client_id", None)
+    monkeypatch.setattr(settings, "paypal_client_secret", None)
+    monkeypatch.setattr(settings, "paypal_webhook_id", None)
+
+
+@pytest.fixture(autouse=True)
 def _the_shop_charges_no_shipping_or_tax(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every test starts with free shipping and no sales tax, whatever `.env` says.
 
