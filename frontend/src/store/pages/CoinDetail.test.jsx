@@ -62,6 +62,22 @@ describe('CoinDetail', () => {
     expect(screen.getByText('MS64')).toBeInTheDocument()
   })
 
+  it('shows a running sale struck through, with the percent off', async () => {
+    api.getCatalogItem.mockResolvedValue({
+      ...COIN,
+      price: '150.00',
+      regular_price: '200.00',
+      sale_ends: null,
+    })
+    const { container } = show()
+
+    expect(await screen.findByText('25% off')).toBeInTheDocument()
+    expect(container.querySelector('s')).toHaveTextContent('Was $200.00')
+    expect(screen.getByText('$150.00')).toBeInTheDocument()
+    // A sale until taken off has no last day to give.
+    expect(screen.queryByText(/Sale ends/)).toBeNull()
+  })
+
   it('adds the coin to the cart', async () => {
     api.getCatalogItem.mockResolvedValue(COIN)
     const cart = emptyCart()

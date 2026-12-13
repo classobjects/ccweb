@@ -846,6 +846,7 @@ What is offered, where, and at what price.
 | `price`, `currency_id`, `quantity_available` | `price` is what is asked, or an auction's starting bid; a lot listing has quantity ≤ 1 (`ck_listing_lot_quantity_one`) |
 | `buy_now_price` | numeric(12,2) null: an auction's Buy It Now, above `price` (`ck_listing_buy_now_price`) |
 | `minimum_offer` | numeric(12,2) null: the lowest offer a fixed-price listing accepts, from 0 to below `price` (`ck_listing_minimum_offer`) |
+| `discount_price`, `discount_starts`, `discount_ends` | numeric(12,2) and two dates, all null: a sale on a fixed-price listing in the owner's store, above 0, below `price` and above any `minimum_offer`, on the local days from start to end, both inclusive; either day may be null, and no day without a price (`ck_listing_discount`). The price in effect on a day is worked out when the listing is read (`listing_prices.price_in_effect`) |
 | `sales_venue_id` | not null: every offer is attributable to a platform |
 | `format` | `fixed_price` \| `auction` |
 | `status` | `active` \| `paused` \| `ended` |
@@ -1115,9 +1116,11 @@ Seven short vocabularies are text columns with a check constraint instead:
 - `ck_listing_item_xor_lot` and `ck_listing_lot_quantity_one`.
 - `ck_listing_paused_by_only_when_paused`: only a paused listing names the
   offer that paused it.
-- `ck_listing_buy_now_price` and `ck_listing_minimum_offer`: each only on
-  its own format, on the right side of `price` (`app.listing_prices`
-  says which rule broke, in words, before either check is met).
+- `ck_listing_buy_now_price`, `ck_listing_minimum_offer` and
+  `ck_listing_discount`: each only on its own format, on the right side of
+  `price` (`app.listing_prices` says which rule broke, in words, before any
+  check is met). That a discount is only in the owner's store is decided
+  there alone: no row check can see the platform.
 - `item_certification` populations never negative.
 - Address validity ordered.
 

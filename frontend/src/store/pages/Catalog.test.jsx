@@ -30,6 +30,41 @@ describe('Catalog', () => {
     expect(screen.getByText('$89.50')).toBeInTheDocument()
   })
 
+  it('shows a sale: the regular price struck through, the price, the percent off and the last day', async () => {
+    api.listCatalog.mockResolvedValue(
+      page([
+        {
+          id: 1,
+          title: 'Morgan Dollar 1921',
+          price: '150.00',
+          regular_price: '200.00',
+          sale_ends: '2026-12-31',
+          quantity_available: 1,
+        },
+      ]),
+    )
+    const { container } = renderWithProviders(<Catalog />)
+
+    expect(await screen.findByText('25% off')).toBeInTheDocument()
+    expect(container.querySelector('s')).toHaveTextContent('Was $200.00')
+    expect(screen.getByText('$150.00')).toBeInTheDocument()
+    expect(screen.getByText('Sale ends Dec 31')).toBeInTheDocument()
+  })
+
+  it('shows only the price when no sale runs', async () => {
+    api.listCatalog.mockResolvedValue(
+      page([
+        { id: 1, title: 'Morgan Dollar 1921', price: '200.00', quantity_available: 1 },
+      ]),
+    )
+    const { container } = renderWithProviders(<Catalog />)
+
+    expect(await screen.findByText('$200.00')).toBeInTheDocument()
+    expect(container.querySelector('s')).toBeNull()
+    expect(screen.queryByText(/% off/)).toBeNull()
+    expect(screen.queryByText(/Sale ends/)).toBeNull()
+  })
+
   it('says nothing is for sale, not that filters missed, when none are set', async () => {
     api.listCatalog.mockResolvedValue(page([]))
     renderWithProviders(<Catalog />)

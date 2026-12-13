@@ -15,6 +15,44 @@
   font-size: 22px;
 }
 
+/* A sale: the regular price struck through, the price, the percent off.
+   Each piece wraps as a whole, so a narrow card stacks them rather than
+   widening. */
+.price.on-sale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.4em;
+}
+
+.price.on-sale s {
+  font-weight: 400;
+  color: #666;
+}
+
+.sale-off {
+  color: #a4161a;
+}
+
+.sale-ends {
+  color: #a4161a;
+  margin: 0 0 2px;
+}
+
+/* Read by a screen reader, not shown: the "was" and "now" a strike-through
+   says only to the eye. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* --- layout helpers ----------------------------------------------------- */
 .grow {
   flex: 1;

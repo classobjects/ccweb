@@ -8,7 +8,7 @@ import { useAuth } from '../../shared/auth-context'
 import { useReference } from '../../shared/reference-context'
 import { useRequest } from '../../shared/useRequest'
 import { useCart } from '../cart-context'
-import { money } from '../../shared/format'
+import SalePrice from '../SalePrice'
 import { coverImage, describeMember, isLot, summarize } from './lot-entry'
 
 // Classifier values arrive as codes -- 'bullion', 'MS64', 'US' -- because
@@ -73,7 +73,7 @@ export default function CoinDetail() {
       </p>
       <h1>{coin.title}</h1>
       {cover && <img className="detail-image" src={cover.url} alt={cover.alt} />}
-      <p className="price large">{money(coin.price, coin.currency)}</p>
+      <SalePrice coin={coin} large />
       {withdrawn ? (
         <p className="muted">No longer for sale.</p>
       ) : (

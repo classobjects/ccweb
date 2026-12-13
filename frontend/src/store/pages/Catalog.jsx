@@ -9,7 +9,7 @@ import { useReference } from '../../shared/reference-context'
 import { useDebounced } from '../../shared/useDebounced'
 import { useRequest } from '../../shared/useRequest'
 import { useCart } from '../cart-context'
-import { money } from '../../shared/format'
+import SalePrice from '../SalePrice'
 import { summarize, thumbnail } from './lot-entry'
 
 const PAGE_SIZE = 12
@@ -141,7 +141,7 @@ export default function Catalog() {
                     many coins it is, because the price is a group's. */}
                   {summarize(coin)}
                 </p>
-                <p className="price">{money(coin.price, coin.currency)}</p>
+                <SalePrice coin={coin} />
                 <p className="muted small">
                   {coin.quantity_available > 0
                     ? `${coin.quantity_available} available`
