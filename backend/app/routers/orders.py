@@ -23,8 +23,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import paypal
 from ..account_state import missing_for_checkout, ship_to_out, us_ship_to
+from ..clock import local_today
 from ..config import settings
 from ..deps import AdminUser, CurrentUser, DbSession
+from ..listing_prices import price_in_effect
 from ..models import (
     Address,
     Customer,
@@ -416,8 +418,9 @@ def quote(payload: OrderCreate, db: DbSession, user: CurrentUser) -> QuoteOut:
     """What this cart would cost the signed-in buyer, and what their account lacks.
 
     Priced as checkout prices it -- the same `order_writes.totals_for`, the
-    buyer's own US address, the listings' prices now -- but nothing is
-    locked or written. With no address yet, shipping is shown and tax is not.
+    buyer's own US address, the listings' prices in effect today -- but
+    nothing is locked or written. With no address yet, shipping is shown and
+    tax is not.
     """
     customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
     ship_to = us_ship_to(db, customer) if customer is not None else None
@@ -433,16 +436,21 @@ def quote(payload: OrderCreate, db: DbSession, user: CurrentUser) -> QuoteOut:
         )
     # The refusals checkout makes, in its order, so a quote cannot be used to
     # read the price of a listing the shop would not sell.
+    today = local_today()
     for line in sorted(payload.items, key=lambda line: line.listing_id):
         refuse_unplaceable_in_shop(
             db,
             listings[line.listing_id],
             Line(line.listing_id, line.quantity, expected_price=line.expected_price),
+            today=today,
         )
     totals = totals_for(
         db,
         [
-            (listings[line.listing_id], listings[line.listing_id].price * line.quantity)
+            (
+                listings[line.listing_id],
+                price_in_effect(listings[line.listing_id], today) * line.quantity,
+            )
             for line in payload.items
         ],
         None if ship_to is None else ship_to.region,

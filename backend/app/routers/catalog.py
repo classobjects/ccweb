@@ -30,8 +30,10 @@ from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import grades, offering_writes
+from ..clock import local_today
 from ..config import settings
 from ..deps import DbSession, OptionalUser, is_admin, require_open_shop_or_user
+from ..listing_prices import DiscountState, discount_state, price_in_effect
 from ..lot_writes import members_held
 from ..models import (
     Country,
@@ -204,6 +206,22 @@ def to_catalog_member(item: InventoryItem) -> CatalogMemberOut:
     )
 
 
+def _prices(listing: Listing) -> dict[str, Any]:
+    """What a buyer is asked today, and, while a sale runs, what it was.
+
+    `price` is the price in effect (`listing_prices.price_in_effect`), which
+    is what checkout charges. `regular_price` and `sale_ends` are filled only
+    while a store discount runs, so a scheduled or ended sale shows nothing.
+    """
+    today = local_today()
+    on_sale = discount_state(listing, today) is DiscountState.on_sale
+    return {
+        "price": price_in_effect(listing, today),
+        "regular_price": listing.price if on_sale else None,
+        "sale_ends": listing.discount_ends if on_sale else None,
+    }
+
+
 def _lot_entry(listing: Listing) -> CatalogItemOut:
     """Project a lot listing into the public shape: one thing, many coins.
 
@@ -248,7 +266,7 @@ def _lot_entry(listing: Listing) -> CatalogItemOut:
         # is neither offered nor edited untitled (`routers.offers`).
         title=listing.title,
         description=listing.description,
-        price=listing.price,
+        **_prices(listing),
         currency=id_to_code(listing.currency) or "USD",
         quantity_available=listing.quantity_available,
         is_active=listing.is_active,
@@ -284,7 +302,7 @@ def to_catalog_item(listing: Listing) -> CatalogItemOut:
         description=listing.description or item.description,
         **_describe(item),
         piece_count=item.piece_count,
-        price=listing.price,
+        **_prices(listing),
         currency=id_to_code(listing.currency) or "USD",
         quantity_available=listing.quantity_available,
         is_active=listing.is_active,

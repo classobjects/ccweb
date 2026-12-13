@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import NoReturn
 
@@ -46,6 +46,8 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from .account_state import us_ship_to
 from .allocation import allocate
+from .clock import local_today
+from .listing_prices import price_in_effect
 from .models import (
     Address,
     Customer,
@@ -474,22 +476,26 @@ def _sync_shares(
 
 
 def _refuse_line_not_placeable(
-    db: Session, listing: Listing, line: Line, *, in_shop: bool
+    db: Session, listing: Listing, line: Line, *, in_shop: bool, today: date
 ) -> None:
     """Refuse a line its listing, already locked, cannot fill: `place_order`'s checks.
 
-    Being on sale and at the price shown are only asked of a shop line.
+    Being on sale and at the price shown are only asked of a shop line. The
+    price shown is held against the price in effect on `today`
+    (`listing_prices.price_in_effect`), so a sale that began or ended after
+    the buyer's page loaded is refused rather than charged unseen.
     """
     if in_shop:
         _refuse_unless_on_sale_in_shop(db, listing)
         # Read under the row lock: a price changed after the buyer's page
         # loaded would otherwise be charged without their having seen it.
-        if line.expected_price is not None and listing.price != line.expected_price:
+        now_asked = price_in_effect(listing, today)
+        if line.expected_price is not None and now_asked != line.expected_price:
             _refuse(
                 db,
                 status.HTTP_409_CONFLICT,
                 f"The price of listing {listing.id} is now "
-                f"{money(listing.price)}, not the {money(line.expected_price)} "
+                f"{money(now_asked)}, not the {money(line.expected_price)} "
                 "you were shown. Review your cart and order again.",
             )
     if listing.quantity_available < line.quantity:
@@ -501,15 +507,17 @@ def _refuse_line_not_placeable(
         )
 
 
-def refuse_unplaceable_in_shop(db: Session, listing: Listing, line: Line) -> None:
+def refuse_unplaceable_in_shop(
+    db: Session, listing: Listing, line: Line, *, today: date
+) -> None:
     """Refuse a shop line `place_order` would refuse. 409.
 
     That is a listing not sold here or not on sale, a price other than the one
-    shown, or too little stock. The quote asks this too, so it cannot be used
-    to read what checkout would not sell. Rolls back before raising, as
-    `_refuse` does.
+    in effect on `today`, or too little stock. The quote asks this too, so it
+    cannot be used to read what checkout would not sell. Rolls back before
+    raising, as `_refuse` does.
     """
-    _refuse_line_not_placeable(db, listing, line, in_shop=True)
+    _refuse_line_not_placeable(db, listing, line, in_shop=True, today=today)
 
 
 def place_order(
@@ -570,9 +578,12 @@ def place_order(
     order a caller already holds and may have read stale.
     """
     listings = _lock_listings(db, {line.listing_id for line in lines})
+    # One day for the whole order, read once: the price each line is held to
+    # and the price it is charged cannot fall either side of midnight.
+    today = local_today()
     for line in sorted(lines, key=lambda line: line.listing_id):
         _refuse_line_not_placeable(
-            db, listings[line.listing_id], line, in_shop=venue is None
+            db, listings[line.listing_id], line, in_shop=venue is None, today=today
         )
 
     # Priced in its own pass, before the order exists: `SalesOrder` is
@@ -582,9 +593,12 @@ def place_order(
     # statement against that row -- an UPDATE the version column counts,
     # bumping `version` to 2 on a brand-new order. Pricing everything first
     # means the single INSERT below already carries the right total.
+    #
+    # A line with no price of its own sells at the price in effect: a store
+    # discount on its days, else the listing's price.
     prices = {
         line.listing_id: (
-            listings[line.listing_id].price
+            price_in_effect(listings[line.listing_id], today)
             if line.unit_price is None
             else line.unit_price
         )

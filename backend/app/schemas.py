@@ -462,7 +462,15 @@ class CatalogItemOut(CatalogDescription):
     #: for a group -- a wrong count reads exactly like a genuine single piece.
     piece_count: int = 1
 
+    #: What checkout charges today: a store discount on its days, else the
+    #: listing's price (`listing_prices.price_in_effect`).
     price: Decimal
+    #: The listing's own price, struck through beside `price`; filled only
+    #: while a sale runs, so null before it starts and after it ends.
+    regular_price: Decimal | None = None
+    #: The sale's last day, inclusive; null when it runs until taken off, and
+    #: whenever no sale runs.
+    sale_ends: date | None = None
     currency: str
     quantity_available: int
     is_active: bool

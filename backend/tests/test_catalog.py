@@ -490,6 +490,8 @@ EXPECTED_PUBLIC_FIELDS = {
     "fine_weight_ozt",
     "piece_count",
     "price",
+    "regular_price",
+    "sale_ends",
     "currency",
     "quantity_available",
     "is_active",
