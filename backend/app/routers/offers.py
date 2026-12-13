@@ -36,8 +36,14 @@ from sqlalchemy.orm.strategy_options import _AbstractLoad
 from .. import lot_writes, offering_writes, order_writes, sales_writes
 from .. import offer_titles as offer_titles_module
 from ..auction_holding import auction_ids_by_listing
+from ..clock import local_today
 from ..deps import AdminUser, DbSession
-from ..listing_prices import ListingPricesRefused, refuse_bad_prices
+from ..listing_prices import (
+    ListingPricesRefused,
+    discount_state,
+    price_in_effect,
+    refuse_bad_prices,
+)
 from ..models import (
     InventoryItem,
     Listing,
@@ -177,6 +183,8 @@ def listing_out(listing: Listing) -> ListingOut:
     item = listing.inventory_item
     lot = listing.sales_lot
     venue = listing.sales_venue
+    today = local_today()
+    state = discount_state(listing, today)
     title = f"Listing #{listing.id}"
     cost_basis: Decimal | None = None
     member_count: int | None = None
@@ -199,6 +207,11 @@ def listing_out(listing: Listing) -> ListingOut:
         price=listing.price,
         buy_now_price=listing.buy_now_price,
         minimum_offer=listing.minimum_offer,
+        discount_price=listing.discount_price,
+        discount_starts=listing.discount_starts,
+        discount_ends=listing.discount_ends,
+        discount_state=state.value if state is not None else None,
+        price_in_effect=price_in_effect(listing, today),
         currency=listing.currency.code,
         quantity_available=listing.quantity_available,
         title=listing.title,
@@ -299,6 +312,9 @@ def _offer_lot(
         price=price,
         buy_now_price=payload.buy_now_price,
         minimum_offer=payload.minimum_offer,
+        discount_price=payload.discount_price,
+        discount_starts=payload.discount_starts,
+        discount_ends=payload.discount_ends,
         title=payload.title,
         description=payload.description,
         external_id=payload.external_id,
@@ -493,6 +509,9 @@ def create_offers(
                     price=line.price,
                     buy_now_price=line.buy_now_price,
                     minimum_offer=line.minimum_offer,
+                    discount_price=line.discount_price,
+                    discount_starts=line.discount_starts,
+                    discount_ends=line.discount_ends,
                     title=line.title,
                     description=line.description,
                     external_id=line.external_id,

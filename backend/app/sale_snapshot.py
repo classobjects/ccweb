@@ -14,7 +14,10 @@ everything the editor shows, mint, variety and certificates included) less
 what describes the editing rather than the item (`_EDITING_ONLY`: the lot's
 claims, derived defaults, the default tax rate, the sale
 warning, the row version, and who last changed each field), plus the
-listing: title, description, price, currency. The certificates are
+listing: title, description, price, the price in effect at the moment of
+the sale (`listing_prices.price_in_effect`: a store discount on its days,
+else the price; absent from copies taken before discounts existed, when it
+was always the price), currency. The certificates are
 kept under `certificates` as well as the view's own `cert_numbers`. It holds
 costs, so only the console ever sees it.
 
@@ -44,6 +47,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from .clock import local_today
+from .listing_prices import price_in_effect
 from .models import InventoryItem, Listing, utcnow
 from .offering_writes import offered_items
 
@@ -110,6 +115,7 @@ def take(db: Session, listing: Listing) -> dict[str, Any]:
         "title": listing.title,
         "description": listing.description,
         "price": str(listing.price),
+        "price_in_effect": str(price_in_effect(listing, local_today())),
         "currency": listing.currency.code if listing.currency else None,
     }
     return snapshot

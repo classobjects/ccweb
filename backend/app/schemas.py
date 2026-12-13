@@ -2596,6 +2596,11 @@ class OfferItemIn(BaseModel):
     #: (`app.listing_prices`). Each only on its own format.
     buy_now_price: Money | None = None
     minimum_offer: Money | None = None
+    #: A sale in the store, on its days, both inclusive; either day may be
+    #: empty (`app.listing_prices`). Only on a fixed-price store offer.
+    discount_price: Money | None = None
+    discount_starts: date | None = None
+    discount_ends: date | None = None
     title: str = Field(default="", max_length=500)
     description: str = ""
     external_id: str | None = Field(default=None, max_length=128)
@@ -2608,6 +2613,9 @@ _LOT_ONLY_FIELDS = (
     "price",
     "buy_now_price",
     "minimum_offer",
+    "discount_price",
+    "discount_starts",
+    "discount_ends",
     "title",
     "description",
     "external_id",
@@ -2658,6 +2666,9 @@ class OfferIn(BaseModel):
     #: The lot's other prices, as `OfferItemIn` carries an item's.
     buy_now_price: Money | None = None
     minimum_offer: Money | None = None
+    discount_price: Money | None = None
+    discount_starts: date | None = None
+    discount_ends: date | None = None
     #: The lot's wording, as `OfferItemIn` carries an item's.
     title: str = Field(default="", max_length=500)
     description: str = ""
@@ -2735,6 +2746,15 @@ class ListingOut(BaseModel):
     price: Decimal
     buy_now_price: Decimal | None = None
     minimum_offer: Decimal | None = None
+    #: The store sale, its first and last days (`app.listing_prices`).
+    discount_price: Decimal | None = None
+    discount_starts: date | None = None
+    discount_ends: date | None = None
+    #: `scheduled`, `on_sale` or `ended` today; null with no discount.
+    discount_state: str | None = None
+    #: What the listing sells for today: the discount on its days, else
+    #: `price`.
+    price_in_effect: Decimal
     currency: str
     quantity_available: int
     title: str
@@ -2797,6 +2817,11 @@ class ListingUpdate(BaseModel):
     #: Null clears either; each only on its own format (`app.listing_prices`).
     buy_now_price: Money | None = None
     minimum_offer: Money | None = None
+    #: The store sale. Null clears each; the three are judged together, as
+    #: they would stand after the edit.
+    discount_price: Money | None = None
+    discount_starts: date | None = None
+    discount_ends: date | None = None
     title: str | None = Field(default=None, max_length=500)
     description: str | None = None
     external_id: str | None = Field(default=None, max_length=128)

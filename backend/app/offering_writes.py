@@ -73,6 +73,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import ColumnElement, Select, and_, or_, select
@@ -1148,6 +1149,9 @@ def offer(
     quantity: int = 1,
     buy_now_price: Decimal | None = None,
     minimum_offer: Decimal | None = None,
+    discount_price: Decimal | None = None,
+    discount_starts: date | None = None,
+    discount_ends: date | None = None,
 ) -> Listing:
     """Offer one item, or one lot, on one platform. Raises OfferRefused.
 
@@ -1175,9 +1179,9 @@ def offer(
         minimum_offer=minimum_offer,
         venue_name=venue.name,
         supports_buy_now=venue.supports_buy_now,
-        discount_price=None,
-        discount_starts=None,
-        discount_ends=None,
+        discount_price=discount_price,
+        discount_starts=discount_starts,
+        discount_ends=discount_ends,
         own_store=venue.is_own_store,
     )
     if lot is not None:
@@ -1215,6 +1219,9 @@ def offer(
         price=price,
         buy_now_price=buy_now_price,
         minimum_offer=minimum_offer,
+        discount_price=discount_price,
+        discount_starts=discount_starts,
+        discount_ends=discount_ends,
         currency_id=require_code(db, Currency, OFFER_CURRENCY, "currency"),
         # A lot is one thing however many coins are in it, which is also what
         # `ck_listing_lot_quantity_one` enforces.
