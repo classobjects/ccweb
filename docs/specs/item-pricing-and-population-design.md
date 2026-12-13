@@ -1,6 +1,6 @@
 # Item pricing and grading population
 
-*2026-12-10*
+*2026-12-13*
 
 Small additions that let the owner record what an item should sell for, how
 each listing is priced, and how scarce a graded note is.
@@ -9,11 +9,12 @@ each listing is priced, and how scarce a graded note is.
 
 - The owner's early values are probably inflated. The owner wants to revise
   them over time from the item editor.
-- A listing can carry up to three prices, each with its own job:
+- A listing can carry up to four prices, each with its own job:
   - the **listing price**: what is asked;
   - a **Buy It Now** price: ends an auction at once;
   - a **minimum offer**: the lowest offer that will be accepted, so offers can
-    be judged automatically.
+    be judged automatically;
+  - a **discount price**: a sale in the store, for a set run of days.
   A listing price may be set above what the owner expects, to invite offers.
   A Buy It Now may be set high for the same reason.
 - A search typed while the Coins or Currency page is still answering its first
@@ -64,6 +65,51 @@ added, both `numeric(12,2)` and nullable:
 - An ended listing's prices are frozen, as its price is today.
 - The store's **Make an Offer** is a separate design that comes next. It will
   judge offers against `minimum_offer` and email the owner when one arrives.
+
+### Discounted price
+
+A fixed-price listing in the owner's own store may be put on sale for a
+while, without changing its price.
+
+- **Three nullable columns on `listing`:** `discount_price` `numeric(12,2)`,
+  `discount_starts` and `discount_ends`, both `date`. The dates are whole
+  days in the local zone (`TIME_ZONE`, Eastern), both inclusive. Either
+  date may be empty: no start means on sale now, no end means until it is
+  taken off.
+- **Rules**, in `app.listing_prices` first (a 422 in words) and in the
+  database as `ck_listing_discount`, except the store rule, which no row
+  check can see:
+  - only on a fixed-price listing, and only in the owner's store
+    (`sales_venue.is_own_store`); other platforms run their own sales;
+  - `0 < discount_price < price`;
+  - a date without a discount price is refused;
+  - `discount_starts <= discount_ends` when both are set;
+  - a minimum offer must be below the discount price too, so it is below
+    whatever price is in effect.
+- **The price in effect** is worked out whenever a listing is read
+  (`listing_prices.price_in_effect`): the discount price on the days it
+  runs, the listing price otherwise. No job runs at midnight. Its state,
+  for the console, is **scheduled**, **on sale** or **ended**.
+- **The store** sells at the price in effect. On sale, the catalog card and
+  the item page show the listing price struck through, the discount price,
+  the percent off (whole percent, rounded down) and, when there is one,
+  the last day ("Sale ends Dec 31"). The public catalog's `price` is the
+  price in effect. `regular_price` and `sale_ends` are filled only while a
+  sale runs.
+- **Checkout and the quote** charge the price in effect, read under the row
+  lock. A sale that ends while a buyer checks out is caught by the existing
+  refusal of a price that differs from the one the buyer was shown.
+- **Offers** (the store's Make an Offer, when built): an offer at or above
+  the price in effect is a purchase at that price.
+- **The console:**
+  - the offer dialog, for a fixed-price offer in the store, takes
+    **Discount price**, **Sale starts** and **Sale ends**;
+  - the Listings edit window takes them too;
+  - the Listings page and the item's Offers panel show the discount and its
+    state.
+  - An ended listing's discount is frozen with its other prices. A sale
+    that has run its course can be cleared or replaced on a listing that
+    is still on offer.
 
 ### Searching, shown
 

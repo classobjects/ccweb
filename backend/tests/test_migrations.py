@@ -1024,3 +1024,64 @@ def test_bank_fields_downgrade_round_trips(before_bank_fields: str) -> None:
         engine.dispose()
 
     upgrade(config, "head")
+
+
+# ---------------------------------------------------------------------------
+# A listing's discount
+# ---------------------------------------------------------------------------
+
+DISCOUNT_BEFORE = "c6a9e3f1d5b7"
+DISCOUNT_COLUMNS = {"discount_price", "discount_starts", "discount_ends"}
+
+
+@pytest.fixture
+def before_discount() -> Iterator[str]:
+    """A throwaway database at the revision before a listing's discount."""
+    name = f"{TEST_URL.database}_discount"
+    admin = create_engine(
+        TEST_URL.set(database="postgres"), isolation_level="AUTOCOMMIT"
+    )
+    with admin.connect() as conn:
+        drop_database(conn, name)
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    url = TEST_URL.set(database=name).render_as_string(hide_password=False)
+    try:
+        upgrade(_config(url), DISCOUNT_BEFORE)
+        yield url
+    finally:
+        with admin.connect() as conn:
+            drop_database(conn, name)
+        admin.dispose()
+
+
+def test_discount_downgrade_round_trips(before_discount: str) -> None:
+    """The upgrade adds the three columns and their check; down removes them."""
+    config = _config(before_discount)
+    upgrade(config, "head")
+
+    engine = create_engine(before_discount)
+    try:
+        inspector = inspect(engine)
+        columns = {c["name"]: c for c in inspector.get_columns("listing")}
+        assert set(columns) >= DISCOUNT_COLUMNS
+        assert all(columns[name]["nullable"] for name in DISCOUNT_COLUMNS)
+        assert str(columns["discount_price"]["type"]) == "NUMERIC(12, 2)"
+        assert str(columns["discount_starts"]["type"]) == "DATE"
+        checks = {c["name"] for c in inspector.get_check_constraints("listing")}
+        assert "ck_listing_discount" in checks
+    finally:
+        engine.dispose()
+
+    downgrade(config, DISCOUNT_BEFORE)
+
+    engine = create_engine(before_discount)
+    try:
+        inspector = inspect(engine)
+        left = {c["name"] for c in inspector.get_columns("listing")}
+        assert not DISCOUNT_COLUMNS & left
+        checks = {c["name"] for c in inspector.get_check_constraints("listing")}
+        assert "ck_listing_discount" not in checks
+    finally:
+        engine.dispose()
+
+    upgrade(config, "head")

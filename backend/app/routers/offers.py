@@ -680,9 +680,17 @@ def _refuse_bad_prices_after(listing: Listing, data: dict[str, Any]) -> None:
     """422 if the listing's prices, with this edit applied, break a rule.
 
     Judged on the prices as they would stand, not on the edit alone: a lower
-    price with the minimum offer left as it was can be what breaks it.
+    price with the minimum offer or the discount left as it was can be what
+    breaks it.
     """
-    prices = ("price", "buy_now_price", "minimum_offer")
+    prices = (
+        "price",
+        "buy_now_price",
+        "minimum_offer",
+        "discount_price",
+        "discount_starts",
+        "discount_ends",
+    )
     if not any(field in data for field in prices):
         return
     after = {field: data.get(field, getattr(listing, field)) for field in prices}
@@ -694,6 +702,10 @@ def _refuse_bad_prices_after(listing: Listing, data: dict[str, Any]) -> None:
             minimum_offer=after["minimum_offer"],
             venue_name=listing.sales_venue.name,
             supports_buy_now=listing.sales_venue.supports_buy_now,
+            discount_price=after["discount_price"],
+            discount_starts=after["discount_starts"],
+            discount_ends=after["discount_ends"],
+            own_store=listing.sales_venue.is_own_store,
         )
     except ListingPricesRefused as bad:
         raise HTTPException(

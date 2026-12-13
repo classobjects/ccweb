@@ -1175,6 +1175,10 @@ def offer(
         minimum_offer=minimum_offer,
         venue_name=venue.name,
         supports_buy_now=venue.supports_buy_now,
+        discount_price=None,
+        discount_starts=None,
+        discount_ends=None,
+        own_store=venue.is_own_store,
     )
     if lot is not None:
         members = _lot_members(db, lot)

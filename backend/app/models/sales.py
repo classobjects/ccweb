@@ -313,6 +313,19 @@ class Listing(VersionedMixin, TimestampMixin, Base):
     #: The lowest offer a fixed-price listing accepts, below its `price`,
     #: which may be set high to invite offers (`ck_listing_minimum_offer`).
     minimum_offer: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    #: A sale price, on a fixed-price listing in the owner's own store only:
+    #: above zero and below `price`, and above any `minimum_offer`
+    #: (`app.listing_prices`, `ck_listing_discount`). The store sells at it on
+    #: the days it runs (`listing_prices.price_in_effect`).
+    discount_price: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
+    #: The sale's first day, a whole local day, inclusive; null is on sale
+    #: now. Never set without `discount_price`.
+    discount_starts: Mapped[date | None] = mapped_column(Date, nullable=True)
+    #: The sale's last day, inclusive and not before `discount_starts`; null
+    #: is until the discount is taken off.
+    discount_ends: Mapped[date | None] = mapped_column(Date, nullable=True)
     currency_id: Mapped[int] = mapped_column(
         ForeignKey("currency.id", ondelete="RESTRICT"), nullable=False
     )
@@ -412,6 +425,20 @@ class Listing(VersionedMixin, TimestampMixin, Base):
             "(format = 'fixed_price'::listing_format AND minimum_offer >= 0 "
             "AND minimum_offer < price)",
             name="ck_listing_minimum_offer",
+        ),
+        # `discount_price IS NOT NULL` is spelled out in the second branch:
+        # without it a date with no price makes that branch NULL, not false,
+        # and a CHECK lets NULL through.
+        CheckConstraint(
+            "(discount_price IS NULL AND discount_starts IS NULL "
+            "AND discount_ends IS NULL) OR "
+            "(discount_price IS NOT NULL "
+            "AND format = 'fixed_price'::listing_format AND discount_price > 0 "
+            "AND discount_price < price "
+            "AND (discount_starts IS NULL OR discount_ends IS NULL "
+            "OR discount_starts <= discount_ends) "
+            "AND (minimum_offer IS NULL OR minimum_offer < discount_price))",
+            name="ck_listing_discount",
         ),
         # The public catalog reads only active listings, so the index that
         # serves it excludes everything else.
