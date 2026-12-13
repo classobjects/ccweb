@@ -10,6 +10,7 @@
  * the Listings page, the item editor's offers panel and the offer dialog all
  * name the same codes. One table so they cannot drift apart.
  */
+import { monthDay } from '../../shared/format'
 
 /** The listing formats the API accepts (`ListingFormat`), with their labels. */
 export const FORMATS = [
@@ -95,4 +96,39 @@ export function otherPrices(listing) {
   if (listing.buy_now_price) return `Buy It Now ${listing.buy_now_price}`
   if (listing.minimum_offer) return `min offer ${listing.minimum_offer}`
   return ''
+}
+
+/**
+ * Where a store listing's discount stands today, in words: "On sale until
+ * Dec 31", "On sale" when it runs until taken off, "Scheduled from Jan 2",
+ * "Sale ended". The state is the server's (`ListingOut.discount_state`),
+ * worked out on the owner's local day, not this browser's. '' with no
+ * discount.
+ */
+export function discountState(listing) {
+  if (!listing.discount_price) return ''
+  switch (listing.discount_state) {
+    case 'on_sale':
+      return listing.discount_ends
+        ? `On sale until ${monthDay(listing.discount_ends)}`
+        : 'On sale'
+    case 'scheduled':
+      return listing.discount_starts
+        ? `Scheduled from ${monthDay(listing.discount_starts)}`
+        : 'Scheduled'
+    case 'ended':
+      return 'Sale ended'
+    default:
+      return listing.discount_state ?? ''
+  }
+}
+
+/**
+ * A listing's discount for a table cell, under its price: the discount
+ * price and its state, as "Discount 150.00: On sale until Dec 31". '' with
+ * no discount.
+ */
+export function discountNote(listing) {
+  if (!listing.discount_price) return ''
+  return `Discount ${listing.discount_price}: ${discountState(listing)}`
 }

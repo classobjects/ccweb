@@ -318,6 +318,136 @@ describe('Listings', () => {
     )
   })
 
+  it('shows a store listing’s discount under its price, with where the sale stands', async () => {
+    api.listListingsPage.mockResolvedValue(
+      page([
+        {
+          ...ACTIVE_STORE,
+          discount_price: '150.00',
+          discount_starts: null,
+          discount_ends: '2026-12-31',
+          discount_state: 'on_sale',
+          price_in_effect: '150.00',
+        },
+        {
+          ...ACTIVE_STORE,
+          id: 32,
+          venue_name: 'Web store two',
+          discount_price: '120.00',
+          discount_starts: '2027-01-02',
+          discount_ends: null,
+          discount_state: 'scheduled',
+          price_in_effect: '199.00',
+        },
+        {
+          ...ACTIVE_STORE,
+          id: 33,
+          venue_name: 'Web store three',
+          discount_price: '120.00',
+          discount_starts: null,
+          discount_ends: '2026-12-01',
+          discount_state: 'ended',
+          price_in_effect: '199.00',
+        },
+      ]),
+    )
+    renderPage()
+    expect(
+      await screen.findByText('Discount 150.00: On sale until Dec 31'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Discount 120.00: Scheduled from Jan 2'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Discount 120.00: Sale ended')).toBeInTheDocument()
+  })
+
+  it('sets a store listing’s discount and its days, and clears them', async () => {
+    const user = userEvent.setup()
+    api.listListingsPage.mockResolvedValue(page([ACTIVE_STORE]))
+    api.updateListing.mockResolvedValue({
+      ...ACTIVE_STORE,
+      discount_price: '150.00',
+      discount_starts: '2026-12-01',
+      discount_ends: '2026-12-31',
+      discount_state: 'on_sale',
+      version: 5,
+    })
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Web store/ })
+    await user.click(within(row).getByRole('button', { name: 'Edit' }))
+    let dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Discount price'), '150.00')
+    fireEvent.change(within(dialog).getByLabelText('Sale starts'), {
+      target: { value: '2026-12-01' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Sale ends'), {
+      target: { value: '2026-12-31' },
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(api.updateListing).toHaveBeenLastCalledWith(
+      31,
+      expect.objectContaining({
+        discount_price: '150.00',
+        discount_starts: '2026-12-01',
+        discount_ends: '2026-12-31',
+      }),
+    )
+    expect(
+      await screen.findByText('Discount 150.00: On sale until Dec 31'),
+    ).toBeInTheDocument()
+
+    api.updateListing.mockResolvedValue({ ...ACTIVE_STORE, version: 6 })
+    await user.click(
+      within(screen.getByRole('row', { name: /^Web store/ })).getByRole('button', {
+        name: 'Edit',
+      }),
+    )
+    dialog = screen.getByRole('dialog')
+    await user.clear(within(dialog).getByLabelText('Discount price'))
+    fireEvent.change(within(dialog).getByLabelText('Sale starts'), {
+      target: { value: '' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Sale ends'), {
+      target: { value: '' },
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(api.updateListing).toHaveBeenLastCalledWith(
+      31,
+      expect.objectContaining({
+        discount_price: null,
+        discount_starts: null,
+        discount_ends: null,
+      }),
+    )
+  })
+
+  it('refuses a sale date with no discount price without calling the API', async () => {
+    const user = userEvent.setup()
+    api.listListingsPage.mockResolvedValue(page([ACTIVE_STORE]))
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Web store/ })
+    await user.click(within(row).getByRole('button', { name: 'Edit' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Sale ends'), {
+      target: { value: '2026-12-31' },
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(
+      await within(dialog).findByText(
+        'A sale date needs a discount price: give one, or clear the dates.',
+      ),
+    ).toBeInTheDocument()
+    expect(api.updateListing).not.toHaveBeenCalled()
+  })
+
+  it('asks no discount of a listing on another platform', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const dialog = await openEditor(user)
+    expect(within(dialog).queryByLabelText('Discount price')).toBeNull()
+    expect(within(dialog).queryByLabelText('Sale starts')).toBeNull()
+  })
+
   it('sends a blank listing number as null, not as an empty string', async () => {
     const user = userEvent.setup()
     api.updateListing.mockResolvedValue(EBAY)

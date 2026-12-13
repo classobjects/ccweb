@@ -73,6 +73,22 @@ export function todayLocal() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
+/**
+ * A calendar day (`2026-12-31`) as a month and day: `Dec 31`. For a day
+ * near enough that its year goes without saying, as a sale's last day does.
+ * Read as that local day, for the reason `date` gives. '' when absent or not
+ * a calendar day.
+ */
+export function monthDay(value) {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '')
+  if (!day) return ''
+  return new Date(
+    Number(day[1]),
+    Number(day[2]) - 1,
+    Number(day[3]),
+  ).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
 /** A day as a person reads it: `Sep 23, 2026` in en-US. '' when absent. */
 export function date(value) {
   if (!value) return ''

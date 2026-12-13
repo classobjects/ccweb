@@ -10,6 +10,7 @@ import {
   ON_OFFER,
   STATUSES,
   UNKNOWN,
+  discountNote,
   isLot,
   labelFor,
   otherPrices,
@@ -184,6 +185,7 @@ export default function OffersPanel({ item, onChanged }) {
                 <td data-label="Price">
                   {l.price} {l.currency}
                   {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
+                  {discountNote(l) && <div className="muted">{discountNote(l)}</div>}
                 </td>
                 <td data-label="Format">{labelFor(FORMATS, l.format)}</td>
                 <td data-label="Status">{labelFor(STATUSES, l.status)}</td>

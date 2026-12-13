@@ -63,6 +63,8 @@ import { useSalesVenues } from '../../useSalesVenues'
 const KEYS = {
   venue: 'p',
   format: 'o',
+  saleStarts: 'a',
+  saleEnds: 'l',
   offer: 's',
 }
 
@@ -113,6 +115,7 @@ function subjectsFor(items, lot) {
 const draftFor = (subject) => ({
   price: '',
   other: '',
+  discount: '',
   title: subject.title,
   startedAs: subject.title,
   description: subject.description,
@@ -145,6 +148,11 @@ export default function OfferDialog({
   )
   // The margin "Fill blank prices" works to, and what the last fill did.
   const [margin, setMargin] = useState('20')
+  // A sale's first and last days, as `YYYY-MM-DD` or empty, for every row
+  // given a discount price. One run of days for the batch, as one platform
+  // and one format are: a different run for one listing is its Edit.
+  const [saleStarts, setSaleStarts] = useState('')
+  const [saleEnds, setSaleEnds] = useState('')
   const [filled, setFilled] = useState('')
   const [offerError, setOfferError] = useState('')
   const error = offerError || venuesError
@@ -204,6 +212,9 @@ export default function OfferDialog({
         ? ['buy_now_price', 'Buy It Now']
         : null
       : ['minimum_offer', 'Minimum offer']
+  // A sale is the store's own, at a fixed price: other platforms run theirs
+  // (`app.listing_prices`).
+  const sale = chosen?.is_own_store === true && format === 'fixed_price'
   const subjects = subjectsFor(items, lot)
   // The draft for one subject. An item this dialog was handed after it opened
   // has none yet, and reading through `undefined` would take the whole editor
@@ -295,6 +306,42 @@ export default function OfferDialog({
     // out, the listing has no such price.
     const otherOf = (draft) =>
       other && draft.other.trim() !== '' ? { [other[0]]: draft.other.trim() } : {}
+    // A discount, likewise, may be left empty; what is typed must be money.
+    const misDiscounted = sale
+      ? subjects.filter((subject) => {
+          const typed = rowFor(subject).discount.trim()
+          return typed !== '' && !isMoney(typed)
+        })
+      : []
+    if (misDiscounted.length > 0) {
+      setOfferError(
+        `Discount price must be an amount like 189.00, or empty: ${misDiscounted
+          .map((subject) => subject.label)
+          .join(', ')}`,
+      )
+      return
+    }
+    const discounted = sale
+      ? subjects.filter((subject) => rowFor(subject).discount.trim() !== '')
+      : []
+    if (sale && discounted.length === 0 && (saleStarts !== '' || saleEnds !== '')) {
+      setOfferError('A sale date needs a discount price on at least one row.')
+      return
+    }
+    // Calendar days as `YYYY-MM-DD` compare as text.
+    if (sale && saleStarts !== '' && saleEnds !== '' && saleStarts > saleEnds) {
+      setOfferError('The sale cannot start after it ends.')
+      return
+    }
+    // A row's discount and the batch's days, sent only with a discount typed.
+    const discountOf = (draft) =>
+      sale && draft.discount.trim() !== ''
+        ? {
+            discount_price: draft.discount.trim(),
+            ...(saleStarts !== '' ? { discount_starts: saleStarts } : {}),
+            ...(saleEnds !== '' ? { discount_ends: saleEnds } : {}),
+          }
+        : {}
     // The web store sells at a fixed price through checkout: an auction there
     // could neither be bought in the shop nor recorded as sold, and the
     // server refuses it.
@@ -334,6 +381,7 @@ export default function OfferDialog({
               lot_id: lot.id,
               price: rowFor(subjects[0]).price.trim(),
               ...otherOf(rowFor(subjects[0])),
+              ...discountOf(rowFor(subjects[0])),
               title: rowFor(subjects[0]).title.trim(),
               description: rowFor(subjects[0]).description,
               external_id: orNull(rowFor(subjects[0]).external_id),
@@ -349,6 +397,7 @@ export default function OfferDialog({
                   item_id: subject.itemId,
                   price: draft.price.trim(),
                   ...otherOf(draft),
+                  ...discountOf(draft),
                   title: draft.title.trim(),
                   // Sent as typed, including empty: `description` is NOT
                   // NULL on the row, and an empty string is how the wording
@@ -437,6 +486,28 @@ export default function OfferDialog({
             ))}
           </select>
         </label>
+        {sale && (
+          <>
+            <label data-help="discount_starts">
+              <AccessLabel text="Sale starts" accessKey={KEYS.saleStarts} />
+              <input
+                type="date"
+                value={saleStarts}
+                onChange={(e) => setSaleStarts(e.target.value)}
+                {...accel(KEYS.saleStarts)}
+              />
+            </label>
+            <label data-help="discount_ends">
+              <AccessLabel text="Sale ends" accessKey={KEYS.saleEnds} />
+              <input
+                type="date"
+                value={saleEnds}
+                onChange={(e) => setSaleEnds(e.target.value)}
+                {...accel(KEYS.saleEnds)}
+              />
+            </label>
+          </>
+        )}
       </div>
       <div className="row">
         <label data-help="offer_margin">
@@ -460,6 +531,7 @@ export default function OfferDialog({
             <th>{lot ? 'Lot' : 'Item'}</th>
             <th>{priceLabel(format)}</th>
             {other && <th>{other[1]}</th>}
+            {sale && <th>Discount price</th>}
             <th>Title</th>
             <th>Description</th>
             <th>Listing number</th>
@@ -506,6 +578,16 @@ export default function OfferDialog({
                       aria-label={`${other[1]} for ${subject.label}`}
                       value={draft.other}
                       onChange={set(subject, 'other')}
+                    />
+                  </td>
+                )}
+                {sale && (
+                  <td data-help="discount_price" data-label="Discount price">
+                    <input
+                      inputMode="decimal"
+                      aria-label={`Discount price for ${subject.label}`}
+                      value={draft.discount}
+                      onChange={set(subject, 'discount')}
                     />
                   </td>
                 )}

@@ -17,6 +17,7 @@ import {
   FORMATS,
   STATUSES,
   UNKNOWN,
+  discountNote,
   labelFor,
   otherPrices,
   priceLabel,
@@ -60,6 +61,9 @@ import { SaveButton } from '../SaveButton'
 const KEYS = {
   price: 'r',
   other: 'o',
+  discount: 'c',
+  saleStarts: 'a',
+  saleEnds: 'l',
   title: 't',
   description: 'i',
   externalId: 'n',
@@ -76,8 +80,18 @@ const PAGE_SIZE = 100
  * claimed, and moving an offer from one platform to another is ending it and
  * offering it again -- two writes the claim table is built around, and not
  * something a field assignment can express.
+ *
+ * A fixed-price listing in the web store (`ownStore`) also takes a discount:
+ * a sale price and its first and last days (`app.listing_prices`).
  */
-function ListingForm({ listing, supportsBuyNow, onSaved, onLateSaved, onClose }) {
+function ListingForm({
+  listing,
+  supportsBuyNow,
+  ownStore,
+  onSaved,
+  onLateSaved,
+  onClose,
+}) {
   const auction = listing.format === 'auction'
   // The price this format carries beside its own: an auction's Buy It Now,
   // where its platform offers one, or a fixed-price listing's minimum offer.
@@ -86,10 +100,16 @@ function ListingForm({ listing, supportsBuyNow, onSaved, onLateSaved, onClose })
       ? ['buy_now_price', 'Buy It Now']
       : null
     : ['minimum_offer', 'Minimum offer']
+  // A sale is the store's own: other platforms run theirs. A discount already
+  // on the row is shown wherever it is, so it can be seen and cleared.
+  const discounted = (!auction && ownStore) || Boolean(listing.discount_price)
   const [form, setForm] = useState({
     price: listing.price,
     buy_now_price: listing.buy_now_price ?? '',
     minimum_offer: listing.minimum_offer ?? '',
+    discount_price: listing.discount_price ?? '',
+    discount_starts: listing.discount_starts ?? '',
+    discount_ends: listing.discount_ends ?? '',
     title: listing.title,
     description: listing.description,
     external_id: listing.external_id ?? '',
@@ -122,6 +142,34 @@ function ListingForm({ listing, supportsBuyNow, onSaved, onLateSaved, onClose })
       // Sent only when changed; emptied, it is cleared and the listing then
       // has no such price.
       if (typed !== (listing[key] ?? '')) extra[key] = typed === '' ? null : typed
+    }
+    if (discounted) {
+      const discount = String(form.discount_price).trim()
+      const starts = form.discount_starts
+      const ends = form.discount_ends
+      if (discount !== '' && !isMoney(discount)) {
+        setError('Discount price must be an amount like 189.00, or empty.')
+        return
+      }
+      if (discount === '' && (starts !== '' || ends !== '')) {
+        setError('A sale date needs a discount price: give one, or clear the dates.')
+        return
+      }
+      // Calendar days as `YYYY-MM-DD` compare as text.
+      if (starts !== '' && ends !== '' && starts > ends) {
+        setError('The sale cannot start after it ends.')
+        return
+      }
+      // Each sent only when changed; emptied, it is cleared. The server
+      // judges the three together, as they would stand after the edit.
+      const typed = {
+        discount_price: discount,
+        discount_starts: starts,
+        discount_ends: ends,
+      }
+      for (const [key, value] of Object.entries(typed)) {
+        if (value !== (listing[key] ?? '')) extra[key] = value === '' ? null : value
+      }
     }
     await send(() =>
       api.updateListing(listing.id, {
@@ -170,6 +218,37 @@ function ListingForm({ listing, supportsBuyNow, onSaved, onLateSaved, onClose })
                 {...accel(KEYS.other)}
               />
             </label>
+          )}
+          {discounted && (
+            <>
+              <label data-help="discount_price">
+                <AccessLabel text="Discount price" accessKey={KEYS.discount} />
+                <input
+                  inputMode="decimal"
+                  value={form.discount_price}
+                  onChange={set('discount_price')}
+                  {...accel(KEYS.discount)}
+                />
+              </label>
+              <label data-help="discount_starts">
+                <AccessLabel text="Sale starts" accessKey={KEYS.saleStarts} />
+                <input
+                  type="date"
+                  value={form.discount_starts}
+                  onChange={set('discount_starts')}
+                  {...accel(KEYS.saleStarts)}
+                />
+              </label>
+              <label data-help="discount_ends">
+                <AccessLabel text="Sale ends" accessKey={KEYS.saleEnds} />
+                <input
+                  type="date"
+                  value={form.discount_ends}
+                  onChange={set('discount_ends')}
+                  {...accel(KEYS.saleEnds)}
+                />
+              </label>
+            </>
           )}
           <label data-help="listing_title">
             <AccessLabel text="Title" accessKey={KEYS.title} />
@@ -453,6 +532,7 @@ export default function Listings() {
                 <td data-label="Price">
                   {l.price} {l.currency}
                   {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
+                  {discountNote(l) && <div className="muted">{discountNote(l)}</div>}
                 </td>
                 <td data-label="Cost">{l.cost_basis ?? UNKNOWN}</td>
                 <td data-label="Margin">{margin === '' ? UNKNOWN : `${margin}%`}</td>
@@ -557,6 +637,7 @@ export default function Listings() {
           supportsBuyNow={
             venues.find((v) => v.code === open.venue)?.supports_buy_now ?? false
           }
+          ownStore={isStore(open)}
           onSaved={saved}
           // A save that lands after Cancel still happened: the row takes the
           // saved version, or its next edit is refused as stale.

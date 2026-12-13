@@ -214,6 +214,69 @@ describe('OfferDialog', () => {
     expect(screen.queryByRole('columnheader', { name: 'Buy It Now' })).toBeNull()
   })
 
+  it('asks a fixed-price store offer for a discount and its days, sent with it', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillIn(user, { venue: 'store' })
+    await user.type(screen.getByLabelText('Discount price for CC-000007'), '150.00')
+    fireEvent.change(screen.getByLabelText('Sale starts'), {
+      target: { value: '2026-12-01' },
+    })
+    fireEvent.change(screen.getByLabelText('Sale ends'), {
+      target: { value: '2026-12-31' },
+    })
+    await user.click(offerButton())
+
+    const { items } = api.createOffers.mock.calls[0][0]
+    expect(items[0]).toMatchObject({
+      discount_price: '150.00',
+      discount_starts: '2026-12-01',
+      discount_ends: '2026-12-31',
+    })
+    expect('discount_price' in items[1]).toBe(false)
+    expect('discount_starts' in items[1]).toBe(false)
+  })
+
+  it('asks no discount off the web store, nor of an auction', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillIn(user)
+    expect(screen.queryByRole('columnheader', { name: 'Discount price' })).toBeNull()
+    expect(screen.queryByLabelText('Sale starts')).toBeNull()
+
+    await user.selectOptions(screen.getByLabelText('Platform'), 'store')
+    expect(
+      screen.getByRole('columnheader', { name: 'Discount price' }),
+    ).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Format'), 'auction')
+    expect(screen.queryByRole('columnheader', { name: 'Discount price' })).toBeNull()
+  })
+
+  it('refuses sale days with no discount, or a sale that ends before it starts', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillIn(user, { venue: 'store' })
+    fireEvent.change(screen.getByLabelText('Sale ends'), {
+      target: { value: '2026-12-31' },
+    })
+    await user.click(offerButton())
+    expect(
+      await screen.findByText(
+        'A sale date needs a discount price on at least one row.',
+      ),
+    ).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Discount price for CC-000007'), '150.00')
+    fireEvent.change(screen.getByLabelText('Sale starts'), {
+      target: { value: '2027-01-02' },
+    })
+    await user.click(offerButton())
+    expect(
+      await screen.findByText('The sale cannot start after it ends.'),
+    ).toBeInTheDocument()
+    expect(api.createOffers).not.toHaveBeenCalled()
+  })
+
   it('sends an edited title, wording and listing number as typed', async () => {
     const user = userEvent.setup()
     renderDialog()

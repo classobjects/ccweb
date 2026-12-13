@@ -988,6 +988,18 @@ export const FIELD_HELP = {
     title: 'Minimum offer',
     text: 'The lowest offer you will accept on a fixed-price listing, below its price -- which may be set high to invite offers. Empty when no offer floor is set.',
   },
+  discount_price: {
+    title: 'Discount price',
+    text: 'A sale price in the web store, on a fixed-price listing only: above zero, below the price, and above any minimum offer. The store sells at it from Sale starts to Sale ends and at the price on other days, showing the price struck through beside it. Empty when there is no sale; empty it to take a sale off.',
+  },
+  discount_starts: {
+    title: 'Sale starts',
+    text: "The sale's first day, in the shop's own time zone. Empty: on sale now. Needs a discount price.",
+  },
+  discount_ends: {
+    title: 'Sale ends',
+    text: "The sale's last day, included, in the shop's own time zone; not before it starts. Empty: on sale until the discount is taken off. Needs a discount price.",
+  },
   offer_title: {
     title: 'Title',
     text:

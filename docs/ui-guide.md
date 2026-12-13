@@ -735,11 +735,14 @@ An item is offered in one place at a time, so it can never be sold twice.
 
 Every offer, in the web store and elsewhere, with its price, cost, margin,
 status and a link to the platform's own page. The item editor's **Offers**
-panel shows the same rows for one item, ended ones included. The rules
+panel shows the same rows for one item, ended ones included. A web store
+listing with a discount shows it under its price, with where the sale
+stands: **On sale until Dec 31**, **Scheduled from Jan 2** or **Sale
+ended**. The rules
 behind offering are in
 [system-administration.md](system-administration.md#selling).
 
-- **Edit** changes the wording or price.
+- **Edit** changes the wording or price, or a web store listing's sale.
 - **End** withdraws the offer, after confirming, naming the listing, item and
   platform.
 - **Record sale...** enters a sale made on another platform.
@@ -758,6 +761,9 @@ The filters above the list, and the fields of **Edit**:
 | **Price** | Edit | What it is offered for, as an amount like 189.00; on an auction, the starting bid. A change shows at once where the offer is listed in the web store; on another platform, change it there too. |
 | **Buy It Now** | Edit, an auction | An auction's Buy It Now: the price at which a buyer can end it at once. Above the starting bid; empty for an auction by bidding only. Offered only on a platform marked Supports Buy It Now. |
 | **Minimum offer** | Edit, a fixed-price listing | The lowest offer you will accept on a fixed-price listing, below its price -- which may be set high to invite offers. Empty when no offer floor is set. |
+| **Discount price** | Edit, a fixed-price listing in the web store | A sale price in the web store: above zero, below the price, and above any minimum offer. The store sells at it from Sale starts to Sale ends and at the price on other days, showing the price struck through beside it. Empty when there is no sale; empty it to take a sale off. |
+| **Sale starts** | Edit, a fixed-price listing in the web store | The sale's first day, in the shop's own time zone. Empty: on sale now. Needs a discount price. |
+| **Sale ends** | Edit, a fixed-price listing in the web store | The sale's last day, included, in the shop's own time zone; not before it starts. Empty: on sale until the discount is taken off. Needs a discount price. |
 | **Title** | Edit | What a buyer sees it called. |
 | **Description** | Edit | The wording that goes with the title. It may be left empty. |
 | **Listing number** | Edit | The platform's own number for this listing, where it has one: the eBay item number, the lot number on an auction site. Leave it empty if there is none. |
@@ -780,6 +786,8 @@ The offer dialog's fields:
 | **Price (each row)** | What it is offered for. On an auction, the starting bid. Beside it are the platform's recorded fees on that price, what is left after them, and the margin over cost. |
 | **Buy It Now (each row)** | An auction's Buy It Now: the price at which a buyer can end it at once. Above the starting bid; empty for an auction by bidding only. Offered only on a platform marked Supports Buy It Now. |
 | **Minimum offer (each row)** | The lowest offer you will accept on a fixed-price listing, below its price -- which may be set high to invite offers. Empty when no offer floor is set. |
+| **Discount price (each row)** | A fixed-price offer in the web store only: a sale price, above zero, below the price and above any minimum offer. Empty when there is no sale. |
+| **Sale starts**, **Sale ends** | A fixed-price offer in the web store only: the sale's first and last days, both included, in the shop's own time zone, for every row given a discount price. Either may be empty: no start is on sale now, no end is until the discount is taken off. A different run of days for one listing is set with its Edit. |
 | **Title (each row)** | What a buyer sees it called. An item starts with a title written from its record, not the seller's wording from the purchase; a lot starts with its own. Change it here before offering. |
 | **Description (each row)** | The wording that goes with the title. It starts as the description on record, and may be left empty. |
 | **Listing number (each row)** | The platform's own number for this listing, where it has one. Leave it empty if there is none yet. |

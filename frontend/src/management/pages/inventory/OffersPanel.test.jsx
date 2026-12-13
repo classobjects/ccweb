@@ -173,6 +173,31 @@ describe('OffersPanel', () => {
     expect(within(ended).queryByRole('button')).toBeNull()
   })
 
+  it('shows a store listing’s discount and where its sale stands', async () => {
+    api.listListings.mockResolvedValue([
+      EBAY,
+      {
+        ...STORE,
+        status: 'active',
+        paused_by_listing_id: null,
+        discount_price: '150.00',
+        discount_starts: '2027-01-02',
+        discount_ends: null,
+        discount_state: 'scheduled',
+        price_in_effect: '199.00',
+      },
+    ])
+    renderPanel()
+    const row = await screen.findByRole('row', { name: /^Web store/ })
+    expect(within(row).getByText('199.00 USD')).toBeInTheDocument()
+    expect(
+      within(row).getByText('Discount 150.00: Scheduled from Jan 2'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('row', { name: /^eBay/ })).queryByText(/Discount/),
+    ).toBeNull()
+  })
+
   it('links only a web address, never a stored address of another scheme', async () => {
     api.listListings.mockResolvedValue([
       { ...EBAY, external_url: 'javascript:alert(1)' },
