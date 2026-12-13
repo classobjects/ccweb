@@ -184,3 +184,56 @@ def test_bad_certificate_lists_are_refused(
     response = _patch(client, admin_headers, item.id, {"cert_numbers": numbers})
     assert response.status_code == 422
     assert reason in response.text
+
+
+def test_a_pmg_certificate_typed_without_its_hyphen_is_stored_with_it(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = build_bare_item(db, grading_service_id=code_id(db, GradingService, "PMG"))
+    response = _patch(
+        client, admin_headers, item.id, {"cert_numbers": ["2609646011", "12345"]}
+    )
+    assert response.status_code == 200, response.text
+    # Ten digits get PMG's hyphen; any other shape is kept as typed.
+    assert [r.cert_number for r in _certs(db, item.id)] == ["2609646-011", "12345"]
+
+
+def test_the_same_pmg_number_typed_both_ways_is_one_certificate(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = build_bare_item(db, grading_service_id=code_id(db, GradingService, "PMG"))
+    response = _patch(
+        client,
+        admin_headers,
+        item.id,
+        {"cert_numbers": ["2609646011", "2609646-011"]},
+    )
+    assert response.status_code == 200, response.text
+    assert [r.cert_number for r in _certs(db, item.id)] == ["2609646-011"]
+
+
+def test_a_held_pmg_number_without_its_hyphen_is_renamed_keeping_its_population(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = build_bare_item(db, grading_service_id=code_id(db, GradingService, "PMG"))
+    db.add(
+        ItemCertification(
+            inventory_item_id=item.id, cert_number="2609646011", pop_at_grade=3
+        )
+    )
+    db.commit()
+    kept_id = _certs(db, item.id)[0].id
+
+    response = _patch(client, admin_headers, item.id, {"cert_numbers": ["2609646011"]})
+    assert response.status_code == 200, response.text
+    (row,) = _certs(db, item.id)
+    assert (row.id, row.cert_number, row.pop_at_grade) == (kept_id, "2609646-011", 3)
+
+
+def test_another_services_ten_digits_are_left_as_typed(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = build_bare_item(db, grading_service_id=code_id(db, GradingService, "NGC"))
+    response = _patch(client, admin_headers, item.id, {"cert_numbers": ["2609646011"]})
+    assert response.status_code == 200, response.text
+    assert [r.cert_number for r in _certs(db, item.id)] == ["2609646011"]

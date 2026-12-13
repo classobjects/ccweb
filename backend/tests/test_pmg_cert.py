@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 from app.pmg_cert import (
     MAX_BLOCK,
+    as_pmg_prints,
     cert_key,
     national_bank,
     parse_record,
@@ -221,3 +222,17 @@ def test_pmg_s_grade_reads_as_a_number_and_a_paper_quality(
     grade: str, parsed: tuple[int, str | None] | None
 ) -> None:
     assert pmg_grade(grade) == parsed
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [
+        ("2609646011", "2609646-011"),
+        ("2609646-011", "2609646-011"),
+        ("26090646011", "26090646011"),
+        ("260964601", "260964601"),
+        ("2609646O11", "2609646O11"),
+    ],
+)
+def test_as_pmg_prints_hyphenates_only_ten_digits(typed: str, stored: str) -> None:
+    assert as_pmg_prints(typed) == stored

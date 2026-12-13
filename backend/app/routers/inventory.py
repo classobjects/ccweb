@@ -126,6 +126,7 @@ from ..models import (
 )
 from ..models.base import ReferenceMixin
 from ..mule_rules import mule_verdict
+from ..pmg_cert import as_pmg_prints
 from ..references import code_of, code_to_id, require_code
 from ..schemas import (
     RECEIVE_OUTCOMES,
@@ -1374,7 +1375,7 @@ def create_item(payload: ItemCreate, db: DbSession, admin: AdminUser) -> ItemDet
             ItemCertification(
                 inventory_item_id=item.id,
                 grading_service_id=grading_service_id,
-                cert_number=payload.cert_number,
+                cert_number=_as_recorded(db, grading_service_id, payload.cert_number),
             )
         )
 
@@ -1751,7 +1752,16 @@ def _set_certifications(db: Session, item: InventoryItem, numbers: list[str]) ->
     raw text it was recorded with. One no longer listed is deleted. A new one
     is recorded as graded by the item's own grading service -- the grader
     lives on the item, and a certificate added in the editor belongs to it.
+
+    A PMG note's numbers are first put as PMG prints them
+    (`_as_recorded`), and one held without its hyphen is renamed in place,
+    keeping its population, when the same number comes back with it.
     """
+    numbers = list(
+        dict.fromkeys(
+            _as_recorded(db, item.grading_service_id, number) for number in numbers
+        )
+    )
     held = {
         row.cert_number: row
         for row in db.scalars(
@@ -1761,6 +1771,14 @@ def _set_certifications(db: Session, item: InventoryItem, numbers: list[str]) ->
         )
     }
     changed = False
+    for number, row in list(held.items()):
+        fixed = _as_recorded(
+            db, row.grading_service_id or item.grading_service_id, number
+        )
+        if fixed != number and fixed in numbers and fixed not in held:
+            row.cert_number = fixed
+            held[fixed] = held.pop(number)
+            changed = True
     for number, row in held.items():
         if number not in numbers:
             db.delete(row)
@@ -1776,6 +1794,20 @@ def _set_certifications(db: Session, item: InventoryItem, numbers: list[str]) ->
             )
             changed = True
     return changed
+
+
+def _as_recorded(db: Session, grading_service_id: int | None, number: str) -> str:
+    """A cert number as it is stored: a PMG one as PMG prints it.
+
+    The owner types PMG's numbers without the hyphen; PMG's own pages, its
+    population and the cert import all write `2609646-011`.
+    """
+    if grading_service_id is None:
+        return number
+    service = db.get(GradingService, grading_service_id)
+    if service is None or service.code != "PMG":
+        return number
+    return as_pmg_prints(number)
 
 
 def _share_of(item_id: int) -> ScalarSelect[Decimal]:

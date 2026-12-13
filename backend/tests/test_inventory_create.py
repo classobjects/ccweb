@@ -810,3 +810,21 @@ def test_a_new_item_without_a_description_gets_one(
     item = db.get_one(InventoryItem, body["id"])
     assert body["description"].strip() != ""
     assert body["description"] == suggested_description(db, item)
+
+
+def test_a_pmg_certificate_number_is_created_with_pmgs_hyphen(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    order = _purchase_order(db)
+    res = client.post(
+        "/api/inventory",
+        json=_coin_payload(order.id, grading_service="PMG", cert_number="2609646011"),
+        headers=admin_headers,
+    )
+    assert res.status_code == 201, res.text
+    cert = db.scalars(
+        select(ItemCertification).where(
+            ItemCertification.inventory_item_id == res.json()["id"]
+        )
+    ).one()
+    assert cert.cert_number == "2609646-011"

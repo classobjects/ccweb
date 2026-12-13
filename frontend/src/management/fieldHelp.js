@@ -248,7 +248,9 @@ export const FIELD_HELP = {
     text:
       "The certification number printed on the holder's label, used to look it up " +
       "on the grader's site. Separate several with commas. A number added here is " +
-      'recorded as graded by the grading service above.',
+      'recorded as graded by the grading service above. A PMG number typed as ten ' +
+      'digits is saved with its hyphen, as PMG prints it: 2609646011 becomes ' +
+      '2609646-011.',
   },
   cert_population: {
     title: 'Population',

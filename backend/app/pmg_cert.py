@@ -155,6 +155,19 @@ def cert_key(cert: str) -> str:
     return re.sub(r"[\s-]", "", cert)
 
 
+def as_pmg_prints(cert: str) -> str:
+    """A PMG cert number as PMG prints it: `2609646011` becomes `2609646-011`.
+
+    PMG numbers a note by its submission's seven digits, a hyphen and its
+    line's three. Ten digits typed without the hyphen get it; anything
+    else is returned as it came, since no other shape can be split
+    without guessing.
+    """
+    if re.fullmatch(r"\d{10}", cert):
+        return f"{cert[:7]}-{cert[7:]}"
+    return cert
+
+
 def wanted_serial(printed: str) -> str:
     """The serial to look for in what PMG printed; empty for none.
 
