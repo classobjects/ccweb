@@ -441,16 +441,19 @@ td.item-code {
 .edit-dialog-wide {
   max-width: min(96rem, 95vw);
 }
-/* The offer's table: the boxes people type words into get the room. On a
-   phone the table stacks, and a stacked cell takes the width it is given. */
-.offer-rows td[data-help='offer_title'] {
-  width: 26%;
-}
-.offer-rows td[data-help='offer_description'] {
-  width: 30%;
-}
-.offer-rows td[data-help='offer_listing_number'] {
-  width: 14%;
+/* The offer's table: the boxes people type words into get the room. Only
+   where the table is a table: stacked on a phone, each cell is a row as wide
+   as the screen, and a share of the table's width would shrink that row. */
+@media (min-width: 40.0625rem) {
+  .offer-rows td[data-help='offer_title'] {
+    width: 26%;
+  }
+  .offer-rows td[data-help='offer_description'] {
+    width: 30%;
+  }
+  .offer-rows td[data-help='offer_listing_number'] {
+    width: 14%;
+  }
 }
 /* The Split dialog's table: as wide as the dialog, the Description box
    taking the room left over. Only where the table is a table: stacked on a
