@@ -530,9 +530,13 @@ export default function Listings() {
                 </td>
                 <td data-label="Format">{labelFor(FORMATS, l.format)}</td>
                 <td data-label="Price">
-                  {l.price} {l.currency}
-                  {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
-                  {discountNote(l) && <div className="muted">{discountNote(l)}</div>}
+                  {/* One block, so a phone's stacked row puts the prices one
+                      under another instead of squeezing them side by side. */}
+                  <div className="cell-stack">
+                    {l.price} {l.currency}
+                    {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
+                    {discountNote(l) && <div className="muted">{discountNote(l)}</div>}
+                  </div>
                 </td>
                 <td data-label="Cost">{l.cost_basis ?? UNKNOWN}</td>
                 <td data-label="Margin">{margin === '' ? UNKNOWN : `${margin}%`}</td>

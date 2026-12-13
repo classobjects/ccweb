@@ -183,9 +183,12 @@ export default function OffersPanel({ item, onChanged }) {
                     confirmation and the record-sale dialog all name one. */}
                 <SubjectCell listing={l} />
                 <td data-label="Price">
-                  {l.price} {l.currency}
-                  {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
-                  {discountNote(l) && <div className="muted">{discountNote(l)}</div>}
+                  {/* One block: on a phone the prices stack, not squeeze. */}
+                  <div className="cell-stack">
+                    {l.price} {l.currency}
+                    {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
+                    {discountNote(l) && <div className="muted">{discountNote(l)}</div>}
+                  </div>
                 </td>
                 <td data-label="Format">{labelFor(FORMATS, l.format)}</td>
                 <td data-label="Status">{labelFor(STATUSES, l.status)}</td>
