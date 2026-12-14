@@ -585,6 +585,24 @@ describe('FriedbergLookup', () => {
     )
   })
 
+  it("opens PCGS's banknote page for a PCGS note's certificate", async () => {
+    const item = {
+      id: 412,
+      note_type: 'frn',
+      grading_service: 'PCGS',
+      grade: '',
+      cert_numbers: ['65835332'],
+    }
+    renderWithProviders(<FriedbergLookup itemId={412} item={item} entryOnly />)
+    expect(screen.queryByRole('button', { name: /pmg cert/i })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /pcgs cert/i }))
+    expect(window.open).toHaveBeenCalledWith(
+      'https://www.pcgs.com/banknotes/cert/65835332',
+      'pcgs-cert',
+      expect.any(String),
+    )
+  })
+
   it('asks for the grade before opening PMG for a note that records none', async () => {
     const item = {
       id: 412,

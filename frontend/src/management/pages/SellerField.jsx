@@ -58,7 +58,7 @@ function storeKey(text) {
  * starts with a protocol, `https://` or `mailto:` among them. Anything else
  * is searched for among the sellers' names.
  */
-export function isStoreAddress(text) {
+function isStoreAddress(text) {
   return /^([a-z][a-z0-9+.-]*:\/\/|mailto:)/i.test(text.trim())
 }
 

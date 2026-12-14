@@ -3,12 +3,34 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
 
-import { pmgCertNumber, pmgCertUrl } from './pmgCert'
+import { pcgsCertUrl, pmgCertNumber, pmgCertUrl } from './pmgCert'
 
 const pmg = (more) => ({
   grading_service: 'PMG',
   cert_numbers: ['1234567001'],
   ...more,
+})
+
+describe('pcgsCertUrl', () => {
+  const pcgs = (more) => ({
+    grading_service: 'PCGS',
+    cert_numbers: ['65835332'],
+    ...more,
+  })
+
+  it("opens PCGS's banknote page for the certificate, no grade needed", () => {
+    expect(pcgsCertUrl(pcgs())).toBe('https://www.pcgs.com/banknotes/cert/65835332')
+    expect(pcgsCertUrl(pcgs({ cert_numbers: [' 6583 5332 '] }))).toBe(
+      'https://www.pcgs.com/banknotes/cert/65835332',
+    )
+  })
+
+  it("is offered only for a PCGS holder's certificate of digits", () => {
+    expect(pcgsCertUrl(pcgs({ grading_service: 'PMG' }))).toBe(null)
+    expect(pcgsCertUrl(pcgs({ cert_numbers: [] }))).toBe(null)
+    expect(pcgsCertUrl(pcgs({ cert_numbers: ['PCGS-12'] }))).toBe(null)
+    expect(pcgsCertUrl(undefined)).toBe(null)
+  })
 })
 
 describe('pmgCertUrl', () => {

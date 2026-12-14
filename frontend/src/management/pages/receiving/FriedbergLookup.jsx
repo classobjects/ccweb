@@ -8,7 +8,7 @@ import { frProblem, frVariety, isMuleNumber, normalizeFr } from '../../friedberg
 import { ReferenceSelect } from '../../../shared/reference'
 import { useReference } from '../../../shared/reference-context'
 import { PRINTING_FACILITIES } from '../../../shared/kinds'
-import { pmgCertNumber, pmgCertUrl } from './pmgCert'
+import { pcgsCertUrl, pmgCertNumber, pmgCertUrl } from './pmgCert'
 import { muleStatus } from './muleStatus'
 import { serialDistrict, serialStar } from './serialDistrict'
 import { webSearchText } from './webSearchText'
@@ -460,6 +460,24 @@ export default function FriedbergLookup({
       PMG cert
     </button>
   )
+  // A note in a PCGS holder: PCGS's banknote page needs only the number.
+  const pcgsUrl = pcgsCertUrl(item)
+  const certButton =
+    pmgButton ||
+    (pcgsUrl && (
+      <button
+        type="button"
+        title="PCGS's page for this note's certificate"
+        onClick={() => {
+          setPopupBlocked(
+            !window.open(pcgsUrl, 'pcgs-cert', 'popup,width=1000,height=800'),
+          )
+          focusNumberBox()
+        }}
+      >
+        PCGS cert
+      </button>
+    ))
   const gradeNotice = gradeNeeded && (
     <p className="error">
       PMG&apos;s page needs the note&apos;s grade: enter the grade on the holder first.
@@ -785,7 +803,7 @@ export default function FriedbergLookup({
     return (
       <div className="friedberg-lookup">
         <HelpScope>
-          {numberEntry(pmgButton)}
+          {numberEntry(certButton)}
           {gradeNotice}
           {attachError && <p className="error">{attachError}</p>}
           {attachMessage && <p className="notice">{attachMessage}</p>}
@@ -807,7 +825,7 @@ export default function FriedbergLookup({
             <button type="button" className="link" onClick={() => setShowFields(true)}>
               Change search fields
             </button>
-            {pmgButton}
+            {certButton}
             {onClose && (
               <button type="button" className="link" onClick={onClose}>
                 Close
@@ -954,7 +972,7 @@ export default function FriedbergLookup({
               <button type="button" onClick={search}>
                 {searching ? 'Looking up...' : 'Look up'}
               </button>
-              {pmgButton}
+              {certButton}
               {onClose && (
                 <button type="button" className="link" onClick={onClose}>
                   Close

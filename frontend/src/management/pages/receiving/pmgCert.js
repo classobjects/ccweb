@@ -12,6 +12,22 @@ const CERT_LOOKUP = 'https://www.pmgnotes.com/certlookup/'
 //: dash PMG's page puts between them (1234567-001).
 const CERT = /^(\d{7})-?(\d{3})$/
 
+//: PCGS's page for one banknote certificate: the number alone, no grade.
+const PCGS_BANKNOTE_CERT = 'https://www.pcgs.com/banknotes/cert/'
+
+/**
+ * The address of PCGS's banknote page for the note's certificate, or null
+ * when the note is not in a PCGS holder with a certificate of digits.
+ */
+export function pcgsCertUrl(item) {
+  if (item?.grading_service !== 'PCGS') return null
+  const numbers = Array.isArray(item.cert_numbers) ? item.cert_numbers : []
+  const cert = numbers
+    .map((number) => number.replace(/\s/g, ''))
+    .find((number) => /^\d+$/.test(number))
+  return cert ? `${PCGS_BANKNOTE_CERT}${cert}` : null
+}
+
 /**
  * The note's PMG certificate as PMG writes it (1234567-001), or null when
  * the note is not in a PMG holder with a certificate number.

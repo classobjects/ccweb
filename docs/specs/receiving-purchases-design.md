@@ -218,7 +218,7 @@ orders' items, or none.
 - **Look up Friedberg number** (banknotes only) opens a catalog-number lookup
   (`FriedbergLookup`). Here a number chosen is put on the note at once. The
   lookup -- what it offers, how the note's district, star and mule narrow it,
-  **Save as proposed**, and **PMG cert** -- is described in
+  **Save as proposed**, and **PMG cert** or **PCGS cert** -- is described in
   [Friedberg numbers](attribution-design.md#friedberg-numbers).
 - ***Photo*** takes files from the file box, dropped onto it, or pasted into
   it with Ctrl+V. Anything that is not an image is refused with its name.
