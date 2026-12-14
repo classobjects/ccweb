@@ -9,7 +9,6 @@ import json
 import logging
 from collections.abc import Mapping
 from typing import Annotated, Any
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -35,6 +34,7 @@ from ..store_checkout import (
     mark_capture_pending,
     note_payment,
     place_checkout_order,
+    placeholder_paypal_id,
     record_capture,
     status_code_of,
 )
@@ -49,9 +49,6 @@ webhook_router = APIRouter(prefix="/paypal", tags=["payments"])
 _DECLINED = "That payment method was declined. Choose another."
 _COULD_NOT_START = "PayPal could not start the payment; nothing was charged"
 _COULD_NOT_CAPTURE = "PayPal could not complete the payment. Try again."
-#: Until PayPal names the order, the payment row holds a placeholder: its own
-#: id is the PayPal request id, so it must exist before PayPal is asked.
-_PLACEHOLDER = "pending-"
 
 
 def _declined(issue: str) -> JSONResponse:
@@ -95,7 +92,7 @@ def start_checkout(
     order_id = order.id
     payment = Payment(
         sales_order_id=order_id,
-        paypal_order_id=f"{_PLACEHOLDER}{uuid4().hex}",
+        paypal_order_id=placeholder_paypal_id(),
         amount=order.total_amount,
         status=PaymentStatus.created,
         save_method=payload.save_method,

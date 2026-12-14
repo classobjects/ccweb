@@ -152,6 +152,66 @@ def test_save_during_purchase_asks_to_vault_on_success() -> None:
     assert "customer" not in venmo["attributes"]
 
 
+def test_charge_saved_method_body() -> None:
+    """A saved method is charged by its vault id; a card says it is stored.
+
+    The card carries `stored_credential` (a merchant-initiated charge of a
+    stored card); a PayPal wallet does not. The breakdown is checkout's.
+    """
+    c, seen = _make(_ok)
+    totals = Totals(
+        subtotal=Decimal("70"),
+        shipping=Decimal("5"),
+        tax=Decimal("0"),
+        total=Decimal("75"),
+    )
+    c.charge_saved_method(
+        request_id="offer-charge-3-0",
+        total=totals,
+        reference="ccweb-9",
+        kind="card",
+        vault_id="TOK-CARD",
+    )
+    c.charge_saved_method(
+        request_id="offer-charge-4-1",
+        total=totals,
+        reference="ccweb-10",
+        kind="paypal",
+        vault_id="TOK-PP",
+    )
+    card_req, paypal_req = _calls(seen)
+    assert card_req.method == "POST"
+    assert card_req.url.path == "/v2/checkout/orders"
+    assert card_req.headers["paypal-request-id"] == "offer-charge-3-0"
+    body = json.loads(card_req.content)
+    assert body["intent"] == "CAPTURE"
+    unit = body["purchase_units"][0]
+    assert unit["reference_id"] == "ccweb-9"
+    assert unit["amount"] == {
+        "currency_code": "USD",
+        "value": "75.00",
+        "breakdown": {
+            "item_total": {"currency_code": "USD", "value": "70.00"},
+            "shipping": {"currency_code": "USD", "value": "5.00"},
+            "tax_total": {"currency_code": "USD", "value": "0.00"},
+        },
+    }
+    assert body["payment_source"] == {
+        "card": {
+            "vault_id": "TOK-CARD",
+            "stored_credential": {
+                "payment_initiator": "MERCHANT",
+                "payment_type": "UNSCHEDULED",
+                "usage": "SUBSEQUENT",
+            },
+        }
+    }
+    assert paypal_req.headers["paypal-request-id"] == "offer-charge-4-1"
+    assert json.loads(paypal_req.content)["payment_source"] == {
+        "paypal": {"vault_id": "TOK-PP"}
+    }
+
+
 def test_error_carries_the_issue() -> None:
     """A 422 body gives status, first issue and debug id."""
     body = {

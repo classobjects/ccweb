@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from uuid import uuid4
 
 from fastapi import HTTPException, status
 from fastapi.responses import JSONResponse
@@ -67,6 +68,15 @@ CAPTURE_PENDING = "Capture pending at PayPal"
 #: The attention a capture PayPal holds as PENDING leaves on its order, until
 #: the capture completes or fails.
 PENDING_CAPTURE_ATTENTION = "Payment pending at PayPal: do not cancel"
+#: Until PayPal names the order, a payment row holds this placeholder and a
+#: random suffix: its own id is part of the PayPal request id, so it must exist
+#: before PayPal is asked.
+PAYPAL_ID_PLACEHOLDER = "pending-"
+
+
+def placeholder_paypal_id() -> str:
+    """A unique `paypal_order_id` for a payment PayPal has not named yet."""
+    return f"{PAYPAL_ID_PLACEHOLDER}{uuid4().hex}"
 
 
 class CheckoutIncomplete(Exception):

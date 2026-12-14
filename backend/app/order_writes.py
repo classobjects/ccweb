@@ -531,8 +531,15 @@ def place_order(
     status_code: str = "pending",
     external_order_id: str | None = None,
     ship_to: Address | None = None,
+    end_buyer_offers: bool = True,
 ) -> SalesOrder:
     """Create an order, taking its stock under row locks.
+
+    A listing this order leaves with no stock can no longer be sold by
+    offer: its open buyers' offers are declined, each side mailed, in this
+    transaction (`buyer_offers.end_open_offers_on`). `end_buyer_offers`
+    False leaves them to the caller -- the acceptance of an offer, which
+    declines the others in its own words and spares its own.
 
     `ship_to` is the address a shop order ships to; its state decides the
     tax. A shop order priced from lines and an address carries its shipping
@@ -681,11 +688,36 @@ def place_order(
     # `populate_existing`, which would otherwise discard the stock change
     # made above rather than read it back.
     _settle_sold_lots(db, sold_lots)
+    if end_buyer_offers:
+        _end_offers_on_sold_out(
+            db,
+            [
+                listing
+                for listing in listings.values()
+                if listing.quantity_available == 0
+            ],
+        )
     db.add(
         _change(order.id, placed_by, SalesOrderChangeKind.placed, after=placed_by.email)
     )
     db.flush()
     return order
+
+
+#: Why a listing's open offers end when a sale or an ending takes it off sale.
+NO_LONGER_FOR_SALE = "The item is no longer for sale"
+
+
+def _end_offers_on_sold_out(db: Session, listings: Sequence[Listing]) -> None:
+    """Decline the open buyers' offers on each listing left with no stock.
+
+    Imported here, not at the top: `buyer_offers` builds on this module.
+    """
+    from .buyer_offers import end_open_offers_on
+
+    now = utcnow()
+    for listing in listings:
+        end_open_offers_on(db, listing.id, NO_LONGER_FOR_SALE, now=now)
 
 
 EDITABLE_STATUSES = frozenset({"pending", "paid"})

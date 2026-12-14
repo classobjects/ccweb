@@ -4,8 +4,8 @@
 """The negotiation rules of a buyer's offer: who may offer, turns, caps, clocks.
 
 Acceptance itself (the order and the charge) is not exercised here: every
-test that reaches it sees `buyer_offers.accept_hook`, whose default only marks
-the offer accepted.
+test installs `buyer_offers.mark_accepted` as `accept_hook`, which only marks
+the offer accepted. `test_buyer_offer_accept.py` tests the acceptance.
 """
 
 from __future__ import annotations
@@ -56,6 +56,12 @@ D = Decimal
 def _owner_is_mailed(monkeypatch: pytest.MonkeyPatch) -> None:
     """The owner has a mail address, so the owner's notices are queued."""
     monkeypatch.setattr(settings, "shop_owner_email", OWNER_EMAIL)
+
+
+@pytest.fixture(autouse=True)
+def _acceptance_only_marks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Accepting only marks the offer: no order, no charge, no commit."""
+    monkeypatch.setattr(buyer_offers, "accept_hook", buyer_offers.mark_accepted)
 
 
 def _default_method(db: Session, customer: Customer, *, default: bool = True) -> None:
@@ -526,7 +532,7 @@ def test_blocked_buyer_may_end_but_not_continue_an_offer(
     assert offer.status is BuyerOfferStatus.open
 
     buyer_offers.decline(db, offer.id, by_owner=False, user=buyer, now=now)
-    assert offer.status is BuyerOfferStatus.declined
+    assert db.get_one(BuyerOffer, offer.id).status is BuyerOfferStatus.declined
 
 
 def test_blocked_buyer_may_withdraw(db: Session, buyer: User, listing: Listing) -> None:

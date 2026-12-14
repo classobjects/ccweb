@@ -12,17 +12,21 @@ may move, or how many steps are left.
 Each step stores the whole price the buyer would pay -- amount, shipping,
 tax and total -- and the address they were worked out for, so acceptance
 charges exactly what the other side saw. Acceptance itself is
-`accept_hook`, a module variable: its default only marks the offer accepted,
-and the acceptance that places the order and charges the buyer replaces it.
+`accept_hook`, a module variable: `complete_acceptance`, which places the
+order and charges the buyer's default saved method. `mark_accepted` only
+marks the offer accepted, for a test of the negotiation alone.
 
 Every transition takes the offer's row lock first and judges under it: a
 step past its time is ended as expired before anything else is decided, so
 a late sweep never lets one be accepted, and of two answers at once the
 second sees what the first did.
 
-Nothing here commits; the caller's transaction owns every row, the queued
-mail included. A refusal is an `OfferRefused`, which a router turns into an
-HTTP answer with the same status and detail.
+Nothing here commits but acceptance: the stock must be committed before
+PayPal is asked to charge, and no row lock may be held across that call, so
+`complete_acceptance` commits (through it, `make_offer`, `counter` and
+`accept` may). Everything else leaves the transaction, the queued mail
+included, to the caller. A refusal is an `OfferRefused`, which a router
+turns into an HTTP answer with the same status and detail.
 """
 
 from __future__ import annotations
@@ -30,12 +34,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import account_state, offering_writes
+from . import account_state, offering_writes, paypal
 from .clock import to_local
 from .config import settings
 from .listing_prices import price_in_effect
@@ -48,21 +54,44 @@ from .models import (
     BuyerOfferStep,
     Customer,
     Listing,
+    Payment,
+    PaymentStatus,
+    SalesOrder,
     SavedPaymentMethod,
     User,
 )
 from .order_totals import Totals
-from .order_writes import customer_for_user, money, totals_for
+from .order_writes import (
+    Line,
+    customer_for_user,
+    flag_attention,
+    money,
+    place_order,
+    totals_for,
+)
+from .paypal import PayPalError
+from .store_checkout import (
+    DECLINED_STATUSES,
+    MONEY_TAKEN_STATUSES,
+    capture_status,
+    lock_order_and_payment,
+    mark_capture_pending,
+    note_payment,
+    placeholder_paypal_id,
+    record_capture,
+)
 
 __all__ = [
     "MAX_OFFERS_PER_LISTING",
     "MAX_STEPS_PER_SIDE",
     "PAY_HOURS",
+    "SOLD_TO_ANOTHER",
     "STEP_HOURS",
     "OfferRefused",
     "accept",
     "accept_hook",
     "buyer_offer_for",
+    "complete_acceptance",
     "counter",
     "decline",
     "end_open_offers_on",
@@ -112,21 +141,14 @@ def mark_accepted(
 ) -> None:
     """Mark the offer accepted, and nothing more; never commits.
 
-    The default `accept_hook`, so the negotiation can run with no order and no
-    charge behind it. `by` is the login that accepted; None is the system,
-    accepting a buyer's step at or above the minimum.
+    The first step of `complete_acceptance`, and an `accept_hook` a test
+    installs to run the negotiation with no order and no charge behind it.
+    `by` is the login that accepted; None is the system, accepting a buyer's
+    step at or above the minimum.
     """
     offer.status = BuyerOfferStatus.accepted
     offer.ended_at = now
     db.flush()
-
-
-#: What accepting an offer does, called under the offer's row lock once every
-#: rule has agreed: `(db, offer, by, now)`. Replaced by the acceptance that
-#: places the order and charges the buyer.
-accept_hook: Callable[[Session, BuyerOffer, User | None, datetime], None] = (
-    mark_accepted
-)
 
 
 # --------------------------------------------------------------------------
@@ -246,12 +268,18 @@ def _subject(text: str, name: str) -> str:
     return f"{text}: {name[:150]}"
 
 
-def _mail_buyer(db: Session, offer: BuyerOffer, subject: str, body: str) -> None:
-    """Queue a notice to the buyer's login email, only when it is verified."""
+def _mail_buyer(
+    db: Session, offer: BuyerOffer, subject: str, body: str, *, path: str = "/offers"
+) -> None:
+    """Queue a notice to the buyer's login email, only when it is verified.
+
+    It ends with a link to the store page at `path`: the Offers page unless
+    the notice is about paying, which is done from Orders.
+    """
     customer = db.get_one(Customer, offer.customer_id)
     user = db.get(User, customer.user_id) if customer.user_id is not None else None
     if user is not None and user.email_verified:
-        queue_mail(db, user.email, subject, f"{body}\n\n{shop_link('/offers')}\n")
+        queue_mail(db, user.email, subject, f"{body}\n\n{shop_link(path)}\n")
 
 
 def _mail_owner(db: Session, subject: str, body: str) -> None:
@@ -498,7 +526,7 @@ def make_offer(
     *,
     now: datetime,
 ) -> BuyerOffer:
-    """Open a buyer's offer of `amount` on a listing; never commits.
+    """Open a buyer's offer of `amount` on a listing; may commit, through acceptance.
 
     Refused, in this order: an incomplete account (409 with `missing`), a
     blocked buyer (403), no default saved method (409), a listing that does
@@ -575,7 +603,7 @@ def counter(
     user: User,
     now: datetime,
 ) -> BuyerOffer:
-    """Answer the other side's step with a new amount; never commits.
+    """Answer the other side's step with a new amount; may commit, through acceptance.
 
     Judged under the row lock: turn, then direction (422), then
     `MAX_STEPS_PER_SIDE` (409). The figures are worked out for the buyer's
@@ -608,7 +636,11 @@ def counter(
 def accept(
     db: Session, offer_id: int, *, by_owner: bool, user: User, now: datetime
 ) -> BuyerOffer:
-    """Accept the other side's last step; never commits (`accept_hook` may)."""
+    """Accept the other side's last step; may commit, through acceptance.
+
+    Every rule is judged under the row lock first; `accept_hook` then places
+    the order and charges the buyer (`complete_acceptance`).
+    """
     offer = _open_for_answer(db, offer_id, by_owner=by_owner, user=user, now=now)
     if not by_owner:
         _refuse_blocked_buyer(db, offer)
@@ -691,3 +723,319 @@ def end_open_offers_on(
         _mail_ending(db, offer)
         ended += 1
     return ended
+
+
+# --------------------------------------------------------------------------
+# Acceptance: the order and the charge
+# --------------------------------------------------------------------------
+
+#: Why the other open offers end when an accepted one takes the last unit.
+SOLD_TO_ANOTHER = "The item sold to another buyer"
+
+
+def _not_confirmed(offer_id: int) -> str:
+    """The attention note of a charge PayPal never answered for certain."""
+    return f"Charge for offer {offer_id} not confirmed: check PayPal"
+
+
+def _accepted_by(by: User | None, buyer: User) -> str:
+    """Who accepted, for the order's history: the owner or the minimum.
+
+    Nothing when the buyer accepted the owner's counter: the order is placed
+    by them already.
+    """
+    if by is None:
+        return ", accepted at the minimum offer"
+    if by.id == buyer.id:
+        return ""
+    return f", accepted by {_one_line(by.full_name) or by.email}"
+
+
+def _place_accepted_order(
+    db: Session,
+    offer: BuyerOffer,
+    customer: Customer,
+    buyer: User,
+    by: User | None,
+) -> SalesOrder:
+    """Take the unit at the step's price and give the order the step's figures.
+
+    Placed as the buyer's own order (`placed_by` the buyer) shipping to the
+    step's address; whatever shipping or tax settings say now, the order
+    carries the step's subtotal, shipping, tax and total, which are what the
+    buyer agreed to. A listing `place_order` refuses (paused, ended, sold
+    out) is an `OfferRefused` with its status and words, the session rolled
+    back by `place_order`.
+    """
+    step = offer.steps[-1]
+    address = db.get_one(Address, step.shipping_address_id)
+    try:
+        order = place_order(
+            db,
+            customer,
+            [Line(offer.listing_id, 1, unit_price=step.amount)],
+            buyer,
+            ship_to=address,
+            end_buyer_offers=False,
+        )
+    except HTTPException as refused:
+        raise OfferRefused(refused.status_code, str(refused.detail)) from None
+    order.subtotal_amount = step.subtotal
+    order.shipping_amount = step.shipping
+    order.tax_amount = step.tax
+    order.total_amount = step.total
+    note_payment(
+        db,
+        order.id,
+        by,
+        f"Placed from offer {offer.id} at {money(step.amount)}"
+        f"{_accepted_by(by, buyer)}",
+    )
+    offer.sales_order_id = order.id
+    db.flush()
+    return order
+
+
+def _mail_paid(db: Session, offer: BuyerOffer, order: SalesOrder, hint: str) -> None:
+    """Tell both sides the offer was accepted and the buyer charged."""
+    name = _item_name(db.get_one(Listing, offer.listing_id))
+    subject = _subject("Offer accepted and paid", name)
+    body = (
+        f"The offer on {name} was accepted at ${money(offer.steps[-1].amount)}. "
+        f"${money(order.total_amount)} was charged to {hint} for order "
+        f"#{order.id}."
+    )
+    _mail_buyer(db, offer, subject, body, path="/orders")
+    _mail_owner(db, subject, body)
+
+
+def _mail_refused(db: Session, offer: BuyerOffer, order_id: int, why: str) -> None:
+    """Tell the buyer to fix the method and pay from Orders; tell the owner."""
+    name = _item_name(db.get_one(Listing, offer.listing_id))
+    step = offer.steps[-1]
+    amount, total = money(step.amount), money(step.total)
+    _mail_buyer(
+        db,
+        offer,
+        _subject("Offer accepted: payment needed", name),
+        f"Your offer of ${amount} on {name} was accepted, but the charge of "
+        f"${total} was refused: {why}.\nFix or change your payment method on "
+        f"your Account page, then pay order #{order_id} from your Orders page "
+        f"within {PAY_HOURS} hours, or the order is canceled.",
+        path="/orders",
+    )
+    _mail_owner(
+        db,
+        _subject("Offer accepted, not paid", name),
+        f"The offer on {name} was accepted at ${amount}, but the charge of "
+        f"${total} was refused: {why}. Order #{order_id} is pending; the buyer "
+        f"has {PAY_HOURS} hours to pay it.",
+    )
+
+
+def _mail_unconfirmed(db: Session, offer: BuyerOffer, order_id: int) -> None:
+    """Tell both sides the offer was accepted and its charge awaits PayPal."""
+    name = _item_name(db.get_one(Listing, offer.listing_id))
+    amount = money(offer.steps[-1].amount)
+    _mail_buyer(
+        db,
+        offer,
+        _subject("Offer accepted", name),
+        f"Your offer of ${amount} on {name} was accepted. PayPal has not yet "
+        f"confirmed the charge for order #{order_id}; you will hear when it does.",
+        path="/orders",
+    )
+    _mail_owner(
+        db,
+        _subject("Offer accepted, charge not confirmed", name),
+        f"The offer on {name} was accepted at ${amount}. PayPal did not confirm "
+        f"the charge for order #{order_id}: check PayPal.",
+    )
+
+
+def _charge_taken(
+    db: Session,
+    offer_id: int,
+    order_id: int,
+    payment_id: int,
+    paypal_order: dict[str, Any],
+    by: User | None,
+    hint: str,
+) -> None:
+    """Record the money PayPal took: the order paid, both sides mailed. Commits.
+
+    `store_checkout.record_capture` writes the capture and moves the order to
+    paid, committing the offer's mail with it. An order canceled meanwhile
+    is recorded there for a refund and refused, 409.
+    """
+    offer = _lock(db, offer_id)
+    order, payment = lock_order_and_payment(db, order_id, payment_id)
+    named = paypal_order.get("id")
+    if isinstance(named, str) and named:
+        payment.paypal_order_id = named
+    db.flush()
+    _mail_paid(db, offer, order, hint)
+    try:
+        record_capture(db, order, payment, paypal_order, by)
+    except HTTPException as refused:
+        raise OfferRefused(refused.status_code, str(refused.detail)) from None
+    db.commit()
+
+
+def _charge_refused(
+    db: Session,
+    offer_id: int,
+    order_id: int,
+    payment_id: int | None,
+    by: User | None,
+    why: str,
+    paypal_order_id: str | None = None,
+) -> None:
+    """Record a refused charge; the order stays pending, stock held. Commits.
+
+    The payment (when one was tried) is `denied` and `charge_attempts`
+    counts it, so the next try carries a new request id. The order's history
+    says `Charge refused: {why}`; the buyer is told to fix the method and pay
+    from Orders within `PAY_HOURS`, and the owner is told.
+    """
+    offer = _lock(db, offer_id)
+    if payment_id is not None:
+        _order, payment = lock_order_and_payment(db, order_id, payment_id)
+        if payment.status is PaymentStatus.created:
+            payment.status = PaymentStatus.denied
+            if paypal_order_id:
+                payment.paypal_order_id = paypal_order_id
+        offer.charge_attempts += 1
+    note_payment(db, order_id, by, f"Charge refused: {why}")
+    _mail_refused(db, offer, order_id, why)
+    db.commit()
+
+
+def _charge_unconfirmed(
+    db: Session,
+    offer_id: int,
+    order_id: int,
+    payment_id: int,
+    by: User | None,
+    paypal_order_id: str | None = None,
+) -> None:
+    """Flag a charge PayPal never answered for certain. Commits.
+
+    The payment stays `created`, so the payment sweep asks PayPal what
+    became of it, as for a checkout; the order is flagged for the owner.
+    """
+    offer = _lock(db, offer_id)
+    order, payment = lock_order_and_payment(db, order_id, payment_id)
+    if paypal_order_id:
+        payment.paypal_order_id = paypal_order_id
+    flag_attention(db, order, _not_confirmed(offer_id), by)
+    _mail_unconfirmed(db, offer, order_id)
+    db.commit()
+
+
+def complete_acceptance(
+    db: Session, offer: BuyerOffer, by: User | None, now: datetime
+) -> None:
+    """Accept the offer: place the order and charge the buyer's default method.
+
+    The default `accept_hook`, reached under the offer's row lock once every
+    rule has agreed; `by` is the login that accepted, None the minimum.
+    **Commits**, unlike the rest of this module: the stock is committed
+    before PayPal is asked, and no row lock is held across that call, as
+    checkout's capture does (`routers.payments`).
+
+    1. Payments off: `OfferRefused` 503 before anything is written.
+    2. The offer is accepted and the order placed at the step's price and
+       figures, to the step's address (`_place_accepted_order`). The listing
+       left with no stock declines every other open offer on it
+       (`SOLD_TO_ANOTHER`).
+    3. A `created` payment is written and all of it committed; then the
+       default saved method is charged, request id
+       `offer-charge-{offer id}-{charge_attempts}`, so a retry replays.
+    4. Charged: recorded by `store_checkout.record_capture` (order paid, its
+       mails) and both sides told. Refused -- a PayPal refusal, a declined
+       capture, or no default method left -- the order stays pending with
+       its stock (`_charge_refused`). PayPal unreachable or its answer
+       unclear: the order is flagged (`_charge_unconfirmed`). A capture
+       PayPal holds as PENDING is noted as checkout notes one.
+    """
+    if not settings.payments_on:
+        raise OfferRefused(503, "Payments are not set up")
+    customer = db.get_one(Customer, offer.customer_id)
+    if customer.user_id is None:
+        raise OfferRefused(404, _NOT_FOUND)
+    buyer = db.get_one(User, customer.user_id)
+    mark_accepted(db, offer, by, now)
+    order = _place_accepted_order(db, offer, customer, buyer, by)
+    if db.get_one(Listing, offer.listing_id).quantity_available == 0:
+        end_open_offers_on(
+            db, offer.listing_id, SOLD_TO_ANOTHER, now=now, except_offer_id=offer.id
+        )
+    offer_id, order_id = offer.id, order.id
+    method = db.scalar(
+        select(SavedPaymentMethod).where(
+            SavedPaymentMethod.customer_id == customer.id,
+            SavedPaymentMethod.is_default.is_(True),
+        )
+    )
+    if method is None:
+        db.flush()
+        _charge_refused(db, offer_id, order_id, None, by, "no default payment method")
+        return
+    step = offer.steps[-1]
+    payment = Payment(
+        sales_order_id=order_id,
+        paypal_order_id=placeholder_paypal_id(),
+        amount=step.total,
+        status=PaymentStatus.created,
+    )
+    db.add(payment)
+    db.flush()
+    payment_id = payment.id
+    request_id = f"offer-charge-{offer_id}-{offer.charge_attempts}"
+    totals = Totals(step.subtotal, step.shipping, step.tax, step.total)
+    kind, vault_id = method.kind.value, method.paypal_token_id
+    hint = method.display_hint or kind
+    db.commit()
+    try:
+        result = paypal.client().charge_saved_method(
+            request_id=request_id,
+            total=totals,
+            reference=f"ccweb-{order_id}",
+            kind=kind,
+            vault_id=vault_id,
+        )
+    except PayPalError as error:
+        if error.status == 0 or error.status >= 500:
+            _charge_unconfirmed(db, offer_id, order_id, payment_id, by)
+        else:
+            _charge_refused(db, offer_id, order_id, payment_id, by, hint)
+        return
+    named = result.get("id")
+    paypal_order_id = named if isinstance(named, str) and named else None
+    outcome = capture_status(result)
+    if outcome in MONEY_TAKEN_STATUSES:
+        _charge_taken(db, offer_id, order_id, payment_id, result, by, hint)
+    elif outcome in DECLINED_STATUSES:
+        _charge_refused(db, offer_id, order_id, payment_id, by, hint, paypal_order_id)
+    elif outcome == "PENDING" and paypal_order_id is not None:
+        _hold_pending(db, order_id, payment_id, paypal_order_id, by)
+    else:
+        _charge_unconfirmed(db, offer_id, order_id, payment_id, by, paypal_order_id)
+
+
+def _hold_pending(
+    db: Session, order_id: int, payment_id: int, paypal_order_id: str, by: User | None
+) -> None:
+    """Name PayPal's order on the payment, then note the PENDING capture. Commits."""
+    _order, payment = lock_order_and_payment(db, order_id, payment_id)
+    payment.paypal_order_id = paypal_order_id
+    db.commit()
+    mark_capture_pending(db, order_id, payment_id, by)
+
+
+#: What accepting an offer does, called under the offer's row lock once every
+#: rule has agreed: `(db, offer, by, now)`, positionally.
+accept_hook: Callable[[Session, BuyerOffer, User | None, datetime], None] = (
+    complete_acceptance
+)

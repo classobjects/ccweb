@@ -161,6 +161,22 @@ def _vault_attributes(vault: VaultRequest) -> dict[str, Any]:
     return attributes
 
 
+def _capture_order_body(total: Totals, reference: str) -> dict[str, Any]:
+    """A CAPTURE order for one purchase unit: the total and its breakdown."""
+    amount = {
+        **_money(total.total),
+        "breakdown": {
+            "item_total": _money(total.subtotal),
+            "shipping": _money(total.shipping),
+            "tax_total": _money(total.tax),
+        },
+    }
+    return {
+        "intent": "CAPTURE",
+        "purchase_units": [{"reference_id": reference, "amount": amount}],
+    }
+
+
 class PayPalClient:
     """Calls PayPal with a cached OAuth token, refreshed once on a 401."""
 
@@ -268,22 +284,43 @@ class PayPalClient:
         vault: VaultRequest | None,
     ) -> dict[str, Any]:
         """Create a CAPTURE order with an item, shipping and tax breakdown."""
-        amount = {
-            **_money(total.total),
-            "breakdown": {
-                "item_total": _money(total.subtotal),
-                "shipping": _money(total.shipping),
-                "tax_total": _money(total.tax),
-            },
-        }
-        body: dict[str, Any] = {
-            "intent": "CAPTURE",
-            "purchase_units": [{"reference_id": reference, "amount": amount}],
-        }
+        body = _capture_order_body(total, reference)
         if vault is not None:
             body["payment_source"] = {
                 vault.kind: {"attributes": _vault_attributes(vault)}
             }
+        return self._request(
+            "POST", "/v2/checkout/orders", body=body, request_id=request_id
+        )
+
+    def charge_saved_method(
+        self,
+        *,
+        request_id: str,
+        total: Totals,
+        reference: str,
+        kind: str,
+        vault_id: str,
+    ) -> dict[str, Any]:
+        """Charge a saved method by its vault id, with no buyer present.
+
+        One CAPTURE order with the same breakdown as `create_order`, paid
+        from `payment_source.<kind>.vault_id`: PayPal captures it in the
+        same call, so the answer is the order, `COMPLETED` with a capture
+        when charged. A card also says it is a stored card the merchant
+        charges (`stored_credential`); a PayPal wallet needs no such word.
+        The request id makes a retry replay the first answer rather than
+        charge twice.
+        """
+        source: dict[str, Any] = {"vault_id": vault_id}
+        if kind == "card":
+            source["stored_credential"] = {
+                "payment_initiator": "MERCHANT",
+                "payment_type": "UNSCHEDULED",
+                "usage": "SUBSEQUENT",
+            }
+        body = _capture_order_body(total, reference)
+        body["payment_source"] = {kind: source}
         return self._request(
             "POST", "/v2/checkout/orders", body=body, request_id=request_id
         )
