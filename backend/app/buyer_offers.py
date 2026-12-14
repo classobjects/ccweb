@@ -16,10 +16,12 @@ charges exactly what the other side saw. Acceptance itself is
 order and charges the buyer's default saved method. `mark_accepted` only
 marks the offer accepted, for a test of the negotiation alone.
 
-Every transition takes the offer's row lock first and judges under it: a
-step past its time is ended as expired before anything else is decided, so
-a late sweep never lets one be accepted, and of two answers at once the
-second sees what the first did.
+Every transition takes the offer's row lock and judges under it: a step
+past its time is ended as expired before anything else is decided, so a
+late sweep never lets one be accepted, and of two answers at once the
+second sees what the first did. One that may accept takes the listing's
+lock before the offer's (`_lock_listing_of`), the order a checkout or an
+ending takes them in when it declines the open offers on a listing.
 
 Nothing here commits but acceptance: the stock must be committed before
 PayPal is asked to charge, and no row lock may be held across that call, so
@@ -57,12 +59,14 @@ from .models import (
     Payment,
     PaymentStatus,
     SalesOrder,
+    SalesOrderChangeKind,
     SavedPaymentMethod,
     User,
 )
 from .order_totals import Totals
 from .order_writes import (
     Line,
+    _change,
     customer_for_user,
     flag_attention,
     money,
@@ -84,6 +88,7 @@ from .store_checkout import (
 __all__ = [
     "MAX_OFFERS_PER_LISTING",
     "MAX_STEPS_PER_SIDE",
+    "NO_LONGER_FOR_SALE",
     "PAY_HOURS",
     "SOLD_TO_ANOTHER",
     "STEP_HOURS",
@@ -113,6 +118,8 @@ MAX_OFFERS_PER_LISTING = 3
 MAX_STEPS_PER_SIDE = 5
 
 _NOT_FOUND = "Not found"
+#: Why a listing's open offers end when a sale or an ending takes it off sale.
+NO_LONGER_FOR_SALE = "The item is no longer for sale"
 _CENT = Decimal("0.01")
 _EXPIRED_REASON = f"No answer within {STEP_HOURS} hours"
 _BLOCKED = "Offers to the seller are turned off for this account"
@@ -418,6 +425,25 @@ def _open_for_answer(
     return offer
 
 
+def _lock_listing_of(db: Session, offer_id: int) -> None:
+    """Lock the offer's listing, before the offer: the house lock order.
+
+    For a transition that may accept. Acceptance takes the listing's stock,
+    and a checkout or an ending holds the listing and then declines the open
+    offers on it; were acceptance to hold the offer and then wait on the
+    listing, the two would deadlock. So the listing (and what it reaches:
+    `offering_writes.lock_for_sale`, lot, items, listing) is taken first,
+    from the offer's `listing_id` read without a lock -- it never changes --
+    and the offer is locked and judged after. A missing offer is 404.
+    """
+    listing_id = db.scalar(
+        select(BuyerOffer.listing_id).where(BuyerOffer.id == offer_id)
+    )
+    if listing_id is None:
+        raise OfferRefused(404, _NOT_FOUND)
+    offering_writes.lock_for_sale(db, listing_ids=[listing_id])
+
+
 def _refuse_blocked_buyer(db: Session, offer: BuyerOffer) -> None:
     """Refuse a blocked buyer's counter or acceptance. 403.
 
@@ -610,6 +636,9 @@ def counter(
     address now. A buyer's counter at or above the minimum is accepted at
     once; any other counter mails the side that must answer it.
     """
+    if not by_owner:
+        # A buyer's counter may be accepted at once: the listing first.
+        _lock_listing_of(db, offer_id)
     offer = _open_for_answer(db, offer_id, by_owner=by_owner, user=user, now=now)
     if not by_owner:
         _refuse_blocked_buyer(db, offer)
@@ -638,9 +667,11 @@ def accept(
 ) -> BuyerOffer:
     """Accept the other side's last step; may commit, through acceptance.
 
-    Every rule is judged under the row lock first; `accept_hook` then places
-    the order and charges the buyer (`complete_acceptance`).
+    The listing is locked before the offer (`_lock_listing_of`); every rule
+    is then judged under the offer's row lock, and `accept_hook` places the
+    order and charges the buyer (`complete_acceptance`).
     """
+    _lock_listing_of(db, offer_id)
     offer = _open_for_answer(db, offer_id, by_owner=by_owner, user=user, now=now)
     if not by_owner:
         _refuse_blocked_buyer(db, offer)
@@ -784,12 +815,14 @@ def _place_accepted_order(
     order.shipping_amount = step.shipping
     order.tax_amount = step.tax
     order.total_amount = step.total
-    note_payment(
-        db,
-        order.id,
-        by,
-        f"Placed from offer {offer.id} at {money(step.amount)}"
-        f"{_accepted_by(by, buyer)}",
+    db.add(
+        _change(
+            order.id,
+            by,
+            SalesOrderChangeKind.offer,
+            after=f"Placed from offer {offer.id} at {money(step.amount)}"
+            f"{_accepted_by(by, buyer)}",
+        )
     )
     offer.sales_order_id = order.id
     db.flush()

@@ -11,7 +11,10 @@ open offers on it.
 from __future__ import annotations
 
 import json
+import threading
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -19,38 +22,46 @@ from typing import Any
 
 import httpx
 import pytest
-from app import buyer_offers, paypal
+from app import buyer_offers, offering_writes, paypal
 from app.account_state import add_shipping_address
-from app.buyer_offers import OfferRefused
+from app.buyer_offers import NO_LONGER_FOR_SALE, OfferRefused
 from app.config import settings
 from app.mail import shop_link
 from app.models import (
     BuyerOffer,
     BuyerOfferStatus,
     Customer,
+    InventoryItem,
     Listing,
+    ListingFormat,
+    ListingStatus,
     OutboundMail,
     Payment,
     PaymentMethodKind,
     PaymentStatus,
     SalesOrder,
     SalesOrderChange,
+    SalesOrderChangeKind,
     SalesOrderStatus,
+    SalesVenue,
     SavedPaymentMethod,
     User,
     UserRole,
 )
 from app.models.base import utcnow
-from app.order_writes import customer_for_user
+from app.order_writes import Line, customer_for_user, place_order, revise_order
 from app.paypal import PayPalClient
 from app.schemas import OrderLineIn, ShipToIn
 from app.security import hash_password
 from app.store_checkout import place_checkout_order
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import select, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
 
-from tests.conftest import build_listing
+from tests.conftest import build_listing, item_of
+from tests.test_concurrency import RACE_TITLE, _seed
 
 OWNER_EMAIL = "owner@example.com"
 D = Decimal
@@ -276,6 +287,15 @@ def test_accept_charges_and_pays(
     }
     history = _history(db, order.id)
     assert f"Placed from offer {offer_id} at 70.00, accepted by Test Admin" in history
+    placed = db.scalars(
+        select(SalesOrderChange).where(
+            SalesOrderChange.sales_order_id == order.id,
+            SalesOrderChange.change == SalesOrderChangeKind.offer,
+        )
+    ).one()
+    assert placed.to_value == (
+        f"Placed from offer {offer_id} at 70.00, accepted by Test Admin"
+    )
     assert any(
         "accepted and paid" in m.subject.lower() for m in _mails(db, buyer.email)
     )
@@ -499,3 +519,194 @@ def test_ending_listing_declines_open_offers(
     ended = db.get_one(BuyerOffer, offer_id)
     assert ended.status is BuyerOfferStatus.declined
     assert ended.ended_reason == "The item is no longer for sale"
+
+
+def test_pausing_listing_declines_open_offers(
+    db: Session, buyer: User, listing: Listing, ebay_venue: SalesVenue
+) -> None:
+    """Offering the item elsewhere pauses the store listing, ending its offers."""
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+
+    offering_writes.offer(
+        db,
+        item=item_of(listing),
+        venue=ebay_venue,
+        listing_format=ListingFormat.fixed_price,
+        price=D("120.00"),
+        title="1881-S Morgan Dollar",
+        description="",
+        external_id="123456",
+    )
+
+    assert db.get_one(Listing, listing.id).status is ListingStatus.paused
+    ended = db.get_one(BuyerOffer, offer_id)
+    assert ended.status is BuyerOfferStatus.declined
+    assert ended.ended_reason == NO_LONGER_FOR_SALE
+
+
+def test_revision_taking_last_unit_declines_open_offers(
+    db: Session, buyer: User, owner: User
+) -> None:
+    """Raising an order's quantity to the last unit ends the listing's offers."""
+    listing = _offerable(db, quantity_available=2)
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+    shopper = _another_buyer(db, "shopper@example.com")
+    order = place_order(
+        db, customer_for_user(db, shopper), [Line(listing.id, 1)], owner
+    )
+    assert db.get_one(BuyerOffer, offer_id).status is BuyerOfferStatus.open
+
+    revise_order(
+        db,
+        order,
+        customer=order.customer,
+        lines=[Line(listing.id, 2)],
+        notes=None,
+        version=order.version,
+        by=owner,
+    )
+
+    assert db.get_one(Listing, listing.id).quantity_available == 0
+    ended = db.get_one(BuyerOffer, offer_id)
+    assert ended.status is BuyerOfferStatus.declined
+    assert ended.ended_reason == NO_LONGER_FOR_SALE
+
+
+# ---------------------------------------------------------------------------
+# A checkout and an acceptance of the last unit at once
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def committed(engine: Engine) -> Iterator[sessionmaker[Session]]:
+    """Real, committing sessions; removes every row the race creates."""
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    yield factory
+    with factory() as cleanup:
+        for table in (
+            "buyer_offer_step",
+            "buyer_offer",
+            "payment",
+            "sales_order_item_share",
+            "sales_order_change",
+            "sales_order_item",
+            "sales_order",
+            "outbound_mail",
+            "saved_payment_method",
+            "address",
+            "customer",
+            "listing",
+        ):
+            cleanup.execute(text(f"DELETE FROM {table}"))
+        cleanup.query(InventoryItem).filter(
+            InventoryItem.source_title == RACE_TITLE
+        ).delete(synchronize_session=False)
+        cleanup.query(User).filter(User.email.like("race%@example.com")).delete(
+            synchronize_session=False
+        )
+        cleanup.commit()
+
+
+def _wait_for_a_lock_wait(factory: sessionmaker[Session]) -> None:
+    """Return once some session is waiting on a row lock; fail after 10 s."""
+    deadline = time.monotonic() + 10
+    with factory() as watcher:
+        while time.monotonic() < deadline:
+            waiting = watcher.scalar(
+                text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+            )
+            watcher.rollback()
+            if waiting:
+                return
+            time.sleep(0.05)
+    pytest.fail("the checkout never waited on a lock")
+
+
+def test_checkout_and_accept_of_the_last_unit_do_not_deadlock(
+    committed: sessionmaker[Session],
+    pp: FakePayPal,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The owner accepts while a shopper checks out the last unit: no deadlock.
+
+    The acceptance is held, mid-way, under its locks while the checkout
+    starts; the checkout must wait on the listing and then be refused the
+    sold unit. Were acceptance to lock the offer before the listing, the
+    checkout would hold the listing and wait on the offer (to decline it)
+    while the acceptance waited on the listing: PostgreSQL would abort one.
+    """
+    listing_id, (buyer_id, shopper_id) = _seed(committed, stock=1, buyers=2)
+    with committed() as seed:
+        listing = seed.get_one(Listing, listing_id)
+        listing.accepts_offers = True
+        manager = User(
+            email="race-owner@example.com",
+            full_name="Race Owner",
+            hashed_password=hash_password("x" * 12),
+            role=UserRole.manager,
+        )
+        seed.add(manager)
+        buyer = seed.get_one(User, buyer_id)
+        _default_method(seed, customer_for_user(seed, buyer))
+        offer = _offer(seed, buyer, listing, "70.00", utcnow())
+        seed.commit()
+        offer_id, owner_id = offer.id, manager.id
+
+    holding, go = threading.Event(), threading.Event()
+
+    def held_acceptance(
+        db: Session, offer: BuyerOffer, by: User | None, now: datetime
+    ) -> None:
+        """Wait, holding every lock acceptance has taken, then accept."""
+        holding.set()
+        go.wait(10)
+        buyer_offers.complete_acceptance(db, offer, by, now)
+
+    monkeypatch.setattr(buyer_offers, "accept_hook", held_acceptance)
+
+    def owner_accepts() -> str:
+        """The owner's accept in its own session; how it ended."""
+        with committed() as session:
+            try:
+                buyer_offers.accept(
+                    session,
+                    offer_id,
+                    by_owner=True,
+                    user=session.get_one(User, owner_id),
+                    now=utcnow(),
+                )
+            except OfferRefused as refused:
+                session.rollback()
+                return f"{refused.status} {refused.detail}"
+            return "accepted"
+
+    def shopper_checks_out() -> str:
+        """The shopper's checkout of the last unit; how it ended."""
+        with committed() as session:
+            try:
+                place_checkout_order(
+                    session,
+                    session.get_one(User, shopper_id),
+                    [OrderLineIn(listing_id=listing_id, quantity=1)],
+                    None,
+                )
+            except HTTPException as refused:
+                return f"{refused.status_code} {refused.detail}"
+            session.commit()
+            return "bought"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        accepting = pool.submit(owner_accepts)
+        assert holding.wait(10)
+        buying = pool.submit(shopper_checks_out)
+        _wait_for_a_lock_wait(committed)
+        go.set()
+        accepted, bought = accepting.result(timeout=30), buying.result(timeout=30)
+
+    assert accepted == "accepted"
+    assert bought.startswith("409 "), bought
+    with committed() as check:
+        assert check.get_one(Listing, listing_id).quantity_available == 0
+        assert check.get_one(BuyerOffer, offer_id).status is BuyerOfferStatus.accepted

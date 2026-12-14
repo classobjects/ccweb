@@ -132,6 +132,8 @@ class SalesOrderChangeKind(enum.StrEnum):
     refund = "refund"
     dispute = "dispute"
     attention = "attention"
+    #: The order was placed by accepting a buyer's offer: at what, and by whom.
+    offer = "offer"
 
 
 class PaymentMethodKind(enum.StrEnum):

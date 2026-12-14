@@ -37,6 +37,8 @@ export function describeChange(row) {
       return `refunded $${to}`
     case 'dispute':
       return from ? `dispute ${from} -> ${to}` : `dispute ${to}`
+    case 'offer':
+      return dollars(to)
     case 'attention':
       return to ? `needs attention: ${to}` : `attention handled (was: ${from})`
     default:

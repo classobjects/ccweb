@@ -704,16 +704,14 @@ def place_order(
     return order
 
 
-#: Why a listing's open offers end when a sale or an ending takes it off sale.
-NO_LONGER_FOR_SALE = "The item is no longer for sale"
-
-
 def _end_offers_on_sold_out(db: Session, listings: Sequence[Listing]) -> None:
     """Decline the open buyers' offers on each listing left with no stock.
 
-    Imported here, not at the top: `buyer_offers` builds on this module.
+    The one call for a sale that takes a listing's last unit: `place_order`
+    and `revise_order` both come here. Imported here, not at the top:
+    `buyer_offers` builds on this module.
     """
-    from .buyer_offers import end_open_offers_on
+    from .buyer_offers import NO_LONGER_FOR_SALE, end_open_offers_on
 
     now = utcnow()
     for listing in listings:
@@ -1299,6 +1297,17 @@ def revise_order(
             # `place_order` gives at the same point.
             db.flush()
             _settle_sold_lots(db, sold_lots)
+            # A revision that takes a listing's last unit ends its offers,
+            # as a sale does (`place_order`).
+            _end_offers_on_sold_out(
+                db,
+                [
+                    listings[listing_id]
+                    for listing_id in sorted(ids)
+                    if deltas[listing_id] > 0
+                    and listings[listing_id].quantity_available == 0
+                ],
+            )
     except StaleDataError:
         # **Defense in depth, not a live path.** Every version-tracked row
         # this function writes -- `sales_order`, `listing`, `inventory_item`,

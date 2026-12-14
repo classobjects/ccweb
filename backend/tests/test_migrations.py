@@ -1119,6 +1119,13 @@ def test_buyer_offers_downgrade_round_trips(before_buyer_offers: str) -> None:
     config = _config(before_buyer_offers)
     upgrade(config, "head")
     assert _scalar_row(before_buyer_offers, "SELECT count(*) FROM buyer_offer") == (0,)
+    (kinds,) = _scalar_row(
+        before_buyer_offers,
+        "SELECT string_agg(e::text, ',') FROM "
+        "unnest(enum_range(NULL::sales_order_change_kind)) AS e",
+    )
+    assert isinstance(kinds, str)
+    assert "offer" in kinds.split(",")
 
     downgrade(config, BUYER_OFFERS_BEFORE)
 

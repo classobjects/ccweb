@@ -1377,7 +1377,20 @@ def _set_status(
     that set the column directly would be a second path, and the history
     would silently stop being true -- the same reason `lifecycle_writes`
     owns an item's status.
+
+    For the same reason it is where an active listing leaving sale -- ended
+    or paused, by whichever path -- declines the buyers' open offers on it
+    (`buyer_offers.end_open_offers_on`), both sides mailed. Asked before
+    anything here changes, so the flush that ending may make writes only
+    what the caller has already finished. The listing's row is held by then
+    (every caller locks through `lock_for_sale`), which is the order
+    acceptance takes too: listing, then offer.
     """
+    if listing.status is ListingStatus.active and status is not ListingStatus.active:
+        # Imported here: `buyer_offers` builds on this module.
+        from .buyer_offers import NO_LONGER_FOR_SALE, end_open_offers_on
+
+        end_open_offers_on(db, listing.id, NO_LONGER_FOR_SALE, now=utcnow())
     db.add(
         ListingStatusHistory(
             listing_id=listing.id,

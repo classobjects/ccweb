@@ -1,13 +1,15 @@
 # (c) Copyright 2026 Nathaniel Mills
 # Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 # SPDX-License-Identifier: Apache-2.0
-"""Buyer offers: two tables, a listing flag, and a message's third subject.
+"""Buyer offers: two tables, a listing flag, a message's third subject.
 
 `buyer_offer` and `buyer_offer_step` (the enum `buyer_offer_status`),
-`listing.accepts_offers` with `ck_listing_accepts_offers`, and
+`listing.accepts_offers` with `ck_listing_accepts_offers`,
 `message.buyer_offer_id`, which widens `ck_message_one_subject` to the three
-things a message may be about. A downgrade drops the offers and their steps:
-the code before this revision has no place to read them.
+things a message may be about, and the order history kind `offer` (an order
+placed by accepting an offer). A downgrade drops the offers and their steps,
+and the `offer` history rows: the code before this revision has no place to
+read them. The enum value itself stays, unused: PostgreSQL cannot remove one.
 
 Revision ID: e5c1a7d3b9f2
 Revises: d4b8e2a6c9f1
@@ -41,6 +43,9 @@ _ONE_SUBJECT = "ck_message_one_subject"
 
 def upgrade() -> None:
     """Create the enum and tables, the listing flag and the wider message check."""
+    # ADD VALUE cannot run inside a transaction block.
+    with op.get_context().autocommit_block():
+        op.execute("ALTER TYPE sales_order_change_kind ADD VALUE IF NOT EXISTS 'offer'")
     _STATUS.create(op.get_bind(), checkfirst=False)
 
     op.create_table(
@@ -159,7 +164,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Undo `upgrade`, offers and their steps with it."""
+    """Undo `upgrade`, offers and their steps with it, and `offer` history rows."""
+    op.execute("DELETE FROM sales_order_change WHERE change = 'offer'")
     op.drop_constraint(_ONE_SUBJECT, "message", type_="check")
     op.create_check_constraint(
         _ONE_SUBJECT, "message", "num_nonnulls(listing_id, sales_order_id) <= 1"

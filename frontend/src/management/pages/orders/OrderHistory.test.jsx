@@ -85,6 +85,13 @@ describe('OrderHistory', () => {
     expect(
       describeChange(row(12, 'attention', { from_value: 'Dispute opened on PayPal' })),
     ).toBe('attention handled (was: Dispute opened on PayPal)')
+    expect(
+      describeChange(
+        row(15, 'offer', {
+          to_value: 'Placed from offer 5 at 70.00, accepted by Test Admin',
+        }),
+      ),
+    ).toBe('Placed from offer 5 at $70.00, accepted by Test Admin')
   })
 
   it('shows the figures and ship-to address of a shipped order', async () => {

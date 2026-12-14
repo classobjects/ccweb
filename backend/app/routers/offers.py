@@ -33,7 +33,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
-from .. import buyer_offers, lot_writes, offering_writes, order_writes, sales_writes
+from .. import lot_writes, offering_writes, order_writes, sales_writes
 from .. import offer_titles as offer_titles_module
 from ..auction_holding import auction_ids_by_listing
 from ..clock import local_today
@@ -57,7 +57,6 @@ from ..models import (
     SalesOrderItemShare,
     SalesVenue,
 )
-from ..models.base import utcnow
 from ..offering_writes import OfferRefused
 from ..schemas import (
     AuctionRefusedOut,
@@ -817,7 +816,7 @@ def end_listing(listing_id: int, db: DbSession, _admin: AdminUser) -> ListingOut
     Refuses a listing that is a lot of an auction -- see `_refuse_auction_lot`
     -- and one whose stock an open order holds (`_refuse_held_by_an_order`).
     Buyers' open offers on it are declined, both sides mailed, in the same
-    transaction.
+    transaction (`offering_writes` does it for every ending).
     """
     listing = _get_listing(db, listing_id)
     _refuse_auction_lot(db, listing)
@@ -826,9 +825,6 @@ def end_listing(listing_id: int, db: DbSession, _admin: AdminUser) -> ListingOut
         offering_writes.end_offer(db, listing, sold=False)
         if not already_ended:
             _refuse_held_by_an_order(db, listing_id)
-            buyer_offers.end_open_offers_on(
-                db, listing_id, order_writes.NO_LONGER_FOR_SALE, now=utcnow()
-            )
     return listing_out(_get_listing(db, listing_id))
 
 
