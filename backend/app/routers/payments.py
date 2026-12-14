@@ -1,7 +1,12 @@
 # (c) Copyright 2026 Nathaniel Mills
 # Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 # SPDX-License-Identifier: Apache-2.0
-"""Paying for a shop order through PayPal: start, capture, abandon; webhooks."""
+"""Paying for a shop order through PayPal: start, capture, abandon; webhooks.
+
+Besides a checkout's own start, an order an accepted offer placed is paid
+later through `pay_order` when charging the buyer's saved method was refused
+(`app.buyer_offers`); capture and abandon serve both.
+"""
 
 from __future__ import annotations
 

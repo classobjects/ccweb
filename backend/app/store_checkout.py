@@ -7,7 +7,10 @@
 order; the unpaid route (`routers.orders`) and the PayPal route
 (`routers.payments`) both use it. `record_capture` is the one place a
 captured payment is written down; the capture route, the sweeper and the
-webhook all use it, so none of them can record one differently.
+webhook all use it, so none of them can record one differently. An accepted
+offer's order and its charge (`app.buyer_offers`) are written down through the
+same helpers, including the placeholder id a payment holds before PayPal
+names its order.
 """
 
 from __future__ import annotations

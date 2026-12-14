@@ -1696,6 +1696,66 @@ their email address to send.
   this account". The owner can still write to them, and the customer's name
   and email are untouched. **Unblock messages** clears it.
 
+### Buyers' offers
+
+A buyer may offer less than the price of a fixed-price store listing that
+**accepts offers**; the owner and the buyer then take turns to accept,
+decline or counter (the screens are in [ui-guide.md](ui-guide.md#offers); the
+design is in
+[specs/store-payments-messages-offers-design.md](specs/store-payments-messages-offers-design.md)).
+The rules live in `app/buyer_offers.py`; the data is in `buyer_offer` and
+`buyer_offer_step`. Offers need payments on: with `PAYPAL_CLIENT_ID` unset
+the store shows no Make an offer, and making, countering or accepting one is
+refused.
+
+- **Accepting charges at once.** Accepting, by either side or by a buyer's
+  offer at or above the listing's minimum offer, places the order at the
+  agreed price and charges the buyer's default saved method. The other open
+  offers on the listing end only when no stock is left. A charge PayPal
+  refuses leaves the order `pending`, with its stock, for the buyer to pay
+  from Orders within 48 hours of the acceptance; both sides are mailed.
+- **The offer sweep** runs every 60 seconds inside the API, with the
+  payment sweep, and only while payments are on. It ends each open offer
+  whose last step is past 48 hours (both sides mailed) and cancels each
+  accepted offer's order still unpaid 48 hours after the acceptance (stock
+  returned, both mailed). An order with a payment PayPal holds or has not
+  confirmed is left to the payment sweep and the owner until it settles. A
+  late sweep cannot let a lapsed step be accepted: every answer judges the
+  clock first.
+- **How the payment sweep treats an offer's order.** It voids an abandoned
+  checkout payment on it but does not cancel the order within its 48 hours,
+  so the checkout timeout (`SHOP_PAYMENT_TIMEOUT`) cannot cut the buyer's
+  window short. A saved-method charge that timed out, still under its
+  placeholder id, is never read at PayPal or abandoned: the sweep sends it
+  again with the same request id, which PayPal answers with the first
+  result if there was one. An order canceled meanwhile whose charge was
+  made is recorded and flagged **Needs attention** for a refund.
+- **What an offer needs of the listing.** An offer is refused on a listing
+  that is not active, not fixed price, not the store's, a lot, or out of
+  stock. A listing that is ended, paused or sold out declines its open
+  offers; turning **Accepts offers** off only stops new ones.
+- **Blocking** a buyer (*Messages*) stops them making or countering an
+  offer or accepting one; they may still withdraw or decline, and pay an
+  order an accepted offer placed.
+
+Known limits:
+
+- The saved-method charge request is not confirmed against PayPal until the
+  sandbox run, as the vault calls under *PayPal* are. Run an offer's whole
+  course in the sandbox, a refused card included, before relying on it.
+- A charge PayPal answers unclearly (a timeout, a 5xx, an error the shop
+  does not read as a decline) leaves the order flagged "Charge for offer N
+  not confirmed: check PayPal", with the order `pending`. The payment sweep
+  sends it again every pass until it settles or the owner acts; check PayPal
+  and cancel or refund as it shows.
+- Resending is safe only while PayPal keeps the request id. Past that, a
+  resend could charge a second time, so look at PayPal before an unclear
+  charge has sat for long.
+- Which PayPal issues count as a decline is the shop's own reading
+  (`REFUSED_ISSUES` in `app/buyer_offers.py`): a declined or expired card,
+  or one needing the buyer present. Any other error is treated as unclear,
+  never as a refusal.
+
 ## Selling
 
 This section covers how an owned item is put up for sale -- in the web store,
@@ -1835,8 +1895,10 @@ the platform retired.
 #### Listings
 
 **Listings** (`/management/listings`) shows every offer, active and paused
-by default. **Edit** (active rows only) changes price, title, description or
-listing number, and nothing else (`PATCH /api/listings/{id}`).
+by default. **Edit** (active rows only) changes price, title, description,
+listing number, a store listing's sale, and whether it accepts buyers'
+offers, and nothing else (`PATCH /api/listings/{id}`). Only a fixed-price
+store listing of one item may accept offers (*Buyers' offers*).
 
 **A paused listing** is a store listing set aside because its item was
 offered elsewhere. It keeps its price, is not for sale, and does not appear

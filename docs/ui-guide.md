@@ -39,7 +39,7 @@ group opens a list of its pages:
 |---|---|
 | **Inventory** | Coins, Currency, Labels, Scan a label, Photos, PMG certs, Order lookup |
 | **Procurement** | Purchases, Receive |
-| **Selling** | Listings, Lots, Auctions, Sales, Messages, Platforms, Spot prices |
+| **Selling** | Listings, Lots, Auctions, Sales, Messages, Offers, Platforms, Spot prices |
 | **Settings** | People, Vocabularies, Lists |
 
 **Reports** is a single page, so it is a plain link between Selling and
@@ -197,6 +197,9 @@ Everything recorded about one item is here. Changes are held until **Save**.
 - **Photographs** adds pictures from a file or a web address, and sets which is
   primary.
 - **Offers** shows where the item has been offered, ended offers included.
+  On a store listing that accepts buyers' offers, the Status cell also says
+  how many are open, as a link to them on the Offers page, or "Accepts
+  offers; none open".
   **History** shows who changed what and when, with the item's status and
   location moves, newest first: 20 at a time, with **Show all** for the rest,
   read again after every save.
@@ -742,7 +745,8 @@ ended**. The rules
 behind offering are in
 [system-administration.md](system-administration.md#selling).
 
-- **Edit** changes the wording or price, or a web store listing's sale.
+- **Edit** changes the wording or price, a web store listing's sale, or
+  whether a store listing accepts buyers' offers.
 - **End** withdraws the offer, after confirming, naming the listing, item and
   platform.
 - **Record sale...** enters a sale made on another platform.
@@ -764,6 +768,7 @@ The filters above the list, and the fields of **Edit**:
 | **Discount price** | Edit, a fixed-price listing in the web store | A sale price in the web store: above zero, below the price, and above any minimum offer. The store sells at it from Sale starts to Sale ends and at the price on other days, showing the price struck through beside it. Empty when there is no sale; empty it to take a sale off. |
 | **Sale starts** | Edit, a fixed-price listing in the web store | The sale's first day, in the shop's own time zone. Empty: on sale now. Needs a discount price. |
 | **Sale ends** | Edit, a fixed-price listing in the web store | The sale's last day, included, in the shop's own time zone; not before it starts. Empty: on sale until the discount is taken off. Needs a discount price. |
+| **Accepts offers** | Edit, a fixed-price web store listing of one item | Lets buyers make an offer below the price, from Make an offer on the listing's page. An offer at or above the minimum offer is accepted at once; any other waits for your answer on the Offers page. Turn it off and no new offers come; those already open run their course. Never on a lot, an auction or another platform. |
 | **Title** | Edit | What a buyer sees it called. |
 | **Description** | Edit | The wording that goes with the title. It may be left empty. |
 | **Listing number** | Edit | The platform's own number for this listing, where it has one: the eBay item number, the lot number on an auction site. Leave it empty if there is none. |
@@ -788,6 +793,7 @@ The offer dialog's fields:
 | **Minimum offer (each row)** | The lowest offer you will accept on a fixed-price listing, below its price -- which may be set high to invite offers. Empty when no offer floor is set. |
 | **Discount price (each row)** | A fixed-price offer in the web store only: a sale price, above zero, below the price and above any minimum offer. Empty when there is no sale. |
 | **Sale starts**, **Sale ends** | A fixed-price offer in the web store only: the sale's first and last days, both included, in the shop's own time zone, for every row given a discount price. Either may be empty: no start is on sale now, no end is until the discount is taken off. A different run of days for one listing is set with its Edit. |
+| **Accepts offers** | A fixed-price offer in the web store only, never a lot: one choice for everything in this window. Lets buyers make an offer below the price, from Make an offer on the listing's page. An offer at or above the minimum offer is accepted at once; any other waits for your answer on the Offers page. |
 | **Title (each row)** | What a buyer sees it called. An item starts with a title written from its record, not the seller's wording from the purchase; a lot starts with its own. Change it here before offering. |
 | **Description (each row)** | The wording that goes with the title. It starts as the description on record, and may be left empty. |
 | **Listing number (each row)** | The platform's own number for this listing, where it has one. Leave it empty if there is none yet. |
@@ -966,6 +972,43 @@ The fields of a conversation:
 | Field | Shown | What it is |
 |---|---|---|
 | **Your reply** | a conversation | Plain text, up to 4000 characters; it is shown to the buyer as typed, never as markup. The buyer is told by email that you wrote, not what you wrote. You may write to a buyer you have blocked. |
+
+A message may be about a buyer's offer, shown as **Offer #12** above its
+text, a link to that offer on the Offers page in the console.
+
+#### Offers
+
+Buyers' offers on store listings that accept them, and your answers. Each
+row is one negotiation: the item, the buyer, every amount put forward oldest
+first with the total it would charge (the item, shipping and sales tax), how
+it stands, and what you may do. An offer waiting on you runs out 48 hours
+after the buyer's last step; a counter you make runs out 48 hours after it.
+A phone shows each row as a card.
+
+- **Accept for $X** places the order at the agreed price and charges the
+  buyer's default payment method $X at once, the total shown on the button.
+  If the charge is refused the order waits, unpaid, for the buyer to pay
+  within 48 hours, and you are mailed either way. When the item has no
+  stock left, the other open offers on it are declined.
+- **Decline** ends the offer.
+- **Counter** asks for an amount: above the buyer's last offer and below
+  your own last counter. The buyer is mailed and has 48 hours to accept,
+  decline or counter in turn.
+- **Message the buyer** opens their conversation with this offer named.
+- An accepted offer links to its order on Sales.
+
+An offer at or above the listing's minimum offer is accepted without you.
+The Offers panel of the item editor links to the offers on one listing here;
+a message about an offer links to that one offer, ended or not. A buyer you
+have blocked cannot make, counter or accept offers, but may still withdraw or
+decline one.
+
+The fields of the page:
+
+| Field | Shown | What it is |
+|---|---|---|
+| **Show** | the filter | Open shows the offers still waiting on an answer, from you or the buyer, the soonest to run out first. Ended shows those accepted, declined, withdrawn or run out. All shows both, open ones first. |
+| **Your counter** | a counter | The price you would take instead, like 90.00: above the buyer's last offer and below your own last counter. The buyer is mailed, and has 48 hours to accept it, decline it or counter. Nothing is charged until an amount is accepted. |
 
 #### Platforms
 
@@ -1252,6 +1295,46 @@ purchase. Venmo cannot be saved from there.
 order says "Paid by" the card or account used:
 
 ![A customer's orders](images/ui-guide/shop_orders.png)
+
+An order that an accepted offer placed, when the saved payment method could
+not be charged, says "Your accepted offer is waiting for payment. Pay by
+(a date and time), or the order is canceled." **Pay now** opens PayPal's
+buttons and card fields there, as at checkout; nothing is asked of PayPal
+before it is pressed. Paid, it reads "Paid. Thank you." Unpaid by then, the
+order is canceled and its stock returned.
+
+**Make an offer**, on the page of an item the seller takes offers on, is
+shown only while the shop takes payments. Signed out, the link reads **Sign
+in to make an offer** and brings the customer back to the item. Signed in,
+the button opens a box: it lists what the account still needs (a confirmed
+email, phone, a US shipping address) or asks for a default payment method,
+each with a link to Account; otherwise it takes an amount in dollars, below
+the price. Once the amount sits still, the box shows the item, shipping,
+sales tax and **Total if accepted**, worked out for the shipping address,
+and **Send offer** sends exactly that total. Nothing is charged when it is
+sent. If the seller's minimum is met the offer is accepted at once and the
+order placed; otherwise the customer is told the seller will answer by
+email. A customer with an open offer on the item is shown "You have an open
+offer on this item" with a link instead.
+
+**Offers**, in the shop's menu once signed in, shows each of the customer's
+negotiations as a card, open ones first and then the newest: the item as a
+link, each amount put forward oldest first ("You offered", "Seller
+countered") with when, and a status of Open, Accepted, Declined, Expired or
+Withdrawn, with the reason an ended one gives. An open offer says how it
+stands:
+
+| Card state | What it shows |
+|---|---|
+| Waiting for the seller | "Waiting for the seller, who has N h to answer", and **Withdraw**. |
+| Waiting for the customer (the seller countered) | "Answer within N h", then **Accept for $X** (the total, charged to the default payment method with the order), **Decline**, and **Counter**, which asks for an amount above the customer's last and below the seller's, with the same total shown as when offering. |
+| Accepted | A link to the order, which says to pay there if it asks. |
+| Declined, Expired, Withdrawn | The reason, and nothing to do. |
+
+Every card has **Message the seller**, which opens Messages with the offer
+named. A step not answered in 48 hours ends the offer as Expired, and the
+page shows it so before anything ends it. A customer the seller has blocked
+can withdraw or decline an offer, but not make, counter or accept one.
 
 **Messages**, in the shop's menu once signed in, is the customer's one
 conversation with the seller. It shows the thread, oldest first, the seller's

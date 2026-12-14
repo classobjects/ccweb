@@ -304,9 +304,10 @@ Release 1.
 - **One conversation per buyer**, between that buyer and the owner
   (`uq_conversation_customer`). A buyer is a customer whose login is a
   store account; a customer with no login has none. Each message may name
-  what it is about: a listing, an order or an offer, never more than one. Any buyer with a verified email may write, before buying
-  included (*Ask a question* on a listing's page, as on eBay); an unverified
-  buyer can read but not send.
+  what it is about: a listing, an order or an offer, never more than one.
+  Any buyer with a verified email may write, before buying included (*Ask a
+  question* on a listing's page, as on eBay); an unverified buyer can read
+  but not send.
 - **Plain text, 1 to 4,000 characters** after trimming, counted in
   characters, not bytes. No attachments, no markup: the store and the
   console show a message as text, never as HTML, and a long unbroken word
@@ -356,20 +357,31 @@ Release 1.
   a day`. The owner is not limited.
 - **Blocking:** `customer.blocked_at`. A blocked buyer can still read; a
   send is refused 403 `Messages to the seller are turned off for this
-  account`. The owner may still write to them. Release 4 will make blocking
-  stop offers too: it refuses a blocked buyer's offers by the same column.
+  account`. The owner may still write to them. The same column stops
+  offers (release 4).
 
 ## Release 4: offers
 
 ### Who and where
 
-- A buyer with a complete, verified account and a saved payment method may
-  make an offer on an **active, fixed-price store listing** that
-  **accepts offers** (a new `listing.accepts_offers`, set in the offer
-  dialog and the Listings edit window; default off).
-- The offer is for the item's price. Shipping and tax are computed with
-  `order_totals` from the buyer's address and shown, with the total that
-  would be charged, before the buyer sends it.
+- A buyer with a complete, verified account and a default saved payment
+  method may make an offer on an **active, fixed-price store listing of one
+  item** that **accepts offers** (`listing.accepts_offers`, set in the offer
+  dialog and the Listings edit window; default off). A lot listing never
+  takes offers, and neither does a listing on another platform or an
+  auction (`ck_listing_accepts_offers` holds the format half).
+- **Offers need payments on** (`PAYPAL_CLIENT_ID` set). With payments off
+  the store shows no Make an offer, and making, countering and accepting an
+  offer are refused 503; declining and withdrawing still work.
+- The offer is **below the price in effect** (the discount price during a
+  sale, the price otherwise): an offer at or above it is refused, 422
+  `Offer less than the price, or buy it now`. Shipping and tax are computed
+  with `order_totals` from the buyer's address and shown, with the total
+  that would be charged, before the buyer sends it.
+- **A blocked buyer** (`customer.blocked_at`) cannot make or counter an
+  offer or accept one, 403 `Offers to the seller are turned off for this
+  account`. They may still withdraw or decline, which only ends one, and pay
+  an order an accepted offer placed: they owe it.
 - **Each step stores its figures and the address they were computed
   for.** Acceptance charges exactly the accepted step's figures and ships
   to that address, however long the answer took and whatever settings or
@@ -400,16 +412,33 @@ the amounts each side has put forward, oldest first.
 - Accepting, by either side or by the minimum, takes the listing's stock
   with `order_writes.place_order` at the agreed price, then **charges the
   buyer's default saved method** for the total, in the same request.
-- Charged: the order is `paid`, and every other open offer on the
-  listing is declined, each buyer told. The listing is left exactly as a
-  checkout sale leaves it (stock taken), so cancellation and refund
-  return stock the same way for both.
-- Refused (expired card, insufficient funds): the order stays `pending`
-  with the stock held, and the buyer is mailed to fix or change the
-  method. They get **48 hours** to do so and pay from their Orders page;
-  after that the order is canceled, the stock returned, and the listing
-  takes offers again. The owner is told either way.
-- A listing that sells by checkout meanwhile declines its open offers.
+- The listing is left exactly as a checkout sale leaves it (stock taken),
+  so cancellation and refund return stock the same way for both. **The
+  other open offers are declined only when no stock is left** (reason
+  `The item sold to another buyer`); on a listing with stock remaining they
+  stay open. Charged: the order is `paid`, each side told.
+- Refused (a PayPal decline such as an expired card or insufficient funds,
+  or no default method left): the order stays `pending` with the stock held,
+  the offer stays `accepted`, and the buyer is mailed to fix or change the
+  method. They get **48 hours** from the acceptance (`PAY_HOURS`) to pay
+  from the Orders page, where **Pay now** opens a PayPal order for the
+  existing order (`POST /api/payments/orders/{id}/pay`; the existing capture route
+  then takes the money). After that the order is canceled, the stock
+  returned, and the listing takes offers again. The owner is told either
+  way. Only PayPal's own decline issues (`REFUSED_ISSUES`) count as a
+  refusal; any other failure, or no answer, is **unclear**: the order is
+  flagged `Charge for offer N not confirmed: check PayPal` and the payment
+  sweep sends the charge again.
+- **Charging the saved method** is one PayPal call: a CAPTURE order whose
+  `payment_source` names the vault id, captured in the same call; a card
+  also carries `stored_credential` (`MERCHANT`, `UNSCHEDULED`,
+  `SUBSEQUENT`). Its request id is `offer-charge-{offer id}-{attempt}`, so a
+  resend replays the first answer rather than charging twice.
+- **A listing that leaves sale declines its open offers** (reason `The item
+  is no longer for sale`, both sides mailed): ended or paused by whichever
+  path, or sold out by checkout, a recorded sale or an order revision.
+  Turning `accepts_offers` off refuses new offers only; open ones run their
+  course.
 - **Each accepted offer is its own order and pays its own shipping**, as
   separate eBay purchases do. A buyer who wants shipping combined asks the
   owner, who refunds the difference (release 2's Refund) when the items ship
@@ -420,9 +449,14 @@ the amounts each side has put forward, oldest first.
 - **Store:** Make an Offer on the listing's page (beside release 3's *Ask
   a question*); an **Offers** page in
   the account showing each negotiation and its clock, with accept,
-  decline, counter and withdraw.
-- **Console:** an **Offers** page, open ones first with time left, with
-  accept, decline and counter; the item's Offers panel shows them too.
+  decline, counter and withdraw, and **Pay now** on the Orders page for an
+  order an accepted offer placed and the saved method did not pay.
+- **Console:** an **Offers** page (Selling), open ones first with time
+  left, with accept, decline and counter, and the total shown before
+  Accept; the item's Offers panel counts the open ones per listing and
+  links to them.
+- A message may name an offer (`message.buyer_offer_id`); the Offers pages
+  link to the conversation about one.
 - **Mail:** every step mails the side that must answer, with a link to act
   on it; every ending mails both.
 - **Routes.** Every rule lives in `app/buyer_offers.py`; the routers are
@@ -446,14 +480,46 @@ the amounts each side has put forward, oldest first.
 
 ### Expiry
 
-A sweep in the API process, every minute, ends steps whose 48 hours have
-passed and cancels unpaid accepted orders past their 48 hours. Every read
-also treats a step past its time as expired, so a late sweep never lets one
-be accepted.
+A sweep in the API process (`app/offer_sweep.py`), every minute while
+payments are on, ends steps whose 48 hours have passed and cancels unpaid
+accepted orders past their 48 hours. Every read also treats a step past its
+time as expired, so a late sweep never lets one be accepted.
+
+The payment sweep leaves an accepted offer's order alone within its 48
+hours: it voids an abandoned checkout payment on it but does not cancel the
+order, so the 30-minute checkout timeout cannot cut the buyer's window
+short. A charge PayPal never confirmed (the payment still under its
+placeholder id) is never read at PayPal or abandoned; it is sent again
+under the same request id each pass until it settles. The offer sweep
+leaves an order with a payment `captured` or `created` to the payment sweep.
+
+### Data
+
+- `buyer_offer`: `listing_id`, `customer_id`, `status`
+  (`open`, `accepted`, `declined`, `expired`, `withdrawn`), `created_at`,
+  `ended_at`, `ended_reason` (the words both sides see), `sales_order_id`
+  (set on acceptance) and `charge_attempts` (the charge request id's
+  counter). A partial unique index, `uq_buyer_offer_open`, allows one open
+  offer per buyer per listing.
+- `buyer_offer_step`: the offer's steps, oldest first: `from_owner`,
+  `amount`, `subtotal`, `shipping`, `tax`, `total`, the `shipping_address_id`
+  they were computed for, `created_at`, `expires_at` and `made_by_id`.
+- `listing.accepts_offers` and `message.buyer_offer_id`; a message names at
+  most one of listing, order and offer (`ck_message_one_subject`).
+- The payment of a saved-method charge keeps the vault token it charged
+  (`payment.paypal_token_id`).
+
+### Known limits
+
+- The saved-method charge's request is unconfirmed until the PayPal sandbox
+  run, as release 2's vault calls are.
+- Replay safety rests on PayPal keeping the request id; past that, an
+  unclear charge resent could charge twice, and the owner checks PayPal.
+- Which PayPal issues count as a decline is the shop's reading
+  (`REFUSED_ISSUES`).
 
 ## Left to the builder
 
-- Table and column names, and whether offer and step are two tables or one.
 - The outbox sender's retry schedule, and the sweep's mechanism (lifespan
   task or similar), within the behavior above.
 - Mail wording and layout, plain text first.

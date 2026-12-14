@@ -1,7 +1,7 @@
 # (c) Copyright 2026 Nathaniel Mills
 # Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 # SPDX-License-Identifier: Apache-2.0
-"""PayPal REST client: orders, vault tokens, refunds and webhook checks.
+"""PayPal REST client: orders, vault tokens, saved-method charges, refunds, webhooks.
 
 A thin synchronous wrapper over PayPal's REST API (Orders v2, Payment Method
 Tokens v3, Payments v2, Notifications v1). The client credentials come from

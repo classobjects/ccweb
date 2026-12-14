@@ -8,8 +8,8 @@ the shop's own catalog endpoints are what a customer reads.
 
 Every offer and ending here goes through `app.offering_writes`, which is the
 only writer of `listing.status` and `offer_claim`; a sale is recorded through
-`app.sales_writes`, and `update_listing` sets a listing's price, wording and
-listing number itself. This module resolves codes to rows, owns the
+`app.sales_writes`, and `update_listing` sets a listing's price, wording,
+listing number and `accepts_offers` itself. This module resolves codes to rows, owns the
 transaction, and shapes the response; it decides nothing about what may be
 offered.
 
