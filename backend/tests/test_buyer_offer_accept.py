@@ -467,7 +467,10 @@ def test_charge_timeout_flags_attention(
     order = db.get_one(SalesOrder, offer.sales_order_id)
     assert _status(db, order) == "pending"
     assert order.attention == f"Charge for offer {offer_id} not confirmed: check PayPal"
-    assert _payment(db, order.id).status is PaymentStatus.created
+    payment = _payment(db, order.id)
+    assert payment.status is PaymentStatus.created
+    # The token charged is kept, for the sweep to send the charge again.
+    assert payment.paypal_token_id == f"TOK-{offer.customer_id}"
 
 
 def test_no_default_method_is_a_refused_charge(
@@ -621,24 +624,32 @@ def test_declined_capture_names_paypal_s_status(
     assert "Charge refused: Visa ending 4242 (DECLINED)" in _history(db, order_id)
 
 
-def test_setup_fault_is_told_from_a_declined_card(
+def test_setup_fault_is_unconfirmed_not_refused(
     db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
 ) -> None:
-    """A refusal naming no issue (a 403: the shop's PayPal setup) shows its status.
+    """A 403 naming no decline (the shop's PayPal setup) is not a refusal.
 
-    The buyer's mail is the same as for a declined card; only the owner's
-    history tells the two apart.
+    It says nothing about the buyer's money: the order is flagged and both
+    sides told the charge awaits PayPal, as for a timeout; no attempt counts.
     """
     pp.mode = "forbidden"
     offer = _offer(db, buyer, listing, "70.00", utcnow())
     offer_id = offer.id
+    before = len(_mails(db, buyer.email)), len(_mails(db, OWNER_EMAIL))
 
     _accept(db, offer_id, owner)
 
-    order_id = db.get_one(BuyerOffer, offer_id).sales_order_id
-    assert order_id is not None
-    assert "Charge refused: Visa ending 4242 (HTTP 403)" in _history(db, order_id)
-    assert "403" not in _mails(db, buyer.email)[-1].body
+    offer = db.get_one(BuyerOffer, offer_id)
+    assert offer.charge_attempts == 0
+    order = db.get_one(SalesOrder, offer.sales_order_id)
+    assert _status(db, order) == "pending"
+    assert order.attention == f"Charge for offer {offer_id} not confirmed: check PayPal"
+    assert _payment(db, order.id).status is PaymentStatus.created
+    assert not any(line.startswith("Charge refused") for line in _history(db, order.id))
+    buyer_mails, owner_mails = _mails(db, buyer.email), _mails(db, OWNER_EMAIL)
+    assert len(buyer_mails) == before[0] + 1
+    assert "PayPal has not yet confirmed" in buyer_mails[-1].body
+    assert len(owner_mails) == before[1] + 1
 
 
 def test_paypal_unavailable_flags_attention(

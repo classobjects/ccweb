@@ -27,12 +27,12 @@ from ..schemas import CheckoutOut, CheckoutPayIn, OrderOut, PayMethodIn
 from ..store_checkout import (
     DECLINED_STATUSES,
     MONEY_TAKEN_STATUSES,
-    PAYPAL_ID_PLACEHOLDER,
     CheckoutIncomplete,
     capture_status,
     clear_pending_attention,
     incomplete_response,
     lock_order_and_payment,
+    lock_order_and_payments,
     mark_capture_pending,
     note_payment,
     place_checkout_order,
@@ -171,18 +171,7 @@ def pay_order(
     """
     _refuse_unpayable_choice(payload)
     _own_order(db, order_id, user)
-    order = db.execute(
-        select(SalesOrder)
-        .where(SalesOrder.id == order_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).scalar_one()
-    payments = db.scalars(
-        select(Payment)
-        .where(Payment.sales_order_id == order_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).all()
+    order, payments = lock_order_and_payments(db, order_id)
     offer = buyer_offers.accepted_offer_for_order(db, order_id)
     due = None if offer is None else buyer_offers.pay_by(offer)
     refusal: str | None = None
@@ -357,26 +346,14 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
     as PENDING at PayPal: anything else is left exactly as it is, and the
     answer is the same 204. The payments are voided before the cancel, so
     `change_status` commits both together. An order an accepted offer placed
-    is not canceled: its payments are voided and it waits, within
-    `buyer_offers.PAY_HOURS`, for the buyer to pay it from Orders.
+    is not canceled: only the buyer's own open checkout on it is voided, and
+    it waits, within `buyer_offers.PAY_HOURS`, for the buyer to pay it from
+    Orders. The shop's charge of the saved method is never voided here.
     """
     _own_order(db, order_id, user)
     # Locked, then judged: a capture that lands between the read and the
     # cancel must not find its order canceled under it.
-    order = db.execute(
-        select(SalesOrder)
-        .where(SalesOrder.id == order_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).scalar_one()
-    payments = list(
-        db.scalars(
-            select(Payment)
-            .where(Payment.sales_order_id == order_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    )
+    order, payments = lock_order_and_payments(db, order_id)
     open_payments = [p for p in payments if p.status != PaymentStatus.voided]
     if (
         status_code_of(db, order) != "pending"
@@ -391,12 +368,14 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
         return
     if buyer_offers.accepted_offer_for_order(db, order_id) is not None:
         # An accepted offer's order stays for the buyer to pay until the
-        # offer sweep cancels it: only an open checkout closes. A refused
-        # charge stays `denied` in its record, and a charge PayPal never
-        # confirmed (still a placeholder id) is the payment sweep's to settle.
+        # offer sweep cancels it: only the buyer's own open checkout closes
+        # (no vault token: opened by `_open_paypal_order`). The shop's charge
+        # of the saved method (a token) is the payment sweep's to settle with
+        # PayPal, whatever id it has, and a refused one stays `denied`.
         for payment in open_payments:
-            if payment.status == PaymentStatus.created and not (
-                payment.paypal_order_id.startswith(PAYPAL_ID_PLACEHOLDER)
+            if (
+                payment.status == PaymentStatus.created
+                and payment.paypal_token_id is None
             ):
                 payment.status = PaymentStatus.voided
         db.commit()

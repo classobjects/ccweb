@@ -89,11 +89,13 @@ from .store_checkout import (
     PAYPAL_ID_PLACEHOLDER,
     capture_status,
     lock_order_and_payment,
+    lock_order_and_payments,
     mark_capture_pending,
     note_payment,
     placeholder_paypal_id,
     record_capture,
     status_code_of,
+    unconfirmed_charge_attention,
 )
 
 _log = logging.getLogger(__name__)
@@ -103,6 +105,7 @@ __all__ = [
     "MAX_STEPS_PER_SIDE",
     "NO_LONGER_FOR_SALE",
     "PAY_HOURS",
+    "REFUSED_ISSUES",
     "SOLD_TO_ANOTHER",
     "STEP_HOURS",
     "OfferRefused",
@@ -783,11 +786,6 @@ def end_open_offers_on(
 SOLD_TO_ANOTHER = "The item sold to another buyer"
 
 
-def _not_confirmed(offer_id: int) -> str:
-    """The attention note of a charge PayPal never answered for certain."""
-    return f"Charge for offer {offer_id} not confirmed: check PayPal"
-
-
 def _accepted_by(by: User | None, buyer: User) -> str:
     """Who accepted, for the order's history: the owner or the minimum.
 
@@ -954,9 +952,8 @@ def _charge_refused(
     The payment (when one was tried) is `denied` and `charge_attempts`
     counts it, so the next try carries a new request id. The order's history
     says `Charge refused: {why}`, with PayPal's `reason` in parentheses when
-    there is one (`INSTRUMENT_DECLINED`, a capture's `DECLINED`, or an HTTP
-    status for a refusal that named no issue), so the owner can tell a
-    declined card from a fault in the shop's own PayPal setup. The buyer is
+    there is one (one of `REFUSED_ISSUES`, or a capture's `DECLINED`), so
+    the owner sees how PayPal refused. The buyer is
     told to fix the method and pay from Orders within `PAY_HOURS`, and the
     owner is told; neither mail carries PayPal's code.
     """
@@ -991,7 +988,7 @@ def _charge_unconfirmed(
     order, payment = lock_order_and_payment(db, order_id, payment_id)
     if paypal_order_id:
         payment.paypal_order_id = paypal_order_id
-    flag_attention(db, order, _not_confirmed(offer_id), by)
+    flag_attention(db, order, unconfirmed_charge_attention(offer_id), by)
     _mail_unconfirmed(db, offer, order_id)
     db.commit()
 
@@ -1052,9 +1049,12 @@ def complete_acceptance(
         paypal_order_id=placeholder_paypal_id(),
         amount=step.total,
         status=PaymentStatus.created,
-        # The method charged, so a charge PayPal never confirmed can be sent
-        # again with it (`retry_unconfirmed_charge`) even once the default
-        # has moved; `record_capture` overwrites both from PayPal's answer.
+        # Exactly what was charged, so a charge PayPal never confirmed is
+        # sent again with it (`retry_unconfirmed_charge`) whatever the buyer
+        # does to their saved methods meanwhile. The token also marks the
+        # payment as the shop's charge, which the buyer cannot abandon.
+        # `record_capture` overwrites the kind and hint from PayPal's answer.
+        paypal_token_id=method.paypal_token_id,
         method=method.kind,
         display_hint=method.display_hint[:64] or None,
     )
@@ -1134,10 +1134,24 @@ def _send_charge(
         return error
 
 
-#: Issues PayPal answers when the money was already taken under this request
-#: or order: never a refusal. With no PayPal order id to read back, such an
-#: answer is unclear, and the order waits for the owner.
-_ALREADY_CHARGED = frozenset({"ORDER_ALREADY_CAPTURED", "DUPLICATE_INVOICE_ID"})
+#: The issues with which PayPal refuses the buyer's method itself: the only
+#: errors read as a refused charge. A declined or refused card or account,
+#: an expired card, one PayPal will not charge without the buyer present
+#: (`PAYER_ACTION_REQUIRED`: 3-D Secure, say), or a denied payment. Every
+#: other error -- a 401 or 403 (the shop's own PayPal setup), 408, 409, 429,
+#: a 5xx, no answer, an already-captured order, an issue not listed here --
+#: proves nothing about the buyer's money and is unclear: the charge may
+#: still have been made, so it is never written off as refused.
+REFUSED_ISSUES = frozenset(
+    {
+        "INSTRUMENT_DECLINED",
+        "TRANSACTION_REFUSED",
+        "PAYER_ACTION_REQUIRED",
+        "PAYER_CANNOT_PAY",
+        "PAYMENT_DENIED",
+        "CARD_EXPIRED",
+    }
+)
 
 
 def _settle_charge(
@@ -1155,29 +1169,19 @@ def _settle_charge(
 
     - money taken: `taken` (`_charge_taken`; an order canceled meanwhile is
       recorded for a refund and refused, `OfferRefused` 409);
-    - refused -- a 4xx naming no already-charged issue, or a declined
-      capture: `refused` (`_charge_refused`);
+    - refused -- an error naming one of `REFUSED_ISSUES`, or a capture
+      PayPal declined: `refused` (`_charge_refused`);
     - a capture PayPal holds as PENDING: `pending` (`_hold_pending`);
-    - anything else -- PayPal unreachable, a 5xx, an already-charged issue
-      with no order to read, an answer with no capture: `unclear`, and
-      `on_unclear` is called with PayPal's order id when it named one.
+    - anything else -- any other error, an answer with no capture:
+      `unclear`, and `on_unclear` is called with PayPal's order id when it
+      named one.
     """
     ids = (charge.offer_id, charge.order_id, charge.payment_id)
     if isinstance(answer, PayPalError):
-        if (
-            answer.status == 0
-            or answer.status >= 500
-            or answer.issue in _ALREADY_CHARGED
-        ):
+        if answer.issue not in REFUSED_ISSUES:
             on_unclear(None)
             return "unclear"
-        _charge_refused(
-            db,
-            *ids,
-            by,
-            charge.hint,
-            reason=answer.issue or f"HTTP {answer.status}",
-        )
+        _charge_refused(db, *ids, by, charge.hint, reason=answer.issue)
         return "refused"
     named = answer.get("id")
     paypal_order_id = named if isinstance(named, str) and named else None
@@ -1193,30 +1197,6 @@ def _settle_charge(
         return "pending"
     on_unclear(paypal_order_id)
     return "unclear"
-
-
-def _method_charged(
-    db: Session, customer_id: int, payment: Payment
-) -> SavedPaymentMethod | None:
-    """The saved method an offer's charge was sent with, or None if it is gone.
-
-    Read from the kind and hint acceptance wrote on the payment: the
-    customer's method of that kind whose hint matches, the default first.
-    """
-    if payment.method is None:
-        return None
-    methods = db.scalars(
-        select(SavedPaymentMethod)
-        .where(
-            SavedPaymentMethod.customer_id == customer_id,
-            SavedPaymentMethod.kind == payment.method,
-        )
-        .order_by(SavedPaymentMethod.is_default.desc(), SavedPaymentMethod.id)
-    ).all()
-    return next(
-        (m for m in methods if (m.display_hint[:64] or None) == payment.display_hint),
-        None,
-    )
 
 
 def _note_paypal_id(
@@ -1250,13 +1230,20 @@ def retry_unconfirmed_charge(
     placeholder id, on the order an accepted offer placed. The charge PayPal
     may or may not have made has no PayPal order to look up, and a 404 would
     prove nothing, so it is sent again under the same request id with the
-    same figures and method (`_method_charged`), and PayPal's answer --
+    same figures and the very vault token (`Payment.paypal_token_id`), and
+    PayPal's answer --
     the first charge's, replayed, when it made one -- is read as acceptance
     reads it (`_settle_charge`). Still unclear: nothing changes but PayPal's
     order id, when it named one (`_note_paypal_id`).
 
     None, with nothing sent, when the payment or offer moved on meanwhile or
-    the method is gone (left for the owner, whose attention acceptance set).
+    the payment carries no token or kind (left for the owner, whose
+    attention acceptance set).
+
+    No row is locked, before PayPal is asked or after: what is read here
+    only builds the request, and two passes that both send it send the same
+    request id, which PayPal answers once; each outcome helper then takes
+    its own locks and judges the rows afresh (`_settle_charge`).
     Otherwise `taken`, `refused`, `pending` or `unclear`; `taken` may raise
     `OfferRefused` 409 for an order canceled meanwhile, its capture recorded.
     """
@@ -1271,11 +1258,11 @@ def retry_unconfirmed_charge(
     ):
         db.rollback()
         return None
-    method = _method_charged(db, offer.customer_id, payment)
-    if method is None:
+    token, kind = payment.paypal_token_id, payment.method
+    if token is None or kind is None:
         db.rollback()
         _log.warning(
-            "offer %s: the method its charge used is gone; order %s left for the owner",
+            "offer %s: its charge names no saved method; order %s left for the owner",
             offer_id,
             order_id,
         )
@@ -1288,11 +1275,11 @@ def retry_unconfirmed_charge(
         payment_id=payment_id,
         request_id=f"offer-charge-{offer_id}-{offer.charge_attempts}",
         totals=Totals(step.subtotal, step.shipping, step.tax, step.total),
-        kind=method.kind.value,
-        vault_id=method.paypal_token_id,
-        hint=method.display_hint or method.kind.value,
+        kind=kind.value,
+        vault_id=token,
+        hint=payment.display_hint or kind.value,
     )
-    # Nothing held while PayPal is asked.
+    # Nothing held while PayPal is asked (see the docstring on locks).
     db.rollback()
     answer = _send_charge(client, charge)
 
@@ -1386,18 +1373,7 @@ def cancel_unpaid_order(db: Session, offer_id: int, *, now: datetime) -> bool:
     ):
         db.rollback()
         return False
-    order = db.execute(
-        select(SalesOrder)
-        .where(SalesOrder.id == order_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).scalar_one()
-    payments = db.scalars(
-        select(Payment)
-        .where(Payment.sales_order_id == order_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).all()
+    order, payments = lock_order_and_payments(db, order_id)
     if status_code_of(db, order) != "pending" or any(
         p.status in (PaymentStatus.captured, PaymentStatus.created) for p in payments
     ):

@@ -42,11 +42,23 @@ from tests.test_checkout_payments import FakePayPal
 
 
 class OfferPayPal(FakePayPal):
-    """Checkout's fake PayPal, refusing every saved-method charge."""
+    """Checkout's fake PayPal; each saved-method charge answers `charge_answer`.
+
+    By default the saved card is declined.
+    """
+
+    def __init__(self) -> None:
+        """Script a declined saved-method charge."""
+        super().__init__()
+        self.charge_answer: dict[str, Any] | PayPalError = PayPalError(
+            "declined", status=422, issue="INSTRUMENT_DECLINED"
+        )
 
     def charge_saved_method(self, **_kwargs: object) -> dict[str, Any]:
-        """The saved card is declined."""
-        raise PayPalError("declined", status=422, issue="INSTRUMENT_DECLINED")
+        """Answer, or raise, `charge_answer`."""
+        if isinstance(self.charge_answer, PayPalError):
+            raise self.charge_answer
+        return self.charge_answer
 
 
 @pytest.fixture
@@ -260,3 +272,37 @@ def test_abandon_keeps_an_offer_order(
     assert PaymentStatus.created not in statuses
     # And the buyer may try again.
     assert _pay(client, customer_headers, order_id).status_code == 200
+
+
+def test_abandon_leaves_the_shop_s_unconfirmed_charge(
+    client: TestClient,
+    db: Session,
+    customer_headers: dict[str, str],
+    buyer: User,
+    admin_user: User,
+    pp: OfferPayPal,
+) -> None:
+    """Acceptance's charge, unclear under a real PayPal id, is not the buyer's to void.
+
+    It is left for the payment sweep, which asks PayPal what became of it.
+    """
+    pp.charge_answer = {"id": "PP-CHARGE", "status": "CREATED"}
+    listing = _offerable(db)
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+    buyer_offers.accept(db, offer_id, by_owner=True, user=admin_user, now=utcnow())
+    order_id = db.get_one(BuyerOffer, offer_id).sales_order_id
+    assert order_id is not None
+    charge = db.scalars(select(Payment).where(Payment.sales_order_id == order_id)).one()
+    charge_id = charge.id
+    assert charge.paypal_order_id == "PP-CHARGE"
+    assert charge.status is PaymentStatus.created
+
+    response = client.post(
+        f"/api/payments/checkout/{order_id}/abandon", headers=customer_headers
+    )
+
+    assert response.status_code == 204
+    db.expire_all()
+    assert db.get_one(Payment, charge_id).status is PaymentStatus.created
+    assert _status(db, db.get_one(SalesOrder, order_id)) == "pending"

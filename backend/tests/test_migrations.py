@@ -1126,6 +1126,12 @@ def test_buyer_offers_downgrade_round_trips(before_buyer_offers: str) -> None:
     )
     assert isinstance(kinds, str)
     assert "offer" in kinds.split(",")
+    (token_nullable,) = _scalar_row(
+        before_buyer_offers,
+        "SELECT is_nullable FROM information_schema.columns "
+        "WHERE table_name = 'payment' AND column_name = 'paypal_token_id'",
+    )
+    assert token_nullable == "YES"
 
     downgrade(config, BUYER_OFFERS_BEFORE)
 
@@ -1140,6 +1146,9 @@ def test_buyer_offers_downgrade_round_trips(before_buyer_offers: str) -> None:
         }
         assert "buyer_offer_id" not in {
             c["name"] for c in inspector.get_columns("message")
+        }
+        assert "paypal_token_id" not in {
+            c["name"] for c in inspector.get_columns("payment")
         }
         with engine.connect() as connection:
             assert (

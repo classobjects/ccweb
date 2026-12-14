@@ -27,6 +27,7 @@ from app.models import (
     BuyerOffer,
     BuyerOfferStatus,
     Listing,
+    ListingStatus,
     Payment,
     PaymentMethodKind,
     PaymentStatus,
@@ -58,11 +59,16 @@ D = Decimal
 
 
 class ReplayPayPal(FakePayPal):
-    """`FakePayPal`, plus `already`: a 422 saying the order was captured."""
+    """`FakePayPal`, plus two answers that are not declines.
+
+    `already`, a 422 saying the order was captured; `throttled`, a 429.
+    """
 
     def handle(self, request: httpx.Request) -> httpx.Response:
-        """Answer `already` here; every other mode as `FakePayPal` does."""
-        if self.mode == "already" and request.url.path != "/v1/oauth2/token":
+        """Answer `already` and `throttled` here; the rest as `FakePayPal` does."""
+        if request.url.path == "/v1/oauth2/token":
+            return super().handle(request)
+        if self.mode == "already":
             self.charges.append(request)
             return httpx.Response(
                 422,
@@ -71,6 +77,9 @@ class ReplayPayPal(FakePayPal):
                     "details": [{"issue": "ORDER_ALREADY_CAPTURED"}],
                 },
             )
+        if self.mode == "throttled":
+            self.charges.append(request)
+            return httpx.Response(429, json={"name": "RATE_LIMIT_REACHED"})
         return super().handle(request)
 
 
@@ -178,7 +187,10 @@ def test_sweep_cancels_unpaid_after_48h_and_returns_stock(
 
     db.expire_all()
     assert _status(db, db.get_one(SalesOrder, order_id)) == "canceled"
-    assert db.get_one(Listing, listing.id).quantity_available == 1
+    back = db.get_one(Listing, listing.id)
+    assert back.quantity_available == 1
+    assert back.status is ListingStatus.active
+    assert back.accepts_offers is True
     buyer_mail = _mails(db, buyer.email)[buyer_before:]
     owner_mail = _mails(db, OWNER_EMAIL)[owner_before:]
     assert len(buyer_mail) == 1
@@ -188,6 +200,9 @@ def test_sweep_cancels_unpaid_after_48h_and_returns_stock(
     assert "canceled" in owner_mail[0].subject.lower()
     # Canceled once: the next pass leaves it.
     assert offer_sweep.sweep_once(db, now=utcnow()) == (0, 0)
+    # On sale again, and taking offers: another buyer's is accepted at once.
+    again = _offer(db, _another(db), listing, "85.00", utcnow())
+    assert again.status is BuyerOfferStatus.accepted
 
 
 def test_sweep_leaves_paid_and_within_48h(
@@ -374,12 +389,16 @@ def test_payment_sweep_recharges_an_unconfirmed_offer_charge(
     payment = _payment(db, order_id)
     assert payment.status is PaymentStatus.captured
     assert payment.paypal_order_id == "PP-2"
+    # Acceptance's "not confirmed" note goes with the capture.
+    assert db.get_one(SalesOrder, order_id).attention is None
     assert any(
         "accepted and paid" in m.subject.lower() for m in _mails(db, buyer.email)
     )
 
 
-@pytest.mark.parametrize("mode", ["timeout", "unavailable", "already"])
+@pytest.mark.parametrize(
+    "mode", ["timeout", "unavailable", "already", "throttled", "forbidden"]
+)
 def test_payment_sweep_never_abandons_an_unconfirmed_offer_charge(
     db: Session,
     buyer: User,
@@ -388,7 +407,10 @@ def test_payment_sweep_never_abandons_an_unconfirmed_offer_charge(
     pp: ReplayPayPal,
     mode: str,
 ) -> None:
-    """An answer still unclear -- `already` included -- leaves all as it is."""
+    """An answer still unclear leaves all as it is.
+
+    `already`, a 429 and a 403 included: none of them is a decline.
+    """
     offer = _accepted(db, buyer, admin_user, listing, pp, "timeout")
     offer_id, order_id = offer.id, offer.sales_order_id
     assert order_id is not None
@@ -460,15 +482,34 @@ def test_recharge_uses_the_method_acceptance_charged(
     assert bodies[1]["payment_source"]["card"]["vault_id"] == f"TOK-{customer.id}"
 
 
-def test_recharge_with_the_method_removed_is_left_for_the_owner(
+def test_recharge_sends_the_stored_token_after_the_method_is_removed(
     db: Session, buyer: User, admin_user: User, listing: Listing, pp: ReplayPayPal
 ) -> None:
-    """No method to send again: nothing is sent, nothing is changed."""
+    """The token is on the payment: removing the saved method changes nothing."""
     offer = _accepted(db, buyer, admin_user, listing, pp, "timeout")
     order_id = offer.sales_order_id
     assert order_id is not None
     for method in db.scalars(select(SavedPaymentMethod)):
         db.delete(method)
+    db.commit()
+    _age_payments(db, order_id)
+    pp.mode = "completed"
+
+    result = payment_sweep.sweep_once(db, now=utcnow(), paypal=paypal.client())
+
+    assert result.marked_paid == 1
+    bodies = pp.bodies()
+    assert bodies[1]["payment_source"] == bodies[0]["payment_source"]
+
+
+def test_recharge_with_no_token_is_left_for_the_owner(
+    db: Session, buyer: User, admin_user: User, listing: Listing, pp: ReplayPayPal
+) -> None:
+    """A payment naming no token: nothing is sent, nothing is changed."""
+    offer = _accepted(db, buyer, admin_user, listing, pp, "timeout")
+    order_id = offer.sales_order_id
+    assert order_id is not None
+    _payment(db, order_id).paypal_token_id = None
     db.commit()
     _age_payments(db, order_id)
 
@@ -479,3 +520,25 @@ def test_recharge_with_the_method_removed_is_left_for_the_owner(
     db.expire_all()
     assert _payment(db, order_id).status is PaymentStatus.created
     assert _status(db, db.get_one(SalesOrder, order_id)) == "pending"
+
+
+def test_a_capture_clears_only_the_unconfirmed_note(
+    db: Session, buyer: User, admin_user: User, listing: Listing, pp: ReplayPayPal
+) -> None:
+    """A note beside the unconfirmed one is the owner's: the capture keeps it."""
+    offer = _accepted(db, buyer, admin_user, listing, pp, "timeout")
+    order_id = offer.sales_order_id
+    assert order_id is not None
+    order = db.get_one(SalesOrder, order_id)
+    noted = f"{order.attention}; Buyer asked to ship Friday"
+    order.attention = noted
+    db.commit()
+    _age_payments(db, order_id)
+    pp.mode = "completed"
+
+    payment_sweep.sweep_once(db, now=utcnow(), paypal=paypal.client())
+
+    db.expire_all()
+    order = db.get_one(SalesOrder, order_id)
+    assert _status(db, order) == "paid"
+    assert order.attention == noted

@@ -13,6 +13,7 @@ webhook all use it, so none of them can record one differently.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -217,6 +218,24 @@ def clear_pending_attention(db: Session, order: SalesOrder) -> None:
         clear_attention(db, order, None)
 
 
+def unconfirmed_charge_attention(offer_id: int) -> str:
+    """The attention an accepted offer's charge PayPal never confirmed leaves."""
+    return f"Charge for offer {offer_id} not confirmed: check PayPal"
+
+
+_UNCONFIRMED_CHARGE = re.compile(r"Charge for offer \d+ not confirmed: check PayPal")
+
+
+def clear_unconfirmed_charge_attention(db: Session, order: SalesOrder) -> None:
+    """Clear `unconfirmed_charge_attention`, when that alone is the order's note.
+
+    For a capture recorded at last: the charge is confirmed. Any other note,
+    or that one with others appended, is left for the owner.
+    """
+    if order.attention is not None and _UNCONFIRMED_CHARGE.fullmatch(order.attention):
+        clear_attention(db, order, None)
+
+
 def mark_capture_pending(
     db: Session, order_id: int, payment_id: int, by: User | None
 ) -> bool:
@@ -350,6 +369,32 @@ def lock_order_and_payment(
     return order, payment
 
 
+def lock_order_and_payments(
+    db: Session, order_id: int
+) -> tuple[SalesOrder, list[Payment]]:
+    """Lock the order row, then every payment of it, and re-read them all.
+
+    The house order, as `lock_order_and_payment`: for a decision about the
+    order that rests on all of its payments.
+    """
+    order = db.execute(
+        select(SalesOrder)
+        .where(SalesOrder.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
+    payments = list(
+        db.scalars(
+            select(Payment)
+            .where(Payment.sales_order_id == order_id)
+            .order_by(Payment.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    return order, payments
+
+
 def note_payment(db: Session, order_id: int, by: User | None, text: str) -> None:
     """Add a `payment` line to the order's history."""
     db.add(_change(order_id, by, SalesOrderChangeKind.payment, after=text))
@@ -436,7 +481,9 @@ def record_capture(
 
     Records the capture id, the method used and its hint, writes the
     `payment` history row, keeps a vaulted method the buyer asked to save,
-    queues both mails, clears `PENDING_CAPTURE_ATTENTION`, and then moves the
+    queues both mails, clears `PENDING_CAPTURE_ATTENTION` and an offer's
+    `unconfirmed_charge_attention` (each only when it is the order's whole
+    note), and then moves the
     order to paid (by PayPal's word, `from_paypal`): `change_status` commits
     all of it together, or none of it. The method is kept in a savepoint, so
     a token another request saved at the same moment costs the token only.
@@ -478,6 +525,7 @@ def record_capture(
         )
     )
     clear_pending_attention(db, order)
+    clear_unconfirmed_charge_attention(db, order)
     if mismatch:
         _flag_appended(db, order, mismatch, by)
     if payment.save_method:

@@ -1070,6 +1070,12 @@ class Payment(Base):
     capture_pending_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    #: The saved method's PayPal vault token, for a charge the shop made with
+    #: no buyer present (an accepted offer); null for a payment the buyer
+    #: approved at PayPal. Kept so a charge PayPal never confirmed is sent
+    #: again with exactly that token, and so nothing the buyer does to their
+    #: own checkout can close it.
+    paypal_token_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: The buyer asked to keep this payment method for next time.
     save_method: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
