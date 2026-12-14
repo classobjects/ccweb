@@ -153,9 +153,8 @@ describe('Offers', () => {
     await user.click(await screen.findByRole('button', { name: 'Counter' }))
     await user.type(screen.getByLabelText('Your counter, in dollars'), '80')
     await waitFor(() => expect(api.quoteOffer).toHaveBeenLastCalledWith(7, '80.00'))
+    expect(await screen.findByText('$92.00')).toBeInTheDocument()
     const send = screen.getByRole('button', { name: 'Send counter' })
-    await waitFor(() => expect(send).toBeEnabled())
-    expect(screen.getByText('$92.00')).toBeInTheDocument()
     await user.click(send)
 
     expect(api.counterMyOffer).toHaveBeenCalledWith(3, '80.00', '92.00')

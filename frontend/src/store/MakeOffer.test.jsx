@@ -2,7 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -51,7 +51,7 @@ const show = (auth = customerAuth()) =>
 async function open() {
   const user = userEvent.setup()
   show()
-  await user.click(screen.getByRole('button', { name: 'Make an offer' }))
+  await user.click(await screen.findByRole('button', { name: 'Make an offer' }))
   return user
 }
 
@@ -67,14 +67,18 @@ describe('MakeOffer', () => {
   it('sends a signed-out visitor to sign in, and back to the item', async () => {
     const user = userEvent.setup()
     show(anonymousAuth())
-    await user.click(screen.getByRole('link', { name: 'Sign in to make an offer' }))
+    await user.click(
+      await screen.findByRole('link', { name: 'Sign in to make an offer' }),
+    )
     expect(await screen.findByText('landed: /coins/7')).toBeInTheDocument()
     expect(api.getAccount).not.toHaveBeenCalled()
   })
 
-  it('asks for nothing until the buyer opens it', () => {
+  it('asks for nothing but the shop until the buyer opens it', async () => {
     show()
-    expect(screen.getByRole('button', { name: 'Make an offer' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: 'Make an offer' }),
+    ).toBeInTheDocument()
     expect(api.getAccount).not.toHaveBeenCalled()
     expect(screen.queryByLabelText(/Your offer/)).toBeNull()
   })
@@ -103,14 +107,26 @@ describe('MakeOffer', () => {
     expect(screen.queryByLabelText(/Your offer/)).toBeNull()
   })
 
-  it('says offers cannot be made while the shop takes no payments', async () => {
+  it('offers nothing while the shop takes no payments', async () => {
     api.getShop.mockResolvedValue({ open: true, paypal_client_id: null })
-    await open()
+    const { unmount } = show()
 
-    expect(
-      await screen.findByText('The shop is not taking offers right now.'),
-    ).toBeInTheDocument()
-    expect(screen.queryByLabelText(/Your offer/)).toBeNull()
+    await waitFor(() => expect(api.getShop).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'Make an offer' })).toBeNull()
+    unmount()
+
+    show(anonymousAuth())
+    await act(async () => {})
+    expect(screen.queryByRole('link', { name: 'Sign in to make an offer' })).toBeNull()
+  })
+
+  it('still points to an open offer while the shop takes no payments', async () => {
+    api.getShop.mockResolvedValue({ open: true, paypal_client_id: null })
+    renderWithProviders(<MakeOffer coin={{ ...COIN, open_offer_id: 3 }} />, {
+      auth: customerAuth(),
+    })
+    expect(screen.getByRole('link', { name: 'See your offer' })).toBeInTheDocument()
   })
 
   it('shows the quote before Send, then sends the total shown', async () => {
@@ -118,7 +134,13 @@ describe('MakeOffer', () => {
     const user = await open()
 
     const send = await screen.findByRole('button', { name: 'Send offer' })
-    expect(send).toBeDisabled()
+    // Pressed before any total is shown, it says so and sends nothing.
+    expect(send).toBeEnabled()
+    await user.click(send)
+    expect(
+      screen.getByText('Type an amount and wait for the total to appear.'),
+    ).toBeInTheDocument()
+    expect(api.makeOffer).not.toHaveBeenCalled()
     await user.type(screen.getByLabelText('Your offer, in dollars'), '70')
 
     await waitFor(() => expect(api.quoteOffer).toHaveBeenLastCalledWith(7, '70.00'))
@@ -133,7 +155,6 @@ describe('MakeOffer', () => {
       ),
     ).toBeInTheDocument()
 
-    await waitFor(() => expect(send).toBeEnabled())
     await user.click(send)
     expect(api.makeOffer).toHaveBeenCalledWith(7, '70.00', '81.25')
     expect(await screen.findByText(/Offer sent/)).toBeInTheDocument()
@@ -152,8 +173,8 @@ describe('MakeOffer', () => {
     })
     const user = await open()
     await user.type(await screen.findByLabelText('Your offer, in dollars'), '80')
+    await screen.findByText('Total if accepted')
     const send = screen.getByRole('button', { name: 'Send offer' })
-    await waitFor(() => expect(send).toBeEnabled())
     await user.click(send)
 
     expect(await screen.findByText(/Your offer was accepted/)).toBeInTheDocument()
@@ -171,7 +192,8 @@ describe('MakeOffer', () => {
       await screen.findByText('Offer less than the price, or buy it now'),
     ).toBeInTheDocument()
     expect(api.quoteOffer).not.toHaveBeenCalledWith(7, '89.50')
-    expect(screen.getByRole('button', { name: 'Send offer' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Send offer' }))
+    expect(api.makeOffer).not.toHaveBeenCalled()
   })
 
   it('shows a refusal as the server words it', async () => {
@@ -180,8 +202,8 @@ describe('MakeOffer', () => {
     )
     const user = await open()
     await user.type(await screen.findByLabelText('Your offer, in dollars'), '70')
+    await screen.findByText('Total if accepted')
     const send = screen.getByRole('button', { name: 'Send offer' })
-    await waitFor(() => expect(send).toBeEnabled())
     await user.click(send)
 
     expect(

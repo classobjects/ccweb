@@ -12,6 +12,9 @@ import { useRequest } from '../shared/useRequest'
 //: How long the box must sit still before the amount is quoted.
 const QUOTE_AFTER_MS = 300
 
+//: Said when Send is pressed before the total for the amount typed is shown.
+const NO_QUOTE_YET = 'Type an amount and wait for the total to appear.'
+
 /** The typed text as a canonical amount ('70' is '70.00'), or null. */
 function amountOf(text) {
   const trimmed = text.trim()
@@ -36,9 +39,10 @@ function Figure({ label, value }) {
  *
  * Once the box holds an amount in dollars and cents and has sat still a
  * moment, the server quotes it for the buyer's shipping address: the item,
- * shipping, sales tax and the total charged if the offer is accepted. Send is
- * on only while the quote shown is the quote for the amount in the box, and
- * `onSend(amount, total)` is given exactly those two. `check(cents)` may
+ * shipping, sales tax and the total charged if the offer is accepted. Send
+ * sends only while the quote shown is the quote for the amount in the box,
+ * and `onSend(amount, total)` is given exactly those two; pressed before
+ * then, it says so and sends nothing. It is off only while sending. `check(cents)` may
  * refuse an amount before it is quoted, with the sentence it returns.
  * `note` is shown above the button. A refusal is shown as the server words
  * it, and a 409 -- the total moved, say -- quotes again.
@@ -69,7 +73,10 @@ export default function OfferAmount({
 
   async function send(event) {
     event.preventDefault()
-    if (!quoted) return
+    if (!quoted) {
+      setError(NO_QUOTE_YET)
+      return
+    }
     setSending(true)
     setError('')
     try {
@@ -114,7 +121,7 @@ export default function OfferAmount({
       )}
       {note && <p className="small">{note}</p>}
       {error && <p className="error">{error}</p>}
-      <button type="submit" disabled={!quoted || sending}>
+      <button type="submit" disabled={sending}>
         {sending ? 'Sending...' : sendLabel}
       </button>
     </form>

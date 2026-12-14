@@ -145,8 +145,8 @@ function OfferCard({ offer, onChanged }) {
           </span>
         </header>
         <ol className="offer-steps">
-          {offer.steps.map((step) => (
-            <Step key={step.created_at + step.amount} step={step} />
+          {offer.steps.map((step, index) => (
+            <Step key={index} step={step} />
           ))}
         </ol>
         {offer.ended_reason && <p className="muted small">{offer.ended_reason}</p>}

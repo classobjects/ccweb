@@ -2,14 +2,17 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
-import { screen } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { Link, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Only the method the page is supposed to call. That is deliberate: a page
 // calling a method the real client does not have throws before it can
 // render, and a mock listing every method would hide that.
-vi.mock('../../shared/api', () => ({ api: { getCatalogItem: vi.fn() } }))
+// getShop is asked by Make an offer, which shows only while payments are on.
+vi.mock('../../shared/api', () => ({
+  api: { getCatalogItem: vi.fn(), getShop: vi.fn() },
+}))
 
 import { api } from '../../shared/api'
 import CoinDetail from './CoinDetail'
@@ -21,7 +24,10 @@ import {
   renderWithProviders,
 } from '../../test/helpers'
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.getShop.mockResolvedValue({ open: true, paypal_client_id: 'CLIENT' })
+})
 
 const COIN = {
   id: 7,
@@ -352,6 +358,17 @@ describe('a lot in the shop', () => {
     api.getCatalogItem.mockResolvedValue({ ...COIN, accepts_offers: false })
     show({ auth: customerAuth() })
     await screen.findByText('Morgan Dollar 1921')
+    expect(screen.queryByRole('button', { name: 'Make an offer' })).toBeNull()
+  })
+
+  it('offers no Make an offer while the shop takes no payments', async () => {
+    api.getShop.mockResolvedValue({ open: true, paypal_client_id: null })
+    api.getCatalogItem.mockResolvedValue({ ...COIN, accepts_offers: true })
+    show({ auth: customerAuth() })
+
+    await screen.findByText('Morgan Dollar 1921')
+    await waitFor(() => expect(api.getShop).toHaveBeenCalled())
+    await act(async () => {})
     expect(screen.queryByRole('button', { name: 'Make an offer' })).toBeNull()
   })
 

@@ -14,15 +14,13 @@ import OfferAmount from './OfferAmount'
 //: The server's own sentence for an offer at or above the price (buyer_offers.py).
 const NOT_BELOW_PRICE = 'Offer less than the price, or buy it now'
 
-/** What a signed-in buyer's offer box needs first: the shop, account and methods. */
+/** What a signed-in buyer's offer box needs first: the account and methods. */
 function useOfferReady() {
-  const shop = useRequest('shop', () => api.getShop())
   const account = useRequest('account', () => api.getAccount())
   const methods = useRequest('methods', () => api.listPaymentMethods())
   return {
-    busy: shop.busy || account.busy || methods.busy,
-    error: shop.error || account.error || methods.error,
-    payments: Boolean(shop.data?.paypal_client_id),
+    busy: account.busy || methods.busy,
+    error: account.error || methods.error,
     missing: account.data?.missing ?? [],
     method: (methods.data ?? []).find((m) => m.is_default) ?? null,
   }
@@ -51,7 +49,7 @@ function Sent({ offer }) {
  *
  * An account that cannot buy yet, or one with no default saved payment
  * method, is told what to do with a link to Account, since accepting an offer
- * charges that method with no further step. The shop must be taking payments.
+ * charges that method with no further step.
  */
 function OfferBox({ coin }) {
   const ready = useOfferReady()
@@ -59,8 +57,6 @@ function OfferBox({ coin }) {
 
   if (ready.busy) return <p className="muted">Loading...</p>
   if (ready.error) return <p className="error">{ready.error}</p>
-  if (!ready.payments)
-    return <p className="muted">The shop is not taking offers right now.</p>
   if (sent) return <Sent offer={sent} />
 
   const account = (
@@ -114,25 +110,31 @@ function OfferBox({ coin }) {
  * Make an offer, on the page of a listing that takes offers.
  *
  * A signed-out visitor is sent to sign in and brought back to the item. A
- * buyer with an open offer on it is pointed to that offer instead. Nothing is
- * asked of the server until the buyer opens the box.
+ * buyer with an open offer on it is pointed to that offer instead. While the
+ * shop takes no payments (no PayPal client), no offer can be made -- the
+ * server refuses one -- so nothing is offered, and nothing is shown until the
+ * shop has said; an open offer is still pointed to, since it can be answered.
+ * The account is not asked for until the buyer opens the box.
  */
 export default function MakeOffer({ coin }) {
   const { user } = useAuth()
   const [open, setOpen] = useState(false)
+  const shop = useRequest('shop', () => api.getShop())
+  const payments = Boolean(shop.data?.paypal_client_id)
 
+  if (user && coin.open_offer_id) {
+    return (
+      <span>
+        You have an open offer on this item. <Link to="/offers">See your offer</Link>
+      </span>
+    )
+  }
+  if (!payments) return null
   if (!user) {
     return (
       <Link to="/login" state={{ from: `/coins/${coin.id}` }}>
         Sign in to make an offer
       </Link>
-    )
-  }
-  if (coin.open_offer_id) {
-    return (
-      <span>
-        You have an open offer on this item. <Link to="/offers">See your offer</Link>
-      </span>
     )
   }
   if (!open) {
