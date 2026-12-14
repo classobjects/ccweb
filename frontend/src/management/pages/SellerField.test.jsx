@@ -38,12 +38,13 @@ async function open(value = '') {
   return onChange
 }
 
-const address = () => screen.getByRole('textbox', { name: "Seller's store address" })
+const address = () =>
+  screen.getByRole('textbox', { name: "Seller's store address or name" })
 
 describe('SellerField: a store address', () => {
   it('chooses the seller whose store it is, however the address is written', async () => {
     const onChange = await open()
-    await userEvent.type(address(), 'EBAY.com/usr/coinhound/?_trksid=1{Enter}')
+    await userEvent.type(address(), 'https://EBAY.com/usr/coinhound/?_trksid=1{Enter}')
 
     expect(onChange).toHaveBeenCalledWith('5')
     expect(api.createSeller).not.toHaveBeenCalled()
@@ -66,13 +67,13 @@ describe('SellerField: a store address', () => {
       store_url: 'https://newhound.hibid.com',
     })
     const onChange = await open()
-    await userEvent.type(address(), 'newhound.hibid.com{Enter}')
+    await userEvent.type(address(), 'https://newhound.hibid.com{Enter}')
 
     // Nobody is added yet: the form asks for the contact first.
     expect(api.createSeller).not.toHaveBeenCalled()
     expect(
       screen.getByRole('textbox', { name: 'Store web address or email' }),
-    ).toHaveValue('newhound.hibid.com')
+    ).toHaveValue('https://newhound.hibid.com')
     expect(screen.getByRole('textbox', { name: 'Seller name' })).toHaveValue('newhound')
     await userEvent.type(
       screen.getByRole('textbox', { name: 'Contact name' }),
@@ -93,7 +94,7 @@ describe('SellerField: a store address', () => {
 
   it('leaves the form empty again when an address-opened add is canceled', async () => {
     await open()
-    await userEvent.type(address(), 'newhound.hibid.com{Enter}')
+    await userEvent.type(address(), 'https://newhound.hibid.com{Enter}')
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(address()).toHaveValue('')
@@ -106,7 +107,7 @@ describe('SellerField: a store address', () => {
 
   it('hides the pulldown while an address is typed, and shows it again when cleared', async () => {
     await open()
-    await userEvent.type(address(), 'ebay.com/usr/coinhound')
+    await userEvent.type(address(), 'https://ebay.com/usr/coinhound')
     expect(screen.queryByRole('combobox', { name: 'Seller' })).toBeNull()
 
     await userEvent.clear(address())
@@ -115,9 +116,60 @@ describe('SellerField: a store address', () => {
 
   it('says so when the text is not a web address, and adds nobody', async () => {
     const onChange = await open()
-    await userEvent.type(address(), 'coin hound{Enter}')
+    await userEvent.type(address(), 'https://coin hound{Enter}')
 
     expect(screen.getByText(/not a web address/i)).toBeInTheDocument()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(api.createSeller).not.toHaveBeenCalled()
+  })
+})
+
+describe('SellerField: part of a name', () => {
+  const sellerNames = () =>
+    Array.from(screen.getByRole('combobox', { name: 'Seller' }).options)
+      .map((o) => o.textContent)
+      .slice(2)
+
+  it('narrows the pulldown to the names that contain it, as typed', async () => {
+    await open()
+    await userEvent.type(address(), 'EXAMPLE')
+    expect(sellerNames()).toEqual(['example_seller'])
+
+    await userEvent.clear(address())
+    expect(sellerNames()).toEqual(['coinhound', 'example_seller'])
+  })
+
+  it('chooses the one seller it names on Enter, without a web address', async () => {
+    const onChange = await open()
+    await userEvent.type(address(), 'hound{Enter}')
+
+    expect(onChange).toHaveBeenCalledWith('5')
+    expect(api.createSeller).not.toHaveBeenCalled()
+    expect(screen.queryByText(/not a web address/i)).toBeNull()
+  })
+
+  it('leaves the choice to the pulldown when several names contain it', async () => {
+    api.listSellers.mockResolvedValue([
+      ...SELLERS,
+      { id: 7, name: 'coinhound2', store_url: null },
+    ])
+    const onChange = await open()
+    await userEvent.type(address(), 'coin{Enter}')
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(sellerNames()).toEqual(['coinhound', 'coinhound2'])
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Seller' }),
+      'coinhound2',
+    )
+    expect(onChange).toHaveBeenCalledWith('7')
+  })
+
+  it('says so when no name contains it, and adds nobody', async () => {
+    const onChange = await open()
+    await userEvent.type(address(), 'nobody{Enter}')
+
+    expect(screen.getByText(/No seller's name contains "nobody"/)).toBeInTheDocument()
     expect(onChange).not.toHaveBeenCalled()
     expect(api.createSeller).not.toHaveBeenCalled()
   })

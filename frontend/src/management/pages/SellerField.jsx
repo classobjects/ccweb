@@ -54,6 +54,21 @@ function storeKey(text) {
 }
 
 /**
+ * Whether the box holds a store address rather than part of a name: it
+ * starts with a protocol, `https://` or `mailto:` among them. Anything else
+ * is searched for among the sellers' names.
+ */
+export function isStoreAddress(text) {
+  return /^([a-z][a-z0-9+.-]*:\/\/|mailto:)/i.test(text.trim())
+}
+
+/** The sellers whose name contains the text, upper or lower case alike. */
+function namedLike(sellers, text) {
+  const part = text.trim().toLowerCase()
+  return sellers.filter((s) => s.name.toLowerCase().includes(part))
+}
+
+/**
  * A box of the add form with its caption shown above it. The box carries its
  * own name (`aria-label`); the caption is for the eye, so it is not read twice.
  */
@@ -70,12 +85,16 @@ function Captioned({ text, children }) {
  * The seller picker: who sold a purchase on the marketplace its vendor
  * names.
  *
- * A store address typed in picks the seller, once the box is left or Enter
- * pressed: the seller whose store it is; else the seller of the name the
- * address gives (`siteName`), there being one seller to a name; else the
- * add form opens with that store and name, for the contact to be typed
- * before the seller is added. While an address is typed the select is not
- * shown; with none, the select over `listSellers()` is, opening with
+ * The box above the select takes a store address or part of a name. An
+ * address -- text that starts with a protocol, `https://` -- picks the
+ * seller once the box is left or Enter pressed: the seller whose store it
+ * is; else the seller of the name the address gives (`siteName`), there
+ * being one seller to a name; else the add form opens with that store and
+ * name, for the contact to be typed before the seller is added. While an
+ * address is typed the select is not shown. Other text narrows the select
+ * to the sellers whose name contains it, and Enter or leaving the box picks
+ * the one seller left. With the box empty the select over `listSellers()`
+ * is shown whole, opening with
  * "+ Add a seller..." for the same inline form -- the vendor picker's shape:
  * the store's address is asked first and proposes the name; then the name
  * and an optional contact name, email and phone (E.164, prefilled with the
@@ -128,9 +147,13 @@ export default function SellerField({ value, onChange }) {
   async function pickByStore() {
     if (store.trim() === '' || pickedFor.current === store) return
     pickedFor.current = store
-    const key = storeKey(store)
     setPicked(null)
     setStoreError('')
+    if (!isStoreAddress(store)) {
+      pickByName()
+      return
+    }
+    const key = storeKey(store)
     if (key === null) {
       setStoreError('That is not a web address.')
       return
@@ -153,6 +176,17 @@ export default function SellerField({ value, onChange }) {
     clearStore()
   }
 
+  /** Choose the one seller whose name contains the text typed. */
+  function pickByName() {
+    const found = namedLike(sellers, store)
+    if (found.length === 1) {
+      setPicked(found[0])
+      onChange(String(found[0].id))
+    } else if (found.length === 0) {
+      setStoreError(`No seller's name contains "${store.trim()}".`)
+    }
+  }
+
   function clearStore() {
     setStore('')
     setPicked(null)
@@ -162,8 +196,8 @@ export default function SellerField({ value, onChange }) {
 
   const storeBox = (
     <input
-      placeholder="Store web address"
-      aria-label="Seller's store address"
+      placeholder="https://store address, or a name"
+      aria-label="Seller's store address or name"
       value={store}
       // Read before the list is: matching against a half-read list would
       // add a seller who is on file.
@@ -178,13 +212,15 @@ export default function SellerField({ value, onChange }) {
       onKeyDown={(e) => {
         if (e.key !== 'Enter') return
         // Enter picks the seller; it does not submit the purchase form.
+        // Asked again: Enter after a pick by name may follow more typing.
         e.preventDefault()
         pickByStore()
       }}
     />
   )
 
-  if (store.trim() !== '' && !adding) {
+  const searching = store.trim() !== '' && !isStoreAddress(store)
+  if (store.trim() !== '' && !adding && !searching) {
     return (
       <>
         {storeBox}
@@ -270,9 +306,12 @@ export default function SellerField({ value, onChange }) {
     )
   }
 
+  const shown = searching ? namedLike(sellers, store) : sellers
   return (
     <>
       {storeBox}
+      {picked && <span className="notice">{picked.name}</span>}
+      {storeError && <span className="error">{storeError}</span>}
       <select
         value={value ?? ''}
         onKeyDown={addOption.onKeyDown}
@@ -288,7 +327,7 @@ export default function SellerField({ value, onChange }) {
       >
         <option value="">--</option>
         <option value={ADD}>+ Add a seller...</option>
-        {sellers.map((s) => (
+        {shown.map((s) => (
           <option key={s.id} value={String(s.id)}>
             {s.name}
           </option>

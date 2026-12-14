@@ -41,7 +41,9 @@ export const FIELD_HELP = {
     title: 'Seller',
     text:
       'Who sold it on the marketplace the vendor names -- the eBay seller, the ' +
-      'Whatnot shop. Pick one, type their store address to find or add them, or ' +
+      'Whatnot shop. Pick one; type their store address, starting https://, to ' +
+      'find or add them; type part of their name to narrow the list (Enter picks ' +
+      'the one left); or ' +
       '"+ Add a seller..." for a new one with a name and store link -- a web ' +
       'address, or their email address -- and, if wanted, the contact behind ' +
       'it: name, email and phone (country code first). Shown by name, linked to ' +
