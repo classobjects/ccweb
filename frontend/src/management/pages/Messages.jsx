@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { dateTime } from '../../shared/format'
+import { idFrom } from '../../shared/ids'
 import MessageBubble from '../../shared/MessageBubble'
 import { MAX_MESSAGE_LENGTH, messageLength, useThread } from '../../shared/useThread'
 import { api } from '../api'
@@ -18,13 +19,6 @@ function problem(err) {
 const listingTo = () => '/listings'
 const orderTo = () => '/sales'
 const offerTo = (message) => `/buyer-offers?offer_id=${message.buyer_offer_id}`
-
-/** A positive whole number from the address, or null. */
-function idFrom(value) {
-  if (!/^[1-9]\d*$/.test(value ?? '')) return null
-  const number = Number(value)
-  return Number.isSafeInteger(number) ? number : null
-}
 
 /** The conversations, those with unread messages first. */
 function ConversationList() {

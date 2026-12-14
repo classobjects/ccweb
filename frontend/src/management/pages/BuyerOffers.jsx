@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { isMoney, toCents } from '../../shared/cents'
-import { dateTime, money } from '../../shared/format'
+import { dateMinute, money } from '../../shared/format'
+import { idFrom } from '../../shared/ids'
 import { sideFor } from '../../shared/kinds'
 import { useRequest } from '../../shared/useRequest'
 import { api } from '../api'
@@ -52,13 +53,6 @@ function hoursLeft(expiresAt) {
   return Math.max(1, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / HOUR_MS))
 }
 
-/** A positive whole number from the address, or null. */
-function idFrom(value) {
-  if (!/^[1-9]\d*$/.test(value ?? '')) return null
-  const number = Number(value)
-  return Number.isSafeInteger(number) ? number : null
-}
-
 /** One step: who put which amount forward, what it would charge, and when. */
 function Step({ step }) {
   return (
@@ -66,7 +60,7 @@ function Step({ step }) {
       {step.from_owner ? 'You countered' : 'Buyer offered'} {money(step.amount)}
       <span className="muted">
         {' '}
-        (total {money(step.total)}) {dateTime(step.created_at)}
+        (total {money(step.total)}) {dateMinute(step.created_at)}
       </span>
     </li>
   )
@@ -277,10 +271,23 @@ export default function BuyerOffers() {
   const offerId = idFrom(params.get('offer_id'))
   // One offer is asked for whatever its state; otherwise open ones by default.
   const status = shown ?? (offerId !== null ? 'all' : 'open')
-  const [offset, setOffset] = useState(0)
-  const [changed, setChanged] = useState({})
+  // The page shown, kept with the narrowing it was chosen under: any other
+  // narrowing -- a filter, a listing, one offer -- starts from the first,
+  // and so does a narrowing come back to.
+  const narrowing = JSON.stringify({ status, listingId, offerId })
+  const [paged, setPaged] = useState({ narrowing, offset: 0 })
+  if (paged.narrowing !== narrowing) setPaged({ narrowing, offset: 0 })
+  const offset = paged.narrowing === narrowing ? paged.offset : 0
+  const setOffset = (next) => setPaged({ narrowing, offset: next })
 
   const key = JSON.stringify({ status, listingId, offerId, offset })
+  // What an answer returned, by offer id, kept with the list it was
+  // answered on and dropped as soon as the key changes: the list read again
+  // -- even under a key seen before -- is the server's word, and an earlier
+  // answer must not stand over it.
+  const [changed, setChanged] = useState({ key, offers: {} })
+  if (changed.key !== key) setChanged({ key, offers: {} })
+  const answered = changed.key === key ? changed.offers : {}
   const { data, error, busy } = useRequest(key, () =>
     api.listBuyerOffers({
       status: status === 'all' ? undefined : status,
@@ -290,13 +297,16 @@ export default function BuyerOffers() {
       offset,
     }),
   )
-  const rows = (data?.rows ?? []).map((offer) => changed[offer.id] ?? offer)
+  // Only the rows read for this key: while another is out, nothing, rather
+  // than the last list without the answers given on it.
+  const rows = busy
+    ? []
+    : (data?.rows ?? []).map((offer) => answered[offer.id] ?? offer)
 
   function choose(event) {
     const next = new URLSearchParams(params)
     next.set('status', event.target.value)
     setParams(next)
-    setOffset(0)
   }
 
   let narrowed = null
@@ -334,8 +344,10 @@ export default function BuyerOffers() {
           </label>
         </div>
         {error && <p className="error">{error}</p>}
-        {busy && !data && <p className="muted">Loading...</p>}
-        {data && rows.length === 0 && !error && <p className="muted">{none}</p>}
+        {busy && <p className="muted">Loading...</p>}
+        {!busy && data && rows.length === 0 && !error && (
+          <p className="muted">{none}</p>
+        )}
         {rows.length > 0 && (
           <>
             <div className="row">
@@ -366,7 +378,13 @@ export default function BuyerOffers() {
                     key={offer.id}
                     offer={offer}
                     onChanged={(next) =>
-                      setChanged((all) => ({ ...all, [next.id]: next }))
+                      setChanged((now) => ({
+                        key,
+                        offers: {
+                          ...(now.key === key ? now.offers : {}),
+                          [next.id]: next,
+                        },
+                      }))
                     }
                   />
                 ))}

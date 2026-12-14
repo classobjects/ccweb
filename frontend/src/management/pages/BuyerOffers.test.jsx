@@ -19,6 +19,7 @@ vi.mock('../api', () => ({
 import { api } from '../api'
 import BuyerOffers from './BuyerOffers'
 import { ApiError } from '../../shared/api'
+import { dateMinute } from '../../shared/format'
 import { adminAuth, renderWithProviders } from '../../test/helpers'
 import { uncovered } from '../../test/helpCoverage'
 
@@ -147,6 +148,65 @@ describe('BuyerOffers', () => {
     expect(within(row).getByText(/You countered \$90\.00/)).toBeInTheDocument()
     expect(within(row).getByTestId('offer-status').textContent).toMatch(
       /Waiting on the buyer/,
+    )
+  })
+
+  it('times each step to the minute, without seconds', async () => {
+    show()
+    await screen.findByText('Pat Buyer')
+    const steps = within(rowOf('CC-000009')).getAllByRole('listitem')
+    for (const item of steps) {
+      expect(item.textContent).toContain(dateMinute('2026-12-13T12:00:00Z'))
+      expect(item.textContent).not.toMatch(/\d:\d\d:\d\d/)
+    }
+  })
+
+  it('drops an answer’s result once the list is read again', async () => {
+    const user = userEvent.setup()
+    api.acceptBuyerOffer.mockResolvedValue({
+      ...OPEN,
+      status: 'accepted',
+      waiting_on: null,
+      expires_at: null,
+      sales_order_id: 88,
+    })
+    show()
+    await screen.findByText('Pat Buyer')
+    await user.click(
+      within(rowOf('CC-000007')).getByRole('button', { name: 'Accept for $75.00' }),
+    )
+    await within(rowOf('CC-000007')).findByRole('link', { name: 'Order #88' })
+
+    // Read again, the server's answer is what shows, not the earlier result.
+    await user.selectOptions(screen.getByLabelText('Show'), 'ended')
+    await user.selectOptions(screen.getByLabelText('Show'), 'open')
+    await waitFor(() =>
+      expect(
+        within(rowOf('CC-000007')).getByTestId('offer-status').textContent,
+      ).toMatch(/^Open/),
+    )
+    expect(
+      within(rowOf('CC-000007')).getByRole('button', { name: 'Accept for $75.00' }),
+    ).toBeVisible()
+  })
+
+  it('starts from the first page when the narrowing changes', async () => {
+    const user = userEvent.setup()
+    api.listBuyerOffers.mockResolvedValue(page([OPEN, COUNTERED], 150))
+    show('/buyer-offers?listing_id=31')
+    await screen.findByText('Pat Buyer')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() =>
+      expect(api.listBuyerOffers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ listing_id: 31, offset: 100 }),
+      ),
+    )
+    await screen.findByText('Pat Buyer')
+    await user.click(screen.getByRole('link', { name: 'Show every offer' }))
+    await waitFor(() =>
+      expect(api.listBuyerOffers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ listing_id: undefined, offset: 0 }),
+      ),
     )
   })
 

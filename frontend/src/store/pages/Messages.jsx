@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { api } from '../../shared/api'
+import { idFrom } from '../../shared/ids'
 import MessageBubble from '../../shared/MessageBubble'
 import { MAX_MESSAGE_LENGTH, messageLength, useThread } from '../../shared/useThread'
 
@@ -14,13 +15,6 @@ const BLOCKED = 'Messages to the seller are turned off for this account'
 /** Tell the shell the owner's messages were read, so its count is read again. */
 function announceRead() {
   window.dispatchEvent(new Event('ccweb:messages-read'))
-}
-
-/** A positive whole number from the address, or null. */
-function idFrom(value) {
-  return /^[1-9]\d*$/.test(value ?? '') && Number.isSafeInteger(Number(value))
-    ? Number(value)
-    : null
 }
 
 const listingTo = (message) => `/coins/${message.listing_id}`
