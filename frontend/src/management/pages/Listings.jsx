@@ -18,6 +18,7 @@ import {
   STATUSES,
   UNKNOWN,
   discountNote,
+  isLot,
   labelFor,
   otherPrices,
   priceLabel,
@@ -67,6 +68,7 @@ const KEYS = {
   title: 't',
   description: 'i',
   externalId: 'n',
+  acceptsOffers: 'p',
 }
 
 //: Listings asked for at a time. The server pages the list (`limit`,
@@ -82,7 +84,8 @@ const PAGE_SIZE = 100
  * something a field assignment can express.
  *
  * A fixed-price listing in the web store (`ownStore`) also takes a discount:
- * a sale price and its first and last days (`app.listing_prices`).
+ * a sale price and its first and last days (`app.listing_prices`). It may
+ * also accept buyers' offers, when it offers one item rather than a lot.
  */
 function ListingForm({
   listing,
@@ -103,6 +106,11 @@ function ListingForm({
   // A sale is the store's own: other platforms run theirs. A discount already
   // on the row is shown wherever it is, so it can be seen and cleared.
   const discounted = (!auction && ownStore) || Boolean(listing.discount_price)
+  // Buyers' offers come through the store, for one item at a fixed price
+  // (`routers.offers.refuse_accepting_offers`). A listing already accepting
+  // them shows the box wherever it is, so it can be turned off.
+  const offerable =
+    (!auction && ownStore && !isLot(listing)) || listing.accepts_offers === true
   const [form, setForm] = useState({
     price: listing.price,
     buy_now_price: listing.buy_now_price ?? '',
@@ -113,6 +121,7 @@ function ListingForm({
     title: listing.title,
     description: listing.description,
     external_id: listing.external_id ?? '',
+    accepts_offers: listing.accepts_offers === true,
   })
   const { error, setError, saving, send } = useGuardedSave(onSaved, onLateSaved)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
@@ -170,6 +179,10 @@ function ListingForm({
       for (const [key, value] of Object.entries(typed)) {
         if (value !== (listing[key] ?? '')) extra[key] = value === '' ? null : value
       }
+    }
+    // Sent only when changed, like the prices above.
+    if (offerable && form.accepts_offers !== (listing.accepts_offers === true)) {
+      extra.accepts_offers = form.accepts_offers
     }
     await send(() =>
       api.updateListing(listing.id, {
@@ -249,6 +262,17 @@ function ListingForm({
                 />
               </label>
             </>
+          )}
+          {offerable && (
+            <label className="checkbox" data-help="accepts_offers">
+              <input
+                type="checkbox"
+                checked={form.accepts_offers}
+                onChange={(e) => setForm({ ...form, accepts_offers: e.target.checked })}
+                {...accel(KEYS.acceptsOffers)}
+              />
+              <AccessLabel text="Accepts offers" accessKey={KEYS.acceptsOffers} />
+            </label>
           )}
           <label data-help="listing_title">
             <AccessLabel text="Title" accessKey={KEYS.title} />

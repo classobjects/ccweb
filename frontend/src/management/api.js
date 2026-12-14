@@ -556,7 +556,8 @@ export const api = {
   // as its summary plus `{messages, older}`, messages oldest first.
   getConversation: (id, before) =>
     send(withQuery(`/api/conversations/${id}`, { before })),
-  // `about` is `{listing_id}` or `{sales_order_id}`, or nothing; the sent message.
+  // `about` is `{listing_id}`, `{sales_order_id}` or `{buyer_offer_id}`, or
+  // nothing; the sent message.
   sendConversationMessage: (id, body, about = {}) =>
     send(`/api/conversations/${id}/messages`, {
       method: 'POST',
@@ -571,4 +572,29 @@ export const api = {
   // Blocking stops the buyer's messages; the owner may still write.
   setCustomerBlocked: (customerId, blocked) =>
     send(`/api/customers/${customerId}/blocked`, { method: 'PUT', body: { blocked } }),
+
+  // buyers' offers on store listings, the owner's side (`routers/buyer_offers.py`)
+  // One page as `{rows, total}`, open ones first, soonest to run out. `status`
+  // is 'open', 'ended' or undefined for both; `listing_id`, `item_id` and
+  // `offer_id` narrow it. Each answer below is the offer as it now stands,
+  // steps oldest first; a refusal is thrown in the server's words.
+  listBuyerOffers: ({ status, listing_id, item_id, offer_id, limit, offset } = {}) =>
+    send(
+      withQuery('/api/buyer-offers', {
+        status,
+        listing_id,
+        item_id,
+        offer_id,
+        limit,
+        offset,
+      }),
+      { withTotal: true },
+    ),
+  // `amount` is a decimal string, sent as typed.
+  counterBuyerOffer: (id, amount) =>
+    send(`/api/buyer-offers/${id}/counter`, { method: 'POST', body: { amount } }),
+  // Places the order and charges the buyer the last step's total.
+  acceptBuyerOffer: (id) => send(`/api/buyer-offers/${id}/accept`, { method: 'POST' }),
+  declineBuyerOffer: (id) =>
+    send(`/api/buyer-offers/${id}/decline`, { method: 'POST' }),
 }

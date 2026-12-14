@@ -182,6 +182,51 @@ describe('console conversation', () => {
     await waitFor(() => expect(api.markConversationRead).toHaveBeenCalledWith(4, 2))
   })
 
+  it('links a message about an offer to that offer on the Offers page', async () => {
+    api.getConversation.mockResolvedValue(
+      conversation([message(1, { body: 'about my offer', buyer_offer_id: 6 })]),
+    )
+    show('/messages/4')
+
+    expect(await screen.findByRole('link', { name: 'Offer #6' })).toHaveAttribute(
+      'href',
+      '/buyer-offers?offer_id=6',
+    )
+  })
+
+  it('sends an offer as the subject, once, and can leave it off', async () => {
+    api.getConversation.mockResolvedValue(conversation([]))
+    api.sendConversationMessage.mockResolvedValue(
+      message(2, { body: 'Can you do 85?', from_owner: true, buyer_offer_id: 6 }),
+    )
+    show('/messages/4?offer=6')
+
+    expect(await screen.findByText(/About: Offer #6/)).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('textbox'), 'Can you do 85?')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(api.sendConversationMessage).toHaveBeenCalledWith(4, 'Can you do 85?', {
+        buyer_offer_id: 6,
+      }),
+    )
+    // Sent with the first message only: the next is about nothing named.
+    await waitFor(() => expect(screen.queryByText(/About: Offer #6/)).toBeNull())
+  })
+
+  it('removes the offer as the subject on request', async () => {
+    api.getConversation.mockResolvedValue(conversation([]))
+    api.sendConversationMessage.mockResolvedValue(message(2, { from_owner: true }))
+    show('/messages/4?offer=6')
+
+    await screen.findByText(/About: Offer #6/)
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await userEvent.type(screen.getByRole('textbox'), 'hello')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(api.sendConversationMessage).toHaveBeenCalledWith(4, 'hello', {}),
+    )
+  })
+
   it('keeps the text when the send is refused', async () => {
     api.getConversation.mockResolvedValue(conversation([]))
     api.sendConversationMessage.mockRejectedValue(new Error('Not found'))

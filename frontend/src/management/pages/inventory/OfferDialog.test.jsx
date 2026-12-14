@@ -26,6 +26,7 @@ import {
 } from '../platform-rates'
 import { ApiError } from '../../../shared/api'
 import { renderWithProviders } from '../../../test/helpers'
+import { uncovered } from '../../../test/helpCoverage'
 
 // Two selected items: one costed, one not. `total_cost` is the cost basis an
 // inventory row carries, and it arrives as a decimal string.
@@ -235,6 +236,62 @@ describe('OfferDialog', () => {
     })
     expect('discount_price' in items[1]).toBe(false)
     expect('discount_starts' in items[1]).toBe(false)
+  })
+
+  it('lets a fixed-price store offer accept buyers’ offers, sent for the batch', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillIn(user, { venue: 'store' })
+    const box = screen.getByRole('checkbox', { name: 'Accepts offers' })
+    expect(box).not.toBeChecked()
+    await user.click(box)
+    await user.click(offerButton())
+
+    expect(api.createOffers.mock.calls[0][0]).toMatchObject({
+      venue: 'store',
+      format: 'fixed_price',
+      accepts_offers: true,
+    })
+  })
+
+  it('explains every field of a fixed-price store offer, Accepts offers included', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillIn(user, { venue: 'store' })
+    expect(
+      screen.getByRole('checkbox', { name: 'Accepts offers' }).closest('label'),
+    ).toHaveAttribute('data-help', 'accepts_offers')
+    expect(uncovered(screen.getByRole('dialog'))).toEqual([])
+  })
+
+  it('sends no Accepts offers left unticked', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillIn(user, { venue: 'store' })
+    await user.click(offerButton())
+    expect('accepts_offers' in api.createOffers.mock.calls[0][0]).toBe(false)
+  })
+
+  it('asks no Accepts offers off the web store, of an auction, or of a lot', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderDialog()
+    await fillIn(user)
+    expect(screen.queryByRole('checkbox', { name: 'Accepts offers' })).toBeNull()
+    await user.selectOptions(screen.getByLabelText('Platform'), 'store')
+    await user.selectOptions(screen.getByLabelText('Format'), 'auction')
+    expect(screen.queryByRole('checkbox', { name: 'Accepts offers' })).toBeNull()
+    unmount()
+
+    renderWithProviders(
+      <OfferDialog
+        lot={{ id: 3, title: 'Three dollars', cost_basis: '50.00' }}
+        onOffered={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    await screen.findByRole('option', { name: 'Web store' })
+    await user.selectOptions(screen.getByLabelText('Platform'), 'store')
+    expect(screen.queryByRole('checkbox', { name: 'Accepts offers' })).toBeNull()
   })
 
   it('asks no discount off the web store, nor of an auction', async () => {

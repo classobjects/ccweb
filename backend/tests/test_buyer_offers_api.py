@@ -123,6 +123,28 @@ def test_the_list_is_open_first_by_time_left_then_newest(
     assert bad.status_code == 422, bad.text
 
 
+def test_a_row_names_its_item_and_one_offer_can_be_asked_for(
+    client: TestClient,
+    db: Session,
+    buyer: User,
+    admin_headers: dict[str, str],
+) -> None:
+    """The console links each row to its item, and a message to its offer."""
+    now = utcnow()
+    first, second = (_offerable(db, title=f"Coin {n}") for n in (1, 2))
+    wanted = _offer_now(db, buyer, first, "60.00", now)
+    _offer_now(db, buyer, second, "60.00", now)
+    db.commit()
+
+    one = client.get(URL, headers=admin_headers, params={"offer_id": wanted})
+
+    assert one.status_code == 200, one.text
+    assert [o["id"] for o in one.json()] == [wanted]
+    item = item_of(first)
+    assert one.json()[0]["item_code"] == item.item_code
+    assert one.json()[0]["item_kind"] == item.item_kind.code
+
+
 def test_a_lapsed_offer_is_listed_as_ended(
     client: TestClient,
     db: Session,

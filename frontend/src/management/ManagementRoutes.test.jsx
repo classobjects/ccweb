@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./pages/AdminPeople', () => ({ default: () => 'page:people' }))
 vi.mock('./pages/Auctions', () => ({ default: () => 'page:auctions' }))
+vi.mock('./pages/BuyerOffers', () => ({ default: () => 'page:buyer-offers' }))
 vi.mock('./pages/Inventory', () => ({
   InventoryCoins: () => 'page:coins',
   InventoryCurrency: () => 'page:currency',
@@ -62,6 +63,7 @@ const MENU_PAGES = [
   ['/auctions', 'page:auctions'],
   ['/sales', 'page:sales'],
   ['/messages', 'page:messages'],
+  ['/buyer-offers', 'page:buyer-offers'],
   ['/platforms', 'page:platforms'],
   ['/spot-prices', 'page:spot-prices'],
   ['/reports', 'page:reports'],

@@ -21,7 +21,14 @@ from sqlalchemy.orm import Session, selectinload
 from .. import buyer_offers
 from ..buyer_offers import OfferRefused
 from ..deps import AdminUser, DbSession
-from ..models import BuyerOffer, BuyerOfferStatus, BuyerOfferStep, Customer, Listing
+from ..models import (
+    BuyerOffer,
+    BuyerOfferStatus,
+    BuyerOfferStep,
+    Customer,
+    InventoryItem,
+    Listing,
+)
 from ..models.base import utcnow
 from ..schemas import ConsoleBuyerOfferOut, OfferCustomerOut, OwnerCounterIn
 from ._paging import DEFAULT_LIMIT, Limit, Offset, page
@@ -33,7 +40,10 @@ router = APIRouter(prefix="/buyer-offers", tags=["offers"])
 def _console_out(
     db: Session, offers: list[BuyerOffer], now: datetime
 ) -> list[ConsoleBuyerOfferOut]:
-    """The offers as the owner reads them: as the buyer does, with the buyer."""
+    """The offers as the owner reads them: as the buyer does, with the buyer.
+
+    And with the item's code and kind, so the console can link to it.
+    """
     customers = {
         customer.id: customer
         for customer in db.scalars(
@@ -42,16 +52,33 @@ def _console_out(
             )
         )
     }
-    return [
-        ConsoleBuyerOfferOut(
-            **shown.model_dump(),
-            customer=OfferCustomerOut(
-                id=offer.customer_id,
-                name=customers[offer.customer_id].display_name,
-            ),
+    items = {
+        listing.id: listing.inventory_item
+        for listing in db.scalars(
+            select(Listing)
+            .where(Listing.id.in_({offer.listing_id for offer in offers}))
+            .options(
+                selectinload(Listing.inventory_item).selectinload(
+                    InventoryItem.item_kind
+                )
+            )
         )
-        for offer, shown in zip(offers, offers_out(db, offers, now), strict=True)
-    ]
+    }
+    out = []
+    for offer, shown in zip(offers, offers_out(db, offers, now), strict=True):
+        item = items[offer.listing_id]
+        out.append(
+            ConsoleBuyerOfferOut(
+                **shown.model_dump(),
+                customer=OfferCustomerOut(
+                    id=offer.customer_id,
+                    name=customers[offer.customer_id].display_name,
+                ),
+                item_code=item.item_code if item else None,
+                item_kind=item.item_kind.code if item else None,
+            )
+        )
+    return out
 
 
 def _one(db: Session, offer: BuyerOffer) -> ConsoleBuyerOfferOut:
@@ -80,18 +107,22 @@ def list_buyer_offers(
     wanted: Annotated[Literal["open", "ended"] | None, Query(alias="status")] = None,
     listing_id: int | None = None,
     item_id: int | None = None,
+    offer_id: int | None = None,
     limit: Limit = DEFAULT_LIMIT,
     offset: Offset = 0,
 ) -> list[ConsoleBuyerOfferOut]:
     """Buyers' offers: open ones first, soonest to run out, then the newest.
 
     `status=open` is those still waiting on an answer; `ended` the rest, a
-    step that has run out included. One page at a time, with how many match
-    in `X-Total-Count`.
+    step that has run out included. `offer_id` asks for that one offer, as a
+    message about it links to. One page at a time, with how many match in
+    `X-Total-Count`.
     """
     now = utcnow()
     live, last_expiry = _live(now)
     stmt = select(BuyerOffer)
+    if offer_id is not None:
+        stmt = stmt.where(BuyerOffer.id == offer_id)
     if wanted == "open":
         stmt = stmt.where(live)
     elif wanted == "ended":

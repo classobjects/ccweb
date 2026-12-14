@@ -2,7 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { dateTime } from '../../shared/format'
 import MessageBubble from '../../shared/MessageBubble'
@@ -17,6 +17,14 @@ function problem(err) {
 
 const listingTo = () => '/listings'
 const orderTo = () => '/sales'
+const offerTo = (message) => `/buyer-offers?offer_id=${message.buyer_offer_id}`
+
+/** A positive whole number from the address, or null. */
+function idFrom(value) {
+  if (!/^[1-9]\d*$/.test(value ?? '')) return null
+  const number = Number(value)
+  return Number.isSafeInteger(number) ? number : null
+}
 
 /** The conversations, those with unread messages first. */
 function ConversationList() {
@@ -102,9 +110,18 @@ function ConversationList() {
  *
  * Opening it, and replying, marks the buyer's messages read through the newest
  * one shown. A message is always shown as text, never as markup.
+ *
+ * `?offer=` names a buyer's offer as what the next reply is about, as the
+ * Offers page's Message the buyer does; it is sent with that reply only,
+ * and Remove sends the reply about nothing named.
  */
 function Conversation({ id }) {
+  const [params] = useSearchParams()
   const [text, setText] = useState('')
+  const [about, setAbout] = useState(() => {
+    const offer = idFrom(params.get('offer'))
+    return offer === null ? null : { buyer_offer_id: offer }
+  })
   const [blockBusy, setBlockBusy] = useState(false)
   const [blockError, setBlockError] = useState('')
   const {
@@ -124,7 +141,10 @@ function Conversation({ id }) {
 
   async function send(event) {
     event.preventDefault()
-    if (await submit(text, {})) setText('')
+    if (await submit(text, about ?? {})) {
+      setText('')
+      setAbout(null)
+    }
   }
 
   async function toggleBlocked() {
@@ -181,10 +201,19 @@ function Conversation({ id }) {
           mine={message.from_owner}
           listingTo={listingTo}
           orderTo={orderTo}
+          offerTo={offerTo}
         />
       ))}
       <form className="composer" onSubmit={send}>
         {sendError && <p className="error">{sendError}</p>}
+        {about && (
+          <p className="small">
+            About: Offer #{about.buyer_offer_id}{' '}
+            <button type="button" className="link" onClick={() => setAbout(null)}>
+              Remove
+            </button>
+          </p>
+        )}
         <HelpScope>
           <div data-help="reply">
             <textarea

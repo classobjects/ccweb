@@ -38,6 +38,7 @@ const GROUPS = [
       ['Auctions', '/auctions'],
       ['Sales', '/sales'],
       ['Messages', '/messages'],
+      ['Offers', '/buyer-offers'],
       ['Platforms', '/platforms'],
       ['Spot prices', '/spot-prices'],
     ],
@@ -98,8 +99,8 @@ describe('ConsoleMenu', () => {
       await user.click(group(name))
       hrefs.push(...pages(name).map(([, href]) => href))
     }
-    expect(hrefs).toHaveLength(20)
-    expect(new Set(hrefs).size).toBe(20)
+    expect(hrefs).toHaveLength(21)
+    expect(new Set(hrefs).size).toBe(21)
   })
 
   it('the Selling menu links to Messages', async () => {

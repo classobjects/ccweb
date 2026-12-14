@@ -2,6 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { api } from '../../api'
 import EndOfferConfirm from '../EndOfferConfirm'
@@ -21,6 +22,25 @@ import { date } from '../../../shared/format'
 import { useRequest } from '../../../shared/useRequest'
 import { useSalesVenues } from '../../useSalesVenues'
 import { isWebAddress } from '../../web-address'
+
+/**
+ * A listing's open buyers' offers, as a link to them on the Offers page;
+ * an active listing that accepts offers with none open says so; any other
+ * says nothing.
+ */
+function OpenOffers({ listing, count }) {
+  if (count > 0) {
+    return (
+      <Link to={`/buyer-offers?listing_id=${listing.id}`}>
+        {count} open {count === 1 ? 'offer' : 'offers'}
+      </Link>
+    )
+  }
+  if (listing.accepts_offers && listing.status === 'active') {
+    return <div className="muted">Accepts offers; none open</div>
+  }
+  return null
+}
 
 /**
  * Where this item is offered, where it has been, and the two things that may
@@ -51,6 +71,19 @@ export default function OffersPanel({ item, onChanged }) {
   )
   const listings = offers.data ?? null
 
+  // Buyers' open offers on this item's store listings, counted per listing
+  // and linked to the Offers page. Asked for only once a listing accepts
+  // them; one turned off leaves its open ones to run out, and the Offers
+  // page still lists those.
+  const accepting = listings?.some((l) => l.accepts_offers === true) ?? false
+  const buyerOffers = useRequest(accepting ? `${item.id}` : null, () =>
+    api.listBuyerOffers({ status: 'open', item_id: item.id }),
+  )
+  const openOffers = {}
+  for (const offer of buyerOffers.data?.rows ?? []) {
+    openOffers[offer.listing_id] = (openOffers[offer.listing_id] ?? 0) + 1
+  }
+
   // Which platforms are the business's own store. `ListingOut` says which
   // platform a listing is on but not whether that platform is the shop, and
   // the difference decides whether this item may be offered at all -- so it
@@ -67,7 +100,7 @@ export default function OffersPanel({ item, onChanged }) {
     : null
 
   const [endError, setEndError] = useState('')
-  const error = endError || offers.error || platforms.error
+  const error = endError || offers.error || platforms.error || buyerOffers.error
   const [ending, setEnding] = useState(null)
   const [busy, setBusy] = useState(false)
   const [offering, setOffering] = useState(false)
@@ -79,6 +112,7 @@ export default function OffersPanel({ item, onChanged }) {
       await api.endListing(ending.id)
       setEnding(null)
       offers.reload()
+      buyerOffers.reload()
       onChanged?.()
     } catch (err) {
       setEndError(err.message)
@@ -191,7 +225,12 @@ export default function OffersPanel({ item, onChanged }) {
                   </div>
                 </td>
                 <td data-label="Format">{labelFor(FORMATS, l.format)}</td>
-                <td data-label="Status">{labelFor(STATUSES, l.status)}</td>
+                <td data-label="Status">
+                  <div className="cell-stack">
+                    <div>{labelFor(STATUSES, l.status)}</div>
+                    <OpenOffers listing={l} count={openOffers[l.id] ?? 0} />
+                  </div>
+                </td>
                 <td data-label="Listed">{date(l.listed_at)}</td>
                 <td data-label="Ended">{l.ended_at ? date(l.ended_at) : UNKNOWN}</td>
                 <td data-label="Link">

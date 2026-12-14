@@ -16,6 +16,7 @@ import UserMenu from './UserMenu'
 import { HelpBar, HelpProvider } from './HelpBar'
 import AdminPeople from './pages/AdminPeople'
 import Auctions from './pages/Auctions'
+import BuyerOffers from './pages/BuyerOffers'
 import { InventoryCoins, InventoryCurrency } from './pages/Inventory'
 import Labels from './pages/Labels'
 import Listings from './pages/Listings'
@@ -125,6 +126,7 @@ function Console() {
             <Route path="/orders" element={<Navigate to="/sales" replace />} />
             <Route path="/messages" element={<Messages />} />
             <Route path="/messages/:id" element={<Messages />} />
+            <Route path="/buyer-offers" element={<BuyerOffers />} />
             <Route path="/people" element={<AdminPeople />} />
             <Route path="/listings" element={<Listings />} />
             <Route path="/lots" element={<Lots />} />

@@ -1083,3 +1083,46 @@ output.serial-pair {
 .wrap-anywhere {
   overflow-wrap: anywhere;
 }
+
+/* --- the Offers page ----------------------------------------------------- */
+/* The filter no wider than its one dropdown needs. */
+.buyer-offer-filters {
+  max-width: 20rem;
+}
+/* Each negotiation's steps, oldest first, as a short numbered list. */
+.buyer-offer-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+/* What Accept will charge, said above the buttons. */
+.buyer-offer-note {
+  margin: 0 0 0.4rem;
+  font-size: 0.86rem;
+}
+/* Decline and Counter beside Accept: the accent as an outline, so Accept
+   reads as the main answer. */
+.buyer-offers button.secondary {
+  background: transparent;
+  color: var(--accent);
+}
+/* The counter's box under the buttons, its caption above it. */
+.offer-counter {
+  margin-top: 0.5rem;
+}
+.offer-counter label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.82rem;
+  max-width: 12rem;
+}
+/* The room goes to the steps and the answers. Only where the table is a
+   table: stacked on a phone, each cell is a row as wide as the screen. */
+@media (min-width: 40.0625rem) {
+  .buyer-offers td[data-label='Offers'] {
+    width: 30%;
+  }
+  .buyer-offers td[data-label='Answer'] {
+    width: 30%;
+  }
+}

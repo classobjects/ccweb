@@ -2,7 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { api } from '../api'
 import HelpScope from '../HelpScope'
@@ -580,9 +580,16 @@ function Customers({ notify }) {
   )
 }
 
-/** The People page: the tab chosen, and the last action's message above it. */
+/**
+ * The People page: the tab chosen, and the last action's message above it.
+ * `?tab=customers` opens on Customers, as the Offers page's link to a buyer
+ * does.
+ */
 export default function AdminPeople() {
-  const [tab, setTab] = useState('accounts')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(() =>
+    params.get('tab') === 'customers' ? 'customers' : 'accounts',
+  )
   const [message, setMessage] = useState('')
 
   return (

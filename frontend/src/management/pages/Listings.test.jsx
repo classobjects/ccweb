@@ -421,6 +421,75 @@ describe('Listings', () => {
     )
   })
 
+  it('lets a store fixed-price listing accept offers, sent only when changed', async () => {
+    const user = userEvent.setup()
+    api.listListingsPage.mockResolvedValue(page([ACTIVE_STORE]))
+    api.updateListing.mockResolvedValue(ACTIVE_STORE)
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Web store/ })
+    await user.click(within(row).getByRole('button', { name: 'Edit' }))
+    let dialog = screen.getByRole('dialog')
+    const box = within(dialog).getByRole('checkbox', { name: 'Accepts offers' })
+    expect(box).not.toBeChecked()
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect('accepts_offers' in api.updateListing.mock.calls[0][1]).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    await user.click(
+      within(screen.getByRole('row', { name: /^Web store/ })).getByRole('button', {
+        name: 'Edit',
+      }),
+    )
+    dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Accepts offers' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(api.updateListing).toHaveBeenLastCalledWith(
+      31,
+      expect.objectContaining({ accepts_offers: true }),
+    )
+  })
+
+  it('shows a listing that accepts offers as accepting them, and turns it off', async () => {
+    const user = userEvent.setup()
+    api.listListingsPage.mockResolvedValue(
+      page([{ ...ACTIVE_STORE, accepts_offers: true }]),
+    )
+    api.updateListing.mockResolvedValue(ACTIVE_STORE)
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Web store/ })
+    await user.click(within(row).getByRole('button', { name: 'Edit' }))
+    const dialog = screen.getByRole('dialog')
+    const box = within(dialog).getByRole('checkbox', { name: 'Accepts offers' })
+    expect(box).toBeChecked()
+    await user.click(box)
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(api.updateListing).toHaveBeenLastCalledWith(
+      31,
+      expect.objectContaining({ accepts_offers: false }),
+    )
+  })
+
+  it('asks no Accepts offers of another platform, an auction or a lot', async () => {
+    const user = userEvent.setup()
+    api.listListingsPage.mockResolvedValue(
+      page([
+        EBAY,
+        { ...ACTIVE_STORE, id: 51, format: 'auction', venue_name: 'Web store A' },
+        { ...LOT, id: 52, venue: 'store', venue_name: 'Web store L' },
+      ]),
+    )
+    renderPage()
+    for (const name of [/^eBay/, /^Web store A/, /^Web store L/]) {
+      const row = await screen.findByRole('row', { name })
+      await user.click(within(row).getByRole('button', { name: 'Edit' }))
+      const dialog = screen.getByRole('dialog')
+      expect(
+        within(dialog).queryByRole('checkbox', { name: 'Accepts offers' }),
+      ).toBeNull()
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    }
+  })
+
   it('refuses a sale date with no discount price without calling the API', async () => {
     const user = userEvent.setup()
     api.listListingsPage.mockResolvedValue(page([ACTIVE_STORE]))
@@ -1061,6 +1130,19 @@ describe('Every field on the Listings page has help', () => {
     renderPage()
     const dialog = await openEditor(user)
     expect(dialog).toBeVisible()
+    expect(uncovered(document.body)).toEqual([])
+  })
+
+  it('in the edit form of a store listing, Accepts offers included', async () => {
+    const user = userEvent.setup()
+    api.listListingsPage.mockResolvedValue(page([ACTIVE_STORE]))
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Web store/ })
+    await user.click(within(row).getByRole('button', { name: 'Edit' }))
+    const dialog = screen.getByRole('dialog')
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Accepts offers' }).closest('label'),
+    ).toHaveAttribute('data-help', 'accepts_offers')
     expect(uncovered(document.body)).toEqual([])
   })
 })

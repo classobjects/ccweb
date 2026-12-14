@@ -988,6 +988,15 @@ export const FIELD_HELP = {
     title: 'Minimum offer',
     text: 'The lowest offer you will accept on a fixed-price listing, below its price -- which may be set high to invite offers. Empty when no offer floor is set.',
   },
+  accepts_offers: {
+    title: 'Accepts offers',
+    text:
+      'A fixed-price listing of one item in the web store only: buyers may make ' +
+      'an offer below the price, from Make an offer on its page. An offer at or ' +
+      'above the minimum offer is accepted at once; any other waits for your ' +
+      'answer on the Offers page. Turned off, no new offers come and open ones ' +
+      'run their course.',
+  },
   discount_price: {
     title: 'Discount price',
     text: 'A sale price in the web store, on a fixed-price listing only: above zero, below the price, and above any minimum offer. The store sells at it from Sale starts to Sale ends and at the price on other days, showing the price struck through beside it. Empty when there is no sale; empty it to take a sale off.',
@@ -1980,5 +1989,21 @@ export const FIELD_HELP = {
       'Plain text, up to 4000 characters; it is shown to the buyer as typed, ' +
       'never as markup. The buyer is told by email that you wrote, not what ' +
       'you wrote. You may write to a buyer you have blocked.',
+  },
+  // -- the Offers page ------------------------------------------------------
+  buyer_offer_status_filter: {
+    title: 'Show',
+    text:
+      'Open shows the offers still waiting on an answer, from you or the buyer, ' +
+      'the soonest to run out first. Ended shows those accepted, declined, ' +
+      'withdrawn or run out. All shows both, open ones first.',
+  },
+  buyer_offer_counter: {
+    title: 'Your counter',
+    text:
+      "The price you would take instead, like 90.00: above the buyer's last " +
+      'offer and below your own last counter. The buyer is mailed, and has 48 ' +
+      'hours to accept it, decline it or counter. Nothing is charged until an ' +
+      'amount is accepted.',
   },
 }

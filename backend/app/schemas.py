@@ -4233,3 +4233,9 @@ class ConsoleBuyerOfferOut(BuyerOfferOut):
     """One negotiation as the owner sees it: the buyer's too."""
 
     customer: OfferCustomerOut
+    #: The item offered on, which the console links to; null only for a
+    #: listing with no item, which never takes offers.
+    item_code: str | None
+    #: That item's kind code, which says whether the link is to Coins or
+    #: Currency.
+    item_kind: str | None

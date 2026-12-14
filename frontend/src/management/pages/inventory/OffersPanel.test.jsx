@@ -12,6 +12,7 @@ vi.mock('../../api', () => ({
     listSalesVenues: vi.fn(),
     getOfferTitles: vi.fn(),
     createOffers: vi.fn(),
+    listBuyerOffers: vi.fn(),
   },
 }))
 
@@ -171,6 +172,48 @@ describe('OffersPanel', () => {
     expect(within(ended).getByText('175.00 USD')).toBeInTheDocument()
     // History: neither editable nor endable.
     expect(within(ended).queryByRole('button')).toBeNull()
+  })
+
+  it('counts a store listing’s open offers, linked to them on the Offers page', async () => {
+    api.listListings.mockResolvedValue([
+      EBAY,
+      { ...STORE, status: 'active', paused_by_listing_id: null, accepts_offers: true },
+    ])
+    api.listBuyerOffers.mockResolvedValue({
+      rows: [
+        { id: 5, listing_id: 8 },
+        { id: 6, listing_id: 8 },
+      ],
+      total: 2,
+    })
+    renderPanel()
+    const link = await within(
+      await screen.findByRole('row', { name: /^Web store/ }),
+    ).findByRole('link', { name: '2 open offers' })
+    expect(link).toHaveAttribute('href', '/buyer-offers?listing_id=8')
+    expect(api.listBuyerOffers).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'open', item_id: 7 }),
+    )
+    expect(within(rowFor('eBay')).queryByText(/open offer/)).toBeNull()
+  })
+
+  it('says a store listing accepts offers when none is open', async () => {
+    api.listListings.mockResolvedValue([
+      { ...STORE, status: 'active', paused_by_listing_id: null, accepts_offers: true },
+    ])
+    api.listBuyerOffers.mockResolvedValue({ rows: [], total: 0 })
+    renderPanel()
+    expect(
+      await within(await screen.findByRole('row', { name: /^Web store/ })).findByText(
+        'Accepts offers; none open',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('asks for no buyers’ offers when no listing accepts them', async () => {
+    renderPanel()
+    await screen.findByRole('row', { name: /^eBay/ })
+    expect(api.listBuyerOffers).not.toHaveBeenCalled()
   })
 
   it('shows a store listing’s discount and where its sale stands', async () => {

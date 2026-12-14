@@ -59,6 +59,14 @@ describe('AdminPeople', () => {
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument()
   })
 
+  it('opens on the customers tab when the address asks for it', async () => {
+    renderWithProviders(<AdminPeople />, {
+      auth: adminAuth(),
+      route: '/people?tab=customers',
+    })
+    expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
+  })
+
   it('reveals the address form for one customer on request', async () => {
     const user = userEvent.setup()
     renderWithProviders(<AdminPeople />, { auth: adminAuth() })

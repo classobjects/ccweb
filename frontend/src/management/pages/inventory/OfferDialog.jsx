@@ -66,6 +66,7 @@ const KEYS = {
   saleStarts: 'a',
   saleEnds: 'l',
   offer: 's',
+  acceptsOffers: 'c',
 }
 
 /**
@@ -153,6 +154,9 @@ export default function OfferDialog({
   // and one format are: a different run for one listing is its Edit.
   const [saleStarts, setSaleStarts] = useState('')
   const [saleEnds, setSaleEnds] = useState('')
+  // Whether the store takes buyers' offers on what this batch offers: one
+  // choice for the batch, as the platform and format are.
+  const [acceptsOffers, setAcceptsOffers] = useState(false)
   const [filled, setFilled] = useState('')
   const [offerError, setOfferError] = useState('')
   const error = offerError || venuesError
@@ -215,6 +219,9 @@ export default function OfferDialog({
   // A sale is the store's own, at a fixed price: other platforms run theirs
   // (`app.listing_prices`).
   const sale = chosen?.is_own_store === true && format === 'fixed_price'
+  // Buyers' offers come through the store, for one item at a time: never on
+  // a lot (`routers.offers.refuse_accepting_offers`).
+  const offerable = sale && !lot
   const subjects = subjectsFor(items, lot)
   // The draft for one subject. An item this dialog was handed after it opened
   // has none yet, and reading through `undefined` would take the whole editor
@@ -389,6 +396,8 @@ export default function OfferDialog({
           : {
               venue,
               format,
+              // Sent only when ticked: left out, the listings take no offers.
+              ...(offerable && acceptsOffers ? { accepts_offers: true } : {}),
               items: subjects.map((subject) => {
                 const draft = rowFor(subject)
                 return {
@@ -507,6 +516,17 @@ export default function OfferDialog({
               />
             </label>
           </>
+        )}
+        {offerable && (
+          <label className="checkbox" data-help="accepts_offers">
+            <input
+              type="checkbox"
+              checked={acceptsOffers}
+              onChange={(e) => setAcceptsOffers(e.target.checked)}
+              {...accel(KEYS.acceptsOffers)}
+            />
+            <AccessLabel text="Accepts offers" accessKey={KEYS.acceptsOffers} />
+          </label>
         )}
       </div>
       <div className="row">
