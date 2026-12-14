@@ -239,7 +239,8 @@ from plates of mismatched eras) is found.
 
 | Default | From | Only when |
 |---|---|---|
-| note type | denomination, series year and letter, seal | one class remains |
+| note type | denomination, series year and letter, seal, serial form | one class remains |
+| note type | series year alone, for a large-size series only National Bank Notes carried (Series 1902) | no class is recorded |
 | seal color | the issue | the issue has one seal |
 | signature combination | the issue | one pair signed it |
 | Federal Reserve district | serial number | the class is Federal Reserve Note and the serial is well formed |
@@ -247,6 +248,22 @@ from plates of mismatched eras) is found.
 | fine weight | gross weight times fineness | the item is not a note, has both, and no composition decides its fine weight |
 
 Note type is decided first, because seal, signatures and Bank depend on it.
+
+**Serial form.** Where a series was issued as two classes with the same
+seal, the serial's form can name one. Series 1929 was both a Federal
+Reserve Bank Note and a National Bank Note, both brown-sealed: a FRBN's
+serial is the Bank's letter, eight digits and a letter (`B00372239A`); a
+National's is a letter and at most six digits, with a closing letter on
+Type 1 (`E000169A`) and none on Type 2. A National's serial is read up to
+a slash, as PMG writes its two (`B175109 / 23217`). A serial of neither
+form leaves the class to a person (`SERIAL_FORMS`).
+
+**Large-size Nationals.** The issue facts are small-size only, so a
+large-size note normally gets no default. Series 1902, with no letter,
+was carried only by National Bank Notes, so it decides the class alone;
+nothing else follows, since a National's seal and signatures vary with
+its bank and date (`NATIONAL_ONLY_SERIES`). A class a person recorded
+that is not National is reported as disagreeing, not changed.
 
 **Weight.** A coin's weight is its composition's. A bar, a round or a medal
 has no composition, so its gross weight and fineness are entered by hand --

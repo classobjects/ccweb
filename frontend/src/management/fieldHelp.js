@@ -841,6 +841,13 @@ export const FIELD_HELP = {
       'character, so B1234567_ finds a run of consecutive notes; % for any run. ' +
       "On coins it is a bar's, round's or Goldback's own serial.",
   },
+  cert_filter: {
+    title: 'Certificate',
+    text:
+      "All or part of a grading service's certificate number, on any of a " +
+      "note's certificates. Dashes and spaces are ignored, so 2609646023 " +
+      'finds PMG 2609646-023.',
+  },
   ordered_since: {
     title: 'Ordered since',
     text:

@@ -230,6 +230,7 @@ export const CURRENCY_VIEW = {
   ],
   textFilters: [
     ['Serial number', 'serial_number', 'B1234567_  (_ = one char, % = any)', 'b'],
+    ['Certificate', 'cert_number', '2609646-023, dash optional', 't'],
     ['Item code', 'item_code', 'CC-000123', 'i'],
     ITEM_FROM,
     ITEM_TO,

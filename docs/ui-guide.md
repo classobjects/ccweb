@@ -122,6 +122,7 @@ The search and filters, as the help band explains each one:
 | **Attribute** |  | Only items carrying this attribute: Star Note, Radar, First Strike, CAC and the like. The list is of the attributes the matching items carry, each with how many. |
 | **Serial number** |  | All or part of a serial, anywhere in it. _ stands for exactly one character, so B1234567_ finds a run of consecutive notes; % for any run. On coins it is a bar's, round's or Goldback's own serial. |
 | **Item code** |  | All or part of an item code: CC-000412, or 412. |
+| **Certificate** | Currency | All or part of a grading service's certificate number, on any of a note's certificates. Dashes and spaces are ignored, so 2609646023 finds PMG 2609646-023. |
 | **From item** |  | The first item number of a range, as on its label (004521) or with the prefix (CC-004521). With To item, every item numbered from one to the other, both included; alone, every item from it on. Add all matching to label batch then queues their labels. |
 | **To item** |  | The last item number of a range, included, typed as 004521 or CC-004521. Alone, every item up to it. |
 | **Seller's item id** |  | All or part of the seller's id for the listing an item was bought from -- eBay's item number. Every piece split from one listing keeps it, so one number can find several items. |

@@ -615,6 +615,151 @@ def test_the_rating_can_name_the_class(db: Session, make_item: ItemFactory) -> N
     assert _code(db, SealColor, detail.seal_color_id) == "red"
 
 
+@pytest.mark.parametrize(
+    ("serial", "note_type"),
+    [
+        ("E000169A", "national_bank_note"),  # Type 1: the sheet's number
+        ("A000123", "national_bank_note"),  # Type 2: no closing letter
+        ("e000169a", "national_bank_note"),
+        ("B175109 / 23217", "national_bank_note"),  # PMG's two serials
+        ("B00372239A", "frbn"),  # the Bank's letter and eight digits
+        ("*00012345A", "frbn"),
+        ("B0037223A", None),  # seven digits is neither
+        ("M00372239A", None),  # M is no Bank's letter
+    ],
+)
+def test_a_1929_serials_form_names_its_class(
+    db: Session, make_item: ItemFactory, serial: str, note_type: str | None
+) -> None:
+    """Series 1929 was both a FRBN and a National, both brown-sealed."""
+    add_note_issue(db, "usd_note_10", 1929, "frbn", "brown")
+    add_note_issue(db, "usd_note_10", 1929, "national_bank_note", "brown")
+    note = _note(db, make_item, "usd_note_10", 1929, serial=serial)
+
+    run(db, commit=True)
+
+    detail = _detail(db, note)
+    assert _code(db, NoteType, detail.note_type_id) == note_type
+    if note_type is None:
+        assert review_cases(db, note)[0][0] == "ambiguous"
+    else:
+        assert _code(db, SealColor, detail.seal_color_id) == "brown"
+        assert derived_fields(db, note.id)["note_type_id"] == "note_issue"
+
+
+def test_a_serials_form_does_not_override_a_persons_class(
+    db: Session, make_item: ItemFactory
+) -> None:
+    add_note_issue(db, "usd_note_10", 1929, "frbn", "brown")
+    add_note_issue(db, "usd_note_10", 1929, "national_bank_note", "brown")
+    note = _note(
+        db,
+        make_item,
+        "usd_note_10",
+        1929,
+        serial="E000169A",
+        note_type_id=code_id(db, NoteType, "frbn"),
+    )
+
+    run(db, commit=True)
+
+    assert _code(db, NoteType, _detail(db, note).note_type_id) == "frbn"
+    assert "note_type_id" not in derived_fields(db, note.id)
+
+
+def test_series_1902_is_a_national_bank_note(
+    db: Session, make_item: ItemFactory
+) -> None:
+    """Large-size, so not in the facts; only Nationals carried Series 1902."""
+    add_note_issue(db, "usd_note_1", 1957, "silver_certificate", "blue")
+    note = _note(db, make_item, "usd_note_20", 1902, serial="B175109")
+    lettered = _note(db, make_item, "usd_note_20", 1902, letter="A")
+    other = _note(db, make_item, "usd_note_20", 1901)
+
+    run(db, commit=True)
+
+    detail = _detail(db, note)
+    assert _code(db, NoteType, detail.note_type_id) == "national_bank_note"
+    assert detail.seal_color_id is None
+    assert derived_fields(db, note.id) == {"note_type_id": "note_issue"}
+    assert review_cases(db, note) == []
+    assert _detail(db, lettered).note_type_id is None
+    assert _detail(db, other).note_type_id is None
+    run(db, commit=True)
+    assert [c for c in classify(db).changes if c.item_id == note.id] == []
+
+
+def test_a_1902_note_recorded_as_another_class_is_reported(
+    db: Session, make_item: ItemFactory
+) -> None:
+    note = _note(
+        db,
+        make_item,
+        "usd_note_20",
+        1902,
+        note_type_id=code_id(db, NoteType, "gold_certificate"),
+    )
+
+    run(db, commit=True)
+
+    assert _code(db, NoteType, _detail(db, note).note_type_id) == "gold_certificate"
+    assert ("disagrees", "1902: note_type") in review_cases(db, note)
+
+
+def test_a_1902_note_whose_class_a_person_emptied_stays_empty(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    db: Session,
+    make_item: ItemFactory,
+) -> None:
+    note = _note(db, make_item, "usd_note_20", 1902)
+    run(db, commit=True)
+    assert _detail(db, note).note_type_id is not None
+
+    response = patch_current(
+        client,
+        f"/api/inventory/{note.id}",
+        json={"note_type": None},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    run(db, commit=True)
+    assert _detail(db, note).note_type_id is None
+
+
+def test_the_form_is_told_a_1929_or_1902_note_is_a_national(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    add_note_issue(db, "usd_note_10", 1929, "frbn", "brown")
+    add_note_issue(db, "usd_note_10", 1929, "national_bank_note", "brown")
+
+    def note_type(**params: object) -> str | None:
+        """The class the note-defaults route suggests for these facts."""
+        response = client.get(
+            "/api/defaults/note", params=params, headers=admin_headers
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["note_type"]
+
+    assert note_type(denomination="usd_note_10", series_year=1929) is None
+    assert (
+        note_type(
+            denomination="usd_note_10", series_year=1929, serial_number="E000169A"
+        )
+        == "national_bank_note"
+    )
+    assert (
+        note_type(
+            denomination="usd_note_10", series_year=1929, serial_number="B00372239A"
+        )
+        == "frbn"
+    )
+    assert (
+        note_type(denomination="usd_note_20", series_year=1902) == "national_bank_note"
+    )
+
+
 def test_editing_the_series_refreshes_what_followed_from_it(
     client: TestClient,
     admin_headers: dict[str, str],

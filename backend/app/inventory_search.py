@@ -306,6 +306,12 @@ _C_NOTE_BANK = (
     "(SELECT concat_ws(' ', cud_q.bank_name, cud_q.bank_town)"
     " FROM currency_detail cud_q WHERE cud_q.inventory_item_id = i.id)"
 )
+#: A note's grading certificates, as one text the Certificate box reads: a
+#: note may hold more than one. A subquery for the reason the bank's is.
+_C_CERTS = (
+    "(SELECT string_agg(ic_q.cert_number, ' ') FROM item_certification ic_q"
+    " WHERE ic_q.inventory_item_id = i.id)"
+)
 _C_YEAR_START = "i.year_start"
 _C_SERIES_YEAR = "cud.series_year"
 _C_GRADE_VALUE = "g.numeric_value"
@@ -584,6 +590,9 @@ CURRENCY_VIEW = ViewSpec(
         "series_designation": Filt("cud.series_designation", join=(_J_CUR_DETAIL,)),
         "friedberg_status": Filt("cud.friedberg_status", join=(_J_CUR_DETAIL,)),
         "serial_number": Filt("cud.serial_number", "ilike", (_J_CUR_DETAIL,)),
+        # All or part of a grading certificate, with or without its dash:
+        # PMG prints 2609646-023, and 2609646023 finds it (`_bare_clause`).
+        "cert_number": Filt(_C_CERTS, "bare"),
         # A note's year is its series year; it holds no other, so Year
         # from / to read that.
         "year_min": Filt(_C_SERIES_YEAR, "gte", (_J_CUR_DETAIL,), integer=True),

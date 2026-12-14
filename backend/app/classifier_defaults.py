@@ -115,6 +115,23 @@ TWO_LETTER_FROM_FACE = Decimal("5")
 #: A Federal Reserve Bank's letter, A (Boston) through L (San Francisco).
 BANK_LETTERS = frozenset("ABCDEFGHIJKL")
 
+#: The form of a class's serial, where it tells two classes of one series
+#: apart. Series 1929 was issued as both: a Federal Reserve Bank Note's
+#: serial is the Bank's letter, eight digits and a letter (`B00372239A`); a
+#: National Bank Note's is a letter and at most six digits -- the sheet's
+#: number, with a closing letter on Type 1 (`E000169A`) and none on Type 2
+#: (SPMC Bank Note History wiki, Series 1929 Types 1 and 2; BEP).
+SERIAL_FORMS: dict[str, re.Pattern[str]] = {
+    "frbn": re.compile(r"[A-L*]\d{8}[A-Z*]"),
+    "national_bank_note": re.compile(r"[A-Z*]\d{1,6}[A-Z]?"),
+}
+
+#: Large-size series that only National Bank Notes carried: the facts table
+#: is small-size, so these decide the class alone. Series 1902 is the Third
+#: Charter Period's; no other class was issued as Series 1902.
+NATIONAL_ONLY_SERIES = frozenset({1902})
+NATIONAL = "national_bank_note"
+
 #: The rule of a Change that clears a derived value the facts dropped.
 RETRACT = "retract"
 
@@ -351,6 +368,7 @@ class Facts:
     #: Patterns naming each class, from its label and aliases.
     class_names: list[tuple[int, re.Pattern[str]]] = field(default_factory=list)
     frn_id: int | None = None
+    national_id: int | None = None
     districts: dict[str, int] = field(default_factory=dict)
     first_issue_year: int = 9999
     #: The catalog rows whose number is a mule's (`9907-Em`).
@@ -432,6 +450,8 @@ def load_facts(db: Session, *, notes: bool = True, coins: bool = True) -> Facts:
         facts.note_type_labels[type_id] = label
         if code == "frn":
             facts.frn_id = type_id
+        elif code == NATIONAL:
+            facts.national_id = type_id
     names: dict[int, list[str]] = {
         type_id: [label] for type_id, label in facts.note_type_labels.items()
     }
@@ -477,6 +497,9 @@ def note_outcome(
     letter = (note.series_letter or "").strip().upper() or None
     series = _series(note)
     known = facts.issues.get((note.denomination_id, note.series_year, letter), [])
+    if not known and _national_only(facts, note, letter):
+        _national_outcome(out, facts, current, derived, held, series)
+        return out
     if not known:
         out.count = "note: series not in the facts"
         _report_unknown_issue(
@@ -498,6 +521,7 @@ def note_outcome(
         return out
 
     matches = _named_by_rating(facts, matches, note.rating)
+    matches = _named_by_serial(facts, matches, note.serial_number)
     options = {
         column: {getattr(issue, column) for issue in matches} for column in NOTE_COLUMNS
     }
@@ -560,6 +584,75 @@ def _named_by_rating(
     if len(named) != 1:
         return matches
     return [issue for issue in matches if issue.note_type_id in named]
+
+
+def _named_by_serial(
+    facts: Facts, matches: list[Issue], serial: str | None
+) -> list[Issue]:
+    """The issues left once the serial's form has had its say.
+
+    Several classes, and the serial has the form (`SERIAL_FORMS`) of exactly
+    one of them: that one's issues. Otherwise `matches` as given. A
+    National's serial is read up to its slash: PMG writes its two serials as
+    `B175109 / 23217`.
+    """
+    classes = {issue.note_type_id for issue in matches}
+    if len(classes) <= 1 or not serial:
+        return matches
+    first = serial.split("/")[0].replace(" ", "").upper()
+    named = {
+        type_id
+        for type_id in classes
+        if (form := SERIAL_FORMS.get(facts.note_type_codes.get(type_id, "")))
+        and form.fullmatch(first)
+    }
+    if len(named) != 1:
+        return matches
+    return [issue for issue in matches if issue.note_type_id in named]
+
+
+def _national_only(facts: Facts, note: NoteFacts, letter: str | None) -> bool:
+    """Whether the series is one only National Bank Notes carried."""
+    return (
+        facts.national_id is not None
+        and letter is None
+        and note.series_year in NATIONAL_ONLY_SERIES
+    )
+
+
+def _national_outcome(
+    out: Outcome,
+    facts: Facts,
+    current: dict[str, Any],
+    derived: set[str],
+    held: frozenset[str],
+    series: str,
+) -> None:
+    """A series only Nationals carried: the class is National Bank Note.
+
+    Only the class follows; seal and signatures are the bank's era's and
+    vary, so a derived one is taken back. A class a person recorded that is
+    not National is reported, not changed.
+    """
+    writes, stale = decide(
+        current, derived, {"note_type_id": {facts.national_id}}, held
+    )
+    out.writes += [(column, value, NOTE_ISSUE) for column, value in writes.items()]
+    out.retracts += stale
+    _retract(
+        out,
+        current,
+        derived,
+        ("seal_color_id", "signature_combination_id", "fed_district_id"),
+    )
+    recorded = current.get("note_type_id")
+    if recorded not in (None, facts.national_id) and "note_type_id" not in derived:
+        out.count = "note: recorded value the facts rule out"
+        out.cases.append(("disagrees", f"{series}: note_type"))
+    elif "note_type_id" in held:
+        out.count = "note: class left empty"
+    else:
+        out.count = "note: class known"
 
 
 def _class_left_open(

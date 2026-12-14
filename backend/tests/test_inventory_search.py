@@ -20,6 +20,7 @@ from app.models import (
     InventoryItem,
     ItemAttribute,
     ItemAttributeLink,
+    ItemCertification,
     ItemError,
     ItemImage,
     ItemKind,
@@ -599,6 +600,29 @@ def test_the_order_number_box_finds_a_number_typed_without_its_dashes(
     for typed in ("120000001234", "12 00000 01234", "0000012", "12-00000-01234"):
         found = search(client, "coins", admin_headers, order_number=typed).json()
         assert {r["id"] for r in found["rows"]} == {wanted.id}, typed
+
+
+def test_the_certificate_box_finds_a_note_by_its_cert(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """Any of a note's certificates, in part, with or without PMG's dash."""
+    wanted = note(db, serial="B175109")
+    other = note(db, serial="B175110")
+    note(db, serial="B175111")
+    db.add_all(
+        [
+            ItemCertification(inventory_item_id=wanted.id, cert_number="2609646-050"),
+            ItemCertification(inventory_item_id=wanted.id, cert_number="88112233"),
+            ItemCertification(inventory_item_id=other.id, cert_number="2609646-051"),
+        ]
+    )
+    db.commit()
+
+    for typed in ("2609646-050", "2609646050", "2609646 050", "646-050", "88112233"):
+        found = search(client, "currency", admin_headers, cert_number=typed).json()
+        assert {r["id"] for r in found["rows"]} == {wanted.id}, typed
+    both = search(client, "currency", admin_headers, cert_number="2609646").json()
+    assert {r["id"] for r in both["rows"]} == {wanted.id, other.id}
 
 
 def test_an_order_number_search_still_honors_the_other_filters(

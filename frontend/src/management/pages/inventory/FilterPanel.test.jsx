@@ -2,7 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import FilterPanel from './FilterPanel'
@@ -414,6 +414,16 @@ describe('FilterPanel keyboard accelerators', () => {
       'accesskey',
       'c',
     )
+  })
+
+  it('offers a Certificate box on the currency view only', () => {
+    setup({ config: { ...config, ...CURRENCY_VIEW }, facets: {} })
+    const box = screen.getByRole('textbox', { name: 'Certificate' })
+    expect(box).toHaveAttribute('accesskey', 't')
+    expect(box.closest('label')).toHaveAttribute('data-help', 'cert_filter')
+    cleanup()
+    setup({ config: { ...config, ...COIN_VIEW }, facets: {} })
+    expect(screen.queryByRole('textbox', { name: 'Certificate' })).toBeNull()
   })
 
   it('underlines the letter in the label', () => {
