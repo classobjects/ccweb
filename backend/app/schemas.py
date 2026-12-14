@@ -2154,19 +2154,34 @@ class ItemErrorIn(BaseModel):
     details: str | None = None
 
 
+class HeldFriedbergIn(BaseModel):
+    """A Friedberg number the editor holds for Save: one chosen, or a clearing.
+
+    `friedberg_id` null is the note's number cleared; otherwise the
+    catalog row chosen, with the status it will be attached with.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    friedberg_id: int | None = None
+    status: str = "proposed"
+
+
 class ItemSuggestIn(BaseModel):
     """What the item editor shows that is not saved yet, for a description.
 
     `changes` is exactly what Save would send (`InventoryItemUpdate`), so a
     suggestion reads the screen rather than the saved record. `errors`, when
     sent, is the whole set the errors panel holds; omitted, the saved errors
-    are read. Nothing is written.
+    are read. `friedberg`, when sent, is the Friedberg number the editor
+    holds for Save; omitted, the saved one is read. Nothing is written.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     changes: InventoryItemUpdate = Field(default_factory=InventoryItemUpdate)
     errors: list[ItemErrorIn] | None = None
+    friedberg: HeldFriedbergIn | None = None
 
 
 class ItemErrorsRequest(BaseModel):

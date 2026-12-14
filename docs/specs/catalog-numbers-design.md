@@ -64,6 +64,16 @@ The editor shows one row per number, a catalog picker and a number box,
 with Remove on each and Add catalog number below. A new row starts in the
 first catalog of the list. A row left with no number is not sent.
 
+## In the description
+
+**Suggest description** (`app/item_descriptions.py`) says an item's catalog
+numbers as a sentence of their own, by catalog name, after a note's
+Friedberg number and before its certificates: "Fr 1921-L. Criswell
+NC-125, Pick 123a. Cert #8012345-001." It reads the numbers the form
+shows, saved or not, and a Friedberg number chosen or cleared but held for
+Save (`friedberg` in the suggest request). In the editor the
+certificate, catalog and Fr# fields come before the description.
+
 ## Finding and showing
 
 - **Catalog number** filter, on both inventory views: all or part of any

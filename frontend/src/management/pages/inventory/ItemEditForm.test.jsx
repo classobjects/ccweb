@@ -3353,6 +3353,39 @@ describe('ItemEditForm: a Friedberg number waits for Save', () => {
     await waitFor(() => expect(api.updateInventoryItem).toHaveBeenCalled())
     expect(api.attachFriedberg).not.toHaveBeenCalled()
   })
+
+  // Suggest reads the form as it stands: a number confirmed but not yet
+  // saved is the note's for the description too.
+  it('asks Suggest to describe the note with the number held for Save', async () => {
+    const user = userEvent.setup()
+    api.getInventoryItem.mockResolvedValue({ ...item, ...NOTE })
+    api.suggestDescriptionFromScreen = vi.fn().mockResolvedValue({ description: 'x' })
+    render(<ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />)
+    await screen.findByDisplayValue('Mercury Dime')
+
+    await user.click(screen.getByRole('button', { name: /^confirm$/i }))
+    await user.click(screen.getByRole('button', { name: 'Suggest description' }))
+
+    expect(api.suggestDescriptionFromScreen).toHaveBeenCalledWith(12, {
+      changes: {},
+      friedberg: { friedberg_id: 9, status: 'confirmed' },
+    })
+  })
+
+  // Above the description, with the other numbers it is written from.
+  it('shows the Fr# with the catalog numbers, above the description', async () => {
+    api.getInventoryItem.mockResolvedValue({ ...item, ...NOTE })
+    render(<ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />)
+    await screen.findByDisplayValue('Mercury Dime')
+
+    const fr = screen.getByText('9901')
+    const catalogs = screen.getByRole('button', { name: 'Add catalog number' })
+    const description = screen.getByRole('textbox', { name: /Description/ })
+    const follows = (a, b) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows(catalogs, fr)).toBe(true)
+    expect(follows(fr, description)).toBe(true)
+  })
 })
 
 describe('Storage form: Pieces from its usual count', () => {

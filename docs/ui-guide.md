@@ -193,9 +193,11 @@ Everything recorded about one item is here. Changes are held until **Save**.
 
 - A value marked *suggested* was worked out from the facts. Type over it and
   it is yours: nothing fills that field again.
-- **Suggest description** writes a description from what the form shows. If
-  you save with the Description left empty, the suggested one is written for
-  you.
+- **Suggest description** writes a description from what the form shows,
+  unsaved changes included: a Fr. number chosen but not yet saved, catalog
+  numbers ("Criswell NC-125") and certificate numbers. The fields it reads
+  are all above it. If you save with the Description left empty, the
+  suggested one is written for you.
 - **Photographs** adds pictures from a file or a web address, and sets which is
   primary.
 - **Offers** shows where the item has been offered, ended offers included.
@@ -275,8 +277,12 @@ an order suited to each.
 | **Variety** | not a note | A die variety or other variant within the date and mint -- a doubled die, an overdate -- as the seller or grader names it. |
 | **Serial number** | bullion | The number stamped or printed on this bar, round or Goldback, exactly as it reads, letters and leading zeros included. It tells this piece from every other of its kind, so it is what to give the police or an insurer if the piece is stolen. |
 | **Certificate no.** |  | The certification number printed on the holder's label, used to look it up on the grader's site. Separate several with commas. A number added here is recorded as graded by the grading service above. A PMG number typed as ten digits is saved with its hyphen, as PMG prints it: 2609646011 becomes 2609646-011. |
-| **Catalog numbers** |  | Numbers other catalogs give the item: pick the catalog and type the number as it prints it, such as Criswell NC-125 for a North Carolina bond, or KM 112. Add catalog number adds a row; Remove takes one away; a row left with no number is not saved. A note's Friedberg number is not entered here: it has its own Fr# box. A catalog missing from the list is added on the Lists page, under Catalog, or from the picker. |
 | **Population** | a certificate number, or a grading service | For each certificate number in the form, saved or just typed, the grading service's population as its cert page shows it: how many it has graded at this grade, how many higher, and the day you read them. Typing a count dates it today. A saved certificate's row saves on its own, with Save population. A certificate just typed says *Saved with the item*: its counts are recorded right after the item's Save makes the certificate. With a grading service chosen and no certificate number, it asks for the number first. |
+| **Catalog numbers** |  | Numbers other catalogs give the item: pick the catalog and type the number as it prints it, such as Criswell NC-125 for a North Carolina bond, or KM 112. Add catalog number adds a row; Remove takes one away; a row left with no number is not saved. A note's Friedberg number is not entered here: it has its own Fr# box. A catalog missing from the list is added on the Lists page, under Catalog, or from the picker. |
+| **Fr. number** | a note | The Friedberg catalog number for this type of note, in the form 9901-B: a number for the type and, on a Federal Reserve Note, the Reserve Bank letter. Read it off the slab or holder or a reference, or copy it from a match in your own catalog. |
+| **Web press (Friedberg lookup)** | a note | Printed on the Bureau of Engraving and Printing's experimental web press, from a roll of paper, instead of the usual sheet-fed press. Only some $1 notes of series 1988-A, 1993 and 1995 were. The two printings have different Friedberg numbers. Leave it as not known unless you can tell. |
+| **Star note (Friedberg lookup)** | a note | A replacement note: its serial carries a star in place of a letter. A star note has its own Friedberg number, ending in * (3007-B*), so the lookup offers only the kind this is. Filled from the note's serial; Not known offers both. |
+| **Mule (Friedberg lookup)** | a note | A note printed from a face plate and a back plate made for different series. A mule has its own Friedberg number, with an m (3007-Em), so Yes offers only mules and No leaves them out. Yes when the note carries the Mule attribute; Not known offers both. |
 | **Pieces** |  | How many pieces this one entry stands for: 1 for a single coin or note, more for a roll, a set or a lot bought as one. Split into pieces, below, makes each piece an item of its own. |
 | **Attributes** |  | What makes this piece special beyond its grade: Star Note, Radar, First Strike, CAC and the like. Type in Find to narrow the list, choose one to add it, and use its x to remove it. Only those that fit the item's kind are offered. What the serial number earns -- Star Note, Radar, Binary, Trinary, Ladder, Scattered Ladder and the rest -- is added as the serial is typed, marked "read", before you save; one you remove stays removed. |
 | **Serial ZIP** | a serial with a ZIP code | The ZIP codes the serial starts or ends with, where each lies and its Reserve Bank district. One in the note's own district earns District ZIP Serial, which a description names; ZIP Code Serial alone it does not. Add to description writes the ZIP code and its county there. |
@@ -289,10 +295,6 @@ an order suited to each.
 | **Photographs** |  | The item's pictures. Choose a file, drag one onto the box, or paste one with Ctrl+V to add it; say what each one shows (obverse, reverse, slab ...), make one the primary -- the one the shop shows first -- remove one, or move one to another item by its code. Nothing is filed or changed until the form's Save. |
 | **Move to item (a photograph)** | moving a photograph | The code of the item this photograph belongs on instead, as CC-000123. Type it and press Find or Enter, then choose the match. The move is made when the item is saved. |
 | **Change it anyway** | the item is for sale | The item is offered for sale, as the notice above says. Tick this to make the change all the same; a buyer sees it at once. A sale already made keeps the item as it was sold. |
-| **Fr. number** | a note | The Friedberg catalog number for this type of note, in the form 9901-B: a number for the type and, on a Federal Reserve Note, the Reserve Bank letter. Read it off the slab or holder or a reference, or copy it from a match in your own catalog. |
-| **Web press (Friedberg lookup)** | a note | Printed on the Bureau of Engraving and Printing's experimental web press, from a roll of paper, instead of the usual sheet-fed press. Only some $1 notes of series 1988-A, 1993 and 1995 were. The two printings have different Friedberg numbers. Leave it as not known unless you can tell. |
-| **Star note (Friedberg lookup)** | a note | A replacement note: its serial carries a star in place of a letter. A star note has its own Friedberg number, ending in * (3007-B*), so the lookup offers only the kind this is. Filled from the note's serial; Not known offers both. |
-| **Mule (Friedberg lookup)** | a note | A note printed from a face plate and a back plate made for different series. A mule has its own Friedberg number, with an m (3007-Em), so Yes offers only mules and No leaves them out. Yes when the note carries the Mule attribute; Not known offers both. |
 | **Add to label batch** |  | Puts this item on the list of labels to print next, as last saved. The Labels page prints the batch. An item that is sold or not in the collection is refused. |
 | **Delete item...** |  | Removes an item that should never have been entered -- one purchase recorded twice. It asks first. An item with pieces split from it, one that has ever been offered, or one in a sales lot cannot be deleted, and the reason is shown. |
 

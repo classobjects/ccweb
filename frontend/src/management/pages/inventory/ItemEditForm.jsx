@@ -969,6 +969,17 @@ export default function ItemEditForm({
     const changes = certsCleaned(sendable(draft))
     delete changes.description
     const body = { changes }
+    // A Friedberg number chosen or cleared is attached only by Save; the
+    // suggestion says the one the form shows.
+    if (pendingFriedberg) {
+      body.friedberg =
+        pendingFriedberg.action === 'clear'
+          ? { friedberg_id: null }
+          : {
+              friedberg_id: pendingFriedberg.friedberg_id,
+              status: pendingFriedberg.status,
+            }
+    }
     if (errorsChanged) {
       body.errors = errors.map((row) => ({
         error_type: row.error_type,
@@ -1760,11 +1771,37 @@ export default function ItemEditForm({
           pendingRef={pendingPopulation}
         />
         {/* Other catalogs' numbers, any kind of item: Criswell NC-125. A
-            note's Friedberg number has its own Fr# box below. */}
+            note's Friedberg number has its own Fr# box, next. */}
         <CatalogNumbers
           numbers={value('catalog_numbers') || []}
           onChange={(list) => setDraft({ ...draft, catalog_numbers: list })}
         />
+
+        {/* With the other numbers that identify the piece, above the
+            description, which Suggest writes from them. */}
+        {/* The saved kind: a Friedberg number hangs on the note's stored row,
+            so it can be looked up only once that row exists -- and cleared
+            before the note stops being one. */}
+        {item.item_kind === 'currency' && (
+          <FriedbergPanel
+            // The note as the form shows it: the lookup narrows by its
+            // series, seal, plates and the rest, and those are typed here
+            // before they are saved.
+            // So are the holder's grade, grader and certificates, which
+            // its PMG cert button puts in PMG's address.
+            item={{
+              ...item,
+              ...Object.fromEntries(FRIEDBERG_FACTS.map((key) => [key, value(key)])),
+              grade: value('grade'),
+              grading_service: value('grading_service'),
+              cert_numbers: (value('cert_numbers') || []).filter(Boolean),
+            }}
+            pending={pendingFriedberg}
+            onHold={setPendingFriedberg}
+            onUndo={() => setPendingFriedberg(null)}
+            onTyped={setTypedFrNumber}
+          />
+        )}
 
         {NUMBER_FIELDS.map(([label, key, letter]) => (
           <label key={key} className="field" data-help={key}>
@@ -1879,30 +1916,6 @@ export default function ItemEditForm({
             setPendingPhotos((list) => list.filter((entry) => entry.key !== key))
           }}
         />
-
-        {/* The saved kind: a Friedberg number hangs on the note's stored row,
-            so it can be looked up only once that row exists -- and cleared
-            before the note stops being one. */}
-        {item.item_kind === 'currency' && (
-          <FriedbergPanel
-            // The note as the form shows it: the lookup narrows by its
-            // series, seal, plates and the rest, and those are typed here
-            // before they are saved.
-            // So are the holder's grade, grader and certificates, which
-            // its PMG cert button puts in PMG's address.
-            item={{
-              ...item,
-              ...Object.fromEntries(FRIEDBERG_FACTS.map((key) => [key, value(key)])),
-              grade: value('grade'),
-              grading_service: value('grading_service'),
-              cert_numbers: (value('cert_numbers') || []).filter(Boolean),
-            }}
-            pending={pendingFriedberg}
-            onHold={setPendingFriedberg}
-            onUndo={() => setPendingFriedberg(null)}
-            onTyped={setTypedFrNumber}
-          />
-        )}
 
         {/* The saved kind again: only a stored note joins a currency set. Its
             changes save at once, and sharing a price moves this note's own

@@ -36,7 +36,8 @@ named.
 A note's Friedberg number, where the owner has recorded one and it is
 confirmed or proposed (the holder label's rule), is a sentence of its own
 after the note type and seal: "Federal Reserve Note Green Seal. Fr
-1921-L. Cert #8012345-001."
+1921-L. Cert #8012345-001." Other catalogs' numbers follow it, on any
+item, by catalog name: "Criswell NC-125, Pick 123a."
 
 The district and signatures are left out -- they follow from the serial and
 series, and a buyer does not search by them. Errors are promoted beside the
@@ -67,10 +68,12 @@ from sqlalchemy.orm import Session
 
 from . import grades, item_attributes
 from .models import (
+    Catalog,
     CurrencyDetail,
     ErrorType,
     FriedbergNumber,
     InventoryItem,
+    ItemCatalogNumber,
     ItemCertification,
     ItemError,
     NoteType,
@@ -194,6 +197,25 @@ def _certificates(db: Session, item: InventoryItem) -> str | None:
     return f"{noun} " + ", ".join(f"#{n}" for n in numbers)
 
 
+def _catalog_numbers(db: Session, item: InventoryItem) -> str | None:
+    """``Criswell NC-125, Pick 123a``: the other catalogs' numbers, or None.
+
+    In the order they were recorded, each by its catalog's name. Read
+    from the table, as the certificates are, so a dry run is read as it
+    left them.
+    """
+    if item.id is None:
+        return None
+    numbers = db.execute(
+        select(Catalog.label, ItemCatalogNumber.number)
+        .join(Catalog, Catalog.id == ItemCatalogNumber.catalog_id)
+        .where(ItemCatalogNumber.inventory_item_id == item.id)
+        .order_by(ItemCatalogNumber.id)
+    ).tuples()
+    said = ", ".join(f"{label} {number}" for label, number in numbers)
+    return said or None
+
+
 def saved_features(db: Session, item: InventoryItem) -> Features:
     """A saved item's attributes and errors, as `Features` holds a form's."""
     return Features(
@@ -297,6 +319,8 @@ def _note(db: Session, item: InventoryItem, given: Features | None) -> list[str]
     sentences.extend(_bank(detail))
     if (fr := _friedberg(db, detail)) is not None:
         sentences.append(fr)
+    if (catalogs := _catalog_numbers(db, item)) is not None:
+        sentences.append(catalogs)
     if (certs := _certificates(db, item)) is not None:
         sentences.append(certs)
     if (packed := _packaging(db, item, sentences)) is not None:
@@ -449,6 +473,8 @@ def _coin(db: Session, item: InventoryItem, given: Features | None) -> list[str]
         if fine is not None and fine > 0:
             metal += f", {fine.normalize():f} ozt fine"
         sentences.append(metal)
+    if (catalogs := _catalog_numbers(db, item)) is not None:
+        sentences.append(catalogs)
     if (certs := _certificates(db, item)) is not None:
         sentences.append(certs)
     if (packed := _packaging(db, item, sentences)) is not None:

@@ -137,6 +137,7 @@ from ..schemas import (
     CertPopulationIn,
     FieldChangeOut,
     ForSaleRefusedOut,
+    HeldFriedbergIn,
     InventoryItemOut,
     InventoryItemUpdate,
     InventoryPageOut,
@@ -174,7 +175,7 @@ from ._resolve import (
     unprocessable,
 )
 from ._tx import committing
-from .friedberg import refuse_seal_against_number
+from .friedberg import ATTACHABLE_STATUSES, refuse_seal_against_number
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
@@ -2125,6 +2126,8 @@ def suggest_description_for(
     attributes = data.pop("attributes", None)
     try:
         _dry_run_save(db, item, data)
+        if payload.friedberg is not None:
+            _dry_run_friedberg(db, item, payload.friedberg)
         db.flush()
         # Defaults were written by SQL as well as through the ORM: read the
         # item back as the dry run left it.
@@ -2159,6 +2162,34 @@ def suggest_description_for(
         # not the version it moved.
         db.rollback()
     return SuggestedDescriptionOut(description=description)
+
+
+def _dry_run_friedberg(db: Session, item: InventoryItem, held: HeldFriedbergIn) -> None:
+    """Put the Friedberg number the editor holds on the note, for a dry run.
+
+    As Save's attach or clear would leave the note's number and status;
+    the caller rolls it back. An unknown row or status is refused (422);
+    an item that is not a note holds no Friedberg number, so is left alone.
+    """
+    detail = item.currency_detail
+    if detail is None:
+        return
+    if held.friedberg_id is None:
+        detail.friedberg_id = None
+        detail.friedberg_status = "unknown"
+        return
+    if held.status not in ATTACHABLE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unknown friedberg_status {held.status!r}",
+        )
+    if db.get(FriedbergNumber, held.friedberg_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unknown friedberg_id: {held.friedberg_id}",
+        )
+    detail.friedberg_id = held.friedberg_id
+    detail.friedberg_status = held.status
 
 
 @router.post("/{item_id}/preview", responses={422: unprocessable(_REFUSED_ITEM)})

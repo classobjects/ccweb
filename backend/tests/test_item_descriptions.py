@@ -17,6 +17,7 @@ import pytest
 from app.item_descriptions import _without_serial, suggested_description
 from app.models import (
     BullionForm,
+    Catalog,
     CoinDetail,
     Country,
     Currency,
@@ -31,6 +32,7 @@ from app.models import (
     InventoryItem,
     ItemAttribute,
     ItemAttributeLink,
+    ItemCatalogNumber,
     ItemCertification,
     ItemError,
     Metal,
@@ -394,6 +396,130 @@ def test_the_editor_suggests_from_certificates_not_yet_saved(
         select(ItemCertification).where(ItemCertification.inventory_item_id == item_id)
     ).all()
     assert held == []
+
+
+def _catalog_number(
+    db: Session, item: InventoryItem, catalog: str, number: str
+) -> None:
+    """Record one catalog number on the item."""
+    db.add(
+        ItemCatalogNumber(
+            inventory_item_id=item.id,
+            catalog_id=code_id(db, Catalog, catalog),
+            number=number,
+        )
+    )
+    db.flush()
+
+
+def test_catalog_numbers_follow_the_friedberg_number_by_catalog_name(
+    db: Session,
+) -> None:
+    item = _note(db)
+    db.add(ItemCertification(inventory_item_id=item.id, cert_number="8012345-001"))
+    _with_friedberg(db, item, "confirmed")
+    _catalog_number(db, item, "criswell", "NC-125")
+    _catalog_number(db, item, "pick", "123a")
+    text = suggested_description(db, item)
+    assert text.endswith(
+        "Green Seal. Fr 9901-F*. Criswell NC-125, Pick 123a. Cert #8012345-001."
+    )
+
+
+def test_a_coin_names_its_catalog_numbers_before_its_certificate(db: Session) -> None:
+    item = build_item(db, source_title="1882 Spain")
+    db.add(ItemCertification(inventory_item_id=item.id, cert_number="44012345"))
+    _catalog_number(db, item, "km", "688")
+    text = suggested_description(db, item)
+    assert text.endswith("KM (Krause) 688. Cert #44012345.")
+
+
+def test_the_editor_suggests_from_a_friedberg_number_held_for_save(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """A number chosen in the lookup is attached only by Save; Suggest says it."""
+    item = _note(db)
+    number = FriedbergNumber(fr_number="9902-G")
+    db.add(number)
+    db.commit()
+    item_id, number_id = item.id, number.id
+
+    response = client.post(
+        f"/api/inventory/{item_id}/suggested-description",
+        headers=admin_headers,
+        json={
+            "changes": {},
+            "friedberg": {"friedberg_id": number_id, "status": "proposed"},
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["description"].endswith("Green Seal. Fr 9902-G.")
+    db.expire_all()
+    detail = db.get(CurrencyDetail, item_id)
+    assert detail is not None
+    # Nothing was attached: the dry run is rolled back.
+    assert detail.friedberg_id is None
+
+
+def test_the_editor_suggests_without_a_friedberg_number_held_cleared(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db)
+    _with_friedberg(db, item, "confirmed")
+    db.commit()
+
+    response = client.post(
+        f"/api/inventory/{item.id}/suggested-description",
+        headers=admin_headers,
+        json={"changes": {}, "friedberg": {"friedberg_id": None}},
+    )
+
+    assert response.status_code == 200, response.text
+    assert "9901" not in response.json()["description"]
+
+
+@pytest.mark.parametrize(
+    ("held", "reason"),
+    [
+        ({"friedberg_id": 987654321}, "Unknown friedberg_id"),
+        ({"friedberg_id": 1, "status": "unknown"}, "Unknown friedberg_status"),
+    ],
+)
+def test_a_held_friedberg_number_that_cannot_be_attached_is_refused(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    db: Session,
+    held: dict[str, object],
+    reason: str,
+) -> None:
+    item = _note(db)
+    db.commit()
+    response = client.post(
+        f"/api/inventory/{item.id}/suggested-description",
+        headers=admin_headers,
+        json={"changes": {}, "friedberg": held},
+    )
+    assert response.status_code == 422
+    assert reason in response.text
+
+
+def test_the_editor_suggests_from_catalog_numbers_not_yet_saved(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item_id = _note(db).id
+    db.commit()
+    response = client.post(
+        f"/api/inventory/{item_id}/suggested-description",
+        headers=admin_headers,
+        json={
+            "changes": {
+                "catalog_numbers": [{"catalog": "criswell", "number": "NC-125"}]
+            }
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["description"].endswith(" Criswell NC-125.")
 
 
 def test_errors_are_promoted_beside_the_attributes(db: Session) -> None:
