@@ -86,6 +86,7 @@ MAX_STEPS_PER_SIDE = 5
 _NOT_FOUND = "Not found"
 _CENT = Decimal("0.01")
 _EXPIRED_REASON = f"No answer within {STEP_HOURS} hours"
+_BLOCKED = "Offers to the seller are turned off for this account"
 
 
 class OfferRefused(Exception):
@@ -293,18 +294,22 @@ def _mail_step(db: Session, offer: BuyerOffer, step: BuyerOfferStep) -> None:
         )
 
 
-def _mail_ending(db: Session, offer: BuyerOffer, *, owner_too: bool = True) -> None:
-    """Tell both sides (or the buyer only) that the offer has ended, and why."""
+def _mail_ending(db: Session, offer: BuyerOffer) -> None:
+    """Tell both sides that the offer has ended, and why.
+
+    The reason is a sentence a caller may end with a period or not; one is
+    added here, never two.
+    """
     listing = db.get_one(Listing, offer.listing_id)
     name = _item_name(listing)
+    reason = (offer.ended_reason or "").rstrip().rstrip(".")
     body = (
-        f"The offer on {name} has ended. {offer.ended_reason}.\n"
+        f"The offer on {name} has ended. {reason}.\n"
         f"Last amount: ${money(offer.steps[-1].amount)}."
     )
     subject = _subject(f"Offer {offer.status.value}", name)
     _mail_buyer(db, offer, subject, body)
-    if owner_too:
-        _mail_owner(db, subject, body)
+    _mail_owner(db, subject, body)
 
 
 # --------------------------------------------------------------------------
@@ -383,6 +388,18 @@ def _open_for_answer(
     if waiting_on_owner(offer) is not by_owner:
         raise OfferRefused(409, "This offer is waiting for the other side")
     return offer
+
+
+def _refuse_blocked_buyer(db: Session, offer: BuyerOffer) -> None:
+    """Refuse a blocked buyer's counter or acceptance. 403.
+
+    Blocking stops offers: a blocked buyer may still withdraw or decline,
+    which only ends one, but cannot keep one going or buy by it. The
+    customer row is read afresh, so a block made meanwhile counts.
+    """
+    customer = db.get_one(Customer, offer.customer_id, populate_existing=True)
+    if customer.blocked_at is not None:
+        raise OfferRefused(403, _BLOCKED)
 
 
 def _last_amount(offer: BuyerOffer, *, from_owner: bool) -> Decimal | None:
@@ -496,7 +513,7 @@ def make_offer(
         raise OfferRefused(409, "Complete your account first", missing=missing)
     customer = customer_for_user(db, user)
     if customer.blocked_at is not None:
-        raise OfferRefused(403, "Offers to the seller are turned off for this account")
+        raise OfferRefused(403, _BLOCKED)
     has_default = db.scalar(
         select(SavedPaymentMethod.id).where(
             SavedPaymentMethod.customer_id == customer.id,
@@ -535,7 +552,9 @@ def make_offer(
         with db.begin_nested():
             db.add(offer)
             db.flush()
-    except IntegrityError:
+    except IntegrityError as exc:
+        if "uq_buyer_offer_open" not in str(exc.orig):
+            raise
         raise OfferRefused(409, "You already have an open offer on this item") from None
     step = _add_step(
         db, offer, listing, amount, address, from_owner=False, user=user, now=now
@@ -564,6 +583,8 @@ def counter(
     once; any other counter mails the side that must answer it.
     """
     offer = _open_for_answer(db, offer_id, by_owner=by_owner, user=user, now=now)
+    if not by_owner:
+        _refuse_blocked_buyer(db, offer)
     _refuse_bad_amount(amount)
     _refuse_wrong_direction(offer, amount, by_owner=by_owner)
     if sum(step.from_owner is by_owner for step in offer.steps) >= MAX_STEPS_PER_SIDE:
@@ -589,6 +610,8 @@ def accept(
 ) -> BuyerOffer:
     """Accept the other side's last step; never commits (`accept_hook` may)."""
     offer = _open_for_answer(db, offer_id, by_owner=by_owner, user=user, now=now)
+    if not by_owner:
+        _refuse_blocked_buyer(db, offer)
     accept_hook(db, offer, user, now)
     return offer
 
@@ -641,7 +664,7 @@ def end_open_offers_on(
     now: datetime,
     except_offer_id: int | None = None,
 ) -> int:
-    """Decline every open offer on a listing, mailing each buyer; how many.
+    """Decline every open offer on a listing, mailing both sides; how many.
 
     For a listing that can no longer be sold by offer -- ended, sold out, or
     sold to the buyer of `except_offer_id`, which is left alone. The rows are
@@ -665,6 +688,6 @@ def end_open_offers_on(
             continue
         _end(offer, BuyerOfferStatus.declined, reason, now)
         db.flush()
-        _mail_ending(db, offer, owner_too=False)
+        _mail_ending(db, offer)
         ended += 1
     return ended

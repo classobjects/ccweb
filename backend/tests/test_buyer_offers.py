@@ -40,8 +40,9 @@ from app.models.base import utcnow
 from app.order_writes import customer_for_user
 from app.schemas import ShipToIn
 from app.security import hash_password
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from tests.conftest import build_listing
@@ -501,6 +502,61 @@ def test_blocked_buyer_refused(db: Session, buyer: User, listing: Listing) -> No
     )
 
 
+def test_blocked_buyer_may_end_but_not_continue_an_offer(
+    db: Session, buyer: User, owner: User, listing: Listing
+) -> None:
+    now = utcnow()
+    offer = _offer(db, buyer, listing, "70.00", now)
+    buyer_offers.counter(db, offer.id, D("95.00"), by_owner=True, user=owner, now=now)
+    customer_for_user(db, buyer).blocked_at = now
+    db.flush()
+
+    for move in (
+        lambda: buyer_offers.counter(
+            db, offer.id, D("75.00"), by_owner=False, user=buyer, now=now
+        ),
+        lambda: buyer_offers.accept(db, offer.id, by_owner=False, user=buyer, now=now),
+    ):
+        with pytest.raises(OfferRefused) as refused:
+            move()
+        assert (refused.value.status, refused.value.detail) == (
+            403,
+            "Offers to the seller are turned off for this account",
+        )
+    assert offer.status is BuyerOfferStatus.open
+
+    buyer_offers.decline(db, offer.id, by_owner=False, user=buyer, now=now)
+    assert offer.status is BuyerOfferStatus.declined
+
+
+def test_blocked_buyer_may_withdraw(db: Session, buyer: User, listing: Listing) -> None:
+    now = utcnow()
+    offer = _offer(db, buyer, listing, "70.00", now)
+    customer_for_user(db, buyer).blocked_at = now
+    db.flush()
+
+    buyer_offers.withdraw(db, offer.id, user=buyer, now=now)
+
+    assert offer.status is BuyerOfferStatus.withdrawn
+
+
+def test_other_integrity_errors_are_not_called_a_duplicate(
+    db: Session, buyer: User, listing: Listing
+) -> None:
+    """Only `uq_buyer_offer_open` means "already open"; any other error stays itself."""
+
+    def no_such_customer(_mapper: object, _connection: object, row: BuyerOffer) -> None:
+        """Make the insert name a customer that does not exist."""
+        row.customer_id = 0
+
+    event.listen(BuyerOffer, "before_insert", no_such_customer)
+    try:
+        with pytest.raises(IntegrityError, match="buyer_offer_customer_id_fkey"):
+            _offer(db, buyer, listing, "70.00", utcnow())
+    finally:
+        event.remove(BuyerOffer, "before_insert", no_such_customer)
+
+
 def test_no_default_method_refused(
     db: Session, customer_user: User, listing: Listing
 ) -> None:
@@ -549,21 +605,27 @@ def test_not_offerable_listing_is_404(
     assert missing.value.status == 404
 
 
-def test_end_open_offers_on_declines_and_mails_buyers(
+def test_end_open_offers_on_declines_and_mails_both(
     db: Session, buyer: User, listing: Listing
 ) -> None:
     now = utcnow()
     offer = _offer(db, buyer, listing, "70.00", now)
+    owner_before = len(_mails(db, OWNER_EMAIL))
 
     ended = buyer_offers.end_open_offers_on(
-        db, listing.id, "The item is no longer for sale", now=now
+        db, listing.id, "The item is no longer for sale.", now=now
     )
 
     assert ended == 1
     assert offer.status is BuyerOfferStatus.declined
-    assert offer.ended_reason == "The item is no longer for sale"
+    assert offer.ended_reason == "The item is no longer for sale."
     [to_buyer] = _mails(db, BUYER_EMAIL)
-    assert "no longer for sale" in to_buyer.body
+    assert "The item is no longer for sale.\n" in to_buyer.body
+    assert ".." not in to_buyer.body
+    to_owner = _mails(db, OWNER_EMAIL)[owner_before:]
+    assert [mail.body for mail in to_owner] == [
+        to_buyer.body.replace("/offers", "/management/buyer-offers")
+    ]
     assert buyer_offers.end_open_offers_on(db, listing.id, "again", now=now) == 0
 
 
