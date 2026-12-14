@@ -42,10 +42,16 @@ export const NUMERIC_FIELDS = new Set([
 /** A field's name as a person reads it: its help title, else its key. */
 export const fieldName = (key) => FIELD_HELP[key]?.title ?? key.replaceAll('_', ' ')
 
+/** One list entry as it is shown: a catalog number as `criswell NC-125`. */
+const shownEntry = (entry) =>
+  entry && typeof entry === 'object' ? Object.values(entry).join(' ') : entry
+
 /** A field's value as the conflict list and the history show it. */
 export function shown(value) {
   if (value === null || value === undefined || value === '') return '(blank)'
-  if (Array.isArray(value)) return value.length ? value.join(', ') : '(none)'
+  if (Array.isArray(value)) {
+    return value.length ? value.map(shownEntry).join(', ') : '(none)'
+  }
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   return String(value)
 }
@@ -55,6 +61,16 @@ export function fieldValue(item, key) {
   if (!item) return undefined
   if (key === 'attributes') return (item.attributes ?? []).map((a) => a.code)
   return item[key]
+}
+
+/**
+ * One list entry as text, for comparing lists as sets: an object (a catalog
+ * number) by its content with its keys in order, as `_entry` in
+ * `backend/app/field_changes.py` writes it.
+ */
+function listEntry(entry) {
+  if (!entry || typeof entry !== 'object') return String(entry)
+  return JSON.stringify(Object.fromEntries(Object.entries(entry).sort()))
 }
 
 /**
@@ -72,7 +88,7 @@ export function sameValue(a, b, { numeric = false } = {}) {
       if (x < y) return -1
       return x > y ? 1 : 0
     }
-    const norm = (v) => [...v].map(String).sort(byCodeUnit).join('\u0000')
+    const norm = (v) => [...v].map(listEntry).sort(byCodeUnit).join('\u0000')
     return norm(a) === norm(b)
   }
   if (typeof a === 'boolean' || typeof b === 'boolean') return a === b

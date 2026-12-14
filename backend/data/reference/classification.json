@@ -57,6 +57,16 @@
     {"code": "consecutive_run", "label": "Consecutive Run", "sort_order": 70, "for_kind": "currency"},
     {"code": "currency_set", "label": "Currency Set", "sort_order": 80, "for_kind": "currency"}
   ],
+  "catalog": [
+    {"code": "criswell", "label": "Criswell", "sort_order": 10},
+    {"code": "haxby", "label": "Haxby", "sort_order": 20},
+    {"code": "pick", "label": "Pick", "sort_order": 30},
+    {"code": "km", "label": "KM (Krause)", "sort_order": 40},
+    {"code": "red_book", "label": "Red Book", "sort_order": 50},
+    {"code": "sheldon", "label": "Sheldon", "sort_order": 60},
+    {"code": "overton", "label": "Overton", "sort_order": 70},
+    {"code": "ball", "label": "Ball", "sort_order": 80}
+  ],
   "storage_form": [
     {"code": "single", "label": "Single", "sort_order": 10, "default_quantity": 1},
     {"code": "roll", "label": "Roll", "sort_order": 20, "default_quantity": 50,

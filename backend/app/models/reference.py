@@ -488,6 +488,18 @@ class GradingService(ReferenceMixin, Base):
     __tablename__ = "grading_service"
 
 
+class Catalog(ReferenceMixin, Base):
+    """Criswell, Haxby, Pick, KM, ...: a catalog whose number an item carries.
+
+    Only the catalog's name: its numbers are typed by the owner, one item
+    at a time (`ItemCatalogNumber`), never loaded (docs/reference-data.md).
+    Friedberg is not here: a note's Friedberg number is its own field,
+    linked to the note catalog it describes.
+    """
+
+    __tablename__ = "catalog"
+
+
 class Authenticity(ReferenceMixin, Base):
     """unverified, genuine, counterfeit, questionable."""
 

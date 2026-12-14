@@ -27,6 +27,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.sql.selectable import ScalarSelect
 
 from .. import (
+    catalog_numbers,
     field_changes,
     gift_rule,
     grades,
@@ -131,6 +132,7 @@ from ..references import code_of, code_to_id, require_code
 from ..schemas import (
     RECEIVE_OUTCOMES,
     BulkEditRequest,
+    CatalogNumber,
     CertificationOut,
     CertPopulationIn,
     FieldChangeOut,
@@ -1500,6 +1502,7 @@ def item_detail(
         **note,
         cert_numbers=_cert_numbers(db, item.id),
         certifications=_certifications(db, item.id),
+        catalog_numbers=catalog_numbers.held(db, item.id),
         grade_display=grades.display_item(item),
         default_tax_rate=settings.sales_tax_rate,
         parent_item_code=parent_code,
@@ -2053,6 +2056,7 @@ def _dry_run_save(db: Session, item: InventoryItem, data: dict[str, Any]) -> Non
     """
     coin_changes = _take_coin_changes(db, data, item)
     certs = data.pop("cert_numbers", None)
+    catalogs = data.pop("catalog_numbers", None)
     _split_grade(data)
     no_date = _no_date_after(item, data)
     worked_out = _refuse_fine_above_gross(db, [item], data)
@@ -2061,6 +2065,10 @@ def _dry_run_save(db: Session, item: InventoryItem, data: dict[str, Any]) -> Non
     # grading service this same edit sets. A description names them.
     if certs is not None:
         _set_certifications(db, item, certs)
+    if catalogs is not None:
+        catalog_numbers.replace(
+            db, item, [CatalogNumber(**entry) for entry in catalogs]
+        )
     note_changes = _note_changes(db, data, item.currency_detail)
     if coin_changes:
         _set_coin_detail(db, item, coin_changes)
@@ -2970,6 +2978,7 @@ _SINGLE_EDIT_ONLY: tuple[str, ...] = (
     "mint",
     "variety",
     "cert_numbers",
+    "catalog_numbers",
     "base",
 )
 
@@ -3658,9 +3667,13 @@ def update_item(
     _refuse_null_set(payload, "attributes", attributes)
     certs = data.pop("cert_numbers", None)
     _refuse_null_set(payload, "cert_numbers", certs)
+    catalogs = data.pop("catalog_numbers", None)
+    _refuse_null_set(payload, "catalog_numbers", catalogs)
     # What the caller sent, before `_split_grade` below reshapes it: the
     # field-by-field merge compares these, in the editor's own terms.
     sent = _sent_by_the_caller(data, attributes, certs)
+    if catalogs is not None:
+        sent["catalog_numbers"] = catalogs
     # The item as it stands, in those same terms: the merge compares against
     # it, and the change log records it as each changed field's old value.
     before = field_values(db, item)
@@ -3700,7 +3713,13 @@ def update_item(
     # A change to an item on offer, or in an order that has not shipped,
     # shows to a buyer at once: the caller must say it knows. A coin's own
     # fields were taken out of `data` above and count as much as any other.
-    changes = data or coin_changes or attributes is not None or certs is not None
+    changes = (
+        data
+        or coin_changes
+        or attributes is not None
+        or certs is not None
+        or catalogs is not None
+    )
     if changes and not acknowledged:
         sale_state.guard(db, [item], acknowledged=False)
 
@@ -3737,6 +3756,10 @@ def update_item(
     # After the classifiers, so a new certificate takes the grading service
     # this same save sets; another table, so touched like the links above.
     if certs is not None and _set_certifications(db, item, certs):
+        item.updated_at = datetime.now(UTC)
+    if catalogs is not None and catalog_numbers.replace(
+        db, item, [CatalogNumber(**entry) for entry in catalogs]
+    ):
         item.updated_at = datetime.now(UTC)
     if moves:
         _move_if_elsewhere(db, item, to_location, admin.id)

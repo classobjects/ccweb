@@ -58,6 +58,35 @@ _FK_USERS = "users.id"
 _ON_DELETE_SET_NULL = "SET NULL"
 
 
+class ItemCatalogNumber(TimestampMixin, Base):
+    """A number a catalog gives the item: Criswell NC-125, Pick 123a.
+
+    Several per item, in the order they were recorded; the same number once
+    per catalog (`uq_item_catalog_number`). Text, as typed: a catalog's
+    numbers carry letters, dashes and state prefixes, and nothing reads a
+    meaning out of them. A note's Friedberg number is not one of these.
+    """
+
+    __tablename__ = "item_catalog_number"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    #: Not indexed alone: `uq_item_catalog_number` leads with it.
+    inventory_item_id: Mapped[int] = mapped_column(
+        ForeignKey(_FK_INVENTORY_ITEM, ondelete="CASCADE"), nullable=False
+    )
+    catalog_id: Mapped[int] = mapped_column(
+        ForeignKey("catalog.id", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    number: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "inventory_item_id", "catalog_id", "number", name="uq_item_catalog_number"
+        ),
+        CheckConstraint("btrim(number) <> ''", name="ck_item_catalog_number_not_blank"),
+    )
+
+
 class ItemCertification(TimestampMixin, Base):
     """A grading certificate.
 

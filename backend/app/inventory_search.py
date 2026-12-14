@@ -308,6 +308,21 @@ _C_NOTE_BANK = (
 )
 #: A note's grading certificates, as one text the Certificate box reads: a
 #: note may hold more than one. A subquery for the reason the bank's is.
+#: Each catalog number as its catalog's code and its label, each with the
+#: number: `bare`, so KM 112, Krause 112 and Criswell NC-125 all find it.
+_C_CATALOG_NUMBERS = (
+    "(SELECT string_agg(cat_q.code || ' ' || icn_q.number || ' '"
+    " || cat_q.label || ' ' || icn_q.number, ' ')"
+    " FROM item_catalog_number icn_q JOIN catalog cat_q ON cat_q.id = icn_q.catalog_id"
+    " WHERE icn_q.inventory_item_id = i.id)"
+)
+#: The item's first catalog number, as the list shows it: Criswell NC-125.
+_C_FIRST_CATALOG_NUMBER = (
+    "(SELECT cat_f.label || ' ' || icn_f.number"
+    " FROM item_catalog_number icn_f JOIN catalog cat_f ON cat_f.id = icn_f.catalog_id"
+    " WHERE icn_f.inventory_item_id = i.id ORDER BY icn_f.id LIMIT 1)"
+)
+
 _C_CERTS = (
     "(SELECT string_agg(ic_q.cert_number, ' ') FROM item_certification ic_q"
     " WHERE ic_q.inventory_item_id = i.id)"
@@ -401,6 +416,9 @@ _SHARED_FILTERS: dict[str, Filt] = {
     # by an order number typed in part, read off a packing slip -- with or
     # without its dashes, as the search box finds it (`_bare_clause`).
     "order_number": Filt("po.order_number", "bare", (_J_PURCHASE_ORDER,)),
+    # All or part of any catalog number the item carries, with its catalog
+    # or not: Criswell NC-125, NC125, Pick 123a (`_C_CATALOG_NUMBERS`).
+    "catalog_number": Filt(_C_CATALOG_NUMBERS, "bare"),
     # Who a parcel came from, typed in part in the same way: the vendor
     # (ebay.com, an auction house) or the seller on that marketplace.
     "vendor": Filt("v.name", "ilike", (_J_PURCHASE_ORDER, _J_VENDOR)),
@@ -576,6 +594,14 @@ CURRENCY_VIEW = ViewSpec(
             "lpad(substring(fr.fr_number from '^[0-9]+'), 8, '0') || fr.fr_number",
         ),
         "friedberg_status": Col("cud.friedberg_status", (_J_CUR_DETAIL,)),
+        # The list's Fr# column: the Friedberg number, or for a note with
+        # none (an obsolete note, a bond) its first other catalog number.
+        # Sorted as Fr# is; one with only another catalog's sorts last.
+        "catalog_ref": Col(
+            f"COALESCE(fr.fr_number, {_C_FIRST_CATALOG_NUMBER})",
+            (_J_CUR_DETAIL, _J_FRIEDBERG),
+            "lpad(substring(fr.fr_number from '^[0-9]+'), 8, '0') || fr.fr_number",
+        ),
     },
     filters={
         **_SHARED_FILTERS,
@@ -618,6 +644,7 @@ CURRENCY_VIEW = ViewSpec(
         "fed_district_letter",
         "serial_number",
         "friedberg_number",
+        "catalog_ref",
     ),
     facets={
         **_SHARED_FACETS,

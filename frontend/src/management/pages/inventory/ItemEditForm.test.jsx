@@ -589,6 +589,10 @@ describe('Grading: designation, service and certificate', () => {
         { code: 'PCGS', label: 'PCGS', source: 'seeded', extra: {} },
         { code: 'PMG', label: 'PMG', source: 'seeded', extra: {} },
       ],
+      catalog: [
+        { code: 'criswell', label: 'Criswell', source: 'seeded', extra: {} },
+        { code: 'km', label: 'KM (Krause)', source: 'seeded', extra: {} },
+      ],
     },
   })
 
@@ -649,6 +653,29 @@ describe('Grading: designation, service and certificate', () => {
           // The trailing comma's empty entry is not sent.
           cert_numbers: ['111', '1234567-005'],
           base: expect.objectContaining({ cert_numbers: ['111'] }),
+        }),
+      ),
+    )
+  })
+
+  // A bond with a Criswell number: added as a row, saved as the whole set,
+  // with the set it replaces as its base. An empty row is not sent.
+  it('saves catalog numbers as a set, without an empty row', async () => {
+    const user = userEvent.setup()
+    const held = [{ catalog: 'km', number: '112' }]
+    await open({ item_kind: 'currency', catalog_numbers: held })
+
+    await user.click(screen.getByRole('button', { name: 'Add catalog number' }))
+    await user.type(screen.getByLabelText('Catalog number 2'), 'NC-125')
+    await user.click(screen.getByRole('button', { name: 'Add catalog number' }))
+    await user.click(screen.getByRole('button', { name: /save/i }))
+
+    await waitFor(() =>
+      expect(api.updateInventoryItem).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({
+          catalog_numbers: [...held, { catalog: 'criswell', number: 'NC-125' }],
+          base: expect.objectContaining({ catalog_numbers: held }),
         }),
       ),
     )

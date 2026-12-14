@@ -35,6 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from .models import (
+    Catalog,
     ErrorType,
     ItemFieldChange,
     ItemStatus,
@@ -122,6 +123,38 @@ def _shown(value: object, field: str, labels: Mapping[tuple[str, str], str]) -> 
     return value
 
 
+def _catalog_labels(db: Session, changes: list[ItemFieldChange]) -> dict[str, str]:
+    """Each catalog's label, for the codes the logged catalog numbers name."""
+    codes = {
+        entry["catalog"]
+        for change in changes
+        if change.field_name == "catalog_numbers"
+        for value in (change.old_value, change.new_value)
+        if isinstance(value, list)
+        for entry in value
+        if isinstance(entry, dict) and "catalog" in entry
+    }
+    if not codes:
+        return {}
+    return dict(
+        db.execute(select(Catalog.code, Catalog.label).where(Catalog.code.in_(codes)))
+        .tuples()
+        .all()
+    )
+
+
+def _shown_catalog_numbers(value: object, labels: Mapping[str, str]) -> object:
+    """Logged catalog numbers as a person reads them: Criswell NC-125."""
+    if not isinstance(value, list):
+        return value
+    return [
+        f"{labels.get(entry['catalog'], entry['catalog'])} {entry['number']}"
+        if isinstance(entry, dict) and "catalog" in entry and "number" in entry
+        else entry
+        for entry in value
+    ]
+
+
 def _error_labels(db: Session, changes: list[ItemFieldChange]) -> dict[str, str]:
     """Each error type's label, for the codes the logged error sets name."""
     codes = {
@@ -183,11 +216,14 @@ def _field_events(
     )
     labels = _labels(db, [change for change, _, _ in rows], classifiers)
     errors = _error_labels(db, [change for change, _, _ in rows])
+    catalogs = _catalog_labels(db, [change for change, _, _ in rows])
 
     def shown(change: ItemFieldChange, value: object) -> object:
         """One side of a change as a person reads it: labels in place of codes."""
         if change.field_name == "errors":
             return _shown_errors(value, errors)
+        if change.field_name == "catalog_numbers":
+            return _shown_catalog_numbers(value, catalogs)
         return _shown(value, change.field_name, labels)
 
     return [

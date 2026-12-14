@@ -13,6 +13,7 @@ is built from those, so a difference would pass every other test.
 from __future__ import annotations
 
 import importlib.util
+import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -213,6 +214,35 @@ def test_the_baseline_seeds_the_fee_kinds(migrated_url: str) -> None:
         "promotion",
         "other",
     }
+
+
+def test_the_catalog_migration_seeds_the_catalogs_the_json_does(
+    migrated_url: str,
+) -> None:
+    """A database built only by the migrations has the shipped catalogs.
+
+    The live collection gets them from the migration, a new one from either;
+    the two lists must say the same, or which catalogs exist would depend on
+    how the database was built.
+    """
+    engine = create_engine(migrated_url)
+    try:
+        with engine.connect() as connection:
+            migrated = set(
+                connection.execute(
+                    text("SELECT code, label, sort_order FROM catalog")
+                ).tuples()
+            )
+    finally:
+        engine.dispose()
+
+    shipped = json.loads(
+        (Path(__file__).parent.parent / "data/reference/classification.json").read_text(
+            encoding="utf-8"
+        )
+    )["catalog"]
+    assert migrated == {(c["code"], c["label"], c["sort_order"]) for c in shipped}
+    assert ("criswell", "Criswell", 10) in migrated
 
 
 #: A hand-written restatement of a *subset* of the models' CHECK constraints

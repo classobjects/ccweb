@@ -57,6 +57,14 @@ const SELLERS_ITEM_ID = [
 //: or packing slip, matched in part, on both views. No letter, for the
 //: reason the seller's item id has none.
 const ORDER_NUMBER = ['Order number', 'order_number', '114-4452-X, or 4452', null]
+//: Any catalog number an item carries (Criswell NC-125, KM 112), with its
+//: catalog or not. No accelerator: every letter of the label is taken.
+const CATALOG_NUMBER = [
+  'Catalog number',
+  'catalog_number',
+  'Criswell NC-125, or NC125',
+  null,
+]
 
 //: An item-number range, both ends included, either one alone open on
 //: the other side: how a run of labels is chosen. No letter, for the
@@ -140,6 +148,7 @@ export const COIN_VIEW = {
     ITEM_TO,
     SELLERS_ITEM_ID,
     ORDER_NUMBER,
+    CATALOG_NUMBER,
     ['Grade', 'grade', 'a grade, or a range like BU%', 'g'],
     // A bar's, round's or Goldback's own; no coin holds one.
     ['Serial number', 'serial_number', "all or part of a bar's serial", 'b'],
@@ -185,7 +194,9 @@ export const CURRENCY_VIEW = {
     ],
     [
       ['Serial', 'serial_number', 'mono'],
-      ['Fr#', 'friedberg_number'],
+      // The Friedberg number, or for a note with none (an obsolete note,
+      // a bond) its first other catalog number: Criswell NC-125.
+      ['Fr# / catalog', 'catalog_ref'],
     ],
     [
       ['Series', 'series_designation'],
@@ -236,6 +247,7 @@ export const CURRENCY_VIEW = {
     ITEM_TO,
     SELLERS_ITEM_ID,
     ORDER_NUMBER,
+    CATALOG_NUMBER,
     // Typed, as on the coin view: 64, 64%, UNC, UNC%.
     ['Grade', 'grade', 'a grade, or a range like UNC%', 'g'],
   ],

@@ -1342,6 +1342,24 @@ class ItemHistoryEventOut(BaseModel):
     arrived_on: date | None = None
 
 
+class CatalogNumber(BaseModel):
+    """A number a catalog gives an item: Criswell NC-125, Pick 123a.
+
+    `catalog` is a code of the `catalog` vocabulary; `number` is text as the
+    catalog prints it, trimmed. Both directions: the item detail sends these
+    and an edit sends them back.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    catalog: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
+    ]
+    number: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
+    ]
+
+
 class CertificationOut(BaseModel):
     """One grading certificate of an item, with its recorded population."""
 
@@ -1448,6 +1466,9 @@ class ItemDetailOut(InventoryItemOut):
     #: The same certificates, with the population the owner recorded for
     #: each (`PUT .../certifications/{cert_number}/population`).
     certifications: list[CertificationOut] = Field(default_factory=list)
+    #: The numbers other catalogs give the item, as recorded, oldest first.
+    #: A note's Friedberg number is `friedberg_number`, not one of these.
+    catalog_numbers: list[CatalogNumber] = Field(default_factory=list)
     metal: str | None = None
     series: str | None = None
     storage_form: str | None = None
@@ -1813,6 +1834,21 @@ class InventoryItemUpdate(BaseModel):
     #: one kept is left as it is, one omitted is removed, a new one is
     #: recorded as graded by the item's grading service. `[]` clears them.
     cert_numbers: list[CertNumber] | None = Field(default=None, max_length=64)
+    #: The item's whole set of catalog numbers, replacing what it holds, in
+    #: the order given. `[]` clears them. Single-item edits only.
+    catalog_numbers: list[CatalogNumber] | None = Field(default=None, max_length=64)
+
+    @field_validator("catalog_numbers")
+    @classmethod
+    def _no_repeated_catalog_number(
+        cls, numbers: list[CatalogNumber] | None
+    ) -> list[CatalogNumber] | None:
+        """The same number in the same catalog twice is a typing slip."""
+        if numbers is not None:
+            keys = [(n.catalog, n.number) for n in numbers]
+            if len(set(keys)) != len(keys):
+                raise ValueError("each catalog number may appear at most once")
+        return numbers
 
     @field_validator("cert_numbers")
     @classmethod
@@ -1837,7 +1873,8 @@ class BulkEditRequest(BaseModel):
     `changes` is validated as an `InventoryItemUpdate`, so bulk and single
     edits share one schema and the same codes. Two field lists would drift.
     The router then refuses, by name, the fields only a single edit can set:
-    `attributes`, `no_date`, `mint`, `variety`, `cert_numbers` and `base`
+    `attributes`, `no_date`, `mint`, `variety`, `cert_numbers`,
+    `catalog_numbers` and `base`
     (`routers.inventory._refuse_single_edit_fields`).
     """
 

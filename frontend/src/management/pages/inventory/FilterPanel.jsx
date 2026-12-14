@@ -35,6 +35,7 @@ const HELP_FOR = {
   grade: 'grade_filter',
   serial_number: 'serial_filter',
   cert_number: 'cert_filter',
+  catalog_number: 'catalog_filter',
   item_code: 'item_code_filter',
   sellers_item_id: 'sellers_item_id_filter',
   error_type: 'error_filter',

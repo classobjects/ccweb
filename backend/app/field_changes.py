@@ -18,6 +18,7 @@ changed elsewhere: who, and when.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -75,7 +76,8 @@ NUMERIC_FIELDS: frozenset[str] = frozenset(
 def same_value(a: object, b: object, *, numeric: bool = False) -> bool:
     """Whether two values of one field say the same thing.
 
-    Blank and null are the same; lists (attribute codes) compare as sets.
+    Blank and null are the same; lists (attribute codes, catalog numbers)
+    compare as sets, an object in one by its content.
     With `numeric` -- a field in `NUMERIC_FIELDS` -- numbers compare as
     numbers, so a cost typed "84" is not a change from a stored "84.00".
     Anything else compares as text. The edit's field-by-field merge and
@@ -84,7 +86,7 @@ def same_value(a: object, b: object, *, numeric: bool = False) -> bool:
     if a in (None, "") and b in (None, ""):
         return True
     if isinstance(a, list) and isinstance(b, list):
-        return sorted(map(str, a)) == sorted(map(str, b))
+        return sorted(map(_entry, a)) == sorted(map(_entry, b))
     if isinstance(a, bool) or isinstance(b, bool):
         return a == b
     if numeric:
@@ -95,6 +97,13 @@ def same_value(a: object, b: object, *, numeric: bool = False) -> bool:
     if a is None or b is None:
         return False
     return str(a) == str(b)
+
+
+def _entry(value: object) -> str:
+    """One list entry as text: an object by its content, keys in order."""
+    if isinstance(value, dict):
+        return json.dumps(value, sort_keys=True)
+    return str(value)
 
 
 def sorted_errors(errors: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:

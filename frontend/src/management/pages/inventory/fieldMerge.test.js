@@ -13,6 +13,7 @@ import {
   fieldValue,
   rebase,
   sameValue,
+  shown,
 } from './fieldMerge'
 
 describe('sameValue', () => {
@@ -51,6 +52,21 @@ describe('sameValue', () => {
     }
     expect(sameValue(held, [...held.slice(1), '09'])).toBe(false)
     expect(sameValue([10, 9], ['9', '10'])).toBe(true)
+  })
+
+  // Catalog numbers are objects: compared by content, keys in any order, as
+  // app.field_changes compares them -- not all alike as "[object Object]".
+  it('compares lists of catalog numbers by what each says', () => {
+    const nc = { catalog: 'criswell', number: 'NC-125' }
+    const km = { catalog: 'km', number: '112' }
+    expect(sameValue([nc, km], [{ number: '112', catalog: 'km' }, nc])).toBe(true)
+    expect(sameValue([nc], [{ catalog: 'criswell', number: 'NC-126' }])).toBe(false)
+  })
+})
+
+describe('shown', () => {
+  it('shows a catalog number as its catalog and number', () => {
+    expect(shown([{ catalog: 'criswell', number: 'NC-125' }])).toBe('criswell NC-125')
   })
 })
 

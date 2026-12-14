@@ -24,6 +24,8 @@ import ErrorsPanel from './ErrorsPanel'
 import LocationSelect from '../../LocationSelect'
 import AttributesField from './AttributesField'
 import CertPopulation from './CertPopulation'
+import CatalogNumbers from './CatalogNumbers'
+import { catalogNumbersCleaned } from './catalogNumberRows'
 import { populationsToSave } from './populationCounts'
 import SerialZipCodes from './SerialZipCodes'
 import ConflictList from './ConflictList'
@@ -210,10 +212,11 @@ const certsFrom = (text) => text.split(',').map((part) => part.trim())
 
 /**
  * A copy of `changes` with its certificate numbers' empty entries dropped,
- * as they are sent (see `certsFrom`).
+ * as they are sent (see `certsFrom`), and its catalog numbers' unfinished
+ * rows (`catalogNumbersCleaned`).
  */
 function certsCleaned(changes) {
-  const cleaned = { ...changes }
+  const cleaned = { ...catalogNumbersCleaned(changes) }
   if (Array.isArray(cleaned.cert_numbers)) {
     cleaned.cert_numbers = cleaned.cert_numbers.filter(Boolean)
   }
@@ -1755,6 +1758,12 @@ export default function ItemEditForm({
           certNumbers={(value('cert_numbers') || []).filter(Boolean)}
           gradingService={value('grading_service') || ''}
           pendingRef={pendingPopulation}
+        />
+        {/* Other catalogs' numbers, any kind of item: Criswell NC-125. A
+            note's Friedberg number has its own Fr# box below. */}
+        <CatalogNumbers
+          numbers={value('catalog_numbers') || []}
+          onChange={(list) => setDraft({ ...draft, catalog_numbers: list })}
         />
 
         {NUMBER_FIELDS.map(([label, key, letter]) => (

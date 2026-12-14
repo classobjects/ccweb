@@ -252,6 +252,15 @@ export const FIELD_HELP = {
       'digits is saved with its hyphen, as PMG prints it: 2609646011 becomes ' +
       '2609646-011.',
   },
+  catalog_numbers: {
+    title: 'Catalog numbers',
+    text:
+      'Numbers other catalogs give the item: pick the catalog and type the number ' +
+      'as it prints it, such as Criswell NC-125 for a North Carolina bond, or KM 112. ' +
+      "Add one row per number. A note's Friedberg number is not entered here: it " +
+      'has its own Fr# box. A catalog missing from the list is added on the Lists ' +
+      'page, under Catalog.',
+  },
   cert_population: {
     title: 'Population',
     text:
@@ -840,6 +849,13 @@ export const FIELD_HELP = {
       'All or part of a serial, anywhere in it. _ stands for exactly one ' +
       'character, so B1234567_ finds a run of consecutive notes; % for any run. ' +
       "On coins it is a bar's, round's or Goldback's own serial.",
+  },
+  catalog_filter: {
+    title: 'Catalog number',
+    text:
+      'All or part of any catalog number an item carries, with the catalog or ' +
+      'without: Criswell NC-125, NC125 and KM 112 all work. Dashes and spaces ' +
+      "are ignored. A note's Friedberg number is not searched here.",
   },
   cert_filter: {
     title: 'Certificate',

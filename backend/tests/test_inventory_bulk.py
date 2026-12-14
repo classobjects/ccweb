@@ -116,6 +116,7 @@ def test_one_bad_code_changes_nothing(
         ("mint", "S"),
         ("variety", "VAM-3"),
         ("cert_numbers", ["9900001"]),
+        ("catalog_numbers", [{"catalog": "criswell", "number": "NC-125"}]),
         ("base", {"year_start": 1878}),
     ],
 )
