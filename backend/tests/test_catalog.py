@@ -20,13 +20,17 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from app import offering_writes
+from app.account_state import us_ship_to
 from app.config import settings
 from app.models import (
+    BuyerOffer,
+    BuyerOfferStep,
     Denomination,
     InventoryItem,
     Listing,
@@ -39,13 +43,18 @@ from app.models import (
     SalesOrderItemShare,
     SalesVenue,
     SalesVenueKind,
+    User,
 )
+from app.models.base import utcnow
+from app.order_writes import customer_for_user
 from app.sales_venues import store_venue_id
 from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import select
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
+
+from tests.conftest import build_listing
 
 # --------------------------------------------------------------------------
 # Public reads
@@ -498,6 +507,8 @@ EXPECTED_PUBLIC_FIELDS = {
     "thumbnail_url",
     "image_url",
     "members",
+    "accepts_offers",
+    "open_offer_id",
     "created_at",
     "updated_at",
 }
@@ -1026,3 +1037,48 @@ def test_a_sold_lots_page_still_says_which_coins_it_held(
     assert body["is_active"] is False
     assert len(body["members"]) == 3
     assert all(member["item_code"] for member in body["members"])
+
+
+def test_detail_says_whether_the_listing_accepts_offers_and_names_the_open_one(
+    client: TestClient,
+    db: Session,
+    customer_user: User,
+    customer_headers: dict[str, str],
+    admin_headers: dict[str, str],
+) -> None:
+    listing = build_listing(
+        db, price=Decimal("100.00"), quantity_available=1, accepts_offers=True
+    )
+    customer = customer_for_user(db, customer_user)
+    address = us_ship_to(db, customer)
+    assert address is not None
+    offer = BuyerOffer(listing_id=listing.id, customer_id=customer.id)
+    db.add(offer)
+    db.flush()
+    db.add(
+        BuyerOfferStep(
+            buyer_offer_id=offer.id,
+            from_owner=False,
+            amount=Decimal("60.00"),
+            subtotal=Decimal("60.00"),
+            shipping=Decimal("0.00"),
+            tax=Decimal("0.00"),
+            total=Decimal("60.00"),
+            shipping_address_id=address.id,
+            created_at=utcnow(),
+            expires_at=utcnow() + timedelta(hours=48),
+        )
+    )
+    db.commit()
+
+    anonymous = client.get(f"/api/catalog/{listing.id}").json()
+    signed_in = client.get(
+        f"/api/catalog/{listing.id}", headers=customer_headers
+    ).json()
+    owner = client.get(f"/api/catalog/{listing.id}", headers=admin_headers).json()
+
+    assert anonymous["accepts_offers"] is True
+    assert anonymous["open_offer_id"] is None
+    assert signed_in["open_offer_id"] == offer.id
+    assert owner["open_offer_id"] is None
+    assert _entry(client, listing.id)["accepts_offers"] is True

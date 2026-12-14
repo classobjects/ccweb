@@ -13,12 +13,22 @@ from __future__ import annotations
 from decimal import Decimal
 
 import httpx
-from app.models import Listing, SalesVenue, SalesVenueKind
+from app.models import (
+    BuyerOffer,
+    BuyerOfferStatus,
+    Listing,
+    SalesLot,
+    SalesVenue,
+    SalesVenueKind,
+    User,
+)
+from app.order_writes import customer_for_user
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tests.builders import ItemFactory, patch_current
+from tests.conftest import build_listing
 
 
 def _venue(db: Session, code: str, *, supports_buy_now: bool) -> SalesVenue:
@@ -301,3 +311,141 @@ def test_a_platform_says_whether_it_offers_buy_it_now(
 
     assert response.status_code == 200, response.text
     assert response.json()["supports_buy_now"] is True
+
+
+def test_a_store_listing_may_accept_offers(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    make_item: ItemFactory,
+) -> None:
+    item = make_item()
+    response = client.post(
+        "/api/offers",
+        headers=admin_headers,
+        json={
+            "venue": "store",
+            "format": "fixed_price",
+            "accepts_offers": True,
+            "items": [{"item_id": item.id, "price": "200.00"}],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["listings"][0]["accepts_offers"] is True
+
+
+def test_accepting_offers_elsewhere_is_refused_with_words(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    make_item: ItemFactory,
+) -> None:
+    item = make_item()
+    venue = _venue(db, "ebay-offers", supports_buy_now=False)
+
+    refused = client.post(
+        "/api/offers",
+        headers=admin_headers,
+        json={
+            "venue": venue.code,
+            "accepts_offers": True,
+            "items": [{"item_id": item.id, "price": "200.00"}],
+        },
+    )
+
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"] == (
+        "Ebay-Offers takes no offers through the store: only a store listing "
+        "accepts offers"
+    )
+    assert (
+        db.scalar(select(Listing.id).where(Listing.inventory_item_id == item.id))
+        is None
+    )
+
+
+def test_a_lot_listing_cannot_accept_offers(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot_of_three: SalesLot,
+) -> None:
+    db.commit()
+    refused = client.post(
+        "/api/offers",
+        headers=admin_headers,
+        json={
+            "venue": "store",
+            "lot_id": lot_of_three.id,
+            "price": "500.00",
+            "title": "Three coins",
+            "accepts_offers": True,
+        },
+    )
+
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"] == "A lot listing does not take offers"
+
+
+def test_an_edit_turns_offers_on_and_off(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    customer_user: User,
+) -> None:
+    listing = build_listing(db, price=Decimal("100.00"), quantity_available=1)
+    url = f"/api/listings/{listing.id}"
+
+    on = patch_current(
+        client, url, headers=admin_headers, json={"accepts_offers": True}
+    )
+    assert on.status_code == 200, on.text
+    assert on.json()["accepts_offers"] is True
+
+    offer = BuyerOffer(
+        listing_id=listing.id, customer_id=customer_for_user(db, customer_user).id
+    )
+    db.add(offer)
+    db.commit()
+    off = patch_current(
+        client, url, headers=admin_headers, json={"accepts_offers": False}
+    )
+    assert off.status_code == 200, off.text
+    assert off.json()["accepts_offers"] is False
+    db.expire_all()
+    assert db.get_one(BuyerOffer, offer.id).status is BuyerOfferStatus.open
+
+    null = patch_current(
+        client, url, headers=admin_headers, json={"accepts_offers": None}
+    )
+    assert null.status_code == 422, null.text
+
+
+def test_an_auction_cannot_be_edited_to_accept_offers(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    make_item: ItemFactory,
+) -> None:
+    item = make_item()
+    venue = _venue(db, "ebay-auction-offers", supports_buy_now=False)
+    listing = _offer(
+        client,
+        admin_headers,
+        venue.code,
+        "auction",
+        {"item_id": item.id, "price": "10.00"},
+    ).json()["listings"][0]
+
+    refused = patch_current(
+        client,
+        f"/api/listings/{listing['id']}",
+        headers=admin_headers,
+        json={"accepts_offers": True},
+    )
+
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"] == "Only a fixed-price listing accepts offers"
+    db.expire_all()
+    assert db.get_one(Listing, listing["id"]).accepts_offers is False

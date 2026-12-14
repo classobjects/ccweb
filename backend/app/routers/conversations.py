@@ -113,7 +113,7 @@ def get_conversation(
 def send_message(
     conversation_id: int, body: MessageIn, db: DbSession, user: AdminUser
 ) -> MessageOut:
-    """Write to the buyer, optionally about a listing or one of their orders."""
+    """Write to the buyer, optionally about a listing or their order or offer."""
     conversation = get_or_404(db, Conversation, conversation_id, _NO_SUCH_CONVERSATION)
     try:
         message = messaging.send(
@@ -124,6 +124,7 @@ def send_message(
             body=body.body,
             listing_id=body.listing_id,
             sales_order_id=body.sales_order_id,
+            buyer_offer_id=body.buyer_offer_id,
         )
         out = messages_out(db, [message])[0]
     except MessageRefused as exc:

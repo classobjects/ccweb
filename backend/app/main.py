@@ -55,10 +55,14 @@ from .routers import (
     reference,
     reports,
     sales_venues,
+    store_offers,
     users,
 )
 from .routers import (
     auctions as auctions_router,
+)
+from .routers import (
+    buyer_offers as buyer_offers_router,
 )
 
 _log = logging.getLogger(__name__)
@@ -140,6 +144,8 @@ app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(account.router, prefix=settings.api_prefix)
 app.include_router(messages.router, prefix=settings.api_prefix)
 app.include_router(conversations.router, prefix=settings.api_prefix)
+app.include_router(store_offers.router, prefix=settings.api_prefix)
+app.include_router(buyer_offers_router.router, prefix=settings.api_prefix)
 app.include_router(catalog.router, prefix=settings.api_prefix)
 app.include_router(catalog.shop_router, prefix=settings.api_prefix)
 app.include_router(images.router, prefix=settings.api_prefix)

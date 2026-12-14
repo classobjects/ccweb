@@ -494,6 +494,12 @@ class CatalogItemOut(CatalogDescription):
     #: `offered_items`, which answers "offered now", would say none.
     members: list[CatalogMemberOut] = Field(default_factory=list)
 
+    #: Whether the store takes buyers' offers on this listing.
+    accepts_offers: bool = False
+    #: The signed-in buyer's open offer on this listing, on the detail only;
+    #: null for anyone else, and in the list.
+    open_offer_id: int | None = None
+
     created_at: datetime
     updated_at: datetime
 
@@ -2673,6 +2679,9 @@ class OfferIn(BaseModel):
     #: empty *body* and an empty *lot* with the same 422, and a test that
     #: meant to prove the second would pass on the first.
     items: list[OfferItemIn] = Field(default_factory=list, max_length=200)
+    #: Whether the store takes buyers' offers on what is offered: only a
+    #: fixed-price store listing of an item (`routers.offers`).
+    accepts_offers: bool = False
     #: The assembled lot to offer as one thing, instead of `items`.
     lot_id: int | None = None
     #: The lot's price. The precision limits of `OfferItemIn.price`, for the
@@ -2788,6 +2797,8 @@ class ListingOut(BaseModel):
     #: Staff-only, and never added to `CatalogItemOut`, which a customer
     #: reads.
     cost_basis: Decimal | None = None
+    #: Whether the store takes buyers' offers on it.
+    accepts_offers: bool = False
     #: The auction this listing is a lot of, else null. Such a listing is
     #: ended and sold only through its auction, so the console offers
     #: neither End nor Record sale on it.
@@ -2840,6 +2851,9 @@ class ListingUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=500)
     description: str | None = None
     external_id: str | None = Field(default=None, max_length=128)
+    #: Whether the store takes buyers' offers; a fixed-price store listing of
+    #: an item only. Turning it off leaves open offers to run their course.
+    accepts_offers: bool | None = None
     #: The version the form loaded; a mismatch is a 409. Required, as a
     #: platform's is.
     version: int
@@ -4042,6 +4056,7 @@ class MessageIn(BaseModel):
     body: str = Field(max_length=8000)
     listing_id: int | None = None
     sales_order_id: int | None = None
+    buyer_offer_id: int | None = None
 
 
 class MessageOut(BaseModel):
@@ -4056,6 +4071,7 @@ class MessageOut(BaseModel):
     #: has no public title.
     listing_title: str | None
     sales_order_id: int | None
+    buyer_offer_id: int | None
 
 
 class ThreadOut(BaseModel):
@@ -4116,3 +4132,104 @@ class BlockedIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     blocked: bool
+
+
+# --------------------------------------------------------------------------
+# Buyers' offers
+# --------------------------------------------------------------------------
+
+
+class OfferQuoteIn(BaseModel):
+    """An amount a buyer is thinking of offering on a listing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    listing_id: int
+    amount: Money
+
+
+class OfferQuoteOut(BaseModel):
+    """What a step at that amount would carry, to the cent."""
+
+    subtotal: Decimal
+    shipping: Decimal
+    tax: Decimal
+    total: Decimal
+
+
+class BuyerOfferIn(BaseModel):
+    """A buyer's offer, with the total they were shown (`OfferQuoteOut`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    listing_id: int
+    amount: Money
+    expected_total: Money
+
+
+class BuyerCounterIn(BaseModel):
+    """A buyer's counter, with the total they were shown."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Money
+    expected_total: Money
+
+
+class OwnerCounterIn(BaseModel):
+    """The owner's counter to a buyer's step."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Money
+
+
+class BuyerOfferStepOut(BaseModel):
+    """One amount put forward, with everything the buyer would pay for it."""
+
+    amount: Decimal
+    subtotal: Decimal
+    shipping: Decimal
+    tax: Decimal
+    total: Decimal
+    from_owner: bool
+    created_at: datetime
+
+
+class BuyerOfferOut(BaseModel):
+    """One negotiation as the buyer sees it.
+
+    Read by `now`: an open offer whose last step has run out shows as
+    `expired`, with nobody to answer, even before the sweep ends it.
+    """
+
+    id: int
+    listing_id: int
+    #: The catalog's title (`messaging.public_listing_title`).
+    listing_title: str
+    #: The item's primary photograph, its thumbnail; null without one.
+    item_photo_url: str | None
+    status: Literal["open", "accepted", "declined", "expired", "withdrawn"]
+    ended_reason: str | None
+    #: Who must answer next; null once the offer has ended.
+    waiting_on: Literal["owner", "buyer"] | None
+    #: When the last step runs out; null once the offer has ended otherwise
+    #: than by running out.
+    expires_at: datetime | None
+    #: The order an accepted offer became.
+    sales_order_id: int | None
+    #: Oldest first.
+    steps: list[BuyerOfferStepOut]
+
+
+class OfferCustomerOut(BaseModel):
+    """Who made an offer, for the owner."""
+
+    id: int
+    name: str
+
+
+class ConsoleBuyerOfferOut(BuyerOfferOut):
+    """One negotiation as the owner sees it: the buyer's too."""
+
+    customer: OfferCustomerOut

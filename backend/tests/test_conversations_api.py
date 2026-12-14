@@ -10,6 +10,7 @@ from typing import Any
 
 from app import messaging
 from app.models import (
+    BuyerOffer,
     Conversation,
     Customer,
     Message,
@@ -467,3 +468,36 @@ def test_a_buyer_is_refused_every_console_route(
     db.refresh(customer)
     assert customer.blocked_at is None
     assert client.get(URL).status_code == 401
+
+
+def test_owner_can_name_only_that_customers_offers(
+    client: TestClient, db: Session, admin_headers: dict[str, str]
+) -> None:
+    _, mine = _buyer(db, 1)
+    _, other = _buyer(db, 2)
+    conversation = messaging.conversation_for(db, mine)
+    db.commit()
+    offers = []
+    for customer in (mine, other):
+        listing = build_listing(db, accepts_offers=True)
+        offer = BuyerOffer(listing_id=listing.id, customer_id=customer.id)
+        db.add(offer)
+        db.commit()
+        offers.append(offer.id)
+    url = f"{URL}/{conversation.id}/messages"
+
+    ok = client.post(
+        url,
+        json={"body": "about it", "buyer_offer_id": offers[0]},
+        headers=admin_headers,
+    )
+    before = _count(db)
+    refused = client.post(
+        url, json={"body": "no", "buyer_offer_id": offers[1]}, headers=admin_headers
+    )
+
+    assert ok.status_code == 201, ok.text
+    assert ok.json()["buyer_offer_id"] == offers[0]
+    assert refused.status_code == 404, refused.text
+    assert refused.json() == {"detail": "Not found"}
+    assert _count(db) == before

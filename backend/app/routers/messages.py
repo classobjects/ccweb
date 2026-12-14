@@ -60,6 +60,7 @@ def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
             listing_id=m.listing_id,
             listing_title=titles.get(m.listing_id) if m.listing_id else None,
             sales_order_id=m.sales_order_id,
+            buyer_offer_id=m.buyer_offer_id,
         )
         for m in messages
     ]
@@ -113,7 +114,7 @@ def get_thread(db: DbSession, user: Buyer, before: int | None = None) -> ThreadO
 
 @router.post("", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
 def send_message(body: MessageIn, db: DbSession, user: Buyer) -> MessageOut:
-    """Send the owner a message, optionally about a listing or the buyer's order."""
+    """Send the owner a message, optionally about a listing, order or offer."""
     customer = customer_for_user(db, user)
     try:
         conversation = messaging.conversation_for(db, customer)
@@ -125,6 +126,7 @@ def send_message(body: MessageIn, db: DbSession, user: Buyer) -> MessageOut:
             body=body.body,
             listing_id=body.listing_id,
             sales_order_id=body.sales_order_id,
+            buyer_offer_id=body.buyer_offer_id,
         )
         out = messages_out(db, [message])[0]
     except MessageRefused as exc:

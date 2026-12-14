@@ -601,7 +601,7 @@ def test_a_buyer_names_only_the_stores_listings_and_their_own_orders(
     )
     assert (both.status, both.detail) == (
         422,
-        "A message is about a listing or an order, not both",
+        "A message is about one listing, order or offer, not more",
     )
 
     conversation = messaging.conversation_for(db, customer)

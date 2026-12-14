@@ -304,8 +304,7 @@ Release 1.
 - **One conversation per buyer**, between that buyer and the owner
   (`uq_conversation_customer`). A buyer is a customer whose login is a
   store account; a customer with no login has none. Each message may name
-  what it is about: a listing or an order (release 4 adds an offer), never
-  more than one. Any buyer with a verified email may write, before buying
+  what it is about: a listing, an order or an offer, never more than one. Any buyer with a verified email may write, before buying
   included (*Ask a question* on a listing's page, as on eBay); an unverified
   buyer can read but not send.
 - **Plain text, 1 to 4,000 characters** after trimming, counted in
@@ -316,8 +315,9 @@ Release 1.
   has on sale now and only their own order; anything else, an ended or
   paused listing included, is answered 404 `Not found`, as a missing id is,
   so a buyer learns nothing about other buyers or about what was taken off
-  sale (the catalog answers such a listing 410 and shows nothing of it). The
-  owner may name any listing and only the buyer's own orders.
+  sale (the catalog answers such a listing 410 and shows nothing of it). A
+  buyer names only their own offer, the same 404 otherwise. The owner may
+  name any listing and only the buyer's own orders and offers.
 - **Routes.** Every rule lives in `app/messaging.py`; the routers are thin.
   - Store, for a signed-in customer: `GET /api/messages` (newest page, or
     the page before `?before=`), `POST /api/messages`,
@@ -425,6 +425,24 @@ the amounts each side has put forward, oldest first.
   accept, decline and counter; the item's Offers panel shows them too.
 - **Mail:** every step mails the side that must answer, with a link to act
   on it; every ending mails both.
+- **Routes.** Every rule lives in `app/buyer_offers.py`; the routers are
+  thin, commit on success and roll back a refusal -- except `This offer has
+  expired`, committed first so the expiry the call wrote, and its mail,
+  stick. What they show is read by the clock: an open offer whose step has
+  run out shows as expired, with nobody to answer, before anything ends it.
+  - Store, for a signed-in customer: `GET /api/my-offers` (open first, then
+    newest), `POST /api/my-offers/quote`, `POST /api/my-offers` with the
+    total the quote showed, and `POST /api/my-offers/{id}/counter` (with
+    the total shown), `/accept`, `/decline` and `/withdraw`. With
+    payments off, offering, countering and accepting are 503.
+  - Console, for a manager: `GET /api/buyer-offers` (`status=open|ended`,
+    `listing_id`, `item_id`; open first, soonest to run out, then newest;
+    paged), `POST /api/buyer-offers/{id}/counter`, `/accept` and
+    `/decline`.
+  - The catalog's detail carries `accepts_offers` and the signed-in
+    buyer's `open_offer_id`. `accepts_offers` is set when offering or by
+    a listing edit, only on a fixed-price store listing of one item; turning
+    it off leaves open offers to run their course.
 
 ### Expiry
 

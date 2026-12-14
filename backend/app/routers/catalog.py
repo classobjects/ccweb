@@ -29,15 +29,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import grades, offering_writes
+from .. import buyer_offers, grades, offering_writes
 from ..clock import local_today
 from ..config import settings
 from ..deps import DbSession, OptionalUser, is_admin, require_open_shop_or_user
 from ..listing_prices import DiscountState, discount_state, price_in_effect
 from ..lot_writes import members_held
 from ..models import (
+    BuyerOffer,
+    BuyerOfferStatus,
     Country,
     CurrencyDetail,
+    Customer,
     Grade,
     InventoryItem,
     ItemImage,
@@ -46,7 +49,10 @@ from ..models import (
     Metal,
     SalesLot,
     SalesLotItem,
+    User,
+    UserRole,
 )
+from ..models.base import utcnow
 from ..references import code_to_id, id_to_code
 from ..schemas import CatalogItemOut, CatalogMemberOut, CatalogPage, ShopStatus
 from ._resolve import found_or_404
@@ -140,12 +146,12 @@ def version_token(listing: Listing, item: InventoryItem | None) -> str:
     return f"{listing.version}.{item.version if item is not None else 0}"
 
 
-def _photograph(item: InventoryItem) -> dict[str, str]:
+def photograph(item: InventoryItem) -> dict[str, str]:
     """The renditions of an item's primary photograph, if one has been chosen.
 
     Most of a real collection is unphotographed, so this is routinely empty
     and the response says so with nulls rather than a placeholder URL that
-    404s.
+    404s. `routers.store_offers` shows an offer's item by it too.
     """
     primary = next((link for link in item.images if link.is_primary), None)
     return image_urls(primary.image.sha256) if primary else {}
@@ -193,7 +199,7 @@ def to_catalog_member(item: InventoryItem) -> CatalogMemberOut:
     authorization boundary for everything a lot's members put in front of a
     buyer, and the fields it does not name are the ones that stay private.
     """
-    urls = _photograph(item)
+    urls = photograph(item)
     return CatalogMemberOut(
         inventory_item_id=item.id,
         item_code=item.item_code,
@@ -270,6 +276,7 @@ def _lot_entry(listing: Listing) -> CatalogItemOut:
         currency=id_to_code(listing.currency) or "USD",
         quantity_available=listing.quantity_available,
         is_active=listing.is_active,
+        accepts_offers=listing.accepts_offers,
         created_at=listing.created_at,
         updated_at=listing.updated_at,
         members=members,
@@ -290,7 +297,7 @@ def to_catalog_item(listing: Listing) -> CatalogItemOut:
     if item is None:
         return _lot_entry(listing)
 
-    urls = _photograph(item)
+    urls = photograph(item)
     return CatalogItemOut(
         id=listing.id,
         inventory_item_id=item.id,
@@ -306,6 +313,7 @@ def to_catalog_item(listing: Listing) -> CatalogItemOut:
         currency=id_to_code(listing.currency) or "USD",
         quantity_available=listing.quantity_available,
         is_active=listing.is_active,
+        accepts_offers=listing.accepts_offers,
         created_at=listing.created_at,
         updated_at=listing.updated_at,
     )
@@ -463,6 +471,8 @@ def get_catalog_item(
     Anyone else gets a 410 that says the offer has ended and nothing of what
     it was: listing ids are sequential, so serving them would hand a stranger
     every price and piece ever taken off sale, one id at a time.
+
+    A signed-in buyer is also told their own open offer on it, if any.
     """
     listing = _get_listing(db, listing_id)
     if not offering_writes.sellable_in_shop(listing, active_only=False):
@@ -474,4 +484,23 @@ def get_catalog_item(
             status_code=status.HTTP_410_GONE,
             detail="This listing is no longer for sale",
         )
-    return to_catalog_item(listing)
+    entry = to_catalog_item(listing)
+    if caller is not None and caller.role is UserRole.customer:
+        entry.open_offer_id = _open_offer_id(db, caller, listing.id)
+    return entry
+
+
+def _open_offer_id(db: Session, user: User, listing_id: int) -> int | None:
+    """The buyer's open offer on the listing, unless its step has run out."""
+    offer = db.scalar(
+        select(BuyerOffer)
+        .join(Customer, Customer.id == BuyerOffer.customer_id)
+        .where(
+            Customer.user_id == user.id,
+            BuyerOffer.listing_id == listing_id,
+            BuyerOffer.status == BuyerOfferStatus.open,
+        )
+    )
+    if offer is None or buyer_offers.lapsed(offer, utcnow()):
+        return None
+    return offer.id

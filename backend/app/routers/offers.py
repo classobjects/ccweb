@@ -225,6 +225,7 @@ def listing_out(listing: Listing) -> ListingOut:
         member_count=member_count,
         cost_basis=cost_basis,
         auction_id=listing.auction_lot.auction_id if listing.auction_lot else None,
+        accepts_offers=listing.accepts_offers,
         version=listing.version,
     )
 
@@ -362,6 +363,37 @@ def _refuse_unlistable(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_UNTITLED_LOT
         )
 
+    if payload.accepts_offers:
+        refuse_accepting_offers(
+            venue, listing_format, is_lot=payload.lot_id is not None
+        )
+
+
+def refuse_accepting_offers(
+    venue: SalesVenue, listing_format: ListingFormat, *, is_lot: bool
+) -> None:
+    """422, in words, unless such a listing may accept buyers' offers.
+
+    Only a fixed-price listing of one item in the store: buyers make offers
+    through the store (`app.buyer_offers`), against a price, for one item --
+    a lot is never offered on. `ck_listing_accepts_offers` holds the format
+    half; this says why before it is met.
+    """
+    if listing_format is not ListingFormat.fixed_price:
+        detail = "Only a fixed-price listing accepts offers"
+    elif not venue.is_own_store:
+        detail = (
+            f"{venue.name} takes no offers through the store: only a store "
+            "listing accepts offers"
+        )
+    elif is_lot:
+        detail = "A lot listing does not take offers"
+    else:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail
+    )
+
 
 #: Why a shop lot needs a title. A lot offered in the shop is named to buyers
 #: by its listing's title and nothing else: an item listing left untitled is
@@ -466,6 +498,7 @@ def create_offers(
                         )
                     ],
                 )
+            listing.accepts_offers = payload.accepts_offers
             listing_ids.append(listing.id)
         # Every item of the batch in one ascending statement, before the
         # first offer: `offer` locks only the item it is given, so a batch
@@ -537,6 +570,7 @@ def create_offers(
                     "1 item(s) cannot be offered",
                     [OfferRefusalOut(item_code=item_code, reason=_RACED)],
                 )
+            listing.accepts_offers = payload.accepts_offers
             listing_ids.append(listing.id)
         if refusals:
             db.rollback()
@@ -657,7 +691,7 @@ def list_listings(
 
 #: Columns that are `NOT NULL` on `Listing` but optional on `ListingUpdate` --
 #: omitting one leaves it alone, but an explicit null is a client mistake.
-_REQUIRED_ON_UPDATE = frozenset({"price", "title", "description"})
+_REQUIRED_ON_UPDATE = frozenset({"price", "title", "description", "accepts_offers"})
 
 
 #: What may still change on an offer that has ended: the platform's own
@@ -736,7 +770,10 @@ def _refuse_bad_prices_after(listing: Listing, data: dict[str, Any]) -> None:
 def update_listing(
     listing_id: int, payload: ListingUpdate, db: DbSession, _admin: AdminUser
 ) -> ListingOut:
-    """Change an offer's price or wording. Send `version` to catch conflicts.
+    """Change an offer's price, wording or whether it accepts buyers' offers.
+
+    Send `version` to catch conflicts. Turning `accepts_offers` off takes no
+    new offers and leaves the open ones to run their course.
 
     Nothing here touches `status` or the claims: ending an offer is its own
     endpoint, because ending one has consequences for other listings that a
@@ -753,6 +790,10 @@ def update_listing(
     _refuse_rewriting_an_ended_offer(listing, data)
     _refuse_untitled_shop_lot(listing, data)
     _refuse_bad_prices_after(listing, data)
+    if data.get("accepts_offers"):
+        refuse_accepting_offers(
+            listing.sales_venue, listing.format, is_lot=listing.sales_lot_id is not None
+        )
 
     for field, value in data.items():
         setattr(listing, field, value)

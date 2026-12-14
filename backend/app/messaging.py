@@ -26,6 +26,7 @@ from . import offering_writes
 from .config import settings
 from .mail import queue_mail, shop_link
 from .models import (
+    BuyerOffer,
     Conversation,
     Customer,
     Listing,
@@ -149,17 +150,22 @@ def _subject_allowed(
     from_owner: bool,
     listing_id: int | None,
     sales_order_id: int | None,
+    buyer_offer_id: int | None = None,
 ) -> None:
     """Refuse a subject the sender may not name.
 
-    At most one of a listing or an order (422). A buyer may name a listing the
-    shop has on sale now (what the catalog serves them; an ended or paused one
-    is a 404, so its title is never shown) and their own order; the owner any
-    listing and only this customer's orders. Anything else is the same 404 as
-    a missing id, so a buyer learns nothing about other buyers or listings.
+    At most one of a listing, an order or a buyer's offer (422). A buyer may
+    name a listing the shop has on sale now (what the catalog serves them; an
+    ended or paused one is a 404, so its title is never shown), their own
+    order and their own offer; the owner any listing and only this
+    customer's orders and offers. Anything else is the same 404 as a missing
+    id, so a buyer learns nothing about other buyers or listings.
     """
-    if listing_id is not None and sales_order_id is not None:
-        raise MessageRefused(422, "A message is about a listing or an order, not both")
+    named = (listing_id, sales_order_id, buyer_offer_id)
+    if sum(subject is not None for subject in named) > 1:
+        raise MessageRefused(
+            422, "A message is about one listing, order or offer, not more"
+        )
     if listing_id is not None:
         stmt = select(Listing.id).where(Listing.id == listing_id)
         if not from_owner:
@@ -174,6 +180,15 @@ def _subject_allowed(
             )
         )
         if found is None:
+            raise MessageRefused(404, _NOT_FOUND)
+    if buyer_offer_id is not None:
+        offer = db.scalar(
+            select(BuyerOffer.id).where(
+                BuyerOffer.id == buyer_offer_id,
+                BuyerOffer.customer_id == conversation.customer_id,
+            )
+        )
+        if offer is None:
             raise MessageRefused(404, _NOT_FOUND)
 
 
@@ -246,6 +261,7 @@ def send(
     body: str,
     listing_id: int | None = None,
     sales_order_id: int | None = None,
+    buyer_offer_id: int | None = None,
 ) -> Message:
     """Store one message, after every rule has agreed; never commits.
 
@@ -259,7 +275,7 @@ def send(
     locked = conversation_for(db, conversation.customer, lock=True)
     if not from_owner:
         _refuse_buyer(db, locked, sender)
-    _subject_allowed(db, locked, from_owner, listing_id, sales_order_id)
+    _subject_allowed(db, locked, from_owner, listing_id, sales_order_id, buyer_offer_id)
     first_unread = unread_for(locked, owner=not from_owner) == 0
     # Read before the new message exists: a sender with something unread has not
     # seen it, and sending must not mark it read. `mark_read` is the way to read.
@@ -271,6 +287,7 @@ def send(
         body=text,
         listing_id=listing_id,
         sales_order_id=sales_order_id,
+        buyer_offer_id=buyer_offer_id,
     )
     db.add(message)
     db.flush()

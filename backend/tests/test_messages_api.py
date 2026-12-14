@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from app import messaging
 from app.models import (
+    BuyerOffer,
     Conversation,
     Customer,
     Message,
@@ -283,6 +284,7 @@ def test_the_thread_carries_no_sender_identity(
             "listing_id",
             "listing_title",
             "sales_order_id",
+            "buyer_offer_id",
         }
 
 
@@ -406,3 +408,62 @@ def test_reading_never_creates_a_customer(client: TestClient, db: Session) -> No
     assert unread.json() == {"unread": 0}
     assert read.status_code == 204
     assert db.scalar(select(func.count()).select_from(Customer)) == 0
+
+
+def _buyer_offer(db: Session, customer: Customer) -> BuyerOffer:
+    """A buyer's offer on a fresh listing, stored directly, committed."""
+    listing = build_listing(db, title="Offered coin", accepts_offers=True)
+    offer = BuyerOffer(listing_id=listing.id, customer_id=customer.id)
+    db.add(offer)
+    db.commit()
+    return offer
+
+
+def test_a_buyer_may_name_only_their_own_offer(
+    client: TestClient,
+    db: Session,
+    customer_user: User,
+    customer_headers: dict[str, str],
+) -> None:
+    mine = _buyer_offer(db, _customer(db, customer_user))
+    other_user = User(
+        email="offer-other@example.com",
+        full_name="Other",
+        hashed_password="x",
+        role=customer_user.role,
+    )
+    db.add(other_user)
+    db.flush()
+    theirs = _buyer_offer(db, _customer(db, other_user))
+
+    sent = client.post(
+        URL,
+        json={"body": "About my offer", "buyer_offer_id": mine.id},
+        headers=customer_headers,
+    )
+    before = _count(db)
+    refused = [
+        client.post(
+            URL, json={"body": "hello", "buyer_offer_id": oid}, headers=customer_headers
+        )
+        for oid in (theirs.id, 0)
+    ]
+    both = client.post(
+        URL,
+        json={"body": "hello", "buyer_offer_id": mine.id, "sales_order_id": 1},
+        headers=customer_headers,
+    )
+
+    assert sent.status_code == 201, sent.text
+    assert sent.json()["buyer_offer_id"] == mine.id
+    assert sent.json()["listing_id"] is None
+    thread = client.get(URL, headers=customer_headers).json()
+    assert thread["messages"][-1]["buyer_offer_id"] == mine.id
+    for response in refused:
+        assert response.status_code == 404, response.text
+        assert response.json() == {"detail": "Not found"}
+    assert both.status_code == 422, both.text
+    assert both.json() == {
+        "detail": "A message is about one listing, order or offer, not more"
+    }
+    assert _count(db) == before

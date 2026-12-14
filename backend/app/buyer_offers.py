@@ -101,9 +101,11 @@ from .store_checkout import (
 _log = logging.getLogger(__name__)
 
 __all__ = [
+    "EXPIRED_REASON",
     "MAX_OFFERS_PER_LISTING",
     "MAX_STEPS_PER_SIDE",
     "NO_LONGER_FOR_SALE",
+    "OFFER_EXPIRED",
     "PAY_HOURS",
     "REFUSED_ISSUES",
     "SOLD_TO_ANOTHER",
@@ -120,6 +122,7 @@ __all__ = [
     "decline",
     "end_open_offers_on",
     "expire_if_due",
+    "lapsed",
     "make_offer",
     "mark_accepted",
     "pay_by",
@@ -143,7 +146,12 @@ _NOT_FOUND = "Not found"
 #: Why a listing's open offers end when a sale or an ending takes it off sale.
 NO_LONGER_FOR_SALE = "The item is no longer for sale"
 _CENT = Decimal("0.01")
-_EXPIRED_REASON = f"No answer within {STEP_HOURS} hours"
+#: Why an offer whose step lapsed ended, in words both sides see.
+EXPIRED_REASON = f"No answer within {STEP_HOURS} hours"
+#: The refusal of an answer to a lapsed step. The call that says it may
+#: have just ended the offer as expired, with its mails, which the router
+#: commits before answering, so the ending sticks.
+OFFER_EXPIRED = "This offer has expired"
 _BLOCKED = "Offers to the seller are turned off for this account"
 
 
@@ -188,6 +196,15 @@ def mark_accepted(
 def waiting_on_owner(offer: BuyerOffer) -> bool:
     """Whether the owner must answer next: the last step is the buyer's."""
     return not offer.steps[-1].from_owner
+
+
+def lapsed(offer: BuyerOffer, now: datetime) -> bool:
+    """Whether an open offer's last step has run out by `now`, swept or not.
+
+    What every read shows as expired: the sweep may not have ended it yet,
+    but no one can answer it any more (`expire_if_due`). Writes nothing.
+    """
+    return offer.status is BuyerOfferStatus.open and offer.steps[-1].expires_at <= now
 
 
 def _customer_of(db: Session, user: User) -> Customer | None:
@@ -238,6 +255,21 @@ def _ship_to(db: Session, customer: Customer) -> Address:
 def _totals(db: Session, listing: Listing, amount: Decimal, address: Address) -> Totals:
     """What one unit at `amount` costs the buyer shipped to `address`."""
     return totals_for(db, [(listing, amount)], address.region)
+
+
+def _refuse_changed_total(
+    db: Session,
+    listing: Listing,
+    amount: Decimal,
+    address: Address,
+    expected_total: Decimal,
+) -> None:
+    """Refuse a step whose total is not the one the buyer was shown. 409."""
+    now_total = _totals(db, listing, amount, address).total
+    if now_total != expected_total:
+        raise OfferRefused(
+            409, f"The total has changed to {money(now_total)}; review your offer"
+        )
 
 
 def _refuse_bad_amount(amount: Decimal) -> None:
@@ -416,7 +448,7 @@ def expire_if_due(db: Session, offer: BuyerOffer, *, now: datetime) -> bool:
     last = locked.steps[-1]
     if last.expires_at > now:
         return False
-    _end(locked, BuyerOfferStatus.expired, _EXPIRED_REASON, last.expires_at)
+    _end(locked, BuyerOfferStatus.expired, EXPIRED_REASON, last.expires_at)
     db.flush()
     _mail_ending(db, locked)
     return True
@@ -437,9 +469,9 @@ def _open_for_answer(
         if customer is None or offer.customer_id != customer.id:
             raise OfferRefused(404, _NOT_FOUND)
     if expire_if_due(db, offer, now=now):
-        raise OfferRefused(409, "This offer has expired")
+        raise OfferRefused(409, OFFER_EXPIRED)
     if offer.status is BuyerOfferStatus.expired:
-        raise OfferRefused(409, "This offer has expired")
+        raise OfferRefused(409, OFFER_EXPIRED)
     if offer.status is not BuyerOfferStatus.open:
         raise OfferRefused(409, "This offer has already ended")
     if waiting_on_owner(offer) is not by_owner:
@@ -616,11 +648,7 @@ def make_offer(
             409, f"You have made {MAX_OFFERS_PER_LISTING} offers on this item"
         )
     address = _ship_to(db, customer)
-    now_total = _totals(db, listing, amount, address).total
-    if now_total != expected_total:
-        raise OfferRefused(
-            409, f"The total has changed to {money(now_total)}; review your offer"
-        )
+    _refuse_changed_total(db, listing, amount, address, expected_total)
     offer = BuyerOffer(listing_id=listing.id, customer_id=customer.id, created_at=now)
     try:
         # Two offers at once both pass the look above; `uq_buyer_offer_open`
@@ -650,13 +678,16 @@ def counter(
     by_owner: bool,
     user: User,
     now: datetime,
+    expected_total: Decimal | None = None,
 ) -> BuyerOffer:
     """Answer the other side's step with a new amount; may commit, through acceptance.
 
     Judged under the row lock: turn, then direction (422), then
     `MAX_STEPS_PER_SIDE` (409). The figures are worked out for the buyer's
-    address now. A buyer's counter at or above the minimum is accepted at
-    once; any other counter mails the side that must answer it.
+    address now; a buyer sends the total they were shown
+    (`expected_total`), and any other total is refused (409) as for a new
+    offer. A buyer's counter at or above the minimum is accepted at once;
+    any other counter mails the side that must answer it.
     """
     if not by_owner:
         # A buyer's counter may be accepted at once: the listing first.
@@ -674,6 +705,8 @@ def counter(
         # The owner cannot fix the buyer's account; say whose it is.
         raise OfferRefused(409, "The buyer has no US shipping address now")
     address = _ship_to(db, customer)
+    if expected_total is not None:
+        _refuse_changed_total(db, listing, amount, address, expected_total)
     step = _add_step(
         db, offer, listing, amount, address, from_owner=by_owner, user=user, now=now
     )
@@ -728,7 +761,7 @@ def withdraw(db: Session, offer_id: int, *, user: User, now: datetime) -> BuyerO
     if customer is None or offer.customer_id != customer.id:
         raise OfferRefused(404, _NOT_FOUND)
     if expire_if_due(db, offer, now=now) or offer.status is BuyerOfferStatus.expired:
-        raise OfferRefused(409, "This offer has expired")
+        raise OfferRefused(409, OFFER_EXPIRED)
     if offer.status is not BuyerOfferStatus.open:
         raise OfferRefused(409, "This offer has already ended")
     if not waiting_on_owner(offer):
