@@ -3038,6 +3038,89 @@ describe("ItemEditForm: a National Bank Note's bank", () => {
   })
 })
 
+describe('ItemEditForm: the bank appears as the note is retyped', () => {
+  const entry = (code, label) => ({ code, label, source: 'seeded', extra: {} })
+  const vocabularies = emptyReference({
+    tables: {
+      note_type: [
+        entry('frn', 'Federal Reserve Note'),
+        entry('national_bank_note', 'National Bank Note'),
+        entry('frbn', 'Federal Reserve Bank Note'),
+      ],
+      seal_color: [entry('green', 'Green Seal'), entry('brown', 'Brown Seal')],
+    },
+  })
+
+  async function open(fields) {
+    api.getInventoryItem.mockResolvedValue({
+      ...item,
+      item_kind: 'currency',
+      note_type: null,
+      seal_color: null,
+      charter_number: null,
+      bank_name: null,
+      bank_town: null,
+      ...fields,
+    })
+    api.updateInventoryItem.mockResolvedValue({})
+    renderWithProviders(
+      <ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />,
+      {
+        reference: vocabularies,
+      },
+    )
+    await screen.findByDisplayValue('Mercury Dime')
+  }
+
+  it('asks for the charter, bank and town once the type is changed to National', async () => {
+    const user = userEvent.setup()
+    await open({ note_type: 'frn' })
+    expect(screen.queryByLabelText('Bank name')).toBeNull()
+
+    await user.selectOptions(screen.getByLabelText('note_type'), 'national_bank_note')
+    for (const label of ['Charter number', 'Bank name', 'Bank town'])
+      expect(screen.getByLabelText(label)).toBeInTheDocument()
+  })
+
+  it('asks a Federal Reserve Bank Note its bank and town, with no charter', async () => {
+    const user = userEvent.setup()
+    await open({ note_type: 'frn' })
+
+    await user.selectOptions(screen.getByLabelText('note_type'), 'frbn')
+    expect(screen.getByLabelText('Bank name')).toBeInTheDocument()
+    expect(screen.getByLabelText('Bank town')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Charter number')).toBeNull()
+
+    await user.type(
+      screen.getByLabelText('Bank name'),
+      'The Federal Reserve Bank of Chicago',
+    )
+    await user.type(screen.getByLabelText('Bank town'), 'Chicago, Illinois')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateInventoryItem).toHaveBeenCalled())
+    expect(api.updateInventoryItem.mock.calls[0][1]).toMatchObject({
+      note_type: 'frbn',
+      bank_name: 'The Federal Reserve Bank of Chicago',
+      bank_town: 'Chicago, Illinois',
+    })
+  })
+
+  it('asks for the bank once a note of no type yet is given a brown seal', async () => {
+    const user = userEvent.setup()
+    await open({})
+    expect(screen.queryByLabelText('Bank name')).toBeNull()
+
+    await user.selectOptions(screen.getByLabelText('seal_color'), 'brown')
+    for (const label of ['Charter number', 'Bank name', 'Bank town'])
+      expect(screen.getByLabelText(label)).toBeInTheDocument()
+  })
+
+  it('does not ask a brown-seal Federal Reserve Note (a Hawaii note) for a bank', async () => {
+    await open({ note_type: 'frn', seal_color: 'brown' })
+    expect(screen.queryByLabelText('Bank name')).toBeNull()
+  })
+})
+
 describe('ItemEditForm: photographs wait for Save', () => {
   const EBAY = 'https://i.ebayimg.com/images/g/bJgAAeSwrAtp0lb2/s-l1600.webp'
 

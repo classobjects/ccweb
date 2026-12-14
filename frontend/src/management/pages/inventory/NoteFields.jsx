@@ -5,8 +5,8 @@ import { Fragment } from 'react'
 
 import {
   BANK_FIELDS,
-  NATIONAL_BANK_NOTE,
   PRINTING_FACILITIES,
+  bankFieldsOfType,
 } from '../../../shared/kinds'
 import { ReferenceSelect } from '../../../shared/reference'
 import { AccessLabel } from '../../AccessLabel'
@@ -50,16 +50,24 @@ const BANK_BOXES = {
   bank_town: ['Bank town', { type: 'text', maxLength: 100 }],
 }
 
+const isSet = (v) => v !== '' && v != null
+
 /**
- * Whether the form asks for a National's bank: on a National Bank Note, and
- * on any other note that still holds one, so a value recorded before its
- * type was corrected can be seen and cleared.
+ * The bank boxes the form shows. A National Bank Note is asked its charter,
+ * bank and town; a Federal Reserve Bank Note its bank and town. A note with
+ * no type yet is asked all three once it is given a brown seal, as the 1929
+ * Nationals and Federal Reserve Bank Notes carry -- a brown-seal Hawaii
+ * Federal Reserve Note has its type and is not. A box that holds a value
+ * is shown whatever the type, so one recorded before the type was corrected
+ * can be seen and cleared.
  */
-function asksForBank(value) {
-  return (
-    value('note_type') === NATIONAL_BANK_NOTE ||
-    BANK_FIELDS.some((key) => value(key) !== '' && value(key) != null)
-  )
+function bankFieldsFor(value) {
+  const type = value('note_type')
+  const asked =
+    !isSet(type) && value('seal_color') === 'brown'
+      ? BANK_FIELDS
+      : bankFieldsOfType(type)
+  return BANK_FIELDS.filter((key) => asked.includes(key) || isSet(value(key)))
 }
 
 /**
@@ -190,22 +198,21 @@ export default function NoteFields({ value, set, setNumber, setField, side }) {
         </label>
       ))}
       {/* After the classifiers: the note type among them is what asks. */}
-      {asksForBank(value) &&
-        BANK_FIELDS.map((key) => {
-          const [label, props] = BANK_BOXES[key]
-          return (
-            <label key={key} className="field" data-help={key}>
-              <span>{label}</span>
-              <input
-                {...props}
-                value={value(key)}
-                onChange={props.type === 'number' ? setNumber(key) : set(key)}
-              />
-              {side(key, key)}
-              <span />
-            </label>
-          )
-        })}
+      {bankFieldsFor(value).map((key) => {
+        const [label, props] = BANK_BOXES[key]
+        return (
+          <label key={key} className="field" data-help={key}>
+            <span>{label}</span>
+            <input
+              {...props}
+              value={value(key)}
+              onChange={props.type === 'number' ? setNumber(key) : set(key)}
+            />
+            {side(key, key)}
+            <span />
+          </label>
+        )
+      })}
     </>
   )
 }

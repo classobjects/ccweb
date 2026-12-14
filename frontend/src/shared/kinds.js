@@ -38,6 +38,18 @@ export function sideFor(itemKind) {
 //: depends heavily on the bank that issued it and its charter.
 export const NATIONAL_BANK_NOTE = 'national_bank_note'
 
+//: A Federal Reserve Bank Note: Series 1915, 1918 and 1929 name their
+//: Reserve Bank and its city, as a National names its bank, but carry no
+//: charter.
+export const FEDERAL_RESERVE_BANK_NOTE = 'frbn'
+
+//: The bank fields each note type is asked for.
+export function bankFieldsOfType(noteType) {
+  if (noteType === NATIONAL_BANK_NOTE) return BANK_FIELDS
+  if (noteType === FEDERAL_RESERVE_BANK_NOTE) return ['bank_name', 'bank_town']
+  return []
+}
+
 //: A National's bank, in the order the forms ask for it.
 export const BANK_FIELDS = ['charter_number', 'bank_name', 'bank_town']
 

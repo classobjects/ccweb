@@ -94,7 +94,8 @@ describe("a National Bank Note's bank", () => {
   it('stays on a note of another type that still holds one, to be cleared', () => {
     show({ note_type: 'frn', bank_town: 'Adairville, Kentucky' })
     expect(screen.getByLabelText('Bank town')).toHaveValue('Adairville, Kentucky')
-    expect(screen.getByLabelText('Charter number')).toBeInTheDocument()
+    // Only the box that holds something: the type asks for none of them.
+    expect(screen.queryByLabelText('Charter number')).toBeNull()
   })
 
   it('passes the charter as a number and the bank as text', async () => {

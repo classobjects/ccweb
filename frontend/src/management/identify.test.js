@@ -51,6 +51,12 @@ describe('identifyKeys', () => {
       'bank_town',
     ])
     expect(identifyKeys('currency', 'frn')).not.toContain('charter_number')
+    // A Federal Reserve Bank Note names its Reserve Bank and city: no charter.
+    expect(identifyKeys('currency', 'frbn').slice(-2)).toEqual([
+      'bank_name',
+      'bank_town',
+    ])
+    expect(identifyKeys('currency', 'frbn')).not.toContain('charter_number')
   })
 
   it('asks anything else for its year, mint and face value', () => {

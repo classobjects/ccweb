@@ -642,16 +642,18 @@ export const FIELD_HELP = {
   bank_name: {
     title: 'Bank name',
     text:
-      "A National Bank Note only: the bank that issued it, as written -- PMG's " +
-      'cert page names it, e.g. "The First NB" from "The First NB Adairville ' +
-      'Kentucky". Up to 200 characters; Suggest description says it before the ' +
+      "A National Bank Note's bank as written -- PMG's cert page names it, e.g. " +
+      '"The First NB" from "The First NB Adairville Kentucky" -- or a Federal ' +
+      'Reserve Bank Note\'s Reserve Bank, e.g. "The Federal Reserve Bank of ' +
+      'Chicago". Asked of a note with no type yet once its seal is brown, as on ' +
+      'Series 1929. Up to 200 characters; Suggest description says it before the ' +
       'town. Inventory search finds a note by it.',
   },
   bank_town: {
     title: 'Bank town',
     text:
-      'A National Bank Note only: the town and state of the issuing bank, free ' +
-      'text such as "Adairville, Kentucky". Up to 100 characters; Suggest ' +
+      "The town and state of a National's bank or a Federal Reserve Bank Note's " +
+      'Reserve Bank, free text such as "Adairville, Kentucky". Up to 100 characters; Suggest ' +
       'description says it after the bank. Inventory search finds a note by it.',
   },
   printing_facility: {

@@ -262,9 +262,9 @@ an order suited to each.
 | **Seal color** | a note | As under *Search and filters (Coins and Currency)*. |
 | **Signatures** | a note | The two signatures printed on the face: the Treasurer of the United States on the left, the Secretary of the Treasury on the right. Each series letter usually has its own pair. |
 | **Reserve Bank** | a note | As under *Search and filters (Coins and Currency)*. |
-| **Charter number** | a National Bank Note | A National Bank Note only: the charter number the Comptroller of the Currency gave the issuing bank, printed on the face (often as "Charter 1234"), 1 to 99999. With the bank and its town it is much of what a National is worth, and it goes in Suggest description as "Charter 1234." |
-| **Bank name** | a National Bank Note | A National Bank Note only: the bank that issued it, as written -- PMG's cert page names it, e.g. "The First NB" from "The First NB Adairville Kentucky". Up to 200 characters; Suggest description says it before the town. Inventory search finds a note by it. |
-| **Bank town** | a National Bank Note | A National Bank Note only: the town and state of the issuing bank, free text such as "Adairville, Kentucky". Up to 100 characters; Suggest description says it after the bank. Inventory search finds a note by it. |
+| **Charter number** | a National Bank Note, or a note of no type with a brown seal | A National Bank Note only: the charter number the Comptroller of the Currency gave the issuing bank, printed on the face (often as "Charter 1234"), 1 to 99999. With the bank and its town it is much of what a National is worth, and it goes in Suggest description as "Charter 1234." |
+| **Bank name** | a National Bank Note or Federal Reserve Bank Note, or a note of no type with a brown seal | A National's bank or a Federal Reserve Bank Note's Reserve Bank ("The Federal Reserve Bank of Chicago"), as written -- PMG's cert page names it, e.g. "The First NB" from "The First NB Adairville Kentucky". Up to 200 characters; Suggest description says it before the town. Inventory search finds a note by it. |
+| **Bank town** | a National Bank Note or Federal Reserve Bank Note, or a note of no type with a brown seal | The town and state of a National's bank or a Federal Reserve Bank Note's Reserve Bank, free text such as "Adairville, Kentucky". Up to 100 characters; Suggest description says it after the bank. Inventory search finds a note by it. |
 | **Strike type** | not a note | As under *Search and filters (Coins and Currency)*. |
 | **Grade** |  | As under *The bulk bar*. |
 | **Grade designation** |  | A qualifier the grader adds to the grade, such as DCAM (Deep Cameo) on a proof, RD (Red) on copper, or EPQ (Exceptional Paper Quality) on a note. Only the ones that fit the item's kind are offered. |
@@ -708,8 +708,8 @@ Photo:
 | **Face plate** | a note | As under *The item editor*. |
 | **Back plate** | a note | As under *The item editor*. |
 | **Charter number** | a National Bank Note | As under *The item editor*. |
-| **Bank name** | a National Bank Note | As under *The item editor*. |
-| **Bank town** | a National Bank Note | As under *The item editor*. |
+| **Bank name** | a National Bank Note or Federal Reserve Bank Note | As under *The item editor*. |
+| **Bank town** | a National Bank Note or Federal Reserve Bank Note | As under *The item editor*. |
 | **Fr. number** | a note | As under *The item editor*. |
 | **Errors** |  | As under *The item editor*. |
 | **Arrived** |  | The day the parcel came, today unless you change it. Recorded only when the item is received; the next item you open starts with the same day, since one parcel usually holds several. |
