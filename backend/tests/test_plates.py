@@ -37,6 +37,9 @@ from tests.builders import build_purchase_order, patch_current
         ("F82", "F82", "dc"),
         ("W 5", "W5", "dc"),
         ("12345", "12345", "dc"),
+        # A check letter alone, as on a large-size note: a Series 1902 $20's F.
+        ("F", "F", "dc"),
+        (" e ", "E", "dc"),
     ],
 )
 def test_a_face_plate_is_stored_one_way_and_names_its_press(
@@ -49,8 +52,8 @@ def test_a_face_plate_is_stored_one_way_and_names_its_press(
 @pytest.mark.parametrize(
     "typed",
     [
-        "E",
         "EE82",
+        "EE",
         "82E",
         "FW",
         "E 8 2 3 4 5 6",

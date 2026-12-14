@@ -140,7 +140,7 @@ WebLinkOut = Annotated[str | None, AfterValidator(_web_link_or_withheld)]
 #: The same, for a seller's address, which may also be `mailto:` (`StoreUrl`).
 StoreLinkOut = Annotated[str | None, AfterValidator(_store_link_or_withheld)]
 #: A face plate in its stored form (`app.plates.face_plate`): `E82`, `153`,
-#: or `FW E82` for a Fort Worth note.
+#: `F` on a large-size note, or `FW E82` for a Fort Worth note.
 FacePlate = Annotated[
     str | None, Field(max_length=16), AfterValidator(plates.face_plate)
 ]

@@ -619,7 +619,8 @@ export const FIELD_HELP = {
     title: 'Face plate',
     text:
       'The small plate number on the front, beside the check letter: a letter and ' +
-      'digits (E82), or digits alone on older notes (153). A note printed in Fort ' +
+      'digits (E82), digits alone on older notes (153), or a letter alone on a ' +
+      'large-size note (F on a Series 1902 $20). A note printed in Fort ' +
       'Worth has FW before it (FW E82) -- that is what sets Printed at. With the ' +
       'back plate, it is how a mule is found.',
   },
