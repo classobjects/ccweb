@@ -61,6 +61,23 @@ export function dateTime(value) {
 }
 
 /**
+ * A moment as the shop shows it to a buyer: the short date `date` gives,
+ * then the time to the minute -- `Dec 15, 2026, 10:03 AM`, in their own
+ * zone. For a deadline or a step in a negotiation, where the hour matters
+ * and seconds are noise. '' when absent.
+ */
+export function dateMinute(value) {
+  if (!value) return ''
+  return new Date(value).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+/**
  * Today as `YYYY-MM-DD`, as the operator's own calendar shows it -- built from
  * local getters rather than `toISOString()`, which reports UTC's date. Someone
  * at work at 11pm in a zone behind UTC is not working "tomorrow". The

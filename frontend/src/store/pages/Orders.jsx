@@ -6,7 +6,7 @@ import { Link, useLocation } from 'react-router-dom'
 
 import { api } from '../../shared/api'
 import { useAuth } from '../../shared/auth-context'
-import { date, dateTime, money } from '../../shared/format'
+import { date, dateMinute, money } from '../../shared/format'
 import { useRequest } from '../../shared/useRequest'
 import PayPanel from '../PayPanel'
 
@@ -23,8 +23,8 @@ function PayNow({ order, onPaid, onStale }) {
   return (
     <div className="pay-now">
       <p className="notice small">
-        Your accepted offer is waiting for payment. Pay by {dateTime(order.pay_by)}, or
-        the order is canceled.
+        Your accepted offer is waiting for payment. Pay by {dateMinute(order.pay_by)},
+        or the order is canceled.
       </p>
       {!open && (
         <button type="button" onClick={() => setOpen(true)}>

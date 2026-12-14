@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
 
-import { date, dateTime, money } from './format'
+import { date, dateMinute, dateTime, money } from './format'
 
 describe('money', () => {
   it('formats a decimal string as US currency', () => {
@@ -61,6 +61,17 @@ describe('dateTime', () => {
     const rendered = dateTime('2026-03-14T15:04:00Z')
     expect(rendered).toMatch(/2026/)
     expect(rendered).toMatch(/3:04/)
+  })
+})
+
+describe('dateMinute', () => {
+  it('returns an empty string for a missing value', () => {
+    expect(dateMinute(null)).toBe('')
+  })
+
+  it('shows the short date and the time to the minute, no seconds', () => {
+    // UTC in the suite, so the moment reads as written.
+    expect(dateMinute('2026-12-15T10:03:37Z')).toBe('Dec 15, 2026, 10:03 AM')
   })
 })
 

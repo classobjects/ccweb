@@ -90,6 +90,8 @@ describe('Offers', () => {
     const steps = within(offer).getAllByRole('listitem')
     expect(steps[0]).toHaveTextContent('You offered $70.00')
     expect(steps[1]).toHaveTextContent('Seller countered $95.00')
+    // When, to the minute, in the store's date style (the suite runs in UTC).
+    expect(steps[0]).toHaveTextContent('Dec 13, 2026, 12:00 PM')
     expect(within(offer).getByText('Answer within 31 h')).toBeInTheDocument()
   })
 

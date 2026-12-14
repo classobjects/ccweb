@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 
 import { api } from '../../shared/api'
 import { toCents } from '../../shared/cents'
-import { dateTime, money } from '../../shared/format'
+import { dateMinute, money } from '../../shared/format'
 import { useRequest } from '../../shared/useRequest'
 import OfferAmount from '../OfferAmount'
 
@@ -33,7 +33,7 @@ function Step({ step }) {
       <span>
         {step.from_owner ? 'Seller countered' : 'You offered'} {money(step.amount)}
       </span>{' '}
-      <span className="muted small">{dateTime(step.created_at)}</span>
+      <span className="muted small">{dateMinute(step.created_at)}</span>
     </li>
   )
 }

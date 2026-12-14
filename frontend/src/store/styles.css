@@ -53,6 +53,20 @@
   border: 0;
 }
 
+/* --- header ------------------------------------------------------------- */
+/* The shop's links wrap between links, never inside one, so a phone's
+   header grows a line instead of widening the page. On a desk they still
+   fit on one line. */
+.nav {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  min-width: 0;
+}
+
+.nav a {
+  white-space: nowrap;
+}
+
 /* --- layout helpers ----------------------------------------------------- */
 .grow {
   flex: 1;

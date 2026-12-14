@@ -169,6 +169,8 @@ describe('Pay now on an accepted offer', () => {
 
     const buttons = await screen.findAllByRole('button', { name: 'Pay now' })
     expect(buttons).toHaveLength(1)
+    // The deadline to the minute, in the store's date style, no seconds.
+    expect(screen.getByText(/Pay by Dec 16, 2026, 12:00 PM,/)).toBeInTheDocument()
     expect(
       screen.getByText(/Your accepted offer is waiting for payment/),
     ).toBeInTheDocument()
