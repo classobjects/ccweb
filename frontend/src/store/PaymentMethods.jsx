@@ -5,17 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../shared/api'
 import { useRequest } from '../shared/useRequest'
+import { methodLabel as label } from './account'
 import { loadPayPal, removePayPal } from './paypal'
-
-//: What each kind of saved method is called beside its hint.
-const KINDS = { paypal: 'PayPal', venmo: 'Venmo', card: 'Card' }
-
-/** A saved method as the buyer reads it: a card's hint already says "Visa". */
-function label(method) {
-  return method.kind === 'card'
-    ? method.display_hint
-    : `${KINDS[method.kind]} ${method.display_hint}`
-}
 
 /**
  * PayPal's button and card fields in vault mode: they save a payment method

@@ -153,6 +153,33 @@ describe('Messages', () => {
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith('hello', {}))
   })
 
+  it('sends an offer as the subject', async () => {
+    api.getThread.mockResolvedValue(thread([]))
+    api.sendMessage.mockResolvedValue(message(10, { buyer_offer_id: 4 }))
+    show('/messages?offer=4')
+
+    expect(await screen.findByText('About: Offer #4')).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('textbox'), 'Would you take less?')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() =>
+      expect(api.sendMessage).toHaveBeenCalledWith('Would you take less?', {
+        buyer_offer_id: 4,
+      }),
+    )
+  })
+
+  it("links a message about an offer to the buyer's offers", async () => {
+    api.getThread.mockResolvedValue(
+      thread([message(1, { body: 'about my offer', buyer_offer_id: 4 })]),
+    )
+    show()
+
+    expect(await screen.findByRole('link', { name: 'Offer #4' })).toHaveAttribute(
+      'href',
+      '/offers',
+    )
+  })
+
   it('keeps the text when the send is refused', async () => {
     api.getThread.mockResolvedValue(thread([]))
     api.sendMessage.mockRejectedValue(

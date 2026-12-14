@@ -186,6 +186,159 @@
   margin: 0.2rem 0 0;
 }
 
+/* Ask a question and Make an offer, side by side; an open offer box takes
+   the whole row under them. */
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin: 16px 0;
+}
+
+.make-offer {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.make-offer h2 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+
+/* --- offers ------------------------------------------------------------- */
+/* A button that is not the page's main action: the accent as an outline. */
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+}
+
+/* An amount, its quote and Send: as narrow as a phone needs, no wider
+   than reads well on a desk. */
+.offer-amount {
+  max-width: 24rem;
+  margin: 8px 0;
+}
+
+.offer-amount input {
+  max-width: 12rem;
+}
+
+.offer-figures {
+  border-collapse: collapse;
+  margin: 10px 0;
+}
+
+.offer-figures th,
+.offer-figures td {
+  padding: 3px 16px 3px 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.offer-figures td {
+  text-align: right;
+}
+
+.offer-figures tr:last-child th,
+.offer-figures tr:last-child td {
+  font-weight: 600;
+  border-top: 1px solid var(--border);
+}
+
+/* One negotiation: the photograph beside the rest on a desk, above it on a
+   phone. A long title wraps rather than widening the card. */
+.offer-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 16px;
+}
+
+.offer-photo {
+  flex: none;
+  width: 120px;
+  aspect-ratio: 4 / 3;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.offer-photo img,
+.offer-photo .card-thumb-empty {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.offer-body {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.offer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+
+.offer-head h2 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.offer-steps {
+  margin: 8px 0;
+  padding-left: 1.4em;
+}
+
+.offer-steps li {
+  margin-bottom: 2px;
+}
+
+.offer-due {
+  font-weight: 600;
+}
+
+.offer-answer {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.status-open {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.status-declined,
+.status-expired,
+.status-withdrawn {
+  color: var(--muted);
+}
+
+.status-accepted {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
 /* --- cart --------------------------------------------------------------- */
 .qty {
   width: 70px;

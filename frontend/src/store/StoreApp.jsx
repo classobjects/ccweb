@@ -19,6 +19,7 @@ import Catalog from './pages/Catalog'
 import CoinDetail from './pages/CoinDetail'
 import Login from './pages/Login'
 import Messages from './pages/Messages'
+import Offers from './pages/Offers'
 import Orders from './pages/Orders'
 import Register from './pages/Register'
 import VerifyEmail from './pages/VerifyEmail'
@@ -170,6 +171,7 @@ export default function StoreApp() {
           {user?.role === 'customer' && (
             <NavLink to="/messages">Messages{unread > 0 ? ` (${unread})` : ''}</NavLink>
           )}
+          {user?.role === 'customer' && <NavLink to="/offers">Offers</NavLink>}
           {user && <NavLink to="/account">Account</NavLink>}
         </nav>
 
@@ -219,6 +221,14 @@ export default function StoreApp() {
             element={
               <RequireSignIn>
                 <Messages />
+              </RequireSignIn>
+            }
+          />
+          <Route
+            path="/offers"
+            element={
+              <RequireSignIn>
+                <Offers />
               </RequireSignIn>
             }
           />

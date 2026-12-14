@@ -40,8 +40,20 @@ const UNCONFIRMED =
  * offered for a card only; PayPal and Venmo are saved from the Account page.
  * `onStale` is called when the server refused the figures shown, so the page
  * quotes again.
+ *
+ * `start({method, saveMethod})`, when given, opens the PayPal order in place
+ * of placing the cart (`items`, `expectedTotal`): an order placed already,
+ * such as an accepted offer's, is paid through `api.payOrder` this way, and
+ * captured and abandoned as a cart's is.
  */
-export default function PayPanel({ clientId, items, expectedTotal, onPaid, onStale }) {
+export default function PayPanel({
+  clientId,
+  items,
+  expectedTotal,
+  onPaid,
+  onStale,
+  start,
+}) {
   const [error, setError] = useState('')
   const [saveCard, setSaveCard] = useState(false)
   const [cardOffered, setCardOffered] = useState(false)
@@ -69,9 +81,9 @@ export default function PayPanel({ clientId, items, expectedTotal, onPaid, onSta
   const unconfirmedRef = useRef(null)
   // What PayPal's callbacks read: they are made once per drawing, and must
   // see the cart and the checkbox as they are when the buyer clicks.
-  const latest = useRef({ items, expectedTotal, onPaid, onStale, saveCard })
+  const latest = useRef({ items, expectedTotal, onPaid, onStale, saveCard, start })
   useEffect(() => {
-    latest.current = { items, expectedTotal, onPaid, onStale, saveCard }
+    latest.current = { items, expectedTotal, onPaid, onStale, saveCard, start }
   })
   // The capture and abandon steps belong to the drawing's effect; Retry,
   // in a handler, calls the capture of the drawing that is current.
@@ -107,10 +119,10 @@ export default function PayPanel({ clientId, items, expectedTotal, onPaid, onSta
         await abandon()
       }
       try {
-        const out = await api.startCheckout(current.items, current.expectedTotal, {
-          method,
-          saveMethod: save,
-        })
+        const choice = { method, saveMethod: save }
+        const out = current.start
+          ? await current.start(choice)
+          : await api.startCheckout(current.items, current.expectedTotal, choice)
         open.current = {
           id: out.order_id,
           paypalOrderId: out.paypal_order_id,

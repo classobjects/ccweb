@@ -8,6 +8,7 @@ import { useAuth } from '../../shared/auth-context'
 import { useReference } from '../../shared/reference-context'
 import { useRequest } from '../../shared/useRequest'
 import { useCart } from '../cart-context'
+import MakeOffer from '../MakeOffer'
 import SalePrice from '../SalePrice'
 import { coverImage, describeMember, isLot, summarize } from './lot-entry'
 
@@ -65,6 +66,8 @@ export default function CoinDetail() {
   // offer -- checkout refuses it -- so it is neither counted nor addable.
   // One with no stock left reads "Sold out", which is the more exact news.
   const withdrawn = coin.is_active === false && coin.quantity_available > 0
+  // An offer is for one unit of a listing on sale now.
+  const offerable = coin.is_active !== false && coin.quantity_available > 0
 
   return (
     <section className="detail">
@@ -127,7 +130,7 @@ export default function CoinDetail() {
       )}
 
       {(!user || user.role === 'customer') && (
-        <p>
+        <div className="detail-actions">
           {/* A signed-out visitor returns to the question after signing in. */}
           <Link
             to={user ? `/messages?listing=${coin.id}` : '/login'}
@@ -135,7 +138,8 @@ export default function CoinDetail() {
           >
             Ask a question
           </Link>
-        </p>
+          {coin.accepts_offers && offerable && <MakeOffer coin={coin} />}
+        </div>
       )}
 
       {!withdrawn && (

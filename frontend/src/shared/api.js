@@ -456,7 +456,8 @@ export const api = {
   // The newest page, or the one before message id `before`: {messages
   // (oldest first), older, can_send, cannot_send_reason}.
   getThread: (before) => send(withQuery('/api/messages', { before })),
-  // `about` is `{listing_id}` or `{sales_order_id}`, or empty. A refusal is
+  // `about` is `{listing_id}`, `{sales_order_id}` or `{buyer_offer_id}`, or
+  // empty. A refusal is
   // an error whose message is the sentence to show.
   sendMessage: (body, about = {}) =>
     send('/api/messages', { method: 'POST', body: { body, ...about } }),
@@ -491,9 +492,49 @@ export const api = {
   // (closed; start again).
   captureCheckout: (orderId) =>
     send(`/api/payments/checkout/${orderId}/capture`, { method: 'POST' }),
-  // Cancels the buyer's own unpaid order; always 204.
+  // Cancels the buyer's own unpaid order; always 204. An order an accepted
+  // offer placed is kept: only its open checkout is voided.
   abandonCheckout: (orderId) =>
     send(`/api/payments/checkout/${orderId}/abandon`, { method: 'POST' }),
+  // Opens a PayPal order for an unpaid order an accepted offer placed (its
+  // `pay_by` is set): {order_id, paypal_order_id}, captured by
+  // `captureCheckout` as a cart's is.
+  payOrder: (orderId, { method = 'paypal', saveMethod = false } = {}) =>
+    send(`/api/payments/orders/${orderId}/pay`, {
+      method: 'POST',
+      body: { method, save_method: saveMethod },
+    }),
+
+  // offers on a listing that takes them (`accepts_offers`): the buyer's side
+  //
+  // Each answers the offer as the buyer reads it, steps oldest first. A
+  // refusal is an error whose message is the sentence to show; an account
+  // that cannot buy yet is a 409 whose body names what it `missing`.
+  listMyOffers: () => send('/api/my-offers'),
+  // {subtotal, shipping, tax, total} for an offer of `amount` on a listing.
+  quoteOffer: (listingId, amount) =>
+    send('/api/my-offers/quote', {
+      method: 'POST',
+      body: { listing_id: listingId, amount },
+    }),
+  // `expectedTotal` is the total the quote showed, refused (409) if it moved.
+  makeOffer: (listingId, amount, expectedTotal) =>
+    send('/api/my-offers', {
+      method: 'POST',
+      body: { listing_id: listingId, amount, expected_total: expectedTotal },
+    }),
+  counterMyOffer: (offerId, amount, expectedTotal) =>
+    send(`/api/my-offers/${offerId}/counter`, {
+      method: 'POST',
+      body: { amount, expected_total: expectedTotal },
+    }),
+  // Accepting places the order and charges the default saved method.
+  acceptMyOffer: (offerId) =>
+    send(`/api/my-offers/${offerId}/accept`, { method: 'POST' }),
+  declineMyOffer: (offerId) =>
+    send(`/api/my-offers/${offerId}/decline`, { method: 'POST' }),
+  withdrawMyOffer: (offerId) =>
+    send(`/api/my-offers/${offerId}/withdraw`, { method: 'POST' }),
 
   // saved payment methods
   //

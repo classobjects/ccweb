@@ -341,6 +341,53 @@ describe('a lot in the shop', () => {
     expect(screen.getByText('sign in, then /messages?listing=7')).toBeInTheDocument()
   })
 
+  it('offers Make an offer only on a listing that takes offers', async () => {
+    api.getCatalogItem.mockResolvedValue({ ...COIN, accepts_offers: true })
+    const { unmount } = show({ auth: customerAuth() })
+    expect(
+      await screen.findByRole('button', { name: 'Make an offer' }),
+    ).toBeInTheDocument()
+    unmount()
+
+    api.getCatalogItem.mockResolvedValue({ ...COIN, accepts_offers: false })
+    show({ auth: customerAuth() })
+    await screen.findByText('Morgan Dollar 1921')
+    expect(screen.queryByRole('button', { name: 'Make an offer' })).toBeNull()
+  })
+
+  it('sends a signed-out visitor who would make an offer to sign in', async () => {
+    api.getCatalogItem.mockResolvedValue({ ...COIN, accepts_offers: true })
+    show()
+
+    expect(
+      await screen.findByRole('link', { name: 'Sign in to make an offer' }),
+    ).toHaveAttribute('href', '/login')
+  })
+
+  it('points a buyer with an open offer to it instead', async () => {
+    api.getCatalogItem.mockResolvedValue({
+      ...COIN,
+      accepts_offers: true,
+      open_offer_id: 3,
+    })
+    show({ auth: customerAuth() })
+
+    expect(await screen.findByRole('link', { name: 'See your offer' })).toHaveAttribute(
+      'href',
+      '/offers',
+    )
+    expect(screen.queryByRole('button', { name: 'Make an offer' })).toBeNull()
+  })
+
+  it('offers staff no offer to make', async () => {
+    api.getCatalogItem.mockResolvedValue({ ...COIN, accepts_offers: true })
+    show({ auth: adminAuth() })
+
+    await screen.findByText('Morgan Dollar 1921')
+    expect(screen.queryByRole('button', { name: 'Make an offer' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /make an offer/ })).toBeNull()
+  })
+
   it('offers staff no question to ask', async () => {
     api.getCatalogItem.mockResolvedValue(COIN)
     show({ auth: adminAuth() })

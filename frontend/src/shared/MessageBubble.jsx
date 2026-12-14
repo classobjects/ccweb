@@ -7,10 +7,11 @@ import { dateTime } from './format'
 
 /**
  * What a message is about, as a link; nothing when it is about nothing.
- * `listingTo(message)` and `orderTo(message)` give the two targets, which
- * differ between the shop and the console.
+ * `listingTo(message)`, `orderTo(message)` and `offerTo(message)` give the
+ * targets, which differ between the shop and the console. An offer with no
+ * `offerTo` is named without a link.
  */
-function Subject({ message, listingTo, orderTo }) {
+function Subject({ message, listingTo, orderTo, offerTo }) {
   if (message.listing_id !== null) {
     return (
       <Link to={listingTo(message)}>
@@ -20,6 +21,10 @@ function Subject({ message, listingTo, orderTo }) {
   }
   if (message.sales_order_id !== null) {
     return <Link to={orderTo(message)}>Order #{message.sales_order_id}</Link>
+  }
+  if (message.buyer_offer_id) {
+    const name = `Offer #${message.buyer_offer_id}`
+    return offerTo ? <Link to={offerTo(message)}>{name}</Link> : name
   }
   return null
 }
@@ -31,7 +36,14 @@ function Subject({ message, listingTo, orderTo }) {
  * reader's own (it sits to the right). The text is shown as text, never as
  * markup, wrapped inside the bubble.
  */
-export default function MessageBubble({ message, who, mine, listingTo, orderTo }) {
+export default function MessageBubble({
+  message,
+  who,
+  mine,
+  listingTo,
+  orderTo,
+  offerTo,
+}) {
   return (
     <article
       className={`bubble ${message.from_owner ? 'from-owner' : 'from-buyer'}${mine ? ' mine' : ''}`}
@@ -40,7 +52,12 @@ export default function MessageBubble({ message, who, mine, listingTo, orderTo }
         <strong>{who}</strong>
         <span>{dateTime(message.created_at)}</span>
         <span className="bubble-subject">
-          <Subject message={message} listingTo={listingTo} orderTo={orderTo} />
+          <Subject
+            message={message}
+            listingTo={listingTo}
+            orderTo={orderTo}
+            offerTo={offerTo}
+          />
         </span>
       </header>
       <p className="bubble-body" data-testid="message-body">

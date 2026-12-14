@@ -25,6 +25,7 @@ function idFrom(value) {
 
 const listingTo = (message) => `/coins/${message.listing_id}`
 const orderTo = () => '/orders'
+const offerTo = () => '/offers'
 
 /**
  * The buyer's conversation with the shop owner.
@@ -39,7 +40,9 @@ export default function Messages() {
     const listing = idFrom(params.get('listing'))
     if (listing !== null) return { listing_id: listing }
     const order = idFrom(params.get('order'))
-    return order === null ? null : { sales_order_id: order }
+    if (order !== null) return { sales_order_id: order }
+    const offer = idFrom(params.get('offer'))
+    return offer === null ? null : { buyer_offer_id: offer }
   })
   const { thread, loadError, loadingEarlier, showEarlier, busy, sendError, submit } =
     useThread({
@@ -71,7 +74,9 @@ export default function Messages() {
     ? `Listing #${about.listing_id}`
     : about?.sales_order_id
       ? `Order #${about.sales_order_id}`
-      : null
+      : about?.buyer_offer_id
+        ? `Offer #${about.buyer_offer_id}`
+        : null
 
   let composer
   if (thread.cannot_send_reason === 'email_unverified') {
@@ -135,6 +140,7 @@ export default function Messages() {
           mine={!message.from_owner}
           listingTo={listingTo}
           orderTo={orderTo}
+          offerTo={offerTo}
         />
       ))}
       {composer}

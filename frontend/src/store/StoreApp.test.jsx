@@ -246,6 +246,19 @@ describe('the Messages link', () => {
     expect(await screen.findByRole('link', { name: 'Messages' })).toBeInTheDocument()
   })
 
+  it('sits beside an Offers link, for a customer only', async () => {
+    api.getUnreadMessages.mockResolvedValue({ unread: 0 })
+    const { unmount } = await renderShop(<StoreApp />, { auth: customerAuth() })
+    expect(await screen.findByRole('link', { name: 'Offers' })).toHaveAttribute(
+      'href',
+      '/offers',
+    )
+    unmount()
+
+    await renderShop(<StoreApp />, { auth: adminAuth() })
+    expect(screen.queryByRole('link', { name: 'Offers' })).not.toBeInTheDocument()
+  })
+
   it('hides the link from a manager', async () => {
     api.getUnreadMessages.mockResolvedValue({ unread: 5 })
     await renderShop(<StoreApp />, { auth: adminAuth() })

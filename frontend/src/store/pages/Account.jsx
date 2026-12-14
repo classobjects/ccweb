@@ -5,15 +5,8 @@ import { useState } from 'react'
 
 import { api } from '../../shared/api'
 import { useRequest } from '../../shared/useRequest'
+import { MISSING } from '../account'
 import PaymentMethods from '../PaymentMethods'
-
-//: What each thing a purchase still needs is called to the buyer. The codes
-//: are the server's (`missing_for_purchase`); they are never shown.
-const MISSING = {
-  email_verified: 'Confirm your email address with the link we mailed you.',
-  phone: 'Add a phone number.',
-  shipping_address: 'Add a US shipping address.',
-}
 
 //: The 50 states and DC: the store ships to the US only.
 const STATES = [

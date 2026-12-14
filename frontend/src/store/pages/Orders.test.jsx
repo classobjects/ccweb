@@ -1,16 +1,26 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
-import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../shared/api', () => ({
-  api: { listMyOrders: vi.fn() },
+  api: {
+    listMyOrders: vi.fn(),
+    getShop: vi.fn(),
+    payOrder: vi.fn(),
+    captureCheckout: vi.fn(),
+    abandonCheckout: vi.fn(),
+  },
 }))
+vi.mock('../paypal', () => ({ loadPayPal: vi.fn() }))
 
 import { api } from '../../shared/api'
+import { loadPayPal } from '../paypal'
 import Orders from './Orders'
 import { adminAuth, customerAuth, renderWithProviders } from '../../test/helpers'
+import { fakePayPal } from '../../test/paypal-fake'
 
 const ORDER = {
   id: 42,
@@ -132,5 +142,61 @@ describe('Orders', () => {
       '/messages?order=42',
       '/messages?order=43',
     ])
+  })
+})
+
+describe('Pay now on an accepted offer', () => {
+  /** An unpaid order an accepted offer placed, to be paid by `pay_by`. */
+  const OWED = {
+    ...ORDER,
+    id: 42,
+    status: 'pending',
+    pay_by: '2026-12-16T12:00:00Z',
+  }
+  let sdk
+
+  beforeEach(() => {
+    sdk = fakePayPal()
+    loadPayPal.mockResolvedValue(sdk)
+    api.getShop.mockResolvedValue({ open: true, paypal_client_id: 'CLIENT' })
+    api.payOrder.mockResolvedValue({ order_id: 42, paypal_order_id: 'PP-9' })
+    api.abandonCheckout.mockResolvedValue(null)
+  })
+
+  it('is offered only on an unpaid order an accepted offer placed', async () => {
+    api.listMyOrders.mockResolvedValue([OWED, { ...ORDER, id: 43, pay_by: null }])
+    renderWithProviders(<Orders />, { auth: customerAuth() })
+
+    const buttons = await screen.findAllByRole('button', { name: 'Pay now' })
+    expect(buttons).toHaveLength(1)
+    expect(
+      screen.getByText(/Your accepted offer is waiting for payment/),
+    ).toBeInTheDocument()
+    // Nothing is asked of PayPal until the buyer chooses to pay.
+    expect(loadPayPal).not.toHaveBeenCalled()
+  })
+
+  it('opens PayPal for that order and captures it', async () => {
+    api.listMyOrders.mockResolvedValue([OWED])
+    api.captureCheckout.mockResolvedValue({ ...OWED, status: 'paid', pay_by: null })
+    const user = userEvent.setup()
+    renderWithProviders(<Orders />, { auth: customerAuth() })
+
+    await user.click(await screen.findByRole('button', { name: 'Pay now' }))
+    await waitFor(() => expect(sdk.buttons.length).toBeGreaterThan(0))
+    const paypal = sdk.buttons.findLast((b) => b.options.fundingSource === 'paypal')
+
+    await expect(paypal.options.createOrder({}, {})).resolves.toBe('PP-9')
+    expect(api.payOrder).toHaveBeenCalledWith(42, {
+      method: 'paypal',
+      saveMethod: false,
+    })
+
+    api.listMyOrders.mockResolvedValue([{ ...OWED, status: 'paid', pay_by: null }])
+    await paypal.options.onApprove({ orderID: 'PP-9' }, {})
+    expect(api.captureCheckout).toHaveBeenCalledWith(42)
+    expect(await screen.findByText('Paid. Thank you.')).toBeInTheDocument()
+    const order = screen.getByRole('article', { name: 'Order #42' })
+    expect(within(order).queryByRole('button', { name: 'Pay now' })).toBeNull()
   })
 })
