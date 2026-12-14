@@ -42,7 +42,12 @@
     "",
     "Naming: `code` is treasurer_secretary in lower case, which is how dealers",
     "write it (Julian/Morgenthau), and a large-size pair's register_treasurer",
-    "(Speelman/White). `label` is the same pair as displayed."
+    "(Speelman/White). `label` is the same pair as displayed.",
+    "",
+    "Jones/Woods, Register and Treasurer, is the Treasury pair on the Series",
+    "1929 National Bank Notes and Federal Reserve Bank Notes, beside the",
+    "issuing bank's own officers: a small-size pair written the large-size",
+    "way, sorted with the 1929 pairs."
   ],
 
   "signature_combination": [
@@ -153,6 +158,15 @@
       "term_from": 1928,
       "term_to": 1929,
       "sort_order": 10
+    },
+    {
+      "code": "jones_woods",
+      "label": "Jones / Woods",
+      "register": "E. E. Jones",
+      "treasurer": "W. O. Woods",
+      "term_from": 1929,
+      "term_to": 1933,
+      "sort_order": 15
     },
     {
       "code": "woods_mellon",

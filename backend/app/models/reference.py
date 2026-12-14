@@ -548,8 +548,8 @@ class NoteIssue(Base):
     seal_color_id: Mapped[int] = mapped_column(
         ForeignKey(_FK_SEAL_COLOR, ondelete="RESTRICT"), nullable=False
     )
-    #: Null where the issue was not signed by a Treasurer and Secretary pair
-    #: (the Series 1929 bank notes carry bank officers' signatures).
+    #: Null where the facts name no pair for the issue. The Series 1929 bank
+    #: notes carry a Register and Treasurer pair, Jones/Woods.
     signature_combination_id: Mapped[int | None] = mapped_column(
         ForeignKey("signature_combination.id", ondelete="RESTRICT"), nullable=True
     )

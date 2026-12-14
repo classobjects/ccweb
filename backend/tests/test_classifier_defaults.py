@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from app.classifier_defaults import classify, district_letter, run
 from app.composition import Run, _original
-from app.field_sources import derived_fields, record_derived
+from app.field_sources import derived_fields, forget, record_derived
 from app.models import (
     Composition,
     Currency,
@@ -940,11 +940,11 @@ def test_a_derived_district_goes_when_the_class_changes(
     assert "fed_district_id" not in derived_fields(db, note.id)
 
 
-def test_a_signature_the_issue_does_not_have_is_taken_back(
+def test_a_derived_signature_the_issue_does_not_have_is_replaced(
     db: Session, make_item: ItemFactory
 ) -> None:
-    # Series 1929 bank notes were signed by bank officers: the facts say no pair.
-    add_note_issue(db, "usd_note_10", 1929, "frbn", "brown")
+    # Series 1929 bank notes carry Jones/Woods: a later pair is not theirs.
+    add_note_issue(db, "usd_note_10", 1929, "frbn", "brown", signatures="jones_woods")
     note = _note(
         db,
         make_item,
@@ -957,7 +957,92 @@ def test_a_signature_the_issue_does_not_have_is_taken_back(
 
     run(db, commit=True)
 
-    assert _detail(db, note).signature_combination_id is None
+    replaced = _detail(db, note).signature_combination_id
+    assert _code(db, SignatureCombination, replaced) == "jones_woods"
+
+
+def _bank_note_1929(db: Session) -> None:
+    """The $20 Series 1929 issues: a National and a Federal Reserve Bank Note."""
+    for note_type in ("national_bank_note", "frbn"):
+        add_note_issue(
+            db, "usd_note_20", 1929, note_type, "brown", signatures="jones_woods"
+        )
+
+
+def test_a_signature_the_series_rules_out_keeps_what_every_issue_shares(
+    db: Session, make_item: ItemFactory
+) -> None:
+    # The owner picks a pair the series never carried: the brown seal every
+    # 1929 issue has, and the class the serial's form names, still hold.
+    _bank_note_1929(db)
+    note = _note(db, make_item, "usd_note_20", 1929, serial="E001461A")
+    run(db, commit=True)
+    detail = _detail(db, note)
+    assert _code(db, SealColor, detail.seal_color_id) == "brown"
+    assert _code(db, NoteType, detail.note_type_id) == "national_bank_note"
+
+    # As the editor saves it: the person's value, no longer the pass's.
+    detail.signature_combination_id = code_id(db, SignatureCombination, "woods_mellon")
+    forget(db, [note.id], ["signature_combination_id"])
+    db.commit()
+    run(db, commit=True)
+
+    detail = _detail(db, note)
+    assert _code(db, SealColor, detail.seal_color_id) == "brown"
+    assert _code(db, NoteType, detail.note_type_id) == "national_bank_note"
+    assert (
+        _code(db, SignatureCombination, detail.signature_combination_id)
+        == "woods_mellon"
+    )
+    assert ("disagrees", "1929: signature_combination") in review_cases(db, note)
+
+
+def test_a_contradiction_still_takes_back_what_no_longer_holds(
+    db: Session, make_item: ItemFactory
+) -> None:
+    # Two 1957 issues differ in seal; the recorded class contradicts both, so
+    # neither seal is the note's and the derived one goes.
+    add_note_issue(db, "usd_note_1", 1957, "silver_certificate", "blue")
+    add_note_issue(db, "usd_note_1", 1957, "us_note", "red")
+    note = _note(
+        db, make_item, "usd_note_1", 1957, seal_color_id=code_id(db, SealColor, "blue")
+    )
+    record_derived(db, note.id, ["seal_color_id"], "note_issue")
+    detail = _detail(db, note)
+    detail.note_type_id = code_id(db, NoteType, "frn")
+    db.commit()
+
+    run(db, commit=True)
+
+    assert _detail(db, note).seal_color_id is None
+
+
+def test_the_right_pair_on_a_1929_note_is_no_contradiction(
+    db: Session, make_item: ItemFactory
+) -> None:
+    _bank_note_1929(db)
+    note = _note(
+        db,
+        make_item,
+        "usd_note_20",
+        1929,
+        serial="E001461A",
+        signature_combination_id=code_id(db, SignatureCombination, "jones_woods"),
+    )
+
+    run(db, commit=True)
+
+    detail = _detail(db, note)
+    assert _code(db, SealColor, detail.seal_color_id) == "brown"
+    assert review_cases(db, note) == []
+
+
+def test_every_seeded_1929_issue_is_signed_jones_woods() -> None:
+    # Read from the seed file: this module's tests start with no issues.
+    path = Path(__file__).parents[1] / "data" / "reference" / "note_issue.json"
+    rows = json.loads(path.read_text(encoding="utf-8"))["note_issue"]
+    signed = {row["signatures"] for row in rows if row["series_year"] == 1929}
+    assert signed == {"jones_woods"}
 
 
 def test_a_year_range_takes_back_a_derived_composition(

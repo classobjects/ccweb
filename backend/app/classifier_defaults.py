@@ -292,6 +292,53 @@ def _note_options(
     return [], contradicted or sorted(fixed)
 
 
+def _keep_what_still_holds(
+    out: Outcome,
+    facts: Facts,
+    note: NoteFacts,
+    known: list[Issue],
+    current: dict[str, Any],
+    derived: set[str],
+    contradicted: list[str],
+) -> None:
+    """Take back only the derived values the uncontradicted facts no longer decide.
+
+    For a recorded value other than the class that the series rules out --
+    a signature pair it never carried -- which says nothing about the rest:
+    a Series 1929 note's seal is brown whichever pair is typed. So the
+    issues are narrowed by the recorded values that are not contradicted,
+    the rating and the serial's form, and a derived value they all share
+    stays. Nothing new is written
+    while the record disagrees with the facts. The Bank goes with the class.
+    """
+    fixed = {
+        column: current[column]
+        for column in NOTE_COLUMNS
+        if current.get(column) is not None
+        and column not in derived
+        and column not in contradicted
+    }
+    left = [
+        issue
+        for issue in known
+        if all(getattr(issue, column) == value for column, value in fixed.items())
+    ]
+    left = _named_by_serial(
+        facts, _named_by_rating(facts, left, note.rating), note.serial_number
+    )
+    kept: set[str] = set()
+    for column in NOTE_COLUMNS:
+        value = current.get(column)
+        if column not in derived or value is None:
+            continue
+        if {getattr(issue, column) for issue in left} == {value}:
+            kept.add(column)
+        else:
+            out.retracts.append(column)
+    if "note_type_id" not in kept:
+        _retract(out, current, derived, ("fed_district_id",))
+
+
 def district_letter(serial: str | None, face: Decimal, year: int) -> tuple[str, str]:
     """The Bank letter a Federal Reserve Note's serial names, and its series letter.
 
@@ -517,7 +564,13 @@ def note_outcome(
         out.count = "note: recorded value the facts rule out"
         names = ", ".join(c.removesuffix("_id") for c in contradicted)
         out.cases.append(("disagrees", f"{series}: {names}"))
-        _retract(out, current, derived, NOTE_FILLED)
+        if "note_type_id" in contradicted:
+            # A class the series never had: what was derived was another class's.
+            _retract(out, current, derived, NOTE_FILLED)
+        else:
+            _keep_what_still_holds(
+                out, facts, note, known, current, derived, contradicted
+            )
         return out
 
     matches = _named_by_rating(facts, matches, note.rating)

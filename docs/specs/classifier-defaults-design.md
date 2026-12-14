@@ -76,7 +76,11 @@ How the table is used:
   Examples: a series corrected to a large-size year; a class that is no
   longer a Federal Reserve Note (so has no Bank); a coin whose year range now
   spans two compositions. A person's value is never cleared; one the facts
-  contradict is reported instead.
+  contradict is reported instead. Of a note's derived values, a contradicted
+  class takes back them all, since they were another class's; any other
+  contradicted value -- a signature pair the series never carried -- takes
+  back only those the remaining facts no longer decide, so a Series 1929
+  note keeps its brown seal whatever pair is typed.
 - **Weight precision.** A weight written to four places agrees with the
   composition's six-place figure when it is within 0.0001 of it, rounded or
   cut short (0.7905 for a 40% silver dollar's 0.790585). One written to more
@@ -126,7 +130,8 @@ Each row holds:
 Every row names at least two independent sources: Wikipedia's
 per-denomination series tables, USPaperMoney.info's chronology, BEP's
 serial-number table for Series 1996 on, and the SPMC wiki for the Series 1929
-National Bank Notes. The six rows sourced `web` (the $500 and $1000 Federal
+National Bank Notes. The Series 1929 bank notes are signed Jones/Woods, the
+Register and Treasurer, beside the issuing bank's officers. The six rows sourced `web` (the $500 and $1000 Federal
 Reserve Notes) rest on search-result summaries and are the weakest.
 
 `signatures.json` holds the signer pairs. BEP writes pairs
