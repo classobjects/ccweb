@@ -585,6 +585,20 @@ describe('FriedbergLookup', () => {
     )
   })
 
+  it('asks for the grade before opening PMG for a note that records none', async () => {
+    const item = {
+      id: 412,
+      note_type: 'frn',
+      grading_service: 'PMG',
+      grade: '',
+      cert_numbers: ['2609646-043'],
+    }
+    renderWithProviders(<FriedbergLookup itemId={412} item={item} entryOnly />)
+    await userEvent.click(screen.getByRole('button', { name: /pmg cert/i }))
+    expect(window.open).not.toHaveBeenCalled()
+    expect(screen.getByText(/needs the note's grade/i)).toBeInTheDocument()
+  })
+
   it('offers no PMG button for a note in no PMG holder', () => {
     renderWithProviders(
       <FriedbergLookup itemId={412} item={{ id: 412, grading_service: 'PCGS' }} />,

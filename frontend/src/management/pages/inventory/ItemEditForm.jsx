@@ -1888,9 +1888,14 @@ export default function ItemEditForm({
             // The note as the form shows it: the lookup narrows by its
             // series, seal, plates and the rest, and those are typed here
             // before they are saved.
+            // So are the holder's grade, grader and certificates, which
+            // its PMG cert button puts in PMG's address.
             item={{
               ...item,
               ...Object.fromEntries(FRIEDBERG_FACTS.map((key) => [key, value(key)])),
+              grade: value('grade'),
+              grading_service: value('grading_service'),
+              cert_numbers: (value('cert_numbers') || []).filter(Boolean),
             }}
             pending={pendingFriedberg}
             onHold={setPendingFriedberg}

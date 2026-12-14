@@ -13,19 +13,27 @@ const CERT_LOOKUP = 'https://www.pmgnotes.com/certlookup/'
 const CERT = /^(\d{7})-?(\d{3})$/
 
 /**
- * The address of PMG's verification page for the note's certificate, or
- * null when the note is not in a PMG holder with a certificate number.
- *
- * The page wants the grade as well: a note grade's number (`N30` -> 30).
- * Without one, PMG's page for the certificate alone.
+ * The note's PMG certificate as PMG writes it (1234567-001), or null when
+ * the note is not in a PMG holder with a certificate number.
  */
-export function pmgCertUrl(item) {
+export function pmgCertNumber(item) {
   if (item?.grading_service !== 'PMG') return null
-  const cert = (item.cert_numbers ?? [])
+  const numbers = Array.isArray(item.cert_numbers) ? item.cert_numbers : []
+  const cert = numbers
     .map((number) => CERT.exec(number.replace(/\s/g, '')))
     .find(Boolean)
-  if (!cert) return null
-  const grade = /\d+/.exec(item.grade ?? '')?.[0]
-  const gradePath = grade ? `${grade}/` : ''
-  return `${CERT_LOOKUP}${cert[1]}-${cert[2]}/${gradePath}`
+  return cert ? `${cert[1]}-${cert[2]}` : null
+}
+
+/**
+ * The address of PMG's verification page for the note's certificate, or
+ * null when there is no PMG certificate or no grade.
+ *
+ * The page needs the grade in its address: a note grade's number
+ * (`N30` -> 30). PMG shows nothing for the certificate alone.
+ */
+export function pmgCertUrl(item) {
+  const cert = pmgCertNumber(item)
+  const grade = /\d+/.exec(item?.grade ?? '')?.[0]
+  return cert && grade ? `${CERT_LOOKUP}${cert}/${grade}/` : null
 }

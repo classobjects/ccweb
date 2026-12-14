@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
 
-import { pmgCertUrl } from './pmgCert'
+import { pmgCertNumber, pmgCertUrl } from './pmgCert'
 
 const pmg = (more) => ({
   grading_service: 'PMG',
@@ -27,10 +27,10 @@ describe('pmgCertUrl', () => {
     )
   })
 
-  it('leaves the grade off when the note records none', () => {
-    expect(pmgCertUrl(pmg({ grade: null }))).toBe(
-      'https://www.pmgnotes.com/certlookup/1234567-001/',
-    )
+  it('has no address without a grade: PMG shows no page for the cert alone', () => {
+    expect(pmgCertUrl(pmg({ grade: null }))).toBe(null)
+    expect(pmgCertUrl(pmg({ grade: '' }))).toBe(null)
+    expect(pmgCertNumber(pmg({ grade: null }))).toBe('1234567-001')
   })
 
   it("is offered only for a PMG holder's certificate", () => {
@@ -38,5 +38,7 @@ describe('pmgCertUrl', () => {
     expect(pmgCertUrl(pmg({ cert_numbers: [] }))).toBe(null)
     expect(pmgCertUrl(pmg({ cert_numbers: ['PMG-123'] }))).toBe(null)
     expect(pmgCertUrl(undefined)).toBe(null)
+    expect(pmgCertNumber(pmg({ grading_service: 'PCGS' }))).toBe(null)
+    expect(pmgCertNumber(pmg({ cert_numbers: '' }))).toBe(null)
   })
 })

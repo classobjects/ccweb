@@ -402,7 +402,9 @@ A note in a PMG holder with a certificate number also has **PMG cert**,
 beside the Look up button and beside the Fr. number box alike. It opens PMG's
 page for its certificate and grade
 (`pmgnotes.com/certlookup/NNNNNNN-NNN/GRADE/`) beside the form. Nothing is
-read from it.
+read from it. The grade, grader and certificate are the ones on the form,
+saved or not. PMG shows no page without the grade, so for a note with none
+the button opens nothing and asks for the grade on the holder.
 
 The owner reads the answer and types the number in. A search finishing,
 **Search the web** and **PMG cert** each leave the cursor in the Fr. number

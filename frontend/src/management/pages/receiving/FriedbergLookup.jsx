@@ -8,7 +8,7 @@ import { frProblem, frVariety, isMuleNumber, normalizeFr } from '../../friedberg
 import { ReferenceSelect } from '../../../shared/reference'
 import { useReference } from '../../../shared/reference-context'
 import { PRINTING_FACILITIES } from '../../../shared/kinds'
-import { pmgCertUrl } from './pmgCert'
+import { pmgCertNumber, pmgCertUrl } from './pmgCert'
 import { muleStatus } from './muleStatus'
 import { serialDistrict, serialStar } from './serialDistrict'
 import { webSearchText } from './webSearchText'
@@ -312,6 +312,8 @@ export default function FriedbergLookup({
   const searchCancelRef = useRef(null)
   const searchTextRef = useRef('')
   const [popupBlocked, setPopupBlocked] = useState(false)
+  // PMG cert pressed for a note with no grade: PMG's page needs one.
+  const [gradeNeeded, setGradeNeeded] = useState(false)
 
   // The Fr. number box takes focus when an answer is asked for -- a search
   // finished, or a window opened to read the number from -- so the number
@@ -437,19 +439,31 @@ export default function FriedbergLookup({
   }
 
   // A note in a PMG holder: PMG's own page for its certificate names the
-  // number on the label. Opened beside the form like the web search.
+  // number on the label. Opened beside the form like the web search. The
+  // page's address carries the grade, so with none recorded the button
+  // says so rather than opening a page PMG will not show.
   const pmgUrl = pmgCertUrl(item)
-  const pmgButton = pmgUrl && (
+  const pmgButton = pmgCertNumber(item) && (
     <button
       type="button"
       title="PMG's page for this note's certificate"
       onClick={() => {
-        setPopupBlocked(!window.open(pmgUrl, 'pmg-cert', 'popup,width=1000,height=800'))
+        setGradeNeeded(!pmgUrl)
+        if (pmgUrl) {
+          setPopupBlocked(
+            !window.open(pmgUrl, 'pmg-cert', 'popup,width=1000,height=800'),
+          )
+        }
         focusNumberBox()
       }}
     >
       PMG cert
     </button>
+  )
+  const gradeNotice = gradeNeeded && (
+    <p className="error">
+      PMG&apos;s page needs the note&apos;s grade: enter the grade on the holder first.
+    </p>
   )
 
   /**
@@ -772,6 +786,7 @@ export default function FriedbergLookup({
       <div className="friedberg-lookup">
         <HelpScope>
           {numberEntry(pmgButton)}
+          {gradeNotice}
           {attachError && <p className="error">{attachError}</p>}
           {attachMessage && <p className="notice">{attachMessage}</p>}
         </HelpScope>
@@ -950,6 +965,7 @@ export default function FriedbergLookup({
         )}
 
         {searchError && <p className="error">{searchError}</p>}
+        {gradeNotice}
         {popupBlocked && (
           <p className="error">
             The browser blocked the search window -- press Search the web to open it.

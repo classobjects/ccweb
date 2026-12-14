@@ -1225,6 +1225,37 @@ describe('Grade choices', () => {
     expect(screen.getByRole('combobox', { name: 'strike_type' })).toBeInTheDocument()
   })
 
+  // PMG's page needs the grade in its address: one picked on the form counts
+  // before it is saved, for a note whose grade was never recorded.
+  it("puts the form's grade in PMG's address before it is saved", async () => {
+    const open = vi.fn(() => ({}))
+    vi.stubGlobal('open', open)
+    try {
+      api.getInventoryItem.mockResolvedValue({
+        ...item,
+        item_kind: 'currency',
+        grading_service: 'PMG',
+        grade: null,
+        cert_numbers: ['2609646-043'],
+      })
+      const user = userEvent.setup()
+      renderWithProviders(
+        <ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />,
+        { reference: vocabularies },
+      )
+      await screen.findByDisplayValue('Mercury Dime')
+      await user.selectOptions(screen.getByRole('combobox', { name: 'grade' }), 'N64')
+      await user.click(screen.getByRole('button', { name: /pmg cert/i }))
+      expect(open).toHaveBeenCalledWith(
+        'https://www.pmgnotes.com/certlookup/2609646-043/64/',
+        'pmg-cert',
+        expect.any(String),
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('does not ask a note for a strike type', async () => {
     await gradeOptions('currency')
     expect(screen.queryByRole('combobox', { name: 'strike_type' })).toBeNull()
