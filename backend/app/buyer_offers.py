@@ -897,16 +897,21 @@ def _charge_taken(
 ) -> None:
     """Record the money PayPal took: the order paid, both sides mailed. Commits.
 
+    PayPal's order id is put on the payment and committed first. Then
     `store_checkout.record_capture` writes the capture and moves the order to
     paid, committing the offer's mail with it. An order canceled meanwhile
     is recorded there for a refund and refused, 409.
     """
-    offer = _lock(db, offer_id)
-    order, payment = lock_order_and_payment(db, order_id, payment_id)
     named = paypal_order.get("id")
     if isinstance(named, str) and named:
+        # Committed on its own first: if the order was canceled meanwhile,
+        # `record_capture` rolls its own work back and records the late
+        # capture, and the payment must still be findable by PayPal's id.
+        _order, payment = lock_order_and_payment(db, order_id, payment_id)
         payment.paypal_order_id = named
-    db.flush()
+        db.commit()
+    offer = _lock(db, offer_id)
+    order, payment = lock_order_and_payment(db, order_id, payment_id)
     _mail_paid(db, offer, order, hint)
     try:
         record_capture(db, order, payment, paypal_order, by)
@@ -923,13 +928,18 @@ def _charge_refused(
     by: User | None,
     why: str,
     paypal_order_id: str | None = None,
+    reason: str | None = None,
 ) -> None:
     """Record a refused charge; the order stays pending, stock held. Commits.
 
     The payment (when one was tried) is `denied` and `charge_attempts`
     counts it, so the next try carries a new request id. The order's history
-    says `Charge refused: {why}`; the buyer is told to fix the method and pay
-    from Orders within `PAY_HOURS`, and the owner is told.
+    says `Charge refused: {why}`, with PayPal's `reason` in parentheses when
+    there is one (`INSTRUMENT_DECLINED`, a capture's `DECLINED`, or an HTTP
+    status for a refusal that named no issue), so the owner can tell a
+    declined card from a fault in the shop's own PayPal setup. The buyer is
+    told to fix the method and pay from Orders within `PAY_HOURS`, and the
+    owner is told; neither mail carries PayPal's code.
     """
     offer = _lock(db, offer_id)
     if payment_id is not None:
@@ -939,7 +949,8 @@ def _charge_refused(
             if paypal_order_id:
                 payment.paypal_order_id = paypal_order_id
         offer.charge_attempts += 1
-    note_payment(db, order_id, by, f"Charge refused: {why}")
+    detail = f" ({reason})" if reason else ""
+    note_payment(db, order_id, by, f"Charge refused: {why}{detail}")
     _mail_refused(db, offer, order_id, why)
     db.commit()
 
@@ -990,7 +1001,8 @@ def complete_acceptance(
        capture, or no default method left -- the order stays pending with
        its stock (`_charge_refused`). PayPal unreachable or its answer
        unclear: the order is flagged (`_charge_unconfirmed`). A capture
-       PayPal holds as PENDING is noted as checkout notes one.
+       PayPal holds as PENDING is noted as checkout notes one, and both
+       sides told it awaits PayPal (`_hold_pending`).
     """
     if not settings.payments_on:
         raise OfferRefused(503, "Payments are not set up")
@@ -1042,7 +1054,15 @@ def complete_acceptance(
         if error.status == 0 or error.status >= 500:
             _charge_unconfirmed(db, offer_id, order_id, payment_id, by)
         else:
-            _charge_refused(db, offer_id, order_id, payment_id, by, hint)
+            _charge_refused(
+                db,
+                offer_id,
+                order_id,
+                payment_id,
+                by,
+                hint,
+                reason=error.issue or f"HTTP {error.status}",
+            )
         return
     named = result.get("id")
     paypal_order_id = named if isinstance(named, str) and named else None
@@ -1050,19 +1070,41 @@ def complete_acceptance(
     if outcome in MONEY_TAKEN_STATUSES:
         _charge_taken(db, offer_id, order_id, payment_id, result, by, hint)
     elif outcome in DECLINED_STATUSES:
-        _charge_refused(db, offer_id, order_id, payment_id, by, hint, paypal_order_id)
+        _charge_refused(
+            db,
+            offer_id,
+            order_id,
+            payment_id,
+            by,
+            hint,
+            paypal_order_id,
+            reason=outcome,
+        )
     elif outcome == "PENDING" and paypal_order_id is not None:
-        _hold_pending(db, order_id, payment_id, paypal_order_id, by)
+        _hold_pending(db, offer_id, order_id, payment_id, paypal_order_id, by)
     else:
         _charge_unconfirmed(db, offer_id, order_id, payment_id, by, paypal_order_id)
 
 
 def _hold_pending(
-    db: Session, order_id: int, payment_id: int, paypal_order_id: str, by: User | None
+    db: Session,
+    offer_id: int,
+    order_id: int,
+    payment_id: int,
+    paypal_order_id: str,
+    by: User | None,
 ) -> None:
-    """Name PayPal's order on the payment, then note the PENDING capture. Commits."""
+    """Note a capture PayPal holds as PENDING; tell both sides. Commits.
+
+    PayPal's order id goes on the payment and both sides are told the charge
+    awaits PayPal (`_mail_unconfirmed`), in one commit; then
+    `store_checkout.mark_capture_pending` writes the history line and flags
+    the order, as for a checkout.
+    """
+    offer = _lock(db, offer_id)
     _order, payment = lock_order_and_payment(db, order_id, payment_id)
     payment.paypal_order_id = paypal_order_id
+    _mail_unconfirmed(db, offer, order_id)
     db.commit()
     mark_capture_pending(db, order_id, payment_id, by)
 

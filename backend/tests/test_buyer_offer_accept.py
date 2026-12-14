@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -49,11 +49,22 @@ from app.models import (
     UserRole,
 )
 from app.models.base import utcnow
-from app.order_writes import Line, customer_for_user, place_order, revise_order
+from app.order_writes import (
+    Line,
+    change_status,
+    customer_for_user,
+    place_order,
+    revise_order,
+)
 from app.paypal import PayPalClient
 from app.schemas import OrderLineIn, ShipToIn
 from app.security import hash_password
-from app.store_checkout import place_checkout_order
+from app.store_checkout import (
+    CAPTURE_PENDING,
+    LATE_CAPTURE_ATTENTION,
+    PENDING_CAPTURE_ATTENTION,
+    place_checkout_order,
+)
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
@@ -72,17 +83,23 @@ class FakePayPal:
     """PayPal's side of the wire: records each charge, answers as scripted.
 
     `mode` is `completed`, `declined` (HTTP 422, `INSTRUMENT_DECLINED`),
-    `denied` (an order whose capture was DECLINED) or `timeout`.
+    `forbidden` (HTTP 403 naming no issue: the shop's own setup), `denied`
+    (an order whose capture was DECLINED), `pending` (a PENDING capture),
+    `unavailable` (HTTP 503) or `timeout`. `during_charge` runs as the
+    charge arrives, before PayPal answers.
     """
 
     mode: str = "completed"
     charges: list[httpx.Request] = field(default_factory=list)
+    during_charge: Callable[[], None] | None = None
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         """Answer the token fetch, and each charge as `mode` says."""
         if request.url.path == "/v1/oauth2/token":
             return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
         self.charges.append(request)
+        if self.during_charge is not None:
+            self.during_charge()
         if self.mode == "timeout":
             raise httpx.ReadTimeout("timed out", request=request)
         if self.mode == "declined":
@@ -93,10 +110,16 @@ class FakePayPal:
                     "details": [{"issue": "INSTRUMENT_DECLINED"}],
                 },
             )
+        if self.mode == "forbidden":
+            return httpx.Response(403, json={"name": "NOT_AUTHORIZED"})
+        if self.mode == "unavailable":
+            return httpx.Response(503, json={"name": "SERVICE_UNAVAILABLE"})
         value = json.loads(request.content)["purchase_units"][0]["amount"]["value"]
         capture = {
             "id": f"CAP-{len(self.charges)}",
-            "status": "DECLINED" if self.mode == "denied" else "COMPLETED",
+            "status": {"denied": "DECLINED", "pending": "PENDING"}.get(
+                self.mode, "COMPLETED"
+            ),
             "amount": {"currency_code": "USD", "value": value},
         }
         return httpx.Response(
@@ -403,7 +426,9 @@ def test_charge_refused_leaves_order_pending(
     assert _status(db, order) == "pending"
     assert db.get_one(Listing, listing.id).quantity_available == 0
     assert _payment(db, order.id).status is PaymentStatus.denied
-    assert "Charge refused: Visa ending 4242" in _history(db, order.id)
+    assert "Charge refused: Visa ending 4242 (INSTRUMENT_DECLINED)" in _history(
+        db, order.id
+    )
     buyer_mail = _mails(db, buyer.email)[-1]
     assert shop_link("/orders") in buyer_mail.body
     assert "48 hours" in buyer_mail.body
@@ -473,17 +498,24 @@ def test_acceptance_refused_when_payments_are_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+    mails = len(_mails(db, buyer.email)) + len(_mails(db, OWNER_EMAIL))
     monkeypatch.setattr(settings, "paypal_client_id", None)
 
     with pytest.raises(OfferRefused) as refused:
-        _accept(db, offer.id, owner)
+        _accept(db, offer_id, owner)
 
     assert (refused.value.status, refused.value.detail) == (
         503,
         "Payments are not set up",
     )
     assert db.scalar(select(SalesOrder.id)) is None
+    assert db.scalar(select(Payment.id)) is None
     assert pp.charges == []
+    still = db.get_one(BuyerOffer, offer_id)
+    assert still.status is BuyerOfferStatus.open
+    assert still.sales_order_id is None
+    assert len(_mails(db, buyer.email)) + len(_mails(db, OWNER_EMAIL)) == mails
 
 
 def test_checkout_sellout_declines_open_offers(
@@ -572,6 +604,143 @@ def test_revision_taking_last_unit_declines_open_offers(
     ended = db.get_one(BuyerOffer, offer_id)
     assert ended.status is BuyerOfferStatus.declined
     assert ended.ended_reason == NO_LONGER_FOR_SALE
+
+
+def test_declined_capture_names_paypal_s_status(
+    db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
+) -> None:
+    """A capture PayPal declined says so in the order's history."""
+    pp.mode = "denied"
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+
+    _accept(db, offer_id, owner)
+
+    order_id = db.get_one(BuyerOffer, offer_id).sales_order_id
+    assert order_id is not None
+    assert "Charge refused: Visa ending 4242 (DECLINED)" in _history(db, order_id)
+
+
+def test_setup_fault_is_told_from_a_declined_card(
+    db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
+) -> None:
+    """A refusal naming no issue (a 403: the shop's PayPal setup) shows its status.
+
+    The buyer's mail is the same as for a declined card; only the owner's
+    history tells the two apart.
+    """
+    pp.mode = "forbidden"
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+
+    _accept(db, offer_id, owner)
+
+    order_id = db.get_one(BuyerOffer, offer_id).sales_order_id
+    assert order_id is not None
+    assert "Charge refused: Visa ending 4242 (HTTP 403)" in _history(db, order_id)
+    assert "403" not in _mails(db, buyer.email)[-1].body
+
+
+def test_paypal_unavailable_flags_attention(
+    db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
+) -> None:
+    """A 5xx from PayPal leaves the charge unconfirmed, not refused."""
+    pp.mode = "unavailable"
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+
+    _accept(db, offer_id, owner)
+
+    offer = db.get_one(BuyerOffer, offer_id)
+    assert offer.charge_attempts == 0
+    order = db.get_one(SalesOrder, offer.sales_order_id)
+    assert _status(db, order) == "pending"
+    assert order.attention == f"Charge for offer {offer_id} not confirmed: check PayPal"
+    assert _payment(db, order.id).status is PaymentStatus.created
+
+
+def test_pending_capture_is_noted_and_both_are_told(
+    db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
+) -> None:
+    """A capture PayPal holds as PENDING: order pending, flagged, both mailed."""
+    pp.mode = "pending"
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+    before = len(_mails(db, buyer.email)), len(_mails(db, OWNER_EMAIL))
+
+    _accept(db, offer_id, owner)
+
+    offer = db.get_one(BuyerOffer, offer_id)
+    order = db.get_one(SalesOrder, offer.sales_order_id)
+    assert _status(db, order) == "pending"
+    assert order.attention == PENDING_CAPTURE_ATTENTION
+    payment = _payment(db, order.id)
+    assert payment.status is PaymentStatus.created
+    assert payment.paypal_order_id == "PP-1"
+    assert payment.capture_pending_at is not None
+    assert CAPTURE_PENDING in _history(db, order.id)
+    buyer_mails, owner_mails = _mails(db, buyer.email), _mails(db, OWNER_EMAIL)
+    assert len(buyer_mails) == before[0] + 1
+    assert "PayPal has not yet confirmed" in buyer_mails[-1].body
+    assert len(owner_mails) == before[1] + 1
+
+
+def test_order_canceled_during_the_charge_keeps_paypal_s_id(
+    db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
+) -> None:
+    """Money taken for an order canceled meanwhile is recorded under PayPal's id.
+
+    The order is canceled while PayPal is charging; the capture is then a
+    late one (`record_capture` flags the order for a refund and refuses,
+    409), and the payment still carries the PayPal order id, so PayPal's
+    notifications and the owner can find it.
+    """
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+
+    def cancel() -> None:
+        """The owner cancels the new order while PayPal is charging it."""
+        order_id = db.get_one(BuyerOffer, offer_id).sales_order_id
+        assert order_id is not None
+        change_status(db, order_id, "canceled", owner)
+        db.commit()
+
+    pp.during_charge = cancel
+
+    with pytest.raises(OfferRefused) as refused:
+        _accept(db, offer_id, owner)
+
+    assert refused.value.status == 409
+    order = db.get_one(SalesOrder, db.get_one(BuyerOffer, offer_id).sales_order_id)
+    assert _status(db, order) == "canceled"
+    assert order.attention == LATE_CAPTURE_ATTENTION
+    payment = _payment(db, order.id)
+    assert payment.status is PaymentStatus.captured
+    assert payment.paypal_order_id == "PP-1"
+    assert payment.capture_id == "CAP-1"
+
+
+def test_buyer_counter_at_minimum_is_charged(
+    db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
+) -> None:
+    """A buyer's counter at or above the minimum is accepted and charged at once."""
+    now = utcnow()
+    offer = _offer(db, buyer, listing, "70.00", now)
+    offer_id = offer.id
+    buyer_offers.counter(db, offer_id, D("95.00"), by_owner=True, user=owner, now=now)
+
+    buyer_offers.counter(db, offer_id, D("85.00"), by_owner=False, user=buyer, now=now)
+
+    offer = db.get_one(BuyerOffer, offer_id)
+    assert offer.status is BuyerOfferStatus.accepted
+    order = db.get_one(SalesOrder, offer.sales_order_id)
+    assert _status(db, order) == "paid"
+    assert order.subtotal_amount == D("85.00")
+    assert pp.bodies()[0]["purchase_units"][0]["amount"]["value"] == "85.00"
+    assert (
+        f"Placed from offer {offer_id} at 85.00, accepted at the minimum offer"
+        in _history(db, order.id)
+    )
 
 
 # ---------------------------------------------------------------------------
