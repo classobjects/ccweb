@@ -251,7 +251,7 @@ _CHECKS_THE_SELLING_WORK_ADDED: dict[tuple[str, str], str] = {
         "CHECK (((char_length(body) >= 1) AND (char_length(body) <= 4000)))"
     ),
     ("message", "ck_message_one_subject"): (
-        "CHECK ((num_nonnulls(listing_id, sales_order_id) <= 1))"
+        "CHECK ((num_nonnulls(listing_id, sales_order_id, buyer_offer_id) <= 1))"
     ),
     ("sales_order", "ck_sales_order_total_is_sum"): (
         "CHECK ((total_amount = ((subtotal_amount + shipping_amount) + tax_amount)))"
@@ -1081,6 +1081,74 @@ def test_discount_downgrade_round_trips(before_discount: str) -> None:
         assert not DISCOUNT_COLUMNS & left
         checks = {c["name"] for c in inspector.get_check_constraints("listing")}
         assert "ck_listing_discount" not in checks
+    finally:
+        engine.dispose()
+
+    upgrade(config, "head")
+
+
+# ---------------------------------------------------------------------------
+# Buyer offers
+# ---------------------------------------------------------------------------
+
+BUYER_OFFERS_BEFORE = "d4b8e2a6c9f1"
+
+
+@pytest.fixture
+def before_buyer_offers() -> Iterator[str]:
+    """A throwaway database at the revision before the buyer offers."""
+    name = f"{TEST_URL.database}_buyer_offers"
+    admin = create_engine(
+        TEST_URL.set(database="postgres"), isolation_level="AUTOCOMMIT"
+    )
+    with admin.connect() as conn:
+        drop_database(conn, name)
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    url = TEST_URL.set(database=name).render_as_string(hide_password=False)
+    try:
+        upgrade(_config(url), BUYER_OFFERS_BEFORE)
+        yield url
+    finally:
+        with admin.connect() as conn:
+            drop_database(conn, name)
+        admin.dispose()
+
+
+def test_buyer_offers_downgrade_round_trips(before_buyer_offers: str) -> None:
+    """A downgrade leaves no table, column, enum or wider check; up can be redone."""
+    config = _config(before_buyer_offers)
+    upgrade(config, "head")
+    assert _scalar_row(before_buyer_offers, "SELECT count(*) FROM buyer_offer") == (0,)
+
+    downgrade(config, BUYER_OFFERS_BEFORE)
+
+    engine = create_engine(before_buyer_offers)
+    try:
+        inspector = inspect(engine)
+        assert not {"buyer_offer", "buyer_offer_step"} & set(
+            inspector.get_table_names()
+        )
+        assert "accepts_offers" not in {
+            c["name"] for c in inspector.get_columns("listing")
+        }
+        assert "buyer_offer_id" not in {
+            c["name"] for c in inspector.get_columns("message")
+        }
+        with engine.connect() as connection:
+            assert (
+                connection.execute(
+                    text("SELECT count(*) FROM pg_type WHERE typname = :n"),
+                    {"n": "buyer_offer_status"},
+                ).scalar_one()
+                == 0
+            )
+            definition = connection.execute(
+                text(
+                    "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                    "WHERE conname = 'ck_message_one_subject'"
+                )
+            ).scalar_one()
+        assert "buyer_offer_id" not in definition
     finally:
         engine.dispose()
 

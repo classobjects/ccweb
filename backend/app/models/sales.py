@@ -58,6 +58,9 @@ if TYPE_CHECKING:  # relationship targets only -- importing them at
 __all__ = [
     "Address",
     "AddressKind",
+    "BuyerOffer",
+    "BuyerOfferStatus",
+    "BuyerOfferStep",
     "ClaimState",
     "Conversation",
     "Customer",
@@ -186,6 +189,20 @@ class ClaimState(enum.StrEnum):
     active = "active"
     paused = "paused"
     released = "released"
+
+
+class BuyerOfferStatus(enum.StrEnum):
+    """Where a buyer's offer on a store listing stands.
+
+    `open` is the only live state: a step is waiting on one side. Every
+    other state ends the offer and sets `ended_at`.
+    """
+
+    open = "open"
+    accepted = "accepted"
+    declined = "declined"
+    expired = "expired"
+    withdrawn = "withdrawn"
 
 
 class SalesVenue(VersionedMixin, TimestampMixin, Base):
@@ -326,6 +343,11 @@ class Listing(VersionedMixin, TimestampMixin, Base):
     #: The sale's last day, inclusive and not before `discount_starts`; null
     #: is until the discount is taken off.
     discount_ends: Mapped[date | None] = mapped_column(Date, nullable=True)
+    #: Whether the store takes buyers' offers on this listing; fixed-price
+    #: only (`ck_listing_accepts_offers`).
+    accepts_offers: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
     currency_id: Mapped[int] = mapped_column(
         ForeignKey("currency.id", ondelete="RESTRICT"), nullable=False
     )
@@ -439,6 +461,10 @@ class Listing(VersionedMixin, TimestampMixin, Base):
             "OR discount_starts <= discount_ends) "
             "AND (minimum_offer IS NULL OR minimum_offer < discount_price))",
             name="ck_listing_discount",
+        ),
+        CheckConstraint(
+            "NOT accepts_offers OR format = 'fixed_price'::listing_format",
+            name="ck_listing_accepts_offers",
         ),
         # The public catalog reads only active listings, so the index that
         # serves it excludes everything else.
@@ -1266,12 +1292,16 @@ class Message(Base):
         ForeignKey(_FK_USERS, ondelete=_ON_DELETE_SET_NULL), nullable=True
     )
     body: Mapped[str] = mapped_column(Text, nullable=False)
-    #: What the message is about: at most one of a listing or an order.
+    #: What the message is about: at most one of a listing, an order or a
+    #: buyer's offer.
     listing_id: Mapped[int | None] = mapped_column(
         ForeignKey(_FK_LISTING, ondelete=_ON_DELETE_SET_NULL), nullable=True
     )
     sales_order_id: Mapped[int | None] = mapped_column(
         ForeignKey(_FK_SALES_ORDER, ondelete=_ON_DELETE_SET_NULL), nullable=True
+    )
+    buyer_offer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("buyer_offer.id", ondelete=_ON_DELETE_SET_NULL), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -1288,9 +1318,114 @@ class Message(Base):
             "char_length(body) BETWEEN 1 AND 4000", name="ck_message_body_length"
         ),
         CheckConstraint(
-            "num_nonnulls(listing_id, sales_order_id) <= 1",
+            "num_nonnulls(listing_id, sales_order_id, buyer_offer_id) <= 1",
             name="ck_message_one_subject",
         ),
+    )
+
+
+class BuyerOffer(Base):
+    """A buyer's offer on a store listing, and the counters that follow it.
+
+    The offer is the thread; each proposal in it is a `BuyerOfferStep`. A
+    buyer has at most one open offer per listing (`uq_buyer_offer_open`).
+    `sales_order_id` is set on acceptance, once the order exists.
+    """
+
+    __tablename__ = "buyer_offer"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    listing_id: Mapped[int] = mapped_column(
+        ForeignKey(_FK_LISTING, ondelete="RESTRICT"), nullable=False
+    )
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("customer.id", ondelete="RESTRICT"), nullable=False
+    )
+    status: Mapped[BuyerOfferStatus] = mapped_column(
+        enum_column(BuyerOfferStatus, "buyer_offer_status"),
+        default=BuyerOfferStatus.open,
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("now()"),
+        nullable=False,
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    #: Why it ended, in words both the buyer and the owner see.
+    ended_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    #: The order an accepted offer became; null until then.
+    sales_order_id: Mapped[int | None] = mapped_column(
+        ForeignKey(_FK_SALES_ORDER, ondelete=_ON_DELETE_SET_NULL), nullable=True
+    )
+    #: Charges of the saved card tried on acceptance and failed.
+    charge_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+
+    steps: Mapped[list[BuyerOfferStep]] = relationship(
+        back_populates="buyer_offer",
+        order_by="BuyerOfferStep.id",
+        cascade=_CASCADE_ALL_DELETE_ORPHAN,
+    )
+
+    __table_args__ = (
+        Index("ix_buyer_offer_status", "status"),
+        Index(
+            "uq_buyer_offer_open",
+            "listing_id",
+            "customer_id",
+            unique=True,
+            postgresql_where=text("status = 'open'::buyer_offer_status"),
+        ),
+    )
+
+
+class BuyerOfferStep(Base):
+    """One proposal in a buyer's offer: the buyer's, or the owner's counter.
+
+    Holds the whole price the buyer would pay -- amount, shipping, tax and
+    total -- for the address named, so acceptance charges exactly what the
+    other side saw.
+    """
+
+    __tablename__ = "buyer_offer_step"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    buyer_offer_id: Mapped[int] = mapped_column(
+        ForeignKey("buyer_offer.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    from_owner: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    shipping: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    tax: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    total: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    shipping_address_id: Mapped[int] = mapped_column(
+        ForeignKey("address.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("now()"),
+        nullable=False,
+    )
+    #: When the step lapses if the other side has not answered.
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    #: The login that made it; null once that login is deleted.
+    made_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey(_FK_USERS, ondelete=_ON_DELETE_SET_NULL), nullable=True
+    )
+
+    buyer_offer: Mapped[BuyerOffer] = relationship(back_populates="steps")
+
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_buyer_offer_step_amount_positive"),
     )
 
 
