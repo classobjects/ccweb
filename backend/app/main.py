@@ -23,6 +23,7 @@ from . import (
     default_kind_check,
     mail,
     media_check,
+    offer_sweep,
     payment_sweep,
     sales_writes,
     shop_settings_check,
@@ -68,7 +69,9 @@ async def _lifespan(started: FastAPI) -> AsyncIterator[None]:
     """Check the settings that name stored data before the first request.
 
     The photograph folder (`app.media_check`) and the starting item kind
-    (`app.default_kind_check`). The session comes through `get_db` as any
+    (`app.default_kind_check`). Then starts the mail sender and, with
+    payments on, the payment and offer sweeps; all stop with the app. The
+    session comes through `get_db` as any
     request's does, overrides included, so a test client checks the test
     database, never live.
     """
@@ -79,15 +82,19 @@ async def _lifespan(started: FastAPI) -> AsyncIterator[None]:
     sender = (
         asyncio.create_task(mail.run_sender(provide)) if settings.smtp_host else None
     )
-    sweeper = (
-        asyncio.create_task(payment_sweep.run_sweeper(provide))
+    # Offers are paid for through PayPal: both sweeps run when payments do.
+    sweepers = (
+        [
+            asyncio.create_task(payment_sweep.run_sweeper(provide)),
+            asyncio.create_task(offer_sweep.run_sweeper(provide)),
+        ]
         if settings.payments_on
-        else None
+        else []
     )
     try:
         yield
     finally:
-        for task in (sender, sweeper):
+        for task in (sender, *sweepers):
             if task is not None:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):

@@ -9,6 +9,14 @@ A payment still `created` past `shop_payment_timeout` minutes under a
 order canceled meanwhile it is recorded and the order flagged, not marked
 paid. A capture PayPal holds as PENDING is noted once and left open. What
 PayPal never got is voided and the order canceled, returning the stock.
+
+An order an accepted offer placed is two exceptions. Its payment is voided
+but the order kept: the buyer has `buyer_offers.PAY_HOURS` to pay, and the
+offer sweep cancels it after. And the offer's charge PayPal never
+confirmed, still under its placeholder id, is never looked up or abandoned:
+it is sent again under the same request id, PayPal replaying the first
+answer if it made one (`buyer_offers.retry_unconfirmed_charge`).
+
 No PayPal call is made while a row lock is held, the order row is always
 locked before the payment row, and each candidate has its own
 transaction: one failure is logged and the sweep goes on.
@@ -24,19 +32,28 @@ from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
-from . import paypal
+from . import buyer_offers, paypal
+from .buyer_offers import SavedMethodCharger
 from .config import settings
 from .media_check import startup_session
-from .models import Payment, PaymentStatus, SalesOrder, SalesOrderStatus
+from .models import (
+    BuyerOffer,
+    BuyerOfferStatus,
+    Payment,
+    PaymentStatus,
+    SalesOrder,
+    SalesOrderStatus,
+)
 from .models.base import utcnow
 from .order_writes import change_status
 from .paypal import PayPalError
 from .store_checkout import (
     DECLINED_STATUSES,
     MONEY_TAKEN_STATUSES,
+    PAYPAL_ID_PLACEHOLDER,
     capture_status,
     clear_pending_attention,
     lock_order_and_payment,
@@ -49,8 +66,12 @@ from .store_checkout import (
 _log = logging.getLogger(__name__)
 
 
-class PayPalReader(Protocol):
-    """The two PayPal calls the sweep makes; `paypal.PayPalClient` has both."""
+class PayPalReader(SavedMethodCharger, Protocol):
+    """The PayPal calls the sweep makes; `paypal.PayPalClient` has them all.
+
+    Reading and capturing an order, and charging a saved method again for an
+    offer's charge PayPal never confirmed.
+    """
 
     def get_order(self, order_id: str) -> dict[str, Any]:
         """Read an order."""
@@ -89,22 +110,38 @@ class _Candidate:
     request_id: str
     #: PayPal has answered that it holds the capture as PENDING.
     capture_pending: bool = False
+    #: The accepted offer that placed the order, if one did.
+    offer_id: int | None = None
+
+    @property
+    def unconfirmed_offer_charge(self) -> bool:
+        """An offer's charge PayPal never named an order for: no id to read."""
+        return self.offer_id is not None and self.paypal_order_id.startswith(
+            PAYPAL_ID_PLACEHOLDER
+        )
 
 
 def _stale_candidates(db: Session, now: datetime) -> list[_Candidate]:
     """Payments `created` before the timeout whose order is still `pending`."""
     cutoff = now - timedelta(minutes=settings.shop_payment_timeout)
     rows = db.execute(
-        select(Payment)
+        select(Payment, BuyerOffer.id)
         .join(SalesOrder, SalesOrder.id == Payment.sales_order_id)
         .join(SalesOrderStatus, SalesOrderStatus.id == SalesOrder.sales_order_status_id)
+        .outerjoin(
+            BuyerOffer,
+            and_(
+                BuyerOffer.sales_order_id == SalesOrder.id,
+                BuyerOffer.status == BuyerOfferStatus.accepted,
+            ),
+        )
         .where(
             Payment.status == PaymentStatus.created,
             Payment.created_at < cutoff,
             SalesOrderStatus.code == "pending",
         )
         .order_by(Payment.id)
-    ).scalars()
+    ).all()
     found = [
         _Candidate(
             p.sales_order_id,
@@ -112,8 +149,9 @@ def _stale_candidates(db: Session, now: datetime) -> list[_Candidate]:
             p.paypal_order_id,
             f"capture-{p.id}-{p.capture_attempts}",
             p.capture_pending_at is not None,
+            offer_id,
         )
-        for p in rows
+        for p, offer_id in rows
     ]
     # The read's transaction ends here: PayPal is asked with nothing held.
     db.rollback()
@@ -132,6 +170,10 @@ def _abandon(db: Session, candidate: _Candidate, *, declined: bool = False) -> b
     `PENDING_CAPTURE_ATTENTION` the order carried goes. Locks order first,
     after PayPal has answered. The payment, its note and the cancel are
     written before `change_status`, which commits them together, or none.
+
+    An order an accepted offer placed is not canceled: the buyer has
+    `buyer_offers.PAY_HOURS` from the acceptance to pay it, and the offer
+    sweep cancels it after that. Only the payment closes, and False.
     """
     order, payment = lock_order_and_payment(
         db, candidate.order_id, candidate.payment_id
@@ -153,6 +195,9 @@ def _abandon(db: Session, candidate: _Candidate, *, declined: bool = False) -> b
         payment.status = PaymentStatus.voided
         note_payment(db, candidate.order_id, None, "Checkout abandoned")
     clear_pending_attention(db, order)
+    if candidate.offer_id is not None:
+        db.commit()
+        return False
     try:
         change_status(db, candidate.order_id, "canceled", None, from_paypal=True)
     except HTTPException as refusal:
@@ -180,8 +225,42 @@ def _record(db: Session, candidate: _Candidate, paypal_order: dict[str, Any]) ->
     return "paid"
 
 
+def _retry_offer_charge(
+    db: Session, candidate: _Candidate, client: PayPalReader
+) -> str | None:
+    """Send an offer's unconfirmed charge again: `paid`, `flagged` or None.
+
+    Never read at PayPal and never abandoned: under a placeholder id there
+    is no PayPal order to read, and a 404 would not prove the charge was
+    never made. `buyer_offers.retry_unconfirmed_charge` replays it under the
+    acceptance's request id and settles PayPal's answer as acceptance does.
+    A refused charge keeps the order for the buyer to pay later.
+    """
+    assert candidate.offer_id is not None
+    try:
+        outcome = buyer_offers.retry_unconfirmed_charge(
+            db,
+            candidate.offer_id,
+            candidate.order_id,
+            candidate.payment_id,
+            client,
+        )
+    except buyer_offers.OfferRefused:
+        # Taken for an order canceled meanwhile: recorded, flagged for refund.
+        return "flagged"
+    if outcome is None or outcome == "unclear":
+        _log.warning(
+            "sweep: offer %s's charge for order %s still unconfirmed; will retry",
+            candidate.offer_id,
+            candidate.order_id,
+        )
+    return "paid" if outcome == "taken" else None
+
+
 def _sweep_one(db: Session, candidate: _Candidate, client: PayPalReader) -> str | None:
     """Reconcile one candidate: `canceled`, `paid`, `flagged`, or None (left)."""
+    if candidate.unconfirmed_offer_charge:
+        return _retry_offer_charge(db, candidate, client)
     try:
         found = client.get_order(candidate.paypal_order_id)
     except PayPalError as error:

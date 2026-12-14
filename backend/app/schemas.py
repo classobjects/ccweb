@@ -811,8 +811,8 @@ class OrderCreate(BaseModel):
         return items
 
 
-class CheckoutPayIn(OrderCreate):
-    """A cart to pay for through PayPal, and how the buyer means to pay.
+class PayMethodIn(BaseModel):
+    """How the buyer means to pay an order already placed.
 
     `save_method` asks PayPal to keep the method for next time; during a
     purchase that is for a card only.
@@ -820,6 +820,10 @@ class CheckoutPayIn(OrderCreate):
 
     save_method: bool = False
     method: Literal["paypal", "venmo", "card"] = "paypal"
+
+
+class CheckoutPayIn(PayMethodIn, OrderCreate):
+    """A cart to pay for through PayPal, and how the buyer means to pay."""
 
 
 class CheckoutOut(BaseModel):
@@ -979,6 +983,9 @@ class OrderOut(BaseModel):
     #: PayPal holds the order's capture as PENDING: paid for, not yet cleared.
     #: Shown to the buyer too; it says nothing they did not do.
     payment_pending: bool = False
+    #: An unpaid order an accepted offer placed: when it must be paid by
+    #: (the acceptance plus `buyer_offers.PAY_HOURS`), else None.
+    pay_by: datetime | None = None
 
 
 class OrderRevisionLineIn(BaseModel):

@@ -25,6 +25,7 @@ from app.models import (
     User,
     utcnow,
 )
+from app.order_totals import Totals
 from app.payment_sweep import SweepResult, sweep_once
 from app.paypal import PayPalError
 from app.store_checkout import PENDING_CAPTURE_ATTENTION, _capture_of, capture_status
@@ -51,6 +52,18 @@ class SweepPayPal(FakePayPal):
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+    def charge_saved_method(
+        self,
+        *,
+        request_id: str,
+        total: Totals,
+        reference: str,
+        kind: str,
+        vault_id: str,
+    ) -> dict[str, Any]:
+        """Never reached: no checkout here is an offer's charge."""
+        raise AssertionError("no saved-method charge expected")
 
 
 def _completed(order_id: str) -> dict[str, Any]:

@@ -15,17 +15,19 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import paypal, paypal_events, throttle
+from .. import buyer_offers, paypal, paypal_events, throttle
 from ..config import settings
 from ..deps import CurrentUser, DbSession
 from ..models import Customer, Payment, PaymentStatus, SalesOrder, User
+from ..models.base import utcnow
 from ..order_totals import Totals
-from ..order_writes import ORDER_NOT_FOUND, change_status, customer_for_user, money
+from ..order_writes import ORDER_NOT_FOUND, change_status, money
 from ..paypal import PayPalError, VaultRequest
-from ..schemas import CheckoutOut, CheckoutPayIn, OrderOut
+from ..schemas import CheckoutOut, CheckoutPayIn, OrderOut, PayMethodIn
 from ..store_checkout import (
     DECLINED_STATUSES,
     MONEY_TAKEN_STATUSES,
+    PAYPAL_ID_PLACEHOLDER,
     CheckoutIncomplete,
     capture_status,
     clear_pending_attention,
@@ -74,6 +76,20 @@ def start_checkout(
     the order and the PayPal order exist together or not at all, and a
     PayPal failure rolls the stock back with them.
     """
+    _refuse_unpayable_choice(payload)
+    try:
+        order = place_checkout_order(db, user, payload.items, payload.expected_total)
+    except CheckoutIncomplete as incomplete:
+        return incomplete_response(incomplete)
+    return _open_paypal_order(db, order, save_method=payload.save_method)
+
+
+def _refuse_unpayable_choice(payload: PayMethodIn) -> None:
+    """Refuse what no payment may start with, before anything is written.
+
+    Payments off (503), or saving a PayPal or Venmo account during a
+    purchase (422).
+    """
     if not settings.payments_on:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -84,26 +100,30 @@ def start_checkout(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Save PayPal or Venmo from your Account page",
         )
-    try:
-        order = place_checkout_order(db, user, payload.items, payload.expected_total)
-    except CheckoutIncomplete as incomplete:
-        return incomplete_response(incomplete)
-    customer = customer_for_user(db, user)
+
+
+def _open_paypal_order(
+    db: Session, order: SalesOrder, *, save_method: bool
+) -> CheckoutOut:
+    """Open a PayPal order for the order's stored total, and its payment. Commits.
+
+    The payment is written `created` under a placeholder id first, since its
+    own id names the PayPal request. Whatever locks the caller holds stay
+    held across the one PayPal create call; a PayPal failure rolls back the
+    payment and everything else the transaction holds, then a 502.
+    """
+    customer = db.get_one(Customer, order.customer_id)
     order_id = order.id
     payment = Payment(
         sales_order_id=order_id,
         paypal_order_id=placeholder_paypal_id(),
         amount=order.total_amount,
         status=PaymentStatus.created,
-        save_method=payload.save_method,
+        save_method=save_method,
     )
     db.add(payment)
     db.flush()
-    vault = (
-        VaultRequest("card", customer.paypal_customer_id)
-        if payload.save_method
-        else None
-    )
+    vault = VaultRequest("card", customer.paypal_customer_id) if save_method else None
     try:
         created = paypal.client().create_order(
             request_id=f"order-{payment.id}",
@@ -127,6 +147,57 @@ def start_checkout(
     payment.paypal_order_id = paypal_order_id
     db.commit()
     return CheckoutOut(order_id=order_id, paypal_order_id=paypal_order_id)
+
+
+def _conflict(detail: str) -> HTTPException:
+    """A 409 with the words a buyer is shown."""
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+@router.post("/orders/{order_id}/pay", response_model=CheckoutOut)
+def pay_order(
+    order_id: int, payload: PayMethodIn, db: DbSession, user: CurrentUser
+) -> CheckoutOut:
+    """Open a PayPal order to pay for an accepted offer's order, later.
+
+    For an offer whose charge to the saved method was refused: the buyer's
+    own order (404 otherwise), still `pending`, placed by an accepted offer,
+    within `buyer_offers.PAY_HOURS` of the acceptance, with no payment
+    captured or under way (`created`: a checkout open, a charge PayPal has
+    not confirmed, or a capture it holds). Anything else is a 409 saying
+    which. Judged with the order and its payments locked, held across the
+    PayPal call as checkout's are. The buyer then approves at PayPal and
+    `capture_checkout` takes the money.
+    """
+    _refuse_unpayable_choice(payload)
+    _own_order(db, order_id, user)
+    order = db.execute(
+        select(SalesOrder)
+        .where(SalesOrder.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
+    payments = db.scalars(
+        select(Payment)
+        .where(Payment.sales_order_id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    offer = buyer_offers.accepted_offer_for_order(db, order_id)
+    due = None if offer is None else buyer_offers.pay_by(offer)
+    refusal: str | None = None
+    if status_code_of(db, order) != "pending":
+        refusal = "This order is not waiting for payment"
+    elif offer is None or due is None:
+        refusal = "Only an accepted offer's order is paid from here; check out instead"
+    elif utcnow() >= due:
+        refusal = "The time to pay this order has passed"
+    elif any(p.status == PaymentStatus.created for p in payments):
+        refusal = "A payment for this order is already under way"
+    if refusal is not None:
+        db.rollback()
+        raise _conflict(refusal)
+    return _open_paypal_order(db, order, save_method=payload.save_method)
 
 
 def _own_order(db: Session, order_id: int, user: User) -> SalesOrder:
@@ -285,7 +356,9 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
     Only a `pending` order whose payments have none captured and none held
     as PENDING at PayPal: anything else is left exactly as it is, and the
     answer is the same 204. The payments are voided before the cancel, so
-    `change_status` commits both together.
+    `change_status` commits both together. An order an accepted offer placed
+    is not canceled: its payments are voided and it waits, within
+    `buyer_offers.PAY_HOURS`, for the buyer to pay it from Orders.
     """
     _own_order(db, order_id, user)
     # Locked, then judged: a capture that lands between the read and the
@@ -315,6 +388,18 @@ def abandon_checkout(order_id: int, db: DbSession, user: CurrentUser) -> None:
         )
     ):
         db.rollback()
+        return
+    if buyer_offers.accepted_offer_for_order(db, order_id) is not None:
+        # An accepted offer's order stays for the buyer to pay until the
+        # offer sweep cancels it: only an open checkout closes. A refused
+        # charge stays `denied` in its record, and a charge PayPal never
+        # confirmed (still a placeholder id) is the payment sweep's to settle.
+        for payment in open_payments:
+            if payment.status == PaymentStatus.created and not (
+                payment.paypal_order_id.startswith(PAYPAL_ID_PLACEHOLDER)
+            ):
+                payment.status = PaymentStatus.voided
+        db.commit()
         return
     for payment in open_payments:
         payment.status = PaymentStatus.voided
