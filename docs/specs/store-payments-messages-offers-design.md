@@ -416,7 +416,8 @@ the amounts each side has put forward, oldest first.
   so cancellation and refund return stock the same way for both. **The
   other open offers are declined only when no stock is left** (reason
   `The item sold to another buyer`); on a listing with stock remaining they
-  stay open. Charged: the order is `paid`, each side told.
+  stay open. Charged: the order is `paid`, each side told once, in the
+  offer's own words (no checkout receipt beside it).
 - Refused (a PayPal decline such as an expired card or insufficient funds,
   or no default method left): the order stays `pending` with the stock held,
   the offer stays `accepted`, and the buyer is mailed to fix or change the
@@ -428,7 +429,15 @@ the amounts each side has put forward, oldest first.
   way. Only PayPal's own decline issues (`REFUSED_ISSUES`) count as a
   refusal; any other failure, or no answer, is **unclear**: the order is
   flagged `Charge for offer N not confirmed: check PayPal` and the payment
-  sweep sends the charge again.
+  sweep sends the charge again, for `RESEND_HOURS` (3). While it awaits
+  PayPal the order carries `charge_pending` and no `pay_by`, so the store
+  says PayPal has not yet confirmed it and offers no **Pay now** (nor while
+  any payment of it is `created`). A capture PayPal held as PENDING and
+  then denied is a refused charge too: the buyer is told to pay. A refusal
+  that comes after the 48 hours cancels the order at once, its mail naming
+  the refusal. The answer to making an offer carries the order's
+  `order_status`, `pay_by` and `charge_pending`, so the store says at
+  once whether payment is needed.
 - **Charging the saved method** is one PayPal call: a CAPTURE order whose
   `payment_source` names the vault id, captured in the same call; a card
   also carries `stored_credential` (`MERCHANT`, `UNSCHEDULED`,
@@ -460,9 +469,9 @@ the amounts each side has put forward, oldest first.
 - **Mail:** every step mails the side that must answer, with a link to act
   on it; every ending mails both.
 - **Routes.** Every rule lives in `app/buyer_offers.py`; the routers are
-  thin, commit on success and roll back a refusal -- except `This offer has
-  expired`, committed first so the expiry the call wrote, and its mail,
-  stick. What they show is read by the clock: an open offer whose step has
+  thin, commit on success and roll back a refusal -- except the one that
+  has just ended the offer as expired (`OfferRefused.keep_writes`),
+  committed first so the expiry and its mail stick. What they show is read by the clock: an open offer whose step has
   run out shows as expired, with nobody to answer, before anything ends it.
   - Store, for a signed-in customer: `GET /api/my-offers` (open first, then
     newest), `POST /api/my-offers/quote`, `POST /api/my-offers` with the
@@ -470,9 +479,10 @@ the amounts each side has put forward, oldest first.
     the total shown), `/accept`, `/decline` and `/withdraw`. With
     payments off, offering, countering and accepting are 503.
   - Console, for a manager: `GET /api/buyer-offers` (`status=open|ended`,
-    `listing_id`, `item_id`; open first, soonest to run out, then newest;
-    paged), `POST /api/buyer-offers/{id}/counter`, `/accept` and
-    `/decline`.
+    `listing_id`, `item_id`, `offer_id` for one offer, as a message about
+    it links to; open first, soonest to run out, then newest; paged),
+    `POST /api/buyer-offers/{id}/counter`, `/accept` and `/decline`. With
+    payments off, countering is 503, as the store's.
   - The catalog's detail carries `accepts_offers` and the signed-in
     buyer's `open_offer_id`. `accepts_offers` is set when offering or by
     a listing edit, only on a fixed-price store listing of one item; turning
@@ -490,7 +500,9 @@ hours: it voids an abandoned checkout payment on it but does not cancel the
 order, so the 30-minute checkout timeout cannot cut the buyer's window
 short. A charge PayPal never confirmed (the payment still under its
 placeholder id) is never read at PayPal or abandoned; it is sent again
-under the same request id each pass until it settles. The offer sweep
+under the same request id each pass until it settles, for 3 hours
+(`RESEND_HOURS`, well inside PayPal's request-id retention), then left,
+logged once, for the owner to settle with PayPal. The offer sweep
 leaves an order with a payment `captured` or `created` to the payment sweep.
 
 ### Data

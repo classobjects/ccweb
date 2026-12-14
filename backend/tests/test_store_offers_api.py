@@ -251,9 +251,17 @@ def test_quote_equals_the_stored_step_figures(
         "waiting_on",
         "expires_at",
         "sales_order_id",
+        "order_status",
+        "pay_by",
+        "charge_pending",
         "steps",
     }
     assert (body["status"], body["waiting_on"]) == ("open", "owner")
+    assert (body["order_status"], body["pay_by"], body["charge_pending"]) == (
+        None,
+        None,
+        False,
+    )
     assert body["listing_title"] == "1881-S Morgan Dollar"
     assert body["item_photo_url"] is None
     step = body["steps"][0]

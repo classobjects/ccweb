@@ -60,6 +60,13 @@ def _acceptance_only_marks(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def payments_on(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """PayPal named, after `client` has started the app, so no sweeper runs."""
+    monkeypatch.setattr(settings, "paypal_client_id", "cid")
+    monkeypatch.setattr(settings, "paypal_client_secret", "secret")
+
+
+@pytest.fixture
 def buyer(db: Session, customer_user: User) -> User:
     """A verified, complete buyer with a default saved card."""
     _default_method(db, customer_for_user(db, customer_user))
@@ -164,6 +171,7 @@ def test_a_lapsed_offer_is_listed_as_ended(
     ]
 
 
+@pytest.mark.usefixtures("payments_on")
 def test_counter_accept_and_decline(
     client: TestClient,
     db: Session,
@@ -197,6 +205,7 @@ def test_counter_accept_and_decline(
     assert declined.json()["ended_reason"] == "The seller declined the offer"
 
 
+@pytest.mark.usefixtures("payments_on")
 def test_a_wrong_way_counter_is_refused_with_no_step(
     client: TestClient,
     db: Session,
@@ -309,6 +318,7 @@ def test_the_owner_accepts_and_the_buyer_is_charged(
     assert db.get_one(BuyerOffer, other_offer).status is BuyerOfferStatus.declined
 
 
+@pytest.mark.usefixtures("payments_on")
 def test_an_owner_counter_after_a_buyer_counter(
     client: TestClient,
     db: Session,
@@ -334,3 +344,23 @@ def test_an_owner_counter_after_a_buyer_counter(
         "70.00",
         "90.00",
     ]
+
+
+def test_an_owner_counter_needs_payments(
+    client: TestClient,
+    db: Session,
+    buyer: User,
+    listing: Listing,
+    admin_headers: dict[str, str],
+) -> None:
+    """A counter the buyer could never pay for is not made: 503, as the store's."""
+    offer_id = _offer_now(db, buyer, listing, "60.00", utcnow())
+
+    refused = client.post(
+        f"{URL}/{offer_id}/counter", headers=admin_headers, json={"amount": "95.00"}
+    )
+
+    assert refused.status_code == 503, refused.text
+    assert refused.json() == {"detail": "Payments are not set up"}
+    db.expire_all()
+    assert _steps(db, offer_id) == 1

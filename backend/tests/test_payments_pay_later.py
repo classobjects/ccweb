@@ -247,6 +247,101 @@ def test_order_json_carries_pay_by(
     assert datetime.fromisoformat(one["pay_by"]) == pay_by
 
 
+def test_no_pay_by_while_a_payment_is_under_way(
+    client: TestClient,
+    db: Session,
+    customer_headers: dict[str, str],
+    buyer: User,
+    admin_user: User,
+    pp: OfferPayPal,
+) -> None:
+    """The shop's unconfirmed charge, or a checkout open: no Pay now.
+
+    `charge_pending` says which is the shop's own charge awaiting PayPal.
+    """
+    _offer_id, refused_id = _refused_offer_order(db, buyer, admin_user)
+    pp.charge_answer = PayPalError("unavailable", status=503)
+    listing = _offerable(db)
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    unconfirmed_offer_id = offer.id
+    buyer_offers.accept(
+        db, unconfirmed_offer_id, by_owner=True, user=admin_user, now=utcnow()
+    )
+    unconfirmed_id = db.get_one(BuyerOffer, unconfirmed_offer_id).sales_order_id
+    assert unconfirmed_id is not None
+
+    def shown(order_id: int) -> tuple[object, object]:
+        """The order's `pay_by` and `charge_pending`, as the buyer reads them."""
+        one = client.get(f"/api/orders/{order_id}", headers=customer_headers).json()
+        return one["pay_by"], one["charge_pending"]
+
+    assert shown(unconfirmed_id) == (None, True)
+    listed = client.get("/api/orders?mine=true", headers=customer_headers).json()
+    by_id = {o["id"]: o for o in listed}
+    assert (
+        by_id[unconfirmed_id]["pay_by"],
+        by_id[unconfirmed_id]["charge_pending"],
+    ) == (
+        None,
+        True,
+    )
+    pay_by, pending = shown(refused_id)
+    assert pay_by is not None
+    assert pending is False
+
+    # The buyer opens a checkout for the refused one: no Pay now while it is open.
+    assert _pay(client, customer_headers, refused_id).status_code == 200
+    assert shown(refused_id) == (None, False)
+
+
+@pytest.mark.parametrize(
+    ("answer", "order_status", "with_pay_by", "charge_pending"),
+    [
+        ("declined", "pending", True, False),
+        ("unclear", "pending", False, True),
+    ],
+)
+def test_an_offer_accepted_at_once_says_how_its_order_stands(
+    client: TestClient,
+    db: Session,
+    customer_headers: dict[str, str],
+    buyer: User,
+    pp: OfferPayPal,
+    answer: str,
+    order_status: str,
+    with_pay_by: bool,
+    charge_pending: bool,
+) -> None:
+    """The create answer carries the order's status, `pay_by` and `charge_pending`."""
+    if answer == "unclear":
+        pp.charge_answer = PayPalError("unavailable", status=503)
+    listing = _offerable(db)
+    db.commit()
+    quoted = client.post(
+        "/api/my-offers/quote",
+        json={"listing_id": listing.id, "amount": "85.00"},
+        headers=customer_headers,
+    )
+    assert quoted.status_code == 200, quoted.text
+
+    made = client.post(
+        "/api/my-offers",
+        json={
+            "listing_id": listing.id,
+            "amount": "85.00",
+            "expected_total": quoted.json()["total"],
+        },
+        headers=customer_headers,
+    )
+
+    assert made.status_code == 201, made.text
+    body = made.json()
+    assert body["status"] == "accepted"
+    assert body["order_status"] == order_status
+    assert (body["pay_by"] is not None) is with_pay_by
+    assert body["charge_pending"] is charge_pending
+
+
 def test_abandon_keeps_an_offer_order(
     client: TestClient,
     db: Session,

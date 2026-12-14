@@ -178,6 +178,24 @@ describe('Pay now on an accepted offer', () => {
     expect(loadPayPal).not.toHaveBeenCalled()
   })
 
+  it('says PayPal has yet to confirm the shop charge, with no Pay now', async () => {
+    api.listMyOrders.mockResolvedValue([
+      { ...OWED, pay_by: null, charge_pending: true },
+      { ...ORDER, id: 43, pay_by: null, charge_pending: false },
+    ])
+    renderWithProviders(<Orders />, { auth: customerAuth() })
+
+    const order = await screen.findByRole('article', { name: 'Order #42' })
+    expect(
+      within(order).getByText(
+        'PayPal has not yet confirmed the charge for your accepted offer.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pay now' })).toBeNull()
+    const other = screen.getByRole('article', { name: 'Order #43' })
+    expect(within(other).queryByText(/has not yet confirmed/)).toBeNull()
+  })
+
   it('opens PayPal for that order and captures it', async () => {
     api.listMyOrders.mockResolvedValue([OWED])
     api.captureCheckout.mockResolvedValue({ ...OWED, status: 'paid', pay_by: null })

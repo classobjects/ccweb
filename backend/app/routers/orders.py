@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import paypal
 from ..account_state import missing_for_checkout, ship_to_out, us_ship_to
-from ..buyer_offers import pay_by_order
+from ..buyer_offers import charge_pending_orders, pay_by_order
 from ..clock import local_today
 from ..config import settings
 from ..deps import AdminUser, CurrentUser, DbSession
@@ -195,6 +195,7 @@ def _order_out(
     payments: list[PaymentOut] | None = None,
     payment_pending: bool = False,
     pay_by: datetime | None = None,
+    charge_pending: bool = False,
 ) -> OrderOut:
     """Build the API view of one order.
 
@@ -209,8 +210,9 @@ def _order_out(
     has none, read by the caller (`paid_with_by_order`, once for a page).
     `attention` and `payments` (`payments_by_order`) are admin-only too: a
     shopper's view carries no note and no payment block.
-    `payment_pending` (`pending_capture_order_ids`) and `pay_by`
-    (`buyer_offers.pay_by_order`) are for everyone.
+    `payment_pending` (`pending_capture_order_ids`), `pay_by`
+    (`buyer_offers.pay_by_order`) and `charge_pending`
+    (`buyer_offers.charge_pending_orders`) are for everyone.
     """
     placed_by_email: str | None = None
     if for_admin and order.placed_by:
@@ -252,6 +254,7 @@ def _order_out(
         payments=payments if for_admin and payments else [],
         payment_pending=payment_pending,
         pay_by=pay_by,
+        charge_pending=charge_pending,
     )
 
 
@@ -381,6 +384,7 @@ def order_out(db: Session, order_id: int, *, for_admin: bool) -> OrderOut:
         payments=payments_by_order(db, [order.id]).get(order.id) if for_admin else None,
         payment_pending=bool(pending_capture_order_ids(db, [order.id])),
         pay_by=pay_by_order(db, [order.id]).get(order.id),
+        charge_pending=bool(charge_pending_orders(db, [order.id])),
     )
 
 
@@ -537,6 +541,7 @@ def list_orders(
     payments = payments_by_order(db, [o.id for o in orders]) if is_admin else {}
     pending = pending_capture_order_ids(db, [o.id for o in orders])
     pay_by = pay_by_order(db, [o.id for o in orders])
+    charge_pending = charge_pending_orders(db, [o.id for o in orders])
     return [
         _order_out(
             db,
@@ -549,6 +554,7 @@ def list_orders(
             payments=payments.get(order.id),
             payment_pending=order.id in pending,
             pay_by=pay_by.get(order.id),
+            charge_pending=order.id in charge_pending,
         )
         for order in orders
     ]
@@ -590,6 +596,7 @@ def get_order(order_id: int, db: DbSession, user: CurrentUser) -> OrderOut:
         ),
         payment_pending=bool(pending_capture_order_ids(db, [order.id])),
         pay_by=pay_by_order(db, [order.id]).get(order.id),
+        charge_pending=bool(charge_pending_orders(db, [order.id])),
     )
 
 

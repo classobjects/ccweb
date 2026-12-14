@@ -474,6 +474,8 @@ def record_capture(
     payment: Payment,
     paypal_order: Mapping[str, Any],
     by: User | None,
+    *,
+    mail: bool = True,
 ) -> None:
     """Write down a completed PayPal capture. Commits, through `change_status`.
 
@@ -484,9 +486,10 @@ def record_capture(
 
     Records the capture id, the method used and its hint, writes the
     `payment` history row, keeps a vaulted method the buyer asked to save,
-    queues both mails, clears `PENDING_CAPTURE_ATTENTION` and an offer's
-    `unconfirmed_charge_attention` (each only when it is the order's whole
-    note), and then moves the
+    queues both mails (not with `mail` False: an accepted offer's charge,
+    whose caller mails each side its own words), clears
+    `PENDING_CAPTURE_ATTENTION` and an offer's `unconfirmed_charge_attention`
+    (each only when it is the order's whole note), and then moves the
     order to paid (by PayPal's word, `from_paypal`): `change_status` commits
     all of it together, or none of it. The method is kept in a savepoint, so
     a token another request saved at the same moment costs the token only.
@@ -533,7 +536,8 @@ def record_capture(
         _flag_appended(db, order, mismatch, by)
     if payment.save_method:
         _keep_vaulted_quietly(db, order.customer_id, kind, source, hint)
-    _queue_mails(db, order, hint or kind)
+    if mail:
+        _queue_mails(db, order, hint or kind)
     db.flush()
     try:
         change_status(db, order_id, "paid", by, from_paypal=True)

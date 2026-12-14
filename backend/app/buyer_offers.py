@@ -71,6 +71,7 @@ from .models import (
     SavedPaymentMethod,
     User,
 )
+from .models.base import utcnow
 from .order_totals import Totals
 from .order_writes import (
     Line,
@@ -108,6 +109,7 @@ __all__ = [
     "OFFER_EXPIRED",
     "PAY_HOURS",
     "REFUSED_ISSUES",
+    "RESEND_HOURS",
     "SOLD_TO_ANOTHER",
     "STEP_HOURS",
     "OfferRefused",
@@ -117,14 +119,17 @@ __all__ = [
     "accepted_offer_for_order",
     "buyer_offer_for",
     "cancel_unpaid_order",
+    "charge_pending_orders",
     "complete_acceptance",
     "counter",
     "decline",
     "end_open_offers_on",
     "expire_if_due",
     "lapsed",
+    "lock_offer_of_order",
     "make_offer",
     "mark_accepted",
+    "note_denied_capture",
     "pay_by",
     "pay_by_order",
     "quote",
@@ -137,6 +142,11 @@ __all__ = [
 STEP_HOURS = 48
 #: How long a buyer has to pay an accepted offer whose charge was refused.
 PAY_HOURS = 48
+#: How long after the charge was first sent the payment sweep may send it
+#: again (`retry_unconfirmed_charge`). Well inside the time PayPal keeps a
+#: request id, so a replay never becomes a new charge; past it the charge
+#: is left, still unconfirmed, for the owner to settle with PayPal.
+RESEND_HOURS = 3
 #: The most offers one buyer may make on one listing, ended ones included.
 MAX_OFFERS_PER_LISTING = 3
 #: The most steps either side may put into one offer.
@@ -149,8 +159,9 @@ _CENT = Decimal("0.01")
 #: Why an offer whose step lapsed ended, in words both sides see.
 EXPIRED_REASON = f"No answer within {STEP_HOURS} hours"
 #: The refusal of an answer to a lapsed step. The call that says it may
-#: have just ended the offer as expired, with its mails, which the router
-#: commits before answering, so the ending sticks.
+#: have just ended the offer as expired, with its mails; that refusal carries
+#: `OfferRefused.keep_writes`, and the router commits before answering, so
+#: the ending sticks.
 OFFER_EXPIRED = "This offer has expired"
 _BLOCKED = "Offers to the seller are turned off for this account"
 
@@ -161,16 +172,27 @@ class OfferRefused(Exception):
     `missing` is set only for an incomplete account, with what it lacks
     (`account_state.missing_for_purchase`), so the router can answer as
     checkout does (`store_checkout.incomplete_response`).
+
+    `keep_writes` is set only by the refusal that has just written
+    something that must stand -- an offer ended as expired, with both
+    sides' mail -- so the router commits before answering; every other
+    refusal is rolled back.
     """
 
     def __init__(
-        self, status: int, detail: str, *, missing: list[str] | None = None
+        self,
+        status: int,
+        detail: str,
+        *,
+        missing: list[str] | None = None,
+        keep_writes: bool = False,
     ) -> None:
-        """Keep the HTTP status, the sentence a person is shown, and any gaps."""
+        """Keep the status, the sentence a person is shown, gaps, and the flag."""
         super().__init__(detail)
         self.status = status
         self.detail = detail
         self.missing = missing
+        self.keep_writes = keep_writes
 
 
 def mark_accepted(
@@ -454,6 +476,18 @@ def expire_if_due(db: Session, offer: BuyerOffer, *, now: datetime) -> bool:
     return True
 
 
+def _refuse_expired(db: Session, offer: BuyerOffer, now: datetime) -> None:
+    """Refuse an offer that has run out, ending it first if it is due. 409.
+
+    The refusal that has just ended it carries `keep_writes`, so the router
+    commits the ending and its mail; one already expired wrote nothing.
+    """
+    if expire_if_due(db, offer, now=now):
+        raise OfferRefused(409, OFFER_EXPIRED, keep_writes=True)
+    if offer.status is BuyerOfferStatus.expired:
+        raise OfferRefused(409, OFFER_EXPIRED)
+
+
 def _open_for_answer(
     db: Session, offer_id: int, *, by_owner: bool, user: User, now: datetime
 ) -> BuyerOffer:
@@ -468,10 +502,7 @@ def _open_for_answer(
         customer = _customer_of(db, user)
         if customer is None or offer.customer_id != customer.id:
             raise OfferRefused(404, _NOT_FOUND)
-    if expire_if_due(db, offer, now=now):
-        raise OfferRefused(409, OFFER_EXPIRED)
-    if offer.status is BuyerOfferStatus.expired:
-        raise OfferRefused(409, OFFER_EXPIRED)
+    _refuse_expired(db, offer, now)
     if offer.status is not BuyerOfferStatus.open:
         raise OfferRefused(409, "This offer has already ended")
     if waiting_on_owner(offer) is not by_owner:
@@ -760,8 +791,7 @@ def withdraw(db: Session, offer_id: int, *, user: User, now: datetime) -> BuyerO
     customer = _customer_of(db, user)
     if customer is None or offer.customer_id != customer.id:
         raise OfferRefused(404, _NOT_FOUND)
-    if expire_if_due(db, offer, now=now) or offer.status is BuyerOfferStatus.expired:
-        raise OfferRefused(409, OFFER_EXPIRED)
+    _refuse_expired(db, offer, now)
     if offer.status is not BuyerOfferStatus.open:
         raise OfferRefused(409, "This offer has already ended")
     if not waiting_on_owner(offer):
@@ -892,8 +922,14 @@ def _mail_paid(db: Session, offer: BuyerOffer, order: SalesOrder, hint: str) -> 
     _mail_owner(db, subject, body)
 
 
-def _mail_refused(db: Session, offer: BuyerOffer, order_id: int, why: str) -> None:
-    """Tell the buyer to fix the method and pay from Orders; tell the owner."""
+def _mail_refused(
+    db: Session, offer: BuyerOffer, order_id: int, why: str, *, owner: bool = True
+) -> None:
+    """Tell the buyer to fix the method and pay from Orders; tell the owner.
+
+    `owner` False for a refusal the owner has already been told of in other
+    words (PayPal's denial of a capture it held, `paypal_events`).
+    """
     name = _item_name(db.get_one(Listing, offer.listing_id))
     step = offer.steps[-1]
     amount, total = money(step.amount), money(step.total)
@@ -907,6 +943,8 @@ def _mail_refused(db: Session, offer: BuyerOffer, order_id: int, why: str) -> No
         f"within {PAY_HOURS} hours, or the order is canceled.",
         path="/orders",
     )
+    if not owner:
+        return
     _mail_owner(
         db,
         _subject("Offer accepted, not paid", name),
@@ -949,7 +987,9 @@ def _charge_taken(
 
     PayPal's order id is put on the payment and committed first. Then
     `store_checkout.record_capture` writes the capture and moves the order to
-    paid, committing the offer's mail with it. An order canceled meanwhile
+    paid, committing the offer's mail with it. Each side gets that one mail
+    (`_mail_paid`), which says which offer was paid; checkout's receipt and
+    owner notice are left out (`mail=False`). An order canceled meanwhile
     is recorded there for a refund and refused, 409.
     """
     named = paypal_order.get("id")
@@ -964,7 +1004,7 @@ def _charge_taken(
     order, payment = lock_order_and_payment(db, order_id, payment_id)
     _mail_paid(db, offer, order, hint)
     try:
-        record_capture(db, order, payment, paypal_order, by)
+        record_capture(db, order, payment, paypal_order, by, mail=False)
     except HTTPException as refused:
         raise OfferRefused(refused.status_code, str(refused.detail)) from None
     db.commit()
@@ -989,6 +1029,12 @@ def _charge_refused(
     the owner sees how PayPal refused. The buyer is
     told to fix the method and pay from Orders within `PAY_HOURS`, and the
     owner is told; neither mail carries PayPal's code.
+
+    A refusal that comes once the time to pay has passed (`pay_by`; the
+    payment sweep's replay, at the latest `RESEND_HOURS` after acceptance)
+    offers no time to pay: the refusal is committed and the order canceled
+    at once (`cancel_unpaid_order`), both sides mailed the cancellation
+    with the refusal in it, instead.
     """
     offer = _lock(db, offer_id)
     if payment_id is not None:
@@ -1000,6 +1046,12 @@ def _charge_refused(
         offer.charge_attempts += 1
     detail = f" ({reason})" if reason else ""
     note_payment(db, order_id, by, f"Charge refused: {why}{detail}")
+    now = utcnow()
+    due = pay_by(offer)
+    if due is not None and now >= due:
+        db.commit()
+        cancel_unpaid_order(db, offer_id, now=now, refused=why)
+        return
     _mail_refused(db, offer, order_id, why)
     db.commit()
 
@@ -1250,12 +1302,19 @@ def _note_paypal_id(
     db.commit()
 
 
+#: The payments `retry_unconfirmed_charge` has stopped sending and said so
+#: in the log, so a sweep every minute says it once for each.
+_resend_stopped: set[int] = set()
+
+
 def retry_unconfirmed_charge(
     db: Session,
     offer_id: int,
     order_id: int,
     payment_id: int,
     client: SavedMethodCharger,
+    *,
+    now: datetime,
 ) -> str | None:
     """Send again a charge acceptance could not confirm; the outcome. Commits.
 
@@ -1271,7 +1330,11 @@ def retry_unconfirmed_charge(
 
     None, with nothing sent, when the payment or offer moved on meanwhile or
     the payment carries no token or kind (left for the owner, whose
-    attention acceptance set).
+    attention acceptance set). `stopped`, with nothing sent and nothing
+    changed, once the payment is `RESEND_HOURS` old: a replay that late
+    might outlive PayPal's memory of the request id and charge again, so
+    the charge is the owner's to settle, as acceptance's "not confirmed:
+    check PayPal" says. That is logged once per payment, not every pass.
 
     No row is locked, before PayPal is asked or after: what is read here
     only builds the request, and two passes that both send it send the same
@@ -1291,6 +1354,18 @@ def retry_unconfirmed_charge(
     ):
         db.rollback()
         return None
+    if now - payment.created_at >= timedelta(hours=RESEND_HOURS):
+        db.rollback()
+        if payment_id not in _resend_stopped:
+            _resend_stopped.add(payment_id)
+            _log.warning(
+                "offer %s: charge for order %s not confirmed in %s hours; "
+                "no longer sent, left for the owner to settle with PayPal",
+                offer_id,
+                order_id,
+                RESEND_HOURS,
+            )
+        return "stopped"
     token, kind = payment.paypal_token_id, payment.method
     if token is None or kind is None:
         db.rollback()
@@ -1338,6 +1413,40 @@ def accepted_offer_for_order(db: Session, order_id: int) -> BuyerOffer | None:
     )
 
 
+def lock_offer_of_order(db: Session, order_id: int) -> BuyerOffer | None:
+    """The accepted offer that placed this order, under its row lock; or None.
+
+    For a writer about to lock the order: the offer first, as every path
+    here takes them.
+    """
+    offer = accepted_offer_for_order(db, order_id)
+    return None if offer is None else _lock(db, offer.id)
+
+
+def note_denied_capture(
+    db: Session, offer: BuyerOffer, order_id: int, payment: Payment
+) -> None:
+    """A capture PayPal held, then denied, on an offer's order: a refused charge.
+
+    For `paypal_events`, which holds the offer's lock (`lock_offer_of_order`),
+    then the order's and the payment's, has marked the payment `denied` and
+    told the owner; never commits. As for a charge refused at acceptance
+    (`_charge_refused`): the shop's charge (the payment with a vault token)
+    counts an attempt, and the buyer is told to fix the method and pay from
+    Orders within `PAY_HOURS`. Once the time to pay has passed the buyer is
+    not told to pay: the offer sweep cancels the order, mailing both sides.
+    """
+    if payment.paypal_token_id is not None:
+        offer.charge_attempts += 1
+    due = pay_by(offer)
+    if due is not None and utcnow() >= due:
+        return
+    hint = payment.display_hint or (
+        payment.method.value if payment.method is not None else "your payment method"
+    )
+    _mail_refused(db, offer, order_id, hint, owner=False)
+
+
 def pay_by(offer: BuyerOffer) -> datetime | None:
     """When the buyer must have paid an accepted offer's order by."""
     if offer.ended_at is None:
@@ -1346,12 +1455,24 @@ def pay_by(offer: BuyerOffer) -> datetime | None:
 
 
 def pay_by_order(db: Session, order_ids: Sequence[int]) -> dict[int, datetime]:
-    """When each of these orders must be paid by, if an accepted offer placed it.
+    """When each of these orders must be paid by, if the buyer may pay it now.
 
-    Only an order still `pending`; one query for a page.
+    An order an accepted offer placed, still `pending`, with no payment
+    `created`: not the shop's charge of the saved method awaiting PayPal
+    (`charge_pending_orders`), nor a checkout the buyer has open, so the
+    store offers no Pay now that `routers.payments.pay_order` would refuse.
+    One query for a page.
     """
     if not order_ids:
         return {}
+    under_way = (
+        select(Payment.id)
+        .where(
+            Payment.sales_order_id == BuyerOffer.sales_order_id,
+            Payment.status == PaymentStatus.created,
+        )
+        .exists()
+    )
     rows = db.execute(
         select(BuyerOffer.sales_order_id, BuyerOffer.ended_at)
         .join(SalesOrder, SalesOrder.id == BuyerOffer.sales_order_id)
@@ -1361,6 +1482,7 @@ def pay_by_order(db: Session, order_ids: Sequence[int]) -> dict[int, datetime]:
             BuyerOffer.status == BuyerOfferStatus.accepted,
             BuyerOffer.ended_at.is_not(None),
             SalesOrderStatus.code == "pending",
+            ~under_way,
         )
     ).all()
     return {
@@ -1370,21 +1492,64 @@ def pay_by_order(db: Session, order_ids: Sequence[int]) -> dict[int, datetime]:
     }
 
 
-def _mail_unpaid_canceled(db: Session, offer: BuyerOffer, order_id: int) -> None:
-    """Tell both sides an accepted offer's order was canceled, unpaid."""
+def charge_pending_orders(db: Session, order_ids: Sequence[int]) -> set[int]:
+    """Those of these orders whose accepted offer's charge awaits PayPal.
+
+    Still `pending`, placed by an accepted offer, with the shop's charge of
+    the saved method `created`: one PayPal has not confirmed, or a capture
+    it holds as PENDING. The shop's charge is the payment carrying a vault
+    token; the buyer's own checkout carries none. One query for a page.
+    """
+    if not order_ids:
+        return set()
+    rows = db.scalars(
+        select(BuyerOffer.sales_order_id)
+        .join(SalesOrder, SalesOrder.id == BuyerOffer.sales_order_id)
+        .join(SalesOrderStatus, SalesOrderStatus.id == SalesOrder.sales_order_status_id)
+        .join(Payment, Payment.sales_order_id == SalesOrder.id)
+        .where(
+            BuyerOffer.sales_order_id.in_(list(order_ids)),
+            BuyerOffer.status == BuyerOfferStatus.accepted,
+            SalesOrderStatus.code == "pending",
+            Payment.status == PaymentStatus.created,
+            Payment.paypal_token_id.is_not(None),
+        )
+    ).all()
+    return {order_id for order_id in rows if order_id is not None}
+
+
+def _mail_unpaid_canceled(
+    db: Session, offer: BuyerOffer, order_id: int, refused: str | None = None
+) -> None:
+    """Tell both sides an accepted offer's order was canceled, unpaid.
+
+    `refused` names the method whose charge was just refused, when that
+    refusal is what found the time to pay gone.
+    """
     name = _item_name(db.get_one(Listing, offer.listing_id))
-    amount = money(offer.steps[-1].amount)
+    step = offer.steps[-1]
+    amount = money(step.amount)
     subject = _subject("Order canceled, not paid", name)
+    why = (
+        ""
+        if refused is None
+        else f"The charge of ${money(step.total)} was refused: {refused}. "
+    )
     body = (
-        f"Order #{order_id} for {name}, from the offer accepted at ${amount}, "
+        f"{why}Order #{order_id} for {name}, from the offer accepted at ${amount}, "
         f"was not paid within {PAY_HOURS} hours and has been canceled."
     )
     _mail_buyer(db, offer, subject, body, path="/orders")
     _mail_owner(db, subject, f"{body} The item is back on sale.")
 
 
-def cancel_unpaid_order(db: Session, offer_id: int, *, now: datetime) -> bool:
+def cancel_unpaid_order(
+    db: Session, offer_id: int, *, now: datetime, refused: str | None = None
+) -> bool:
     """Cancel an accepted offer's order left unpaid past `PAY_HOURS`; True if so.
+
+    `refused` is for a charge refused after the time to pay (`_charge_refused`):
+    the method, which the mails name.
 
     Commits, through `order_writes.change_status`, which returns the stock.
     Judged under the offer's lock, then the order's and its payments': only
@@ -1421,7 +1586,7 @@ def cancel_unpaid_order(db: Session, offer_id: int, *, now: datetime) -> bool:
             f"{offer_id}: canceled",
         )
     )
-    _mail_unpaid_canceled(db, offer, order_id)
+    _mail_unpaid_canceled(db, offer, order_id, refused)
     try:
         change_status(db, order_id, "canceled", None)
     except HTTPException as refusal:

@@ -9,9 +9,9 @@ answers, `store_checkout.incomplete_response`).
 
 **The transaction.** On success the router commits. On a refusal it rolls
 back -- `make_offer` and `counter` may have added rows before acceptance
-refused -- except for `buyer_offers.OFFER_EXPIRED`: the call that says it may
-have just ended the offer as expired and queued both sides' mail, so that is
-committed before the refusal is answered. Acceptance commits itself; a
+refused -- except for a refusal carrying `OfferRefused.keep_writes`: the call
+that has just ended the offer as expired and queued both sides' mail, so that
+is committed before the refusal is answered. Acceptance commits itself; a
 rollback after it is a no-op, so a refusal it raises after its own commit
 undoes nothing.
 
@@ -42,6 +42,8 @@ from ..models import (
     InventoryItem,
     ItemImage,
     Listing,
+    SalesOrder,
+    SalesOrderStatus,
 )
 from ..models.base import utcnow
 from ..schemas import (
@@ -67,11 +69,11 @@ router = APIRouter(prefix="/my-offers", tags=["offers"])
 def refusal(db: Session, exc: OfferRefused) -> JSONResponse:
     """End the transaction as the refusal needs, and answer it.
 
-    Committed for `OFFER_EXPIRED`, so an expiry the call wrote sticks; rolled
-    back for every other refusal. An incomplete account is answered as
-    checkout answers it, with what it lacks.
+    Committed for a refusal with `keep_writes` (an expiry the call wrote),
+    so it sticks; rolled back for every other refusal. An incomplete
+    account is answered as checkout answers it, with what it lacks.
     """
-    if exc.detail == buyer_offers.OFFER_EXPIRED:
+    if exc.keep_writes:
         db.commit()
     else:
         db.rollback()
@@ -103,8 +105,9 @@ def offers_out(
 ) -> list[BuyerOfferOut]:
     """The offers as a buyer reads them, in the order given.
 
-    One query for their listings, items and primary photographs; the steps
-    are the caller's to have loaded.
+    One query for their listings, items and primary photographs, and one
+    each for their orders' status, `pay_by` and `charge_pending`, as the
+    order JSON carries them; the steps are the caller's to have loaded.
     """
     ids = {offer.listing_id for offer in offers}
     listings = {
@@ -119,6 +122,21 @@ def offers_out(
             )
         )
     }
+    order_ids = [o.sales_order_id for o in offers if o.sales_order_id is not None]
+    order_status = dict(
+        db.execute(
+            select(SalesOrder.id, SalesOrderStatus.code)
+            .join(
+                SalesOrderStatus,
+                SalesOrderStatus.id == SalesOrder.sales_order_status_id,
+            )
+            .where(SalesOrder.id.in_(order_ids))
+        )
+        .tuples()
+        .all()
+    )
+    pay_by = buyer_offers.pay_by_order(db, order_ids)
+    charge_pending = buyer_offers.charge_pending_orders(db, order_ids)
     out = []
     for offer in offers:
         listing = listings[offer.listing_id]
@@ -139,6 +157,9 @@ def offers_out(
                     "waiting_on": turn,
                     "expires_at": deadline,
                     "sales_order_id": offer.sales_order_id,
+                    "order_status": order_status.get(offer.sales_order_id or 0),
+                    "pay_by": pay_by.get(offer.sales_order_id or 0),
+                    "charge_pending": offer.sales_order_id in charge_pending,
                     "steps": [
                         BuyerOfferStepOut(
                             amount=step.amount,
@@ -168,11 +189,12 @@ def one_out(db: Session, offer: BuyerOffer) -> BuyerOfferOut:
 # --------------------------------------------------------------------------
 
 
-def _refuse_payments_off() -> None:
+def refuse_payments_off() -> None:
     """503 before an offer is made, countered or accepted with payments off.
 
     Acceptance charges the buyer, so a negotiation that could never be paid
-    for is not started or carried on. Declining and withdrawing still work.
+    for is not started or carried on, by the buyer or (the console's
+    counter) the owner. Declining and withdrawing still work.
     """
     if not settings.payments_on:
         raise HTTPException(
@@ -218,7 +240,7 @@ def make_offer(
     body: BuyerOfferIn, db: DbSession, user: Buyer
 ) -> BuyerOfferOut | JSONResponse:
     """Offer `amount` on a listing, sending the total the quote showed."""
-    _refuse_payments_off()
+    refuse_payments_off()
     try:
         offer = buyer_offers.make_offer(
             db, user, body.listing_id, body.amount, body.expected_total, now=utcnow()
@@ -234,7 +256,7 @@ def counter_offer(
     offer_id: int, body: BuyerCounterIn, db: DbSession, user: Buyer
 ) -> BuyerOfferOut | JSONResponse:
     """Answer the seller's counter with a new amount, and the total shown."""
-    _refuse_payments_off()
+    refuse_payments_off()
     try:
         offer = buyer_offers.counter(
             db,
@@ -256,7 +278,7 @@ def accept_offer(
     offer_id: int, db: DbSession, user: Buyer
 ) -> BuyerOfferOut | JSONResponse:
     """Accept the seller's counter: the order is placed and the buyer charged."""
-    _refuse_payments_off()
+    refuse_payments_off()
     try:
         offer = buyer_offers.accept(
             db, offer_id, by_owner=False, user=user, now=utcnow()

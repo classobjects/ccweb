@@ -22,7 +22,7 @@ from typing import Any
 
 import httpx
 import pytest
-from app import buyer_offers, offering_writes, paypal
+from app import buyer_offers, offering_writes, paypal, paypal_events
 from app.account_state import add_shipping_address
 from app.buyer_offers import NO_LONGER_FOR_SALE, OfferRefused
 from app.config import settings
@@ -67,7 +67,7 @@ from app.store_checkout import (
 )
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -694,6 +694,67 @@ def test_pending_capture_is_noted_and_both_are_told(
     assert len(buyer_mails) == before[0] + 1
     assert "PayPal has not yet confirmed" in buyer_mails[-1].body
     assert len(owner_mails) == before[1] + 1
+
+
+def test_a_paid_acceptance_mails_each_side_once(
+    db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
+) -> None:
+    """The offer's own "accepted and paid" mail, and no checkout receipt beside it."""
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+    all_before = db.scalar(select(func.count()).select_from(OutboundMail)) or 0
+    before = len(_mails(db, buyer.email)), len(_mails(db, OWNER_EMAIL))
+
+    _accept(db, offer_id, owner)
+
+    paid = "offer accepted and paid"
+    buyer_mails = _mails(db, buyer.email)[before[0] :]
+    owner_mails = _mails(db, OWNER_EMAIL)[before[1] :]
+    assert [m.subject.lower().startswith(paid) for m in buyer_mails] == [True]
+    assert [m.subject.lower().startswith(paid) for m in owner_mails] == [True]
+    assert db.scalar(select(func.count()).select_from(OutboundMail)) == all_before + 2
+
+
+def _denied_event(paypal_order_id: str, capture_id: str) -> dict[str, Any]:
+    """PayPal's `PAYMENT.CAPTURE.DENIED` for a capture of one of its orders."""
+    return {
+        "id": f"WH-DENIED-{capture_id}",
+        "event_type": "PAYMENT.CAPTURE.DENIED",
+        "resource": {
+            "id": capture_id,
+            "status": "DECLINED",
+            "supplementary_data": {"related_ids": {"order_id": paypal_order_id}},
+        },
+    }
+
+
+def test_a_denied_pending_capture_is_a_refused_charge(
+    db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
+) -> None:
+    """PayPal denies the capture it held: the buyer is told to pay, as at acceptance."""
+    pp.mode = "pending"
+    offer = _offer(db, buyer, listing, "70.00", utcnow())
+    offer_id = offer.id
+    _accept(db, offer_id, owner)
+    order_id = db.get_one(BuyerOffer, offer_id).sales_order_id
+    assert order_id is not None
+    before = len(_mails(db, buyer.email)), len(_mails(db, OWNER_EMAIL))
+
+    assert paypal_events.receive(db, _denied_event("PP-1", "CAP-1")) is True
+
+    db.expire_all()
+    assert _payment(db, order_id).status is PaymentStatus.denied
+    assert db.get_one(BuyerOffer, offer_id).charge_attempts == 1
+    assert _status(db, db.get_one(SalesOrder, order_id)) == "pending"
+    buyer_mails = _mails(db, buyer.email)[before[0] :]
+    assert len(buyer_mails) == 1
+    assert "payment needed" in buyer_mails[0].subject
+    assert f"within {buyer_offers.PAY_HOURS} hours" in buyer_mails[0].body
+    assert shop_link("/orders") in buyer_mails[0].body
+    # The owner hears of it once, from the denial itself.
+    assert len(_mails(db, OWNER_EMAIL)) == before[1] + 1
+    # Pay now is the buyer's again.
+    assert order_id in buyer_offers.pay_by_order(db, [order_id])
 
 
 def test_order_canceled_during_the_charge_keeps_paypal_s_id(

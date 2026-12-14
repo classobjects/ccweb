@@ -990,8 +990,13 @@ class OrderOut(BaseModel):
     #: Shown to the buyer too; it says nothing they did not do.
     payment_pending: bool = False
     #: An unpaid order an accepted offer placed: when it must be paid by
-    #: (the acceptance plus `buyer_offers.PAY_HOURS`), else None.
+    #: (the acceptance plus `buyer_offers.PAY_HOURS`), while the buyer may
+    #: pay it now -- no payment of it under way -- else None.
     pay_by: datetime | None = None
+    #: An accepted offer's order whose charge of the saved method PayPal has
+    #: not yet confirmed (`buyer_offers.charge_pending_orders`): nothing to
+    #: pay meanwhile. Shown to the buyer too.
+    charge_pending: bool = False
 
 
 class OrderRevisionLineIn(BaseModel):
@@ -4218,6 +4223,14 @@ class BuyerOfferOut(BaseModel):
     expires_at: datetime | None
     #: The order an accepted offer became.
     sales_order_id: int | None
+    #: That order's status code; null without one.
+    order_status: str | None = None
+    #: As on the order (`OrderOut.pay_by`): when the buyer must pay it by,
+    #: while they may pay it now; else null.
+    pay_by: datetime | None = None
+    #: As on the order (`OrderOut.charge_pending`): the shop's charge of
+    #: the saved method awaits PayPal.
+    charge_pending: bool = False
     #: Oldest first.
     steps: list[BuyerOfferStepOut]
 

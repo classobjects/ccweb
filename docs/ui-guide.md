@@ -1301,7 +1301,9 @@ not be charged, says "Your accepted offer is waiting for payment. Pay by
 (a date and time), or the order is canceled." **Pay now** opens PayPal's
 buttons and card fields there, as at checkout; nothing is asked of PayPal
 before it is pressed. Paid, it reads "Paid. Thank you." Unpaid by then, the
-order is canceled and its stock returned.
+order is canceled and its stock returned. While the shop's own charge of the
+saved method still awaits PayPal, the order says instead "PayPal has not yet
+confirmed the charge for your accepted offer.", with no Pay now.
 
 **Make an offer**, on the page of an item the seller takes offers on, is
 shown only while the shop takes payments. Signed out, the link reads **Sign
@@ -1313,7 +1315,9 @@ the price. Once the amount sits still, the box shows the item, shipping,
 sales tax and **Total if accepted**, worked out for the shipping address,
 and **Send offer** sends exactly that total. Nothing is charged when it is
 sent. If the seller's minimum is met the offer is accepted at once and the
-order placed; otherwise the customer is told the seller will answer by
+order placed; if the charge did not go through, the box says payment is
+needed from Orders within 48 hours (with the deadline), or that PayPal has
+not yet confirmed the charge; otherwise the customer is told the seller will answer by
 email. A customer with an open offer on the item is shown "You have an open
 offer on this item" with a link instead.
 

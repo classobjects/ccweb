@@ -1726,10 +1726,14 @@ refused.
   checkout payment on it but does not cancel the order within its 48 hours,
   so the checkout timeout (`SHOP_PAYMENT_TIMEOUT`) cannot cut the buyer's
   window short. A saved-method charge that timed out, still under its
-  placeholder id, is never read at PayPal or abandoned: the sweep sends it
-  again with the same request id, which PayPal answers with the first
-  result if there was one. An order canceled meanwhile whose charge was
-  made is recorded and flagged **Needs attention** for a refund.
+  placeholder id, is never read at PayPal or abandoned: for 3 hours after
+  it was first sent (`RESEND_HOURS`) the sweep sends it again with the same
+  request id, which PayPal answers with the first result if there was one.
+  A resend refused after the buyer's 48 hours have passed cancels the order
+  at once. An order canceled meanwhile whose charge was made is recorded and
+  flagged **Needs attention** for a refund. While the shop's charge awaits
+  PayPal, the store shows the buyer that PayPal has not yet confirmed it,
+  with no Pay now.
 - **What an offer needs of the listing.** An offer is refused on a listing
   that is not active, not fixed price, not the store's, a lot, or out of
   stock. A listing that is ended, paused or sold out declines its open
@@ -1746,11 +1750,13 @@ Known limits:
 - A charge PayPal answers unclearly (a timeout, a 5xx, an error the shop
   does not read as a decline) leaves the order flagged "Charge for offer N
   not confirmed: check PayPal", with the order `pending`. The payment sweep
-  sends it again every pass until it settles or the owner acts; check PayPal
-  and cancel or refund as it shows.
-- Resending is safe only while PayPal keeps the request id. Past that, a
-  resend could charge a second time, so look at PayPal before an unclear
-  charge has sat for long.
+  sends it again on each pass for 3 hours, then stops (logged once): a
+  resend is safe only while PayPal keeps the request id, and past that it
+  could charge a second time. From then on the owner settles it: check
+  PayPal and refund, or cancel, as it shows.
+- Canceling such an order by hand while its charge is unconfirmed leaves
+  its placeholder payment `created`: nothing tells PayPal. Check PayPal
+  first; a charge it did make must be refunded there.
 - Which PayPal issues count as a decline is the shop's own reading
   (`REFUSED_ISSUES` in `app/buyer_offers.py`): a declined or expired card,
   or one needing the buyer present. Any other error is treated as unclear,

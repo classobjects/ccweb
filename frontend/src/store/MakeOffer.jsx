@@ -7,12 +7,16 @@ import { Link } from 'react-router-dom'
 import { api } from '../shared/api'
 import { useAuth } from '../shared/auth-context'
 import { toCents } from '../shared/cents'
+import { dateMinute } from '../shared/format'
 import { useRequest } from '../shared/useRequest'
 import { MISSING, methodLabel } from './account'
 import OfferAmount from './OfferAmount'
 
 //: The server's own sentence for an offer at or above the price (buyer_offers.py).
 const NOT_BELOW_PRICE = 'Offer less than the price, or buy it now'
+//: How long the buyer has to pay an accepted offer whose charge was refused
+//: (buyer_offers.PAY_HOURS); the deadline itself comes as `pay_by`.
+const PAY_HOURS = 48
 
 /** What a signed-in buyer's offer box needs first: the account and methods. */
 function useOfferReady() {
@@ -26,13 +30,36 @@ function useOfferReady() {
   }
 }
 
-/** What the buyer is told once the offer is sent, by how it stands. */
+/**
+ * What the buyer is told once the offer is sent, by how it stands.
+ *
+ * An offer accepted at once has charged the default method: paid, refused
+ * (the order waits for payment until `pay_by`), or not yet confirmed by
+ * PayPal (`charge_pending`), each as the order itself says.
+ */
 function Sent({ offer }) {
   if (offer.status === 'accepted') {
+    const order = <Link to="/orders">See your order</Link>
+    if (offer.order_status === 'pending' && offer.pay_by) {
+      return (
+        <p className="notice">
+          Your offer was accepted, but the charge did not go through, so payment is
+          needed: pay it from your Orders within {PAY_HOURS} hours, by{' '}
+          {dateMinute(offer.pay_by)}, or the order is canceled. {order}
+        </p>
+      )
+    }
+    if (offer.order_status === 'pending' && offer.charge_pending) {
+      return (
+        <p className="notice">
+          Your offer was accepted. PayPal has not yet confirmed the charge for your
+          order; we will email you when it does. {order}
+        </p>
+      )
+    }
     return (
       <p className="notice">
-        Your offer was accepted, and your order is placed.{' '}
-        <Link to="/orders">See your order</Link>
+        Your offer was accepted, and your order is placed. {order}
       </p>
     )
   }

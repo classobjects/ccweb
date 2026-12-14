@@ -32,7 +32,7 @@ from ..models import (
 from ..models.base import utcnow
 from ..schemas import ConsoleBuyerOfferOut, OfferCustomerOut, OwnerCounterIn
 from ._paging import DEFAULT_LIMIT, Limit, Offset, page
-from .store_offers import offers_out, refusal
+from .store_offers import offers_out, refusal, refuse_payments_off
 
 router = APIRouter(prefix="/buyer-offers", tags=["offers"])
 
@@ -150,7 +150,12 @@ def list_buyer_offers(
 def counter_offer(
     offer_id: int, body: OwnerCounterIn, db: DbSession, user: AdminUser
 ) -> ConsoleBuyerOfferOut | JSONResponse:
-    """Answer the buyer's step with a counter, below the owner's last."""
+    """Answer the buyer's step with a counter, below the owner's last.
+
+    503 with payments off, as the store's counter: one the buyer accepted
+    could never be charged.
+    """
+    refuse_payments_off()
     try:
         offer = buyer_offers.counter(
             db, offer_id, body.amount, by_owner=True, user=user, now=utcnow()

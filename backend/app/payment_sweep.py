@@ -15,7 +15,8 @@ but the order kept: the buyer has `buyer_offers.PAY_HOURS` to pay, and the
 offer sweep cancels it after. And the offer's charge PayPal never
 confirmed, still under its placeholder id, is never looked up or abandoned:
 it is sent again under the same request id, PayPal replaying the first
-answer if it made one (`buyer_offers.retry_unconfirmed_charge`).
+answer if it made one (`buyer_offers.retry_unconfirmed_charge`), for
+`buyer_offers.RESEND_HOURS`; after that it is left for the owner.
 
 No PayPal call is made while a row lock is held, the order row is always
 locked before the payment row, and each candidate has its own
@@ -226,15 +227,17 @@ def _record(db: Session, candidate: _Candidate, paypal_order: dict[str, Any]) ->
 
 
 def _retry_offer_charge(
-    db: Session, candidate: _Candidate, client: PayPalReader
+    db: Session, candidate: _Candidate, client: PayPalReader, now: datetime
 ) -> str | None:
     """Send an offer's unconfirmed charge again: `paid`, `flagged` or None.
 
     Never read at PayPal and never abandoned: under a placeholder id there
     is no PayPal order to read, and a 404 would not prove the charge was
     never made. `buyer_offers.retry_unconfirmed_charge` replays it under the
-    acceptance's request id and settles PayPal's answer as acceptance does.
-    A refused charge keeps the order for the buyer to pay later.
+    acceptance's request id and settles PayPal's answer as acceptance does,
+    for `buyer_offers.RESEND_HOURS`; after that it is left for the owner
+    (`stopped`, logged once there). A refused charge keeps the order for
+    the buyer to pay later.
     """
     assert candidate.offer_id is not None
     try:
@@ -244,11 +247,13 @@ def _retry_offer_charge(
             candidate.order_id,
             candidate.payment_id,
             client,
+            now=now,
         )
     except buyer_offers.OfferRefused:
         # Taken for an order canceled meanwhile: recorded, flagged for refund.
         return "flagged"
     if outcome is None or outcome == "unclear":
+        # `stopped` is not repeated here: `retry_unconfirmed_charge` said it once.
         _log.warning(
             "sweep: offer %s's charge for order %s still unconfirmed; will retry",
             candidate.offer_id,
@@ -257,10 +262,12 @@ def _retry_offer_charge(
     return "paid" if outcome == "taken" else None
 
 
-def _sweep_one(db: Session, candidate: _Candidate, client: PayPalReader) -> str | None:
+def _sweep_one(
+    db: Session, candidate: _Candidate, client: PayPalReader, now: datetime
+) -> str | None:
     """Reconcile one candidate: `canceled`, `paid`, `flagged`, or None (left)."""
     if candidate.unconfirmed_offer_charge:
-        return _retry_offer_charge(db, candidate, client)
+        return _retry_offer_charge(db, candidate, client, now)
     try:
         found = client.get_order(candidate.paypal_order_id)
     except PayPalError as error:
@@ -319,7 +326,7 @@ def sweep_once(db: Session, *, now: datetime, paypal: PayPalReader) -> SweepResu
     counts = {"canceled": 0, "paid": 0, "flagged": 0}
     for candidate in _stale_candidates(db, now):
         try:
-            outcome = _sweep_one(db, candidate, paypal)
+            outcome = _sweep_one(db, candidate, paypal, now)
         except Exception:
             db.rollback()
             _log.exception("sweep: order %s failed", candidate.order_id)

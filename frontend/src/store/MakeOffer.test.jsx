@@ -184,6 +184,42 @@ describe('MakeOffer', () => {
     )
   })
 
+  it.each([
+    [
+      'refused',
+      {
+        order_status: 'pending',
+        pay_by: '2026-12-16T12:00:00Z',
+        charge_pending: false,
+      },
+      /payment is needed: pay it from your orders within 48 hours/i,
+    ],
+    [
+      'unconfirmed',
+      { order_status: 'pending', pay_by: null, charge_pending: true },
+      /PayPal has not yet confirmed the charge/,
+    ],
+  ])('says what an accepted offer whose charge is %s needs', async (_, order, said) => {
+    api.makeOffer.mockResolvedValue({
+      id: 3,
+      status: 'accepted',
+      sales_order_id: 42,
+      steps: [],
+      ...order,
+    })
+    const user = await open()
+    await user.type(await screen.findByLabelText('Your offer, in dollars'), '80')
+    await screen.findByText('Total if accepted')
+    await user.click(screen.getByRole('button', { name: 'Send offer' }))
+
+    expect(await screen.findByText(said)).toBeInTheDocument()
+    expect(screen.queryByText(/your order is placed\./)).toBeNull()
+    expect(screen.getByRole('link', { name: 'See your order' })).toHaveAttribute(
+      'href',
+      '/orders',
+    )
+  })
+
   it('quotes nothing for an amount at or above the price', async () => {
     const user = await open()
     await user.type(await screen.findByLabelText('Your offer, in dollars'), '89.50')

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -542,3 +543,72 @@ def test_a_capture_clears_only_the_unconfirmed_note(
     order = db.get_one(SalesOrder, order_id)
     assert _status(db, order) == "paid"
     assert order.attention == noted
+
+
+def test_payment_sweep_stops_resending_after_resend_hours(
+    db: Session,
+    buyer: User,
+    admin_user: User,
+    listing: Listing,
+    pp: ReplayPayPal,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Past `RESEND_HOURS` nothing is sent and nothing changes: the owner settles it.
+
+    Said in the log once, not on every pass.
+    """
+    offer = _accepted(db, buyer, admin_user, listing, pp, "timeout")
+    offer_id, order_id = offer.id, offer.sales_order_id
+    assert order_id is not None
+    _age_payments(db, order_id, minutes=buyer_offers.RESEND_HOURS * 60 + 1)
+    attention = db.get_one(SalesOrder, order_id).attention
+    assert attention is not None and "check PayPal" in attention
+    mails = len(_mails(db, buyer.email)), len(_mails(db, OWNER_EMAIL))
+    pp.mode = "completed"
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(2):
+            result = payment_sweep.sweep_once(db, now=utcnow(), paypal=paypal.client())
+            assert result == payment_sweep.SweepResult(canceled=0, marked_paid=0)
+
+    assert len(pp.charges) == 1
+    db.expire_all()
+    payment = _payment(db, order_id)
+    assert payment.status is PaymentStatus.created
+    assert payment.paypal_order_id.startswith(PAYPAL_ID_PLACEHOLDER)
+    order = db.get_one(SalesOrder, order_id)
+    assert _status(db, order) == "pending"
+    assert order.attention == attention
+    assert db.get_one(BuyerOffer, offer_id).charge_attempts == 0
+    assert (len(_mails(db, buyer.email)), len(_mails(db, OWNER_EMAIL))) == mails
+    said = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len([m for m in said if f"order {order_id} " in m]) == 1
+
+
+def test_a_refusal_after_the_time_to_pay_cancels_with_one_mail_each(
+    db: Session, buyer: User, admin_user: User, listing: Listing, pp: ReplayPayPal
+) -> None:
+    """A replay refused once `pay_by` has passed: canceled, never "pay within"."""
+    offer = _accepted(db, buyer, admin_user, listing, pp, "timeout")
+    offer_id, order_id = offer.id, offer.sales_order_id
+    assert order_id is not None
+    _age_payments(db, order_id)
+    _age_acceptance(db, offer_id, PAY_HOURS + 1)
+    before = len(_mails(db, buyer.email)), len(_mails(db, OWNER_EMAIL))
+    pp.mode = "declined"
+
+    payment_sweep.sweep_once(db, now=utcnow(), paypal=paypal.client())
+
+    db.expire_all()
+    assert _payment(db, order_id).status is PaymentStatus.denied
+    assert _status(db, db.get_one(SalesOrder, order_id)) == "canceled"
+    assert db.get_one(Listing, listing.id).quantity_available == 1
+    buyer_mail = _mails(db, buyer.email)[before[0] :]
+    owner_mail = _mails(db, OWNER_EMAIL)[before[1] :]
+    assert len(buyer_mail) == 1
+    assert len(owner_mail) == 1
+    assert "canceled" in buyer_mail[0].subject.lower()
+    assert "refused" in buyer_mail[0].body
+    assert "has been canceled" in buyer_mail[0].body
+    assert "payment needed" not in buyer_mail[0].subject.lower()
+    assert "Pay order" not in buyer_mail[0].body

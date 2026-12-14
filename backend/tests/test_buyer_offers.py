@@ -364,6 +364,32 @@ def test_expired_step_cannot_be_answered(
     assert len(_mails(db, BUYER_EMAIL)) == 1
 
 
+def test_only_the_refusal_that_wrote_an_expiry_keeps_its_writes(
+    db: Session, buyer: User, owner: User, listing: Listing
+) -> None:
+    """`keep_writes` says which refusal the router commits: the one that expired it."""
+    made = utcnow()
+    offer = _offer(db, buyer, listing, "70.00", made)
+    late = made + timedelta(hours=buyer_offers.STEP_HOURS)
+
+    with pytest.raises(OfferRefused) as ended_now:
+        buyer_offers.decline(db, offer.id, by_owner=True, user=owner, now=late)
+    with pytest.raises(OfferRefused) as ended_before:
+        buyer_offers.decline(db, offer.id, by_owner=True, user=owner, now=late)
+    with pytest.raises(OfferRefused) as withdrawn_late:
+        buyer_offers.withdraw(db, offer.id, user=buyer, now=late)
+    other = _offer(db, buyer, _offerable(db), "70.00", made)
+    with pytest.raises(OfferRefused) as not_your_turn:
+        buyer_offers.accept(db, other.id, by_owner=False, user=buyer, now=made)
+
+    assert ended_now.value.detail == buyer_offers.OFFER_EXPIRED
+    assert ended_now.value.keep_writes is True
+    assert ended_before.value.detail == buyer_offers.OFFER_EXPIRED
+    assert ended_before.value.keep_writes is False
+    assert withdrawn_late.value.keep_writes is False
+    assert not_your_turn.value.keep_writes is False
+
+
 def test_a_step_is_live_until_its_last_moment(
     db: Session, buyer: User, owner: User, listing: Listing
 ) -> None:

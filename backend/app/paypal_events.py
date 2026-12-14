@@ -33,6 +33,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import buyer_offers
 from .config import settings
 from .mail import queue_mail, shop_link
 from .models import (
@@ -433,12 +434,16 @@ def _capture_denied(db: Session, resource: Mapping[str, Any]) -> None:
     """A capture PayPal denied: the open payment is denied and the order flagged.
 
     The order stays `pending`, for the owner to cancel or chase; the denial's
-    note replaces a `PENDING_CAPTURE_ATTENTION` it carried.
+    note replaces a `PENDING_CAPTURE_ATTENTION` it carried. On an order an
+    accepted offer placed it is also a refused charge, as at acceptance
+    (`buyer_offers.note_denied_capture`): the buyer is told to pay from
+    Orders. The offer is locked before the order, the house order.
     """
     payment = _capture_payment(db, resource)
     if payment is None:
         _log.warning("PayPal denied a capture that names no payment here")
         return
+    offer = buyer_offers.lock_offer_of_order(db, payment.sales_order_id)
     order, payment = lock_order_and_payment(db, payment.sales_order_id, payment.id)
     if payment.status != PaymentStatus.created:
         _log.info("PayPal denied payment %s, which is %s", payment.id, payment.status)
@@ -452,6 +457,8 @@ def _capture_denied(db: Session, resource: Mapping[str, Any]) -> None:
         f"PayPal denied the payment of {money(payment.amount)} for order "
         f"#{order.id}. The order is still unpaid.\n",
     )
+    if offer is not None:
+        buyer_offers.note_denied_capture(db, offer, order.id, payment)
 
 
 def _refunded_capture(resource: Mapping[str, Any]) -> str | None:

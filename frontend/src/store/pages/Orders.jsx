@@ -119,6 +119,13 @@ export default function Orders() {
               you.
             </p>
           )}
+          {order.charge_pending &&
+            order.status === 'pending' &&
+            !order.payment_pending && (
+              <p className="notice small">
+                PayPal has not yet confirmed the charge for your accepted offer.
+              </p>
+            )}
           {order.pay_by && order.status === 'pending' && !order.payment_pending && (
             <PayNow order={order} onPaid={paid} onStale={reload} />
           )}
