@@ -872,6 +872,7 @@ basis true while that happens.
 |---|---|---|
 | **Entering an item on a purchase** | every new acquisition | requires a purchase order; see *Entering a purchase* (`POST /api/inventory`) |
 | **Splitting a lot** | a bought lot becomes individual pieces | see below (`POST /api/inventory/{id}/split`) |
+| **Taking pieces out** | a roll used a piece at a time | see below (`POST /api/inventory/{id}/take-out`) |
 | **`python -m app.seed`** | a new, empty database | five demo items; never on real data -- refused where items or purchases exist, unless `--into-existing` |
 
 **Splitting a lot.** The children inherit the parent's claims and a share of
@@ -880,6 +881,19 @@ The parent gets `split_at` and drops out of every count.
 
 In the console, use **Split into pieces...** in the item editor
 ([ui-guide.md](ui-guide.md#the-item-editor)).
+
+**Taking pieces out.** `app.splitting.take_out` makes `count` pieces of an
+item one new item and leaves the item live, holding the rest: a roll used a
+round at a time. The cost and shipping are divided per piece between the
+two, and the item's `piece_count`, `item_cost` and `shipping_cost` changes
+are logged. The new item's `parent_item_id` is the item, or the lot the
+item came from, so every piece is one step from its lot. Its `split_mode`
+attribute is `taken_out`. It is refused for an item split or deleted, one
+in an order or in an offered sales lot, and for a count that would leave
+nothing; a listed item asks for `acknowledge_for_sale`. The purchasing
+reports count the pieces taken out on the day their item arrived, unless
+a piece has a receipt of its own. In the console, use **Take out...** in
+the item editor.
 
 Every path records an opening `item_status_history` row, so every item has a
 lifecycle from its first row. Putting an owned item up for sale is a separate,

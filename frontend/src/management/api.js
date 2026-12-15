@@ -79,6 +79,9 @@ export const api = {
     }),
   splitItem: (itemId, payload) =>
     send(`/api/inventory/${itemId}/split`, { method: 'POST', body: payload }),
+  // Pieces out of a roll as they are used; the roll stays an item.
+  takeOut: (itemId, payload) =>
+    send(`/api/inventory/${itemId}/take-out`, { method: 'POST', body: payload }),
   getInventoryItem: (id) => send(`/api/inventory/${id}`),
   // This row should never have existed: an item entered and not kept.
   deleteInventoryItem: (id) => send(`/api/inventory/${id}`, { method: 'DELETE' }),

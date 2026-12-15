@@ -21,6 +21,7 @@ from app.models import (
     Mint,
     PurchaseOrder,
     Seller,
+    StorageForm,
     Vendor,
 )
 from app.reports.base import period_label
@@ -38,6 +39,7 @@ from app.reports.purchasing import (
     SourcesParams,
     SpendParams,
 )
+from app.splitting import take_out
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -2060,3 +2062,67 @@ def test_outstanding_items_with_nothing_outstanding_returns_no_rows(
     assert result.totals is None
     assert result.drills == []
     assert result.notes == ["Nothing is outstanding."]
+
+
+# ---------------------------------------------------------------------------
+# Rounds taken out of a roll
+# ---------------------------------------------------------------------------
+
+
+def _roll(db: Session, vendor_name: str, order_number: str) -> InventoryItem:
+    """A roll of four on its own purchase, $100.00 with no tax or shipping."""
+    vendor = _vendor(db, vendor_name)
+    order = _order_for(db, vendor, order_number=order_number, ordered_on=None)
+    roll = _item(db, order, "ordered", Decimal("100.00"))
+    roll.piece_count = 4
+    db.commit()
+    return roll
+
+
+def _take(db: Session, roll: InventoryItem) -> InventoryItem:
+    """One round out of `roll`, as the console's Take out does it."""
+    piece = take_out(db, roll, 1, single_form_id=code_id(db, StorageForm, "single"))
+    db.commit()
+    return piece
+
+
+def test_received_counts_a_roll_and_the_rounds_taken_out_of_it(
+    db: Session,
+) -> None:
+    """Taking rounds out moves cost between items; it changes no arrival."""
+    roll = _roll(db, "Vendor RTO", "RTO-1")
+    _receive(db, roll, arrived_on=date(2026, 3, 5))
+    _take(db, roll)
+    _take(db, roll)
+
+    row = next(
+        r
+        for r in PR_RECEIVED.run(db, ReceivedParams()).rows
+        if r["vendor"] == "Vendor RTO"
+    )
+    assert row["day"] == date(2026, 3, 5)
+    assert row["items"] == 3
+    assert row["total_cost"] == Decimal("100.00")
+
+    listed = PR_RECEIVED_ITEMS.run(db, ReceivedItemsParams(vendor="Vendor RTO"))
+    assert len(listed.rows) == 3
+    assert listed.totals is not None
+    assert listed.totals["total_cost"] == Decimal("100.00")
+
+
+def test_a_round_taken_out_before_the_roll_arrived_is_counted_once(
+    db: Session,
+) -> None:
+    """Its own receipt counts it; the roll's does not count it again."""
+    roll = _roll(db, "Vendor RTB", "RTB-1")
+    piece = _take(db, roll)
+    _receive(db, roll, arrived_on=date(2026, 3, 5))
+    _receive(db, piece, arrived_on=date(2026, 3, 5))
+
+    row = next(
+        r
+        for r in PR_RECEIVED.run(db, ReceivedParams()).rows
+        if r["vendor"] == "Vendor RTB"
+    )
+    assert row["items"] == 2
+    assert row["total_cost"] == Decimal("100.00")

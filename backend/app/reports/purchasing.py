@@ -668,16 +668,35 @@ def _received_prefilter(params: DateRange) -> list[ColumnElement[bool]]:
     return conditions
 
 
+def _pieces_arrived_with(parent_ids: set[int]) -> ColumnElement[bool]:
+    """A live piece of one of `parent_ids` that never arrived on its own.
+
+    A lot's pieces arrived with it: a split lot's, and the rounds taken out
+    of a roll that is still an item (`splitting.take_out`). They are counted
+    on their lot's day, under its vendor. A piece with a receipt of its own
+    -- a round taken out of a roll not yet in hand, received later -- is
+    counted on that receipt's day by `_arrivals` instead, and not twice.
+    """
+    own_receipt = (
+        received_transitions()
+        .where(ItemStatusHistory.inventory_item_id == InventoryItem.id)
+        .exists()
+    )
+    return and_(
+        among(InventoryItem.parent_item_id, parent_ids), live_item(), ~own_receipt
+    )
+
+
 def _received_children_totals(
     db: Session, parent_ids: set[int]
 ) -> dict[int, tuple[int, Decimal]]:
-    """Each split parent's own live children, as `(items, total_cost)`.
+    """Each parent's pieces that arrived with it, as `(items, total_cost)`.
 
     One grouped query over every parent this report's own transitions named,
     not one query per parent: `InventoryItem.parent_item_id` is indexed, and
     the parents are sent as one array parameter (`among`), whose length is
-    bounded by how many split parents were ever received, not by the
-    collection's size.
+    bounded by how many items arrived in the range, not by the
+    collection's size. Which pieces count: `_pieces_arrived_with`.
     """
     if not parent_ids:
         return {}
@@ -691,7 +710,7 @@ def _received_children_totals(
                     "total_cost"
                 ),
             )
-            .where(among(InventoryItem.parent_item_id, parent_ids), live_item())
+            .where(_pieces_arrived_with(parent_ids))
             .group_by(InventoryItem.parent_item_id)
         )
         .mappings()
@@ -800,12 +819,7 @@ def _pr_received(db: Session, params: ReceivedParams) -> ReportResult:
     arrivals = _arrivals(db, params, InventoryItem.total_cost)
 
     children_totals = _received_children_totals(
-        db,
-        {
-            row["inventory_item_id"]
-            for _day, row in arrivals
-            if row["split_at"] is not None
-        },
+        db, {row["inventory_item_id"] for _day, row in arrivals}
     )
 
     bucket_items: dict[tuple[date, str], int] = defaultdict(int)
@@ -815,13 +829,11 @@ def _pr_received(db: Session, params: ReceivedParams) -> ReportResult:
         if row["split_at"] is None:
             bucket_items[key] += 1
             bucket_cost[key] += row["total_cost"]
-        else:
-            items, cost = children_totals.get(
-                row["inventory_item_id"], (0, Decimal("0"))
-            )
-            if items:
-                bucket_items[key] += items
-                bucket_cost[key] += cost
+        # A split lot's pieces, or the rounds taken out of a roll.
+        items, cost = children_totals.get(row["inventory_item_id"], (0, Decimal("0")))
+        if items:
+            bucket_items[key] += items
+            bucket_cost[key] += cost
 
     if not bucket_items:
         return ReportResult(
@@ -912,14 +924,15 @@ _RECEIVED_ITEMS_COLUMNS = [
 _NO_DATE = "No date"
 
 _SPLIT_PIECES_NOTE = (
-    "The pieces of a lot that was split are listed on the day the lot arrived."
+    "The pieces of a lot that was split, and the rounds taken out of a roll, are"
+    " listed on the day the lot or roll arrived."
 )
 
 
 def _received_children(
     db: Session, parent_ids: set[int]
 ) -> dict[int, list[RowMapping]]:
-    """Each split parent's own live children: id, code, title, kind and cost.
+    """Each parent's pieces that arrived with it: id, code, title, kind, cost.
 
     One query over every parent the arrivals named, as
     `_received_children_totals` is, and the same rows that one counts: a
@@ -938,7 +951,7 @@ def _received_children(
             ItemKind.code.label("kind_code"),
         )
         .join(ItemKind, ItemKind.id == InventoryItem.item_kind_id)
-        .where(among(InventoryItem.parent_item_id, parent_ids), live_item())
+        .where(_pieces_arrived_with(parent_ids))
     )
     for row in db.execute(stmt).mappings().all():
         children[row["parent_id"]].append(row)
@@ -1031,20 +1044,16 @@ def _pr_received_items(db: Session, params: ReceivedItemsParams) -> ReportResult
         vendor=vendor,
     )
     children = _received_children(
-        db,
-        {
-            row["inventory_item_id"]
-            for _day, row in arrivals
-            if row["split_at"] is not None
-        },
+        db, {row["inventory_item_id"] for _day, row in arrivals}
     )
 
     # (day, the arrival's own row, the item's own row)
     listed: list[tuple[date, RowMapping, RowMapping]] = []
     for day, row in arrivals:
-        pieces = (
-            [row] if row["split_at"] is None else children[row["inventory_item_id"]]
-        )
+        # A split lot is listed as its pieces; a roll as itself and the
+        # rounds taken out of it.
+        own = [row] if row["split_at"] is None else []
+        pieces = own + children[row["inventory_item_id"]]
         listed.extend((day, row, piece) for piece in pieces)
 
     if not listed:

@@ -308,7 +308,7 @@ an order suited to each.
 | **Web press (Friedberg lookup)** | a note | Printed on the Bureau of Engraving and Printing's experimental web press, from a roll of paper, instead of the usual sheet-fed press. Only some $1 notes of series 1988-A, 1993 and 1995 were. The two printings have different Friedberg numbers. Leave it as not known unless you can tell. |
 | **Star note (Friedberg lookup)** | a note | A replacement note: its serial carries a star in place of a letter. A star note has its own Friedberg number, ending in * (3007-B*), so the lookup offers only the kind this is. Filled from the note's serial; Not known offers both. |
 | **Mule (Friedberg lookup)** | a note | A note printed from a face plate and a back plate made for different series. A mule has its own Friedberg number, with an m (3007-Em), so Yes offers only mules and No leaves them out. Yes when the note carries the Mule attribute; Not known offers both. |
-| **Pieces** |  | How many pieces this one entry stands for: 1 for a single coin or note, more for a roll, a set or a lot bought as one. Split into pieces, below, makes each piece an item of its own. |
+| **Pieces** |  | How many pieces this one entry stands for: 1 for a single coin or note, more for a roll, a set or a lot bought as one. Split into pieces, below, makes each piece an item of its own; Take out makes some of them one, as they are used. |
 | **Attributes** |  | What makes this piece special beyond its grade: Star Note, Radar, First Strike, CAC and the like. Type in Find to narrow the list, choose one to add it, and use its x to remove it. Only those that fit the item's kind are offered. What the serial number earns -- Star Note, Radar, Binary, Trinary, Ladder, Scattered Ladder and the rest -- is added as the serial is typed, marked "read", before you save; one you remove stays removed. |
 | **Serial ZIP** | a serial with a ZIP code | The ZIP codes the serial starts or ends with, where each lies and its Reserve Bank district. One in the note's own district earns District ZIP Serial, which a description names; ZIP Code Serial alone it does not. Add to description writes the ZIP code and its county there. |
 | **Set** | a note | A currency set groups notes kept together -- a matched serial set, a consecutive run. Each note stays its own item with its own price and label. Start a set with other notes by their item codes, or join the set of another note. Share price divides what notes from one purchase cost together evenly; change a share for a note of better or worse quality. Changes here save at once. |
@@ -346,6 +346,21 @@ The split dialog's fields:
 | **Series (each row)** |  | This piece's design series -- each quarter of a set of designs is its own. Its name is added to the end of the piece's description, so pieces that would read alike can be told apart; another pick replaces it. Blank leaves the piece with no series. |
 | **Items (each row)** |  | How many items this row holds, usually 1. A row of 3 takes three shares of the cost and stays one item of 3 pieces. |
 | **Value of one (each row)** | dividing by value | What one item of this row is worth, on whatever basis you choose -- the same basis for every row. Only the proportions matter: it divides the lot's cost and is kept on the piece. |
+
+**Take out...** is for a roll or tube used a piece at a time -- copper
+rounds spent one by one. It asks how many to take out and makes them one
+new item, with their share of the cost and shipping, per piece. The roll
+stays the item it was: its code, label and place, holding the rest, and its
+History records what it holds and carries now. The new item starts as a
+single piece where the roll is kept, and the roll's page lists it among its
+pieces. It is offered for any item of more than one piece that is not split,
+a piece of a lot included, and takes the saved record, as a split does. At
+least one piece always stays: the roll itself is the last one. Whatever is
+left can still be split into pieces.
+
+| Field | Shown | What it is |
+|---|---|---|
+| **How many** |  | How many pieces to take out, as one new item: at least 1, and fewer than the item holds. |
 
 #### Labels
 

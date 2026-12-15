@@ -1267,6 +1267,30 @@ class SplitResultOut(BaseModel):
     pieces: list[InventoryItemOut]
 
 
+class TakeOutRequest(BaseModel):
+    """How many pieces to take out of a roll, tube or lot, as one new item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: At least one, and fewer than the item holds (`splitting.take_out`).
+    count: int = Field(default=1, ge=1, le=2**31 - 1)
+    #: Set after a refusal to say the caller knows the item is offered
+    #: somewhere (app.sale_state). An order refuses it regardless.
+    acknowledge_for_sale: bool = False
+
+
+class TakeOutOut(BaseModel):
+    """What a take-out left and what it made."""
+
+    #: The item taken from: its code, and what it holds and carries now.
+    item_code: str
+    piece_count: int
+    item_cost: Decimal
+    shipping_cost: Decimal
+    #: The new item of the pieces taken out.
+    piece: InventoryItemOut
+
+
 class InventoryItemOut(BaseModel):
     """An inventory item as staff see it: cost basis included."""
 

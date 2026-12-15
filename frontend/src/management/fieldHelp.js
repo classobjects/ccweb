@@ -140,7 +140,23 @@ export const FIELD_HELP = {
     text:
       'How many pieces this one entry stands for: 1 for a single coin or note, more ' +
       'for a roll, a set or a lot bought as one. Split into pieces, below, makes ' +
-      'each piece an item of its own.',
+      'each piece an item of its own; Take out makes some of them one, as they ' +
+      'are used, and leaves the rest here.',
+  },
+  take_out: {
+    title: 'Take out',
+    text:
+      'For a roll or tube used a piece at a time. The pieces taken out become ' +
+      'one new item with their share of the cost and shipping; this item keeps ' +
+      'its code, label and place and holds the rest. Split into pieces makes ' +
+      'every piece an item at once instead. Save or undo any change first.',
+  },
+  take_out_count: {
+    title: 'How many',
+    text:
+      'How many pieces to take out, as one new item: at least 1, and fewer ' +
+      'than the item holds. To take the last ones, take out all but one; the ' +
+      'item itself is the last.',
   },
   split_pieces: {
     title: 'Pieces',

@@ -57,11 +57,14 @@ from .models import (
     SalesOrderItem,
 )
 
-__all__ = ["EQUAL", "RELATIVE", "SplitError", "SplitPiece", "split_item"]
+__all__ = ["EQUAL", "RELATIVE", "SplitError", "SplitPiece", "split_item", "take_out"]
 
 EQUAL = "equal"
 RELATIVE = "relative"
 MODES = (EQUAL, RELATIVE)
+#: How a take-out divides the cost, as a piece's `split_mode` records it:
+#: per piece, like `EQUAL`, between the pieces taken and those left.
+TAKEN_OUT = "taken_out"
 
 #: Columns a piece inherits from the lot unless the caller overrides them.
 #: Weight is per piece already, so it carries over unchanged -- each round out
@@ -172,61 +175,12 @@ def _refuse_lot_or_pieces(parent: InventoryItem, pieces: list[SplitPiece]) -> No
         raise SplitError("every piece must hold at least one item")
 
 
-def split_item(
-    db: Session,
-    parent: InventoryItem,
-    pieces: list[SplitPiece],
-    mode: str = EQUAL,
-    *,
-    user_id: int | None = None,
-) -> list[InventoryItem]:
-    """Break `parent` into `pieces`, dividing its cost between them.
+def _refuse_sold_or_offered_in_lot(db: Session, parent: InventoryItem) -> None:
+    """Raise `SplitError` for an item in an order, or in a lot on offer.
 
-    `user_id` is who split it: each piece's opening status and first move
-    name them, and so does the lot's change-log row for `split_at`.
-
-    Raises `SplitError` for an unknown mode, fewer than two pieces, a lot
-    deleted, a lot already split, a lot that is itself a piece, a piece
-    holding less than one item, a `relative` split with a value missing or
-    negative, a lot that appears in an order -- sold on its own or inside a
-    sales lot -- or **an open member of a sales lot that is currently
-    offered**, and `AllocationError` from `allocate` if the cost cannot be
-    divided. `routers.inventory` catches only the first, so an
-    `AllocationError` here is a 500.
-
-    The last two are a pair -- sold inside a lot, and offered inside one --
-    and neither is negotiable by `acknowledge_for_sale`, unlike the listing
-    warning `routers.inventory.split` raises before calling this. See each
-    check for why.
-
-    `mode` is `EQUAL` or `RELATIVE`; anything else is a `SplitError`. The
-    API edge constrains it further (`SplitRequest.mode` carries a pattern),
-    so the type here is weaker than the contract one layer out.
+    Both a split and a take-out divide the item's cost, so both are refused
+    for the reasons below.
     """
-    if mode not in MODES:
-        raise SplitError(f"unknown mode {mode!r}; expected one of {MODES}")
-    if len(pieces) < 2:
-        raise SplitError("splitting into fewer than two pieces does nothing")
-
-    # Lock the lot before deciding whether it can be split.
-    #
-    # Without this, two people splitting the same tube at the same moment both
-    # read split_at as NULL, both pass the check, and the lot is broken up
-    # twice -- eight pieces from four, and the cost basis allocated twice over.
-    # This is a check-then-act on a single row, which is what SELECT ... FOR
-    # UPDATE is for: the second caller waits, then sees the first one's work.
-    #
-    # Pessimistic here rather than optimistic because the whole operation is
-    # one short transaction with nothing for a human to merge -- unlike an
-    # edit form, which is held open for minutes.
-    # refresh() rather than a fresh select(): a select returns the object
-    # already in the identity map *without* re-reading its columns, so the
-    # lock would be taken and then the decision made on the stale values this
-    # session loaded before waiting for it -- which is precisely the race.
-    db.refresh(parent, with_for_update=True)
-
-    _refuse_lot_or_pieces(parent, pieces)
-
     sold = db.scalar(
         select(SalesOrderItem.id)
         .join(Listing, Listing.id == SalesOrderItem.listing_id)
@@ -285,6 +239,149 @@ def split_item(
             "end or dissolve the lot before splitting it"
         )
 
+
+def _make_piece(
+    db: Session,
+    parent: InventoryItem,
+    piece: SplitPiece,
+    cost: Decimal,
+    ship: Decimal,
+    *,
+    lot_id: int,
+    mode: str,
+    held: int,
+    currency_kind_id: int | None,
+    user_id: int | None,
+    note: str,
+) -> InventoryItem:
+    """One new piece of `parent`, carrying `cost` and `ship`, with its rows.
+
+    `lot_id` is the piece's `parent_item_id`: `parent` itself for a split,
+    and for a take-out the lot `parent` came from, if it came from one, so
+    every piece is one step from its lot (`take_out`). `note` opens the
+    piece's status and location history.
+    """
+    values = {column: getattr(parent, column) for column in INHERITED}
+    # Packaging is copied from the lot here, and overridden a line later
+    # if the caller asked. `storage_form_id` is deliberately absent from
+    # INHERITED so that this copy is the only thing that sets it, which
+    # is what leaves `piece.overrides` free to replace it --
+    # `routers.inventory._to_piece` sends "single" for exactly that
+    # reason, since pieces come out of a tube or a set individually.
+    values["storage_form_id"] = parent.storage_form_id
+    values.update(piece.overrides)
+
+    child = InventoryItem(
+        **values,
+        parent_item_id=lot_id,
+        source_title=piece.source_title,
+        piece_count=piece.piece_count,
+        disposition_id=held,
+        item_cost=cost,
+        shipping_cost=ship,
+        source=ProvenanceSource.derived,
+        attributes={
+            **(parent.attributes or {}),
+            "split_from": parent.item_code,
+            "split_mode": mode,
+            # The number the allocation actually used, kept so the
+            # division can be re-checked later without guessing at what
+            # basis someone had in mind.
+            **(
+                {"split_relative_value": str(piece.relative_value)}
+                if piece.relative_value is not None
+                else {}
+            ),
+        },
+    )
+    db.add(child)
+    db.flush()
+
+    # Every item in the collection has exactly one detail row, and a piece
+    # is an item. Created empty rather than copied from the parent's: a
+    # lot's detail row describes the lot, so copying it would write the
+    # seller's guess into exactly the fields someone is about to fill in
+    # by examining this piece.
+    detail_model = (
+        CurrencyDetail if child.item_kind_id == currency_kind_id else CoinDetail
+    )
+    db.add(detail_model(inventory_item_id=child.id))
+
+    # This writes the OPENING row for a newly created item, not a
+    # transition -- `from_status_id=None` is how the schema says so.
+    # `lifecycle_writes.set_status` is for changes to a status that
+    # already exists; a status change from here on must go through it.
+    record_initial_status(db, child, user_id=user_id, note=note)
+    # A piece starts where its lot was kept. Through `set_location`, not
+    # as an inherited column, so the piece's location history opens with
+    # the row that says so; a lot kept nowhere moves nothing.
+    set_location(
+        db,
+        child,
+        parent.storage_location_id,
+        user_id=user_id,
+        note=note,
+    )
+    return child
+
+
+def split_item(
+    db: Session,
+    parent: InventoryItem,
+    pieces: list[SplitPiece],
+    mode: str = EQUAL,
+    *,
+    user_id: int | None = None,
+) -> list[InventoryItem]:
+    """Break `parent` into `pieces`, dividing its cost between them.
+
+    `user_id` is who split it: each piece's opening status and first move
+    name them, and so does the lot's change-log row for `split_at`.
+
+    Raises `SplitError` for an unknown mode, fewer than two pieces, a lot
+    deleted, a lot already split, a lot that is itself a piece, a piece
+    holding less than one item, a `relative` split with a value missing or
+    negative, a lot that appears in an order -- sold on its own or inside a
+    sales lot -- or **an open member of a sales lot that is currently
+    offered**, and `AllocationError` from `allocate` if the cost cannot be
+    divided. `routers.inventory` catches only the first, so an
+    `AllocationError` here is a 500.
+
+    The last two are a pair -- sold inside a lot, and offered inside one --
+    and neither is negotiable by `acknowledge_for_sale`, unlike the listing
+    warning `routers.inventory.split` raises before calling this. See each
+    check for why.
+
+    `mode` is `EQUAL` or `RELATIVE`; anything else is a `SplitError`. The
+    API edge constrains it further (`SplitRequest.mode` carries a pattern),
+    so the type here is weaker than the contract one layer out.
+    """
+    if mode not in MODES:
+        raise SplitError(f"unknown mode {mode!r}; expected one of {MODES}")
+    if len(pieces) < 2:
+        raise SplitError("splitting into fewer than two pieces does nothing")
+
+    # Lock the lot before deciding whether it can be split.
+    #
+    # Without this, two people splitting the same tube at the same moment both
+    # read split_at as NULL, both pass the check, and the lot is broken up
+    # twice -- eight pieces from four, and the cost basis allocated twice over.
+    # This is a check-then-act on a single row, which is what SELECT ... FOR
+    # UPDATE is for: the second caller waits, then sees the first one's work.
+    #
+    # Pessimistic here rather than optimistic because the whole operation is
+    # one short transaction with nothing for a human to merge -- unlike an
+    # edit form, which is held open for minutes.
+    # refresh() rather than a fresh select(): a select returns the object
+    # already in the identity map *without* re-reading its columns, so the
+    # lock would be taken and then the decision made on the stale values this
+    # session loaded before waiting for it -- which is precisely the race.
+    db.refresh(parent, with_for_update=True)
+
+    _refuse_lot_or_pieces(parent, pieces)
+
+    _refuse_sold_or_offered_in_lot(db, parent)
+
     weights = _weights(pieces, mode)
     costs = allocate(parent.item_cost, weights)
     shipping = allocate(parent.shipping_cost, weights)
@@ -298,72 +395,22 @@ def split_item(
     # run fifty identical lookups.
     currency_kind_id = item_kinds.currency_kind_id(db)
 
-    children: list[InventoryItem] = []
-    for piece, cost, ship in zip(pieces, costs, shipping, strict=True):
-        values = {column: getattr(parent, column) for column in INHERITED}
-        # Packaging is copied from the lot here, and overridden a line later
-        # if the caller asked. `storage_form_id` is deliberately absent from
-        # INHERITED so that this copy is the only thing that sets it, which
-        # is what leaves `piece.overrides` free to replace it --
-        # `routers.inventory._to_piece` sends "single" for exactly that
-        # reason, since pieces come out of a tube or a set individually.
-        values["storage_form_id"] = parent.storage_form_id
-        values.update(piece.overrides)
-
-        child = InventoryItem(
-            **values,
-            parent_item_id=parent.id,
-            source_title=piece.source_title,
-            piece_count=piece.piece_count,
-            disposition_id=held,
-            item_cost=cost,
-            shipping_cost=ship,
-            source=ProvenanceSource.derived,
-            attributes={
-                **(parent.attributes or {}),
-                "split_from": parent.item_code,
-                "split_mode": mode,
-                # The number the allocation actually used, kept so the
-                # division can be re-checked later without guessing at what
-                # basis someone had in mind.
-                **(
-                    {"split_relative_value": str(piece.relative_value)}
-                    if piece.relative_value is not None
-                    else {}
-                ),
-            },
-        )
-        db.add(child)
-        db.flush()
-
-        # Every item in the collection has exactly one detail row, and a piece
-        # is an item. Created empty rather than copied from the parent's: a
-        # lot's detail row describes the lot, so copying it would write the
-        # seller's guess into exactly the fields someone is about to fill in
-        # by examining this piece.
-        detail_model = (
-            CurrencyDetail if child.item_kind_id == currency_kind_id else CoinDetail
-        )
-        db.add(detail_model(inventory_item_id=child.id))
-
-        # This writes the OPENING row for a newly created item, not a
-        # transition -- `from_status_id=None` is how the schema says so.
-        # `lifecycle_writes.set_status` is for changes to a status that
-        # already exists; a status change from here on must go through it.
-        record_initial_status(
-            db, child, user_id=user_id, note=f"split from {parent.item_code}"
-        )
-        # A piece starts where its lot was kept. Through `set_location`, not
-        # as an inherited column, so the piece's location history opens with
-        # the row that says so; a lot kept nowhere moves nothing.
-        set_location(
+    children = [
+        _make_piece(
             db,
-            child,
-            parent.storage_location_id,
+            parent,
+            piece,
+            cost,
+            ship,
+            lot_id=parent.id,
+            mode=mode,
+            held=held,
+            currency_kind_id=currency_kind_id,
             user_id=user_id,
             note=f"split from {parent.item_code}",
         )
-        children.append(child)
+        for piece, cost, ship in zip(pieces, costs, shipping, strict=True)
+    ]
 
     # The lot is no longer a thing anyone holds. Its listings end through
     # `offering_writes`, the only writer of listing status and claims, so the
@@ -401,3 +448,99 @@ def split_item(
 
     db.flush()
     return children
+
+
+def take_out(
+    db: Session,
+    item: InventoryItem,
+    count: int,
+    *,
+    single_form_id: int,
+    user_id: int | None = None,
+) -> InventoryItem:
+    """Take `count` pieces out of `item` as an item of their own; `item` stays.
+
+    A roll used a round at a time. Splitting would end the roll as an item
+    and give every round a code at once; this leaves the roll as it is --
+    its code, its label, its place -- holding `count` fewer pieces, and the
+    pieces taken out become one new item of `count` pieces, packaged as
+    single pieces. Taken out one at a time, each round becomes an item as it
+    is used, and whatever is left can still be split into pieces.
+
+    The roll's cost and shipping are divided per piece, as an equal split
+    divides them: the new item carries `count` pieces' share and the roll
+    keeps the rest, so the two always add up to what the roll carried. The
+    roll's History records its new piece count, cost and shipping.
+
+    **Every piece is one step from its lot.** The new item's
+    `parent_item_id` is the roll; or, for a roll that is itself a piece of a
+    lot, that lot. The reports that look one step up -- a piece's receipt,
+    a lot's pieces -- then find it as they find any other piece.
+
+    Raises `SplitError` for an item deleted or split, a count that is not
+    at least one and fewer than the pieces it holds, an item in an order,
+    or one in a lot that is on offer.
+    """
+    # Locked and re-read, as `split_item` does: two take-outs at once would
+    # otherwise both divide the same cost.
+    db.refresh(item, with_for_update=True)
+    if item.deleted_at is not None:
+        raise SplitError(f"{item.item_code} has been deleted")
+    if item.split_at is not None:
+        raise SplitError(f"{item.item_code} has been split into pieces")
+    if count < 1 or count >= item.piece_count:
+        raise SplitError(
+            f"{item.item_code} holds {item.piece_count}: take out at least 1 "
+            f"and fewer than {item.piece_count}"
+        )
+    _refuse_sold_or_offered_in_lot(db, item)
+
+    rest = item.piece_count - count
+    weights = [Decimal(count), Decimal(rest)]
+    taken_cost, kept_cost = allocate(item.item_cost, weights)
+    taken_ship, kept_ship = allocate(item.shipping_cost, weights)
+
+    held = db.scalars(select(Disposition.id).where(Disposition.code == "held")).one()
+    piece = SplitPiece(
+        source_title=item.source_title,
+        piece_count=count,
+        overrides={"storage_form_id": single_form_id},
+    )
+    child = _make_piece(
+        db,
+        item,
+        piece,
+        taken_cost,
+        taken_ship,
+        lot_id=item.parent_item_id or item.id,
+        mode=TAKEN_OUT,
+        held=held,
+        currency_kind_id=item_kinds.currency_kind_id(db),
+        user_id=user_id,
+        note=f"taken out of {item.item_code}",
+    )
+
+    now = datetime.now(UTC)
+    before = {
+        "piece_count": item.piece_count,
+        "item_cost": str(item.item_cost),
+        "shipping_cost": str(item.shipping_cost),
+    }
+    item.piece_count = rest
+    item.item_cost = kept_cost
+    item.shipping_cost = kept_ship
+    field_changes.record(
+        db,
+        item.id,
+        before,
+        {
+            "piece_count": rest,
+            "item_cost": str(kept_cost),
+            "shipping_cost": str(kept_ship),
+        },
+        list(before),
+        user_id=user_id,
+        at=now,
+    )
+    db.flush()
+    return child

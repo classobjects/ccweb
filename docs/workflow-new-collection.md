@@ -139,6 +139,12 @@ absorbed.
 excluded from every count, so a lot and its pieces are never both counted.
 Its editor names the pieces it became.
 
+**A roll used a piece at a time.** Rather than split a roll of rounds into
+twenty items up front, **Take out...** in the item editor
+(`POST /api/inventory/{id}/take-out`) makes the pieces taken out one new
+item, with their share of the cost, and leaves the roll an item holding the
+rest, under its own code and label. What is left can still be split later.
+
 ### 4. Attribute
 
 *Purpose: establish what each item actually is -- year, mint mark, grade,

@@ -51,6 +51,7 @@ import PhotosPanel from './PhotosPanel'
 import SaleHistory from './SaleHistory'
 import SalesDescriptionEditor from './SalesDescriptionEditor'
 import SplitDialog from './SplitDialog'
+import TakeOutDialog from './TakeOutDialog'
 import { SaveButton } from '../../SaveButton'
 import WeightFields from '../../WeightFields'
 import { isWebAddress } from '../../web-address'
@@ -502,6 +503,7 @@ export default function ItemEditForm({
   const [suggestNote, setSuggestNote] = useState('')
   // The Split dialog, while open; and what the last split made, to say so.
   const [splitting, setSplitting] = useState(false)
+  const [takingOut, setTakingOut] = useState(false)
   const [splitNote, setSplitNote] = useState('')
   const [deleting, setDeleting] = useState(false)
   // The Move dialog, while open; and where the last move put the item.
@@ -2027,6 +2029,19 @@ export default function ItemEditForm({
               )}
             </>
           )}
+          {/* A roll used a round at a time: the rounds taken out become an
+              item, the roll stays one. A piece of a lot may be a roll too.
+              Taken from the item as saved, as a split is. */}
+          {!item.split_at && Number(item.piece_count) > 1 && (
+            <button
+              type="button"
+              data-help="take_out"
+              disabled={Object.keys(draft).length > 0}
+              onClick={() => setTakingOut(true)}
+            >
+              Take out...
+            </button>
+          )}
           <button
             type="button"
             data-help="add_to_label_batch"
@@ -2051,6 +2066,22 @@ export default function ItemEditForm({
           </button>
         </div>
         {deleteError && <p className="error">{deleteError}</p>}
+        {takingOut && (
+          <TakeOutDialog
+            item={item}
+            onClose={() => setTakingOut(false)}
+            onTaken={(result) => {
+              setTakingOut(false)
+              setSplitNote(
+                `Took ${result.piece.piece_count} out as ${result.piece.item_code}, ` +
+                  `costing ${result.piece.total_cost}. ${result.item_code} holds ` +
+                  `${result.piece_count} now.`,
+              )
+              reloadItem()
+              onChanged?.()
+            }}
+          />
+        )}
         {splitting && (
           <SplitDialog
             item={item}

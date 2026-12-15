@@ -161,9 +161,11 @@ from ..schemas import (
     SplitRequest,
     SplitResultOut,
     SuggestedDescriptionOut,
+    TakeOutOut,
+    TakeOutRequest,
 )
 from ..serial_pairs import serial_pairs
-from ..splitting import SplitError, SplitPiece, split_item
+from ..splitting import SplitError, SplitPiece, split_item, take_out
 from ..years import YEAR_FIELDS, backwards, refuse_backwards, resolve_years
 from ._resolve import (
     found_or_404,
@@ -4028,6 +4030,48 @@ def split(
         allocated_total_cost=allocated_total,
         total_cost_difference=allocated_total - parent.total_cost,
         pieces=[InventoryItemOut.model_validate(c) for c in children],
+    )
+
+
+@router.post("/{item_id}/take-out")
+def take_out_pieces(
+    item_id: int, payload: TakeOutRequest, db: DbSession, admin: AdminUser
+) -> TakeOutOut:
+    """Take pieces out of a roll, tube or lot as a new item; the roll stays.
+
+    The roll keeps its code and label and holds fewer pieces; the pieces
+    taken out carry their share of its cost and shipping, per piece, and the
+    two always add up to what the roll carried (`splitting.take_out`). A
+    roll on offer asks for the same acknowledgement a split does, because
+    what is offered changes.
+    """
+    item = _get_item(db, item_id)
+    sale_state.guard(
+        db,
+        [item],
+        acknowledged=payload.acknowledge_for_sale,
+        kinds={"listing"},
+    )
+    single = db.scalars(
+        select(StorageForm.id).where(StorageForm.code == "single")
+    ).one()
+    with committing(db, _STALE_ITEMS):
+        try:
+            piece = take_out(
+                db, item, payload.count, single_form_id=single, user_id=admin.id
+            )
+        except SplitError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+            ) from exc
+    db.refresh(piece)
+    db.refresh(item)
+    return TakeOutOut(
+        item_code=item.item_code,
+        piece_count=item.piece_count,
+        item_cost=item.item_cost,
+        shipping_cost=item.shipping_cost,
+        piece=InventoryItemOut.model_validate(piece),
     )
 
 

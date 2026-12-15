@@ -38,6 +38,7 @@ vi.mock('../../api', () => ({
     moveImageLink: vi.fn(),
     searchInventory: vi.fn(),
     splitItem: vi.fn(),
+    takeOut: vi.fn(),
     addToLabelBatch: vi.fn(),
     // The storage location picker's list.
     listStorageLocations: vi.fn(),
@@ -221,6 +222,60 @@ describe('ItemEditForm', () => {
     expect(onChanged).toHaveBeenCalled()
     // Kept open to say so: onSaved closes the editor.
     expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it('takes a round out of a roll, says what it made, and stays open', async () => {
+    const user = userEvent.setup()
+    const onSaved = vi.fn()
+    const onChanged = vi.fn()
+    api.getInventoryItem.mockResolvedValue({
+      ...item,
+      piece_count: 20,
+      item_cost: '30.00',
+    })
+    api.takeOut.mockResolvedValue({
+      item_code: 'C-012',
+      piece_count: 19,
+      piece: { item_code: 'C-099', piece_count: 1, total_cost: '1.70' },
+    })
+    render(
+      <ItemEditForm
+        itemId={12}
+        onSaved={onSaved}
+        onChanged={onChanged}
+        onClose={vi.fn()}
+      />,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Take out...' }))
+    await user.click(screen.getByRole('button', { name: 'Take out 1' }))
+
+    expect(api.takeOut).toHaveBeenCalledWith(12, { count: 1 })
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Took 1 out as C-099, costing 1.70. C-012 holds 19 now.',
+    )
+    expect(onChanged).toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a single piece', { piece_count: 1 }],
+    ['a split lot', { piece_count: 4, split_at: '2026-09-25T10:00:00Z' }],
+  ])('offers no take-out for %s', async (_what, state) => {
+    api.getInventoryItem.mockResolvedValue({ ...item, ...state })
+    render(<ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />)
+    await screen.findByDisplayValue('Mercury Dime')
+    expect(screen.queryByRole('button', { name: 'Take out...' })).toBeNull()
+  })
+
+  it('offers take-out for a roll that is itself a piece of a lot', async () => {
+    api.getInventoryItem.mockResolvedValue({
+      ...item,
+      piece_count: 20,
+      parent_item_id: 11,
+      parent_item_code: 'C-011',
+    })
+    render(<ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: 'Take out...' })).toBeEnabled()
   })
 
   it('adds the item to the label batch, or names why it was refused', async () => {
