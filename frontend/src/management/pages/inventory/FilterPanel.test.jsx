@@ -453,3 +453,56 @@ describe('FilterPanel keyboard accelerators', () => {
     expect(kind).not.toHaveAttribute('accesskey')
   })
 })
+
+describe('FilterPanel field order', () => {
+  /** Every field a view's grid draws, by filter parameter. */
+  function paramsOf(view) {
+    return [
+      ...view.facetFilters.map(([, param]) => param),
+      ...view.textFilters.map(([, param]) => param),
+      'label',
+      'year_min',
+      'year_max',
+    ]
+  }
+
+  /** The grid's field captions, in the order drawn. */
+  function captions() {
+    return [...document.querySelectorAll('.filter-grid > label')].map((label) =>
+      // A select's options are text too: the caption is what comes before.
+      label.firstChild.textContent.trim(),
+    )
+  }
+
+  it('lists every field of each view once, item code and serial first', () => {
+    for (const view of [COIN_VIEW, CURRENCY_VIEW]) {
+      expect(view.fieldOrder.slice(0, 2), view.view).toEqual([
+        'item_code',
+        'serial_number',
+      ])
+      expect([...view.fieldOrder].sort(), view.view).toEqual(paramsOf(view).sort())
+    }
+  })
+
+  it('draws item code, then serial number, first on both views', () => {
+    for (const view of [COIN_VIEW, CURRENCY_VIEW]) {
+      setup({ config: view, facets: {} })
+      expect(captions().slice(0, 2), view.view).toEqual(['Item code', 'Serial number'])
+      cleanup()
+    }
+  })
+
+  it('keeps the same order when the filters and their counts change', () => {
+    const { props, rerender } = setup({ config: CURRENCY_VIEW, facets: {} })
+    const before = captions()
+    expect(before).toHaveLength(CURRENCY_VIEW.fieldOrder.length)
+    rerender(
+      <FilterPanel
+        {...props}
+        current={{ serial_number: 'B1', status: 'in_stock' }}
+        facets={{ status: [{ value: 'in_stock', count: 3 }] }}
+      />,
+    )
+    expect(captions()).toEqual(before)
+  })
+})

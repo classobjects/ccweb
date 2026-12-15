@@ -1,3 +1,6 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
 """Taking rounds out of a roll one at a time, the roll staying an item.
 
 `app.splitting.take_out` and `POST /api/inventory/{id}/take-out`.

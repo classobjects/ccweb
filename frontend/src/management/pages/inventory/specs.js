@@ -142,6 +142,33 @@ export const COIN_VIEW = {
   // BU is 60-62, BU+ 63-64, BU++ 65-66 and BU% all three; MS65 and PR69+
   // name the strike too (app.grades.search_term). Not matched anywhere in
   // the value like the other text filters -- a term is a range of grades.
+  // The order the search fields are drawn in, as on the currency view:
+  // item code and serial first (owner's request), then what describes a
+  // coin, then where it stands, then the bookkeeping.
+  fieldOrder: [
+    'item_code',
+    'serial_number',
+    'year_min',
+    'year_max',
+    'country',
+    'denomination',
+    'series',
+    'mint',
+    'strike_type',
+    'kind',
+    'metal',
+    'catalog_number',
+    'grade',
+    'attribute',
+    'error_type',
+    'status',
+    'disposition',
+    'label',
+    'sellers_item_id',
+    'order_number',
+    'item_from',
+    'item_to',
+  ],
   textFilters: [
     ['Item code', 'item_code', 'CC-000123', 'i'],
     ITEM_FROM,
@@ -238,6 +265,33 @@ export const CURRENCY_VIEW = {
       'star notes, by listing or by the recorded feature; the Serial number box searches the serial',
     ],
     ['cc-0070', 'part of an item code'],
+  ],
+  // The order the search fields are drawn in: item code and serial first,
+  // the most searched (owner's request), then what describes a note, then
+  // where it stands, then the bookkeeping. FilterPanel's `fieldsInOrder`.
+  fieldOrder: [
+    'item_code',
+    'serial_number',
+    'denomination',
+    'series_year',
+    'series',
+    'note_type',
+    'seal_color',
+    'fed_district',
+    'catalog_number',
+    'cert_number',
+    'grade',
+    'attribute',
+    'error_type',
+    'status',
+    'disposition',
+    'label',
+    'sellers_item_id',
+    'order_number',
+    'item_from',
+    'item_to',
+    'year_min',
+    'year_max',
   ],
   textFilters: [
     ['Serial number', 'serial_number', 'B1234567_  (_ = one char, % = any)', 'b'],

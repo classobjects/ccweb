@@ -799,6 +799,13 @@ Text is matched as written: `ms65` and `ms-65` find different items.
 
 #### Filters
 
+The filters always come in the same order, starting with **Item code** and
+then **Serial number**, the two searched most. Next come the fields that
+describe the item -- on Currency, denomination, series, note type, seal and
+Reserve Bank; on Coins, years, country, denomination, series, mint and
+metal -- then its status, then the bookkeeping fields. How many fit on a
+line depends on the window's width, but the order does not change.
+
 **The dropdowns and year boxes narrow whatever the search finds.** Each
 dropdown lists the values present among the items the *other* filters find,
 with a count beside each, most common first. So a dropdown already set still
