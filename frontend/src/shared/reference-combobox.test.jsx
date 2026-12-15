@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
 import { screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./api', () => ({
@@ -157,6 +158,36 @@ describe('ReferenceCombobox: one box to type in', () => {
     expect(box).toHaveValue('merc')
     await user.tab()
     expect(onChange).toHaveBeenCalledWith(picked('winged_liberty_head_dime'))
+  })
+
+  it('selects a value just picked, so typing on in the box replaces it', async () => {
+    const user = userEvent.setup()
+    function Holder() {
+      const [held, setHeld] = useState('')
+      return (
+        <ReferenceSelect
+          table="series"
+          value={held}
+          onChange={(e) => setHeld(e.target.value)}
+          typeToFind
+        />
+      )
+    }
+    renderWithProviders(<Holder />, {
+      reference: emptyReference({ tables: { series: SERIES } }),
+    })
+    const box = screen.getByRole('combobox', { name: 'series' })
+    const allSelected = () => [box.selectionStart, box.selectionEnd]
+
+    await user.type(box, 'walk{Enter}')
+    expect(box).toHaveValue('Walking Liberty Half Dollar')
+    expect(allSelected()).toEqual([0, box.value.length])
+
+    await user.keyboard('{ArrowDown}')
+    await user.click(screen.getByRole('option', { name: 'Series 3' }))
+    expect(box).toHaveFocus()
+    expect(box).toHaveValue('Series 3')
+    expect(allSelected()).toEqual([0, 'Series 3'.length])
   })
 
   it('opens the whole list on a click, with the blank and Add heading it', async () => {

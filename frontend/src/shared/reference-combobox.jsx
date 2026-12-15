@@ -45,6 +45,10 @@ export function ReferenceCombobox({
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const list = useRef(null)
+  const box = useRef(null)
+  // Set when the box settles: its new text is selected once drawn, so typing
+  // in a box still focused replaces the value rather than adding to it.
+  const reselect = useRef(false)
   // A click that focuses the box would otherwise undo the selection focus
   // makes, leaving typing to add to the value shown rather than replace it.
   const focusedByMouse = useRef(false)
@@ -70,7 +74,14 @@ export function ReferenceCombobox({
       ?.scrollIntoView?.({ block: 'nearest' })
   }, [active, open])
 
+  useEffect(() => {
+    if (!reselect.current) return
+    reselect.current = false
+    if (document.activeElement === box.current) box.current.select()
+  })
+
   function settle() {
+    reselect.current = true
     setTyped(null)
     setOpen(false)
     setActive(-1)
@@ -130,6 +141,7 @@ export function ReferenceCombobox({
   return (
     <div className="reference-combo">
       <input
+        ref={box}
         role="combobox"
         aria-label={label}
         aria-expanded={open}
