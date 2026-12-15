@@ -193,6 +193,15 @@ Everything recorded about one item is here. Changes are held until **Save**.
 
 - A value marked *suggested* was worked out from the facts. Type over it and
   it is yours: nothing fills that field again.
+- A list of more than ten values, such as grade, series, signatures,
+  attributes or error type, is one box to type in. Start typing: the values
+  whose name, code or other name holds the text open under it, the first
+  highlighted. **Tab**, **Enter** or a click takes the highlighted one; the
+  arrow keys move the highlight first. Text that matches nothing, or
+  **Escape**, puts back what was there; an emptied box clears the field
+  where it may be blank. A click or the down arrow shows the whole list,
+  with "--" and "+ Add a new value..." at its head. Enter never saves the
+  item. A shorter list stays a plain dropdown.
 - **Suggest description** writes a description from what the form shows,
   unsaved changes included: a Fr. number chosen but not yet saved, catalog
   numbers ("Criswell NC-125") and certificate numbers. The fields it reads

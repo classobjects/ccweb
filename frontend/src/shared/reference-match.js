@@ -43,3 +43,19 @@ export function findEntries(entries, text) {
     .map((entry) => ({ entry, match: entryMatch(entry, text) }))
     .filter(({ match }) => match !== null)
 }
+
+//: A grade written with its number last -- a note's "Choice Very Fine 35",
+//: "Gem Unc 70" -- and the number with any plus.
+const NUMBER_LAST = /^(.*\D)\s+(\d+\+?)$/
+
+/**
+ * The text a picker shows for one value: a grade leads with its number
+ * ("35 Choice Very Fine"), so typing 35 finds it, as a coin's grade ("69+")
+ * already does. The stored label is unchanged: descriptions and holder
+ * labels still say "Choice Very Fine 35".
+ */
+export function optionText(table, label) {
+  if (table !== 'grade') return label
+  const parts = NUMBER_LAST.exec(label)
+  return parts ? `${parts[2]} ${parts[1]}` : label
+}

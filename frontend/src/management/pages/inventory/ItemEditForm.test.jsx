@@ -3541,3 +3541,53 @@ describe('Storage form: Pieces from its usual count', () => {
     expect(pieces()).toHaveValue(1)
   })
 })
+
+describe('ItemEditForm: a long list is one box to type in', () => {
+  const entry = (code, label) => ({ code, label, source: 'seeded', extra: {} })
+  const signers = [
+    entry('jones_woods', 'Jones / Woods'),
+    entry('woods_mellon', 'Woods / Mellon'),
+    ...Array.from({ length: 10 }, (_, n) => entry(`pair_${n}`, `Pair ${n}`)),
+  ]
+
+  async function open() {
+    api.getInventoryItem.mockResolvedValue({
+      ...item,
+      item_kind: 'currency',
+      signature_combination: null,
+    })
+    api.updateInventoryItem.mockResolvedValue({})
+    renderWithProviders(
+      <ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />,
+      { reference: emptyReference({ tables: { signature_combination: signers } }) },
+    )
+    await screen.findByDisplayValue('Mercury Dime')
+    return screen.getByRole('combobox', { name: 'signature_combination' })
+  }
+
+  it('takes the signers a few letters highlight on Tab, and saves them', async () => {
+    const user = userEvent.setup()
+    const box = await open()
+    expect(box.tagName).toBe('INPUT')
+
+    await user.click(box)
+    await user.keyboard('jon')
+    await user.tab()
+    expect(box).toHaveValue('Jones / Woods')
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateInventoryItem).toHaveBeenCalled())
+    expect(api.updateInventoryItem.mock.calls[0][1]).toMatchObject({
+      signature_combination: 'jones_woods',
+    })
+  })
+
+  it('does not save the item on Enter in the box', async () => {
+    const user = userEvent.setup()
+    const box = await open()
+    await user.type(box, 'mel{Enter}')
+    expect(box).toHaveValue('Woods / Mellon')
+    await user.keyboard('{Enter}')
+    expect(api.updateInventoryItem).not.toHaveBeenCalled()
+  })
+})

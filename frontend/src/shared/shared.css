@@ -487,6 +487,54 @@ button.link {
   flex: 0 1 7rem;
 }
 
+/* One box to type in over a long vocabulary (shared/reference-combobox.jsx):
+   its list opens under it, as wide as the box, scrolling down rather than
+   across -- a long name wraps. */
+.reference-combo {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 8rem;
+}
+
+.reference-combo input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.reference-combo-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0.1rem 0 0;
+  padding: 0.2rem 0;
+  list-style: none;
+  max-height: 16rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+}
+
+.reference-combo-list li {
+  padding: 0.2rem 0.5rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.reference-combo-list li[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.reference-combo-list li[aria-disabled='true'] {
+  cursor: default;
+}
+
 /* A split piece's series picker, in a table whose boxes take no width of
    their own (above): with nothing to hold its column open, the find box
    and select were squeezed to a few pixels each while the dialog had room

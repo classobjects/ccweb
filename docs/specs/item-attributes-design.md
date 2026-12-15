@@ -63,7 +63,7 @@ Where aliases are read:
 | Where | Behavior |
 |---|---|
 | **Search** | Each inventory view names the vocabularies it searches by name (`Named` in `inventory_search`): series, strike type, grade designation and attribute in both; mint for coins; note class for currency. A value on a detail or link table is matched with `i.id IN (subquery)`, which PostgreSQL hashes once. |
-| **Pickers** | `ReferenceSelect` shows a Find box on a vocabulary of more than ten values (`FIND_FROM`), matching label, code or alias and showing the alias that matched; Enter picks the first. |
+| **Pickers** | `ReferenceSelect` shows a Find box on a vocabulary of more than ten values (`FIND_FROM`), matching label, code or alias and showing the alias that matched; Enter picks the first. With `typeToFind`, which the item editor's pickers pass, the Find box and select are one box instead (`ReferenceCombobox`): typing opens the matches with the first highlighted, Tab, Enter or leaving takes it, text matching nothing puts back the value held. |
 | **Console** | The Vocabularies page lists each value's aliases, adds and removes them, shows a retired shipped alias struck through with a Restore, and marks a shared one. |
 
 **API.**

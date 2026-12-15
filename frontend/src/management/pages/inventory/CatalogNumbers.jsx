@@ -34,6 +34,7 @@ export default function CatalogNumbers({ numbers, onChange }) {
               value={row.catalog}
               allowBlank={false}
               label={`Catalog of number ${index + 1}`}
+              typeToFind
               onChange={(e) => update(index, { catalog: e.target.value })}
             />
             <input

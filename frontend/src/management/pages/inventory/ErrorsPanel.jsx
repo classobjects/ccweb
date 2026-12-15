@@ -260,6 +260,7 @@ export default function ErrorsPanel({ itemId, kind, value, onChange, saleState }
               table="error_type"
               value={type}
               onChange={(e) => setType(e.target.value)}
+              typeToFind
               allowAdd
               labelOnly
               // No top-level `applies_to` field -- see AttributesField.jsx

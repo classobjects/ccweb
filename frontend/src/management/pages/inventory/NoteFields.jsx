@@ -190,6 +190,7 @@ export default function NoteFields({ value, set, setNumber, setField, side }) {
             table={table}
             value={value(key)}
             onChange={set(key)}
+            typeToFind
             allowAdd={false}
             {...accel(letter)}
           />

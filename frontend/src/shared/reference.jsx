@@ -7,27 +7,12 @@ import { ADD, useAddOption, useEscapeCancels } from './add-option'
 import { api } from './api'
 import { codeFromLabel } from './reference-codes'
 import { ReferenceContext, useReference } from './reference-context'
-import { findEntries } from './reference-match'
+import { ReferenceCombobox } from './reference-combobox'
+import { findEntries, optionText } from './reference-match'
 
 //: A vocabulary longer than this gets a box to find a value by name or alias.
 //: A short list is quicker to read than to search.
 export const FIND_FROM = 10
-
-//: A grade written with its number last -- a note's "Choice Very Fine 35",
-//: "Gem Unc 70" -- and the number with any plus.
-const NUMBER_LAST = /^(.*\D)\s+(\d+\+?)$/
-
-/**
- * The text a picker shows for one value: a grade leads with its number
- * ("35 Choice Very Fine"), so typing 35 in the list finds it, as a coin's
- * grade ("69+") already does. The stored label is unchanged: descriptions
- * and holder labels still say "Choice Very Fine 35".
- */
-function optionText(table, label) {
-  if (table !== 'grade') return label
-  const parts = NUMBER_LAST.exec(label)
-  return parts ? `${parts[2]} ${parts[1]}` : label
-}
 
 /**
  * A dropdown over one vocabulary.
@@ -39,7 +24,9 @@ function optionText(table, label) {
  * A long vocabulary gets a find box beside it. Typing narrows the options by
  * label, code or alias -- "Walker" offers Walking Liberty Half Dollar, with
  * the alias shown so the match makes sense -- and Enter picks the first. A
- * native select's own type-ahead only matches the start of a label.
+ * native select's own type-ahead only matches the start of a label. With
+ * `typeToFind` the find box and select are one box instead, typed in
+ * straight away (`ReferenceCombobox`).
  */
 export function ReferenceSelect({
   table,
@@ -90,6 +77,9 @@ export function ReferenceSelect({
   //: calls the field something else, which an `aria-label` would otherwise
   //: hide from a screen reader.
   label = table,
+  //: When true, a long vocabulary is one box to type in rather than a find
+  //: box beside a select (`ReferenceCombobox`). A short one stays a select.
+  typeToFind = false,
 }) {
   const values = useReference(table, { includeRetired: true })
   const context = useContext(ReferenceContext)
@@ -280,6 +270,34 @@ export function ReferenceSelect({
           .map((entry) => ({ entry, match: { alias: null } })),
         ...found,
       ]
+
+  if (typeToFind && active.length > FIND_FROM) {
+    return (
+      <div className="reference-select">
+        <ReferenceCombobox
+          table={table}
+          label={label}
+          value={value}
+          entries={choosable}
+          allowBlank={allowBlank}
+          allowAdd={allowAdd}
+          placeholder={placeholder}
+          disabled={disabled}
+          accessKey={accessKey}
+          aria-keyshortcuts={ariaKeyshortcuts}
+          onPick={(code) => {
+            setNotice('')
+            onChange({ target: { value: code } })
+          }}
+          onAdd={() => {
+            setNotice('')
+            setAdding(true)
+          }}
+        />
+        {notice && <output className="muted">{notice}</output>}
+      </div>
+    )
+  }
 
   function pickFirst(e) {
     if (e.key !== 'Enter') return
