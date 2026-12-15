@@ -211,6 +211,18 @@ Everything recorded about one item is here. Changes are held until **Save**.
   numbers ("Criswell NC-125") and certificate numbers. The fields it reads
   are all above it. If you save with the Description left empty, the
   suggested one is written for you.
+- **Store** holds what the shop's page of the item shows
+  ([The shop](#the-shop)):
+  - **Store title** is the page's heading. Empty, it shows the Description it
+    stands for, greyed. Going into it fills in a copy of the Description to
+    change. Left unchanged, the copy is not saved, so the shop keeps following
+    the Description. A new listing's title starts from it.
+  - **Sales description** is formatted text shown under the heading. Its
+    buttons make text bold or italic, start a bulleted or numbered list, a
+    heading or a quotation, return to a plain paragraph, and link the
+    selected text to a web or email address. **HTML view** shows the markup
+    to write or paste; **Formatted view** returns. On saving, anything the
+    shop does not show, such as pictures, colors and scripts, is removed.
 - **Photographs** adds pictures from a file or a web address, and sets which is
   primary.
 - **Offers** shows where the item has been offered, ended offers included.
@@ -1281,13 +1293,30 @@ shows costs or where an item came from. The setting `SHOP_OPEN=false` closes it
 to the public ([settings.md](settings.md)).
 
 The catalog shows what is offered in the web store, with search and a filter by
-type:
+type. An item that has sold has a **SOLD** band across its picture and no
+**Add to cart**; **Hide sold items** leaves sold items out:
 
 ![The shop's catalog, first rows](images/ui-guide/shop_catalog_1.png)
 
 ![The shop's catalog, last rows](images/ui-guide/shop_catalog_2.png)
 
-An item's page shows its primary photograph, price, description and details:
+An item's page is headed by the item's store title, or its description where
+it has none ([the item editor](#the-item-editor)), or by the listing's own
+title when Listings gives it one. Under the photograph, price and stock comes
+the listing's own description, where it says something other than the
+heading, then the item's sales description, the formatted text written in
+the item editor, then its details. A lot's page shows the listing's description, and
+each coin in it with its own sales description. Under them:
+
+- **Buy now** puts the item in the cart, unless it is there already, and
+  opens the cart to check out.
+- **Add to cart** adds one and stays on the page.
+- **Copy URL** copies the page's address, to come back to it later, and says
+  "Copied". Where the browser does not allow copying, it shows the address
+  to copy by hand.
+
+A sold item has a **SOLD** band across its picture, and no Buy now or Add to
+cart.
 
 ![An item's page in the shop](images/ui-guide/shop_detail.png)
 
@@ -1368,6 +1397,11 @@ customer must have confirmed their email address to send, and is told so
 where the box would be; one the seller has blocked can read but not write,
 and is told that too. A customer may send a limited number a day; past it,
 the page says how many ([system-administration.md](system-administration.md#messages)).
+
+**Contact us**, in the shop's menu, gives the shop's email address as a mail
+link and its phone number as a call link, each where the installation sets
+it (`VITE_SHOP_EMAIL`, `VITE_SHOP_PHONE` in [settings.md](settings.md)), and
+points a question about an item to **Ask a question** on its page.
 
 **Ask a question**, on an item's page, opens Messages with that item named,
 and **Message the seller**, on an order in Orders, opens it with that order

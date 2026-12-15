@@ -1,7 +1,8 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
-import { Link, useParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { api } from '../../shared/api'
 import { useAuth } from '../../shared/auth-context'
@@ -10,6 +11,9 @@ import { useRequest } from '../../shared/useRequest'
 import { useCart } from '../cart-context'
 import MakeOffer from '../MakeOffer'
 import SalePrice from '../SalePrice'
+import SalesText from '../SalesText'
+import SoldFrame from '../Sold'
+import { isSold } from '../sold-state'
 import { coverImage, describeMember, isLot, summarize } from './lot-entry'
 
 // Classifier values arrive as codes -- 'bullion', 'MS64', 'US' -- because
@@ -31,6 +35,45 @@ const FIELDS = [
 ]
 
 /**
+ * Copies the page's address, so a buyer can come back to the item. Says
+ * "Copied" when it worked; where the browser refuses the clipboard, the
+ * address is shown selected instead, to copy by hand.
+ */
+function CopyUrl() {
+  const [state, setState] = useState('')
+  const url = window.location.href
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url)
+      setState('copied')
+    } catch {
+      setState('shown')
+    }
+  }
+  return (
+    <span className="copy-url">
+      <button type="button" className="link" onClick={copy}>
+        Copy URL
+      </button>
+      {state === 'copied' && (
+        <span className="muted small" role="status">
+          Copied
+        </span>
+      )}
+      {state === 'shown' && (
+        <input
+          aria-label="This item's address"
+          readOnly
+          value={url}
+          onFocus={(e) => e.target.select()}
+          autoFocus
+        />
+      )}
+    </span>
+  )
+}
+
+/**
  * One catalog entry: a coin, or a LOT of coins sold as one thing.
  *
  * A lot carries none of the fields above -- no code, no kind, no grade, no
@@ -45,8 +88,9 @@ export default function CoinDetail() {
   const { id } = useParams()
   const { data: coin, error, busy } = useRequest(id, () => api.getCatalogItem(id))
   const kinds = useReference('item_kind')
-  const { add } = useCart()
+  const { add, lines } = useCart()
   const { user } = useAuth()
+  const navigate = useNavigate()
 
   // Following a link to another entry changes `id` without remounting, so
   // the previous entry is still in `coin` until the new one arrives.
@@ -68,6 +112,14 @@ export default function CoinDetail() {
   const withdrawn = coin.is_active === false && coin.quantity_available > 0
   // An offer is for one unit of a listing on sale now.
   const offerable = coin.is_active !== false && coin.quantity_available > 0
+  const sold = isSold(coin)
+
+  // Buy now is this one entry, straight to checkout: put in the cart
+  // unless it is there already, so a second press does not buy two.
+  function buyNow() {
+    if (!lines.some((line) => line.coin.id === coin.id)) add(coin, 1)
+    navigate('/cart')
+  }
 
   return (
     <section className="detail">
@@ -75,7 +127,19 @@ export default function CoinDetail() {
         <Link to="/">&larr; Back to catalog</Link>
       </p>
       <h1>{coin.title}</h1>
-      {cover && <img className="detail-image" src={cover.url} alt={cover.alt} />}
+      {/* Sold: a band across the picture, or across an empty frame where
+          there is none, so the page says it at a glance. */}
+      {cover ? (
+        <SoldFrame sold={sold} className="detail-frame">
+          <img className="detail-image" src={cover.url} alt={cover.alt} />
+        </SoldFrame>
+      ) : (
+        sold && (
+          <SoldFrame sold className="detail-frame">
+            <div className="detail-image detail-image-empty" />
+          </SoldFrame>
+        )
+      )}
       <SalePrice coin={coin} large />
       {withdrawn ? (
         <p className="muted">No longer for sale.</p>
@@ -89,7 +153,13 @@ export default function CoinDetail() {
       {/* How many things this is, before the price is read as one coin's. */}
       {isLot(coin) && <p className="muted">{summarize(coin)}</p>}
 
-      {coin.description && <p>{coin.description}</p>}
+      {/* The wording, unless it is the heading again: a lot's, or a listing's
+          own description of an item. Then an item's sales description, which
+          a lot has none of. */}
+      {coin.description && coin.description.trim() !== coin.title.trim() && (
+        <p>{coin.description}</p>
+      )}
+      {!isLot(coin) && <SalesText html={coin.sales_description} />}
 
       <table className="specs">
         <tbody>
@@ -121,7 +191,7 @@ export default function CoinDetail() {
                 <div>
                   <strong>{member.title}</strong>
                   <p className="muted small">{describeMember(member)}</p>
-                  {member.description && <p>{member.description}</p>}
+                  <SalesText html={member.sales_description} />
                 </div>
               </li>
             ))}
@@ -142,11 +212,18 @@ export default function CoinDetail() {
         </div>
       )}
 
-      {!withdrawn && (
-        <button disabled={coin.quantity_available === 0} onClick={() => add(coin, 1)}>
-          {coin.quantity_available === 0 ? 'Sold out' : 'Add to cart'}
-        </button>
-      )}
+      {/* What there is to buy is bought; a sold entry offers nothing. */}
+      <div className="detail-buy">
+        {!withdrawn && !sold && (
+          <>
+            <button onClick={buyNow}>Buy now</button>
+            <button className="secondary" onClick={() => add(coin, 1)}>
+              Add to cart
+            </button>
+          </>
+        )}
+        <CopyUrl />
+      </div>
     </section>
   )
 }

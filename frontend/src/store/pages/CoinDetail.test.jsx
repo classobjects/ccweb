@@ -94,12 +94,105 @@ describe('CoinDetail', () => {
     expect(cart.add).toHaveBeenCalledWith(COIN, 1)
   })
 
-  it('refuses to add a sold-out coin', async () => {
+  it('marks a sold coin SOLD and offers no way to buy it', async () => {
     api.getCatalogItem.mockResolvedValue({ ...COIN, quantity_available: 0 })
     show()
 
-    const button = await screen.findByRole('button', { name: 'Sold out' })
-    expect(button).toBeDisabled()
+    expect(await screen.findByText('Sold', { selector: '.sold-band' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Buy now' })).toBeNull()
+    // The way back to it stays.
+    expect(screen.getByRole('button', { name: 'Copy URL' })).toBeInTheDocument()
+  })
+
+  it('puts no SOLD band on a coin still for sale', async () => {
+    api.getCatalogItem.mockResolvedValue({
+      ...COIN,
+      image_url: '/img/7.jpg',
+    })
+    show()
+
+    await screen.findByText('Morgan Dollar 1921')
+    expect(document.querySelector('.sold-band')).toBeNull()
+  })
+
+  it('Buy now puts the coin in the cart and goes to checkout', async () => {
+    api.getCatalogItem.mockResolvedValue(COIN)
+    const cart = emptyCart()
+    renderWithProviders(
+      <Routes>
+        <Route path="/coin/:id" element={<CoinDetail />} />
+        <Route path="/cart" element={<p>The cart</p>} />
+      </Routes>,
+      { route: '/coin/7', cart },
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Buy now' }))
+
+    expect(cart.add).toHaveBeenCalledWith(COIN, 1)
+    expect(await screen.findByText('The cart')).toBeInTheDocument()
+  })
+
+  it('Buy now does not add a second one of a coin already in the cart', async () => {
+    api.getCatalogItem.mockResolvedValue(COIN)
+    const cart = emptyCart({ lines: [{ coin: COIN, quantity: 1 }] })
+    renderWithProviders(
+      <Routes>
+        <Route path="/coin/:id" element={<CoinDetail />} />
+        <Route path="/cart" element={<p>The cart</p>} />
+      </Routes>,
+      { route: '/coin/7', cart },
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Buy now' }))
+
+    expect(cart.add).not.toHaveBeenCalled()
+    expect(await screen.findByText('The cart')).toBeInTheDocument()
+  })
+
+  it('Copy URL copies the page address and says so', async () => {
+    api.getCatalogItem.mockResolvedValue(COIN)
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    show()
+
+    await user.click(await screen.findByRole('button', { name: 'Copy URL' }))
+
+    expect(writeText).toHaveBeenCalledWith(window.location.href)
+    expect(await screen.findByRole('status')).toHaveTextContent('Copied')
+  })
+
+  it('Copy URL shows the address to copy by hand where the clipboard is refused', async () => {
+    api.getCatalogItem.mockResolvedValue(COIN)
+    const user = userEvent.setup()
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+    show()
+
+    await user.click(await screen.findByRole('button', { name: 'Copy URL' }))
+
+    expect(await screen.findByLabelText("This item's address")).toHaveValue(
+      window.location.href,
+    )
+  })
+
+  it('shows the sales description as formatted text, not the description again', async () => {
+    // Headed by its description, as an item with no title of its own is.
+    api.getCatalogItem.mockResolvedValue({
+      ...COIN,
+      title: 'A lightly toned example.',
+      sales_description: '<p>Bright <strong>luster</strong>.</p>',
+    })
+    show()
+
+    expect(await screen.findByText('luster', { selector: 'strong' })).toBeVisible()
+    expect(screen.getAllByText('A lightly toned example.')).toHaveLength(1)
+  })
+
+  it("shows a listing's own wording, which is not the heading", async () => {
+    api.getCatalogItem.mockResolvedValue(COIN)
+    show()
+
+    expect(await screen.findByText('A lightly toned example.')).toBeVisible()
   })
 
   it('says a withdrawn listing is no longer for sale, and offers no way to add it', async () => {
@@ -305,7 +398,7 @@ describe('a lot in the shop', () => {
 
     expect(await screen.findByText('1881-S Morgan Dollar')).toBeInTheDocument()
     expect(screen.getByText('Lot of 3 items')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Sold out' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull()
   })
 
   it("Ask a question links to the listing's thread", async () => {

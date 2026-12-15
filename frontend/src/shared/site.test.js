@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DEFAULT_SHOP_NAME, siteFrom } from './site'
+import { DEFAULT_SHOP_NAME, contactFrom, phoneShown, siteFrom } from './site'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -20,6 +20,32 @@ describe('siteFrom', () => {
   ])('is a neutral name and no owner for %s', (_case, env) => {
     expect(siteFrom(env)).toEqual({ shopName: DEFAULT_SHOP_NAME, shopOwner: '' })
     expect(DEFAULT_SHOP_NAME).toBe('Coin Shop')
+  })
+})
+
+describe('contactFrom', () => {
+  it('offers the email and the phone, grouped for reading, with a call address', () => {
+    expect(
+      contactFrom({
+        VITE_SHOP_EMAIL: ' help@example.com ',
+        VITE_SHOP_PHONE: '+18605550100',
+      }),
+    ).toEqual({
+      email: 'help@example.com',
+      phone: '+1 860-555-0100',
+      tel: '+18605550100',
+    })
+  })
+
+  it('is blank for what is not set', () => {
+    expect(contactFrom({})).toEqual({ email: '', phone: '', tel: '' })
+  })
+
+  it('shows a number of another country as written, calling its digits', () => {
+    expect(phoneShown('+44 20 7946 0958')).toBe('+44 20 7946 0958')
+    expect(contactFrom({ VITE_SHOP_PHONE: '+44 20 7946 0958' }).tel).toBe(
+      '+442079460958',
+    )
   })
 })
 

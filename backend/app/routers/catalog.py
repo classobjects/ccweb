@@ -55,6 +55,7 @@ from ..models import (
 from ..models.base import utcnow
 from ..references import code_to_id, id_to_code
 from ..schemas import CatalogItemOut, CatalogMemberOut, CatalogPage, ShopStatus
+from ..store_text import clean_sales_html, item_heading
 from ._resolve import found_or_404
 from .images import image_urls
 
@@ -203,8 +204,11 @@ def to_catalog_member(item: InventoryItem) -> CatalogMemberOut:
     return CatalogMemberOut(
         inventory_item_id=item.id,
         item_code=item.item_code,
-        title=item.source_title,
+        title=item_heading(item),
         description=item.description,
+        # Cleaned again on the way out, not only when saved: a workbook
+        # restore writes the column without the editor's schema.
+        sales_description=clean_sales_html(item.sales_description),
         **_describe(item),
         piece_count=item.piece_count,
         thumbnail_url=urls.get("thumbnail_url"),
@@ -305,8 +309,11 @@ def to_catalog_item(listing: Listing) -> CatalogItemOut:
         item_code=item.item_code,
         thumbnail_url=urls.get("thumbnail_url"),
         image_url=urls.get("image_url"),
-        title=listing.title or item.source_title,
+        # The listing's own title, else the store's heading for the item
+        # (`store_text.item_heading`): its store title or its description.
+        title=listing.title or item_heading(item),
         description=listing.description or item.description,
+        sales_description=clean_sales_html(item.sales_description),
         **_describe(item),
         piece_count=item.piece_count,
         **_prices(listing),
@@ -390,6 +397,8 @@ def list_catalog(
                 Listing.description.icontains(q, autoescape=True),
                 InventoryItem.source_title.icontains(q, autoescape=True),
                 InventoryItem.description.icontains(q, autoescape=True),
+                InventoryItem.store_title.icontains(q, autoescape=True),
+                InventoryItem.sales_description.icontains(q, autoescape=True),
             )
         )
     if kind:

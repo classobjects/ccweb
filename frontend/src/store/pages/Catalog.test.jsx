@@ -30,6 +30,23 @@ describe('Catalog', () => {
     expect(screen.getByText('$89.50')).toBeInTheDocument()
   })
 
+  it('bands a sold card SOLD and offers nothing to add, beside one still for sale', async () => {
+    api.listCatalog.mockResolvedValue(
+      page([
+        { id: 1, title: 'Sold Morgan', price: '89.5', quantity_available: 0 },
+        { id: 2, title: 'Unsold Peace', price: '40', quantity_available: 1 },
+      ]),
+    )
+    renderWithProviders(<Catalog />)
+
+    const sold = (await screen.findByText('Sold Morgan')).closest('article')
+    const unsold = screen.getByText('Unsold Peace').closest('article')
+    expect(sold.querySelector('.sold-band')).toHaveTextContent('Sold')
+    expect(sold.querySelector('button')).toBeNull()
+    expect(unsold.querySelector('.sold-band')).toBeNull()
+    expect(unsold.querySelector('button')).toHaveTextContent('Add to cart')
+  })
+
   it('shows a sale: the regular price struck through, the price, the percent off and the last day', async () => {
     api.listCatalog.mockResolvedValue(
       page([
@@ -77,14 +94,14 @@ describe('Catalog', () => {
     api.listCatalog.mockResolvedValue(page([]))
     renderWithProviders(<Catalog />)
     await screen.findByText('Nothing is for sale yet.')
-    await user.click(screen.getByLabelText(/in stock only/i))
+    await user.click(screen.getByLabelText(/hide sold items/i))
     expect(await screen.findByText('No items match those filters.')).toBeInTheDocument()
   })
 
   it('offers an in-stock filter', async () => {
     api.listCatalog.mockResolvedValue(page([]))
     renderWithProviders(<Catalog />)
-    expect(await screen.findByLabelText(/in stock only/i)).toBeInTheDocument()
+    expect(await screen.findByLabelText(/hide sold items/i)).toBeInTheDocument()
   })
 
   it('names the type filter, so a screen reader can say what it picks', async () => {

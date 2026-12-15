@@ -310,8 +310,11 @@ SELECT
     cur.code            AS listing_currency,
     l.quantity_available,
     l.listed_at,
-    COALESCE(NULLIF(l.title, ''), i.source_title)      AS title,
-    COALESCE(NULLIF(l.description, ''), i.description) AS description,
+    COALESCE(
+        NULLIF(l.title, ''), NULLIF(i.store_title, ''),
+        NULLIF(i.description, ''), i.source_title
+    )                   AS title,
+    i.sales_description,
     k.code              AS item_kind,
     d.label             AS denomination_label,
     c.label             AS country,

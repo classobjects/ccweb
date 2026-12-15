@@ -352,6 +352,7 @@ each one takes.
 | `CCWEB_CADDY_LOG` | `C:\caddy\logs\caddy.log`. A Windows service has no console, so without a file Caddy's log is lost (*Logs*, below) |
 | `VITE_DIGICERT_SEAL_ID` | the bought certificate's DigiCert seal id, or unset for no seal. Read when the frontend is built (step 5) |
 | `VITE_SHOP_NAME`, `VITE_SHOP_OWNER` | the shop's name and its owner's legal name. Read when the frontend is built (step 5) |
+| `VITE_SHOP_EMAIL`, `VITE_SHOP_PHONE` | the email address and phone number the shop's **Contact us** page offers, the number with its country code. Read when the frontend is built (step 5) |
 | `CCWEB_BACKUP_DIR`, `CCWEB_BACKUP_TIME` | a folder that leaves the machine, and the time of the daily backup (*Keeping it running*). The example: its OneDrive folder, 20:00 |
 | `TIME_ZONE` | the business's zone (`America/New_York`) if the server's clock runs on another; otherwise unset |
 

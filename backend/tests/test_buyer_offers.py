@@ -99,6 +99,8 @@ def _offerable(db: Session, **overrides: object) -> Listing:
         "accepts_offers": True,
         "quantity_available": 1,
         "title": "1881-S Morgan Dollar",
+        # Named by its title alone: no description to head it instead.
+        "description": "",
     }
     values.update(overrides)
     return build_listing(db, **values)

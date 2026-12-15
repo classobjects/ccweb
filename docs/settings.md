@@ -121,6 +121,8 @@ installation. Everything else may be left out.
 | `TIME_ZONE` | no | empty: the computer's own zone | an IANA zone name, such as `America/New_York`; an unknown name is refused. It decides which day a moment falls on in reports and backup names; stored times are UTC either way. Set it on a server whose clock runs on UTC<br><br>**Seen:** API restart |
 | `VITE_SHOP_NAME` | no | empty: `Coin Shop` | the shop's name, in its header, page titles and coming-soon page. In the shop's and the console's headers it follows the logo, `frontend/public/brand/logo.svg`. Replace that file with your own, keeping its name; with none there, the name stands alone<br><br>**Seen:** Frontend build |
 | `VITE_SHOP_OWNER` | no | empty: no one named | the legal name in the footer's copyright line<br><br>**Seen:** Frontend build |
+| `VITE_SHOP_EMAIL` | no | empty: no email line | the address the shop's **Contact us** page offers as a mail link<br><br>**Seen:** Frontend build |
+| `VITE_SHOP_PHONE` | no | empty: no phone line | the number the shop's **Contact us** page offers as a call link, written with its country code: `+18605550100`. It is shown grouped for reading, `+1 860-555-0100`<br><br>**Seen:** Frontend build |
 | `VITE_DIGICERT_SEAL_ID` | no | empty: no seal | the eight characters after `DigiCertClickID_` in DigiCert's seal code, for the certificate the shop is served under<br><br>**Seen:** Frontend build |
 
 ## The API

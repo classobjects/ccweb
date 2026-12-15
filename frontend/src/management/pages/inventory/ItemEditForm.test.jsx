@@ -3591,3 +3591,81 @@ describe('ItemEditForm: a long list is one box to type in', () => {
     expect(api.updateInventoryItem).not.toHaveBeenCalled()
   })
 })
+
+describe('ItemEditForm: the Store section', () => {
+  async function open(extra = {}) {
+    api.getInventoryItem.mockResolvedValue({ ...item, ...extra })
+    api.updateInventoryItem.mockResolvedValue({})
+    renderWithProviders(
+      <ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />,
+    )
+    await screen.findByDisplayValue('Mercury Dime')
+    return screen.getByRole('textbox', { name: 'Store title' })
+  }
+
+  it('shows the description the store title stands for, and copies it to change', async () => {
+    const user = userEvent.setup()
+    const title = await open()
+    expect(title).toHaveValue('')
+    expect(title).toHaveAttribute('placeholder', 'Mercury Dime')
+
+    await user.click(title)
+    expect(title).toHaveValue('Mercury Dime')
+    await user.type(title, ', toned')
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateInventoryItem).toHaveBeenCalled())
+    expect(api.updateInventoryItem.mock.calls[0][1]).toMatchObject({
+      store_title: 'Mercury Dime, toned',
+    })
+  })
+
+  it('leaves no change behind when passed through untouched', async () => {
+    const user = userEvent.setup()
+    const title = await open()
+    await user.click(title)
+    await user.tab()
+    expect(title).toHaveValue('')
+  })
+
+  it('leaves no change behind after the preview of the copy has come back', async () => {
+    const user = userEvent.setup()
+    const title = await open()
+    // The preview answers with the item as it would be saved: the copy
+    // named as the store title.
+    api.previewItem.mockResolvedValue({ ...item, store_title: 'Mercury Dime' })
+    await user.click(title)
+    await waitFor(() => expect(api.previewItem).toHaveBeenCalled(), { timeout: 3000 })
+    await user.tab()
+    expect(title).toHaveValue('')
+  })
+
+  it('saves a store title changed back to the description as none of its own', async () => {
+    const user = userEvent.setup()
+    const title = await open({ store_title: 'Old heading' })
+    expect(title).toHaveValue('Old heading')
+
+    await user.clear(title)
+    await user.type(title, 'Mercury Dime')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateInventoryItem).toHaveBeenCalled())
+    expect(api.updateInventoryItem.mock.calls[0][1]).toMatchObject({ store_title: '' })
+  })
+
+  it('saves the sales description written in its HTML view', async () => {
+    const user = userEvent.setup()
+    await open({ sales_description: '<p>Old</p>' })
+
+    await user.click(screen.getByRole('button', { name: 'HTML view' }))
+    const source = screen.getByRole('textbox', { name: 'Sales description HTML' })
+    expect(source).toHaveValue('<p>Old</p>')
+    await user.clear(source)
+    await user.type(source, '<p>New</p>')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(api.updateInventoryItem).toHaveBeenCalled())
+    expect(api.updateInventoryItem.mock.calls[0][1]).toMatchObject({
+      sales_description: '<p>New</p>',
+    })
+  })
+})

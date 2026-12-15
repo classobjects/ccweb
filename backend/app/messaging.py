@@ -36,6 +36,7 @@ from .models import (
     UserRole,
 )
 from .models.base import utcnow
+from .store_text import item_heading
 
 __all__ = [
     "MAX_BODY_LENGTH",
@@ -74,7 +75,7 @@ def public_listing_title(listing: Listing) -> str:
     title: the lot's name is the office's working name, never shown to a buyer.
     """
     item = listing.inventory_item
-    return listing.title or (item.source_title if item is not None else "") or ""
+    return listing.title or (item_heading(item) if item is not None else "") or ""
 
 
 def existing_conversation(db: Session, customer_id: int) -> Conversation | None:

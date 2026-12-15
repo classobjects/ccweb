@@ -49,6 +49,7 @@ import SerialPair from './SerialPair'
 import OffersPanel from './OffersPanel'
 import PhotosPanel from './PhotosPanel'
 import SaleHistory from './SaleHistory'
+import SalesDescriptionEditor from './SalesDescriptionEditor'
 import SplitDialog from './SplitDialog'
 import { SaveButton } from '../../SaveButton'
 import WeightFields from '../../WeightFields'
@@ -731,8 +732,20 @@ export default function ItemEditForm({
   )
   // The draft as Save and the suggestion send it: attributes as shown, so
   // what the rules read since the person chose goes with their choice.
-  const sendable = (changes) =>
-    'attributes' in changes ? { ...changes, attributes } : changes
+  //
+  // A store title left as the copy of the description it opened with is no
+  // title of its own: sent blank, so the store keeps following the
+  // description when that is next edited.
+  const sendable = (changes) => {
+    const sent = 'attributes' in changes ? { ...changes, attributes } : { ...changes }
+    if (
+      'store_title' in sent &&
+      String(sent.store_title ?? '').trim() === String(value('description')).trim()
+    ) {
+      sent.store_title = ''
+    }
+    return sent
+  }
   // `in`, not `??`: a year cleared in the draft is null, and must not fall
   // back to showing the stored year it is about to replace.
   const value = (key) => (key in draft ? draft[key] : shownItem[key]) ?? ''
@@ -1867,6 +1880,58 @@ export default function ItemEditForm({
           <span>Rating</span>
           <input type="text" value={value('rating') || ''} onChange={set('rating')} />
         </label>
+
+        {/* What the store's page shows: the heading, which opens as a copy
+            of the description to change, and the formatted text under it. */}
+        <fieldset className="store-fields">
+          <legend>Store</legend>
+          <label className="field" data-help="store_title">
+            <span>Store title</span>
+            {/* Empty, it shows the description it stands for; going into it
+                fills in a copy of that to change. */}
+            <input
+              type="text"
+              maxLength={500}
+              value={value('store_title')}
+              placeholder={value('description')}
+              onFocus={() => {
+                if (!value('store_title') && value('description')) {
+                  setDraft((current) => ({
+                    ...current,
+                    store_title: String(value('description')),
+                  }))
+                }
+              }}
+              // Passing through without a change is no change: the copy goes,
+              // and the form is not left with an edit to save.
+              onBlur={() => {
+                // The item as saved, not as previewed: the preview of the
+                // copy itself names it as the store title.
+                if (
+                  !item.store_title &&
+                  String(draft.store_title ?? '').trim() ===
+                    String(value('description')).trim()
+                ) {
+                  setDraft((current) => {
+                    const rest = { ...current }
+                    delete rest.store_title
+                    return rest
+                  })
+                }
+              }}
+              onChange={set('store_title')}
+            />
+          </label>
+          <div className="field sales-field" data-help="sales_description">
+            <span>Sales description</span>
+            <SalesDescriptionEditor
+              value={value('sales_description')}
+              onChange={(html) =>
+                setDraft((current) => ({ ...current, sales_description: html }))
+              }
+            />
+          </div>
+        </fieldset>
 
         {/* Where it is kept: a move is kept in its location history. The
             server asks no for-sale acknowledgement for a move alone -- no

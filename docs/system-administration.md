@@ -1050,9 +1050,11 @@ described as shown. The server makes a dry run of Save, defaults included,
 and rolls it back. So the wording matches what Save would give, and nothing
 is kept. The item's row is locked only for that request.
 
-A listing's suggested title carries the designation too ("PMG 64 EPQ"), and
-another country's name ("1964 Canada Half Dollar"). A year and a country
-alone do not make a title, and the seller's wording stays.
+A listing's suggested title is the item's store title, else its description,
+the wording the shop heads the item's page with. Only an item with neither
+gets a title built from its facts. That one carries the designation too ("PMG
+64 EPQ"), and another country's name ("1964 Canada Half Dollar"). A year and
+a country alone do not make a title, and the seller's wording stays.
 
 #### Changing an item's kind
 
@@ -1989,7 +1991,8 @@ never offered can be discarded. An order that bought a lot cannot be canceled
 them again.
 
 **In the shop**, a store lot is one card and one detail page, with one price
-and an **Add to cart** of one.
+and an **Add to cart** of one. Its page shows the listing's description, and
+each coin with its own store title and sales description.
 
 - It has no grade, year, country or metal, so filters on those never match
   it. Text search finds its title.

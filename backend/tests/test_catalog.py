@@ -48,13 +48,14 @@ from app.models import (
 from app.models.base import utcnow
 from app.order_writes import customer_for_user
 from app.sales_venues import store_venue_id
+from app.store_text import item_heading
 from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import select
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
-from tests.conftest import build_listing
+from tests.conftest import build_listing, item_of
 
 # --------------------------------------------------------------------------
 # Public reads
@@ -74,7 +75,7 @@ def test_detail_is_public(client: TestClient, listing: Listing) -> None:
     assert response.status_code == 200
     item = listing.inventory_item
     assert item is not None
-    assert response.json()["title"] == item.source_title
+    assert response.json()["title"] == item_heading(item)
 
 
 @pytest.mark.parametrize(
@@ -481,6 +482,7 @@ EXPECTED_PUBLIC_FIELDS = {
     "item_code",
     "title",
     "description",
+    "sales_description",
     "item_kind",
     "country",
     "denomination",
@@ -521,6 +523,7 @@ EXPECTED_MEMBER_FIELDS = {
     "item_code",
     "title",
     "description",
+    "sales_description",
     "item_kind",
     "country",
     "denomination",
@@ -740,7 +743,10 @@ def test_a_lot_entry_shows_the_offer_wording_not_the_lots(
     whichever of the two the catalog actually showed.
     """
     lot = make_lot(
-        [make_item(title="First coin"), make_item(title="Second coin")],
+        [
+            make_item(title="First coin", description=""),
+            make_item(title="Second coin", description=""),
+        ],
         title="Working name nobody should see",
         description="Internal note.",
     )
@@ -767,7 +773,10 @@ def test_a_lot_entry_never_falls_back_to_the_lots_own_wording(
     the list or on the detail page.
     """
     lot = make_lot(
-        [make_item(title="First coin"), make_item(title="Second coin")],
+        [
+            make_item(title="First coin", description=""),
+            make_item(title="Second coin", description=""),
+        ],
         title="Working name nobody should see",
         description="Internal note.",
     )
@@ -807,7 +816,10 @@ def test_a_lot_cannot_be_offered_in_the_store_with_no_title(
     is left as it was.
     """
     lot = make_lot(
-        [make_item(title="First coin"), make_item(title="Second coin")],
+        [
+            make_item(title="First coin", description=""),
+            make_item(title="Second coin", description=""),
+        ],
         title="Working name nobody should see",
     )
     db.commit()
@@ -858,7 +870,10 @@ def test_a_buyers_order_line_calls_a_lot_what_the_shop_called_it(
     property that matters.
     """
     lot = make_lot(
-        [make_item(title="First coin"), make_item(title="Second coin")],
+        [
+            make_item(title="First coin", description=""),
+            make_item(title="Second coin", description=""),
+        ],
         title="Working name nobody should see",
     )
     listing = _offer_in_store(db, lot)
@@ -1082,3 +1097,91 @@ def test_detail_says_whether_the_listing_accepts_offers_and_names_the_open_one(
     assert signed_in["open_offer_id"] == offer.id
     assert owner["open_offer_id"] is None
     assert _entry(client, listing.id)["accepts_offers"] is True
+
+
+# ---------------------------------------------------------------------------
+# The store's page of an item: its heading and its sales description
+# ---------------------------------------------------------------------------
+
+
+def test_an_item_listing_is_headed_by_its_store_title(
+    client: TestClient, db: Session, listing: Listing
+) -> None:
+    """No title of the listing's own: the item's store title, else description."""
+    item = item_of(listing)
+    listing.title = ""
+    item.description = "1881-S Morgan Dollar, toned"
+    db.commit()
+    assert client.get(f"/api/catalog/{listing.id}").json()["title"] == (
+        "1881-S Morgan Dollar, toned"
+    )
+
+    item.store_title = "A toned 1881-S Morgan"
+    db.commit()
+    assert client.get(f"/api/catalog/{listing.id}").json()["title"] == (
+        "A toned 1881-S Morgan"
+    )
+
+    listing.title = "The listing's own title"
+    db.commit()
+    assert client.get(f"/api/catalog/{listing.id}").json()["title"] == (
+        "The listing's own title"
+    )
+
+
+def test_the_sales_description_is_served_cleaned(
+    client: TestClient, db: Session, listing: Listing
+) -> None:
+    """Cleaned on the way out too: a restore writes the column unchecked."""
+    item = item_of(listing)
+    item.sales_description = (
+        "<p>Bright <strong>luster</strong>.</p><script>alert(1)</script>"
+        '<a href="javascript:alert(1)">x</a>'
+    )
+    db.commit()
+
+    detail = client.get(f"/api/catalog/{listing.id}").json()
+    listed = _entry(client, listing.id)
+
+    for shown in (detail, listed):
+        assert shown["sales_description"] == "<p>Bright <strong>luster</strong>.</p>x"
+
+
+def test_search_finds_the_store_title_and_sales_description(
+    client: TestClient, db: Session, make_listing: Callable[..., Listing]
+) -> None:
+    """What the store's page shows is what a search finds."""
+    titled = make_listing()
+    described = make_listing()
+    make_listing()
+    item_of(titled).store_title = "Quetzal toning"
+    item_of(described).sales_description = "<p>From the Ozymandias hoard.</p>"
+    db.commit()
+
+    assert [
+        row["id"] for row in client.get("/api/catalog?q=quetzal").json()["items"]
+    ] == [titled.id]
+    assert [
+        row["id"] for row in client.get("/api/catalog?q=ozymandias").json()["items"]
+    ] == [described.id]
+
+
+def test_a_lots_members_carry_their_heading_and_sales_description(
+    client: TestClient, db: Session, store_lot_listing: Listing
+) -> None:
+    """Each coin in a lot is shown as the store would show it alone."""
+    lot = store_lot_listing.sales_lot
+    assert lot is not None
+    first = lot.members[0].item
+    first.store_title = "The best of the three"
+    first.sales_description = "<p>Sharp <em>strike</em>.</p><img src=x>"
+    db.commit()
+
+    detail = client.get(f"/api/catalog/{store_lot_listing.id}").json()
+    shown = next(
+        member
+        for member in detail["members"]
+        if member["inventory_item_id"] == first.id
+    )
+    assert shown["title"] == "The best of the three"
+    assert shown["sales_description"] == "<p>Sharp <em>strike</em>.</p>"

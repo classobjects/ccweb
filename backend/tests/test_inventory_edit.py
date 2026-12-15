@@ -1344,3 +1344,96 @@ def test_coolness_and_run_size_can_be_cleared(
     db.expire_all()
     detail = db.get_one(CurrencyDetail, note.id)
     assert (detail.coolness_index, detail.star_run_size) == (None, None)
+
+
+def test_the_store_title_and_sales_description_are_saved_cleaned(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """The editor's HTML is cleaned before it is stored; the title is trimmed."""
+    item = build_bare_item(db)
+
+    response = patch_current(
+        client,
+        f"/api/inventory/{item.id}",
+        json={
+            "store_title": "  A bright Morgan  ",
+            "sales_description": (
+                '<p onclick="x()">Bright <b>luster</b>.</p><script>bad()</script>'
+            ),
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    db.refresh(item)
+    assert item.store_title == "A bright Morgan"
+    assert item.sales_description == "<p>Bright <b>luster</b>.</p>"
+    shown = client.get(f"/api/inventory/{item.id}", headers=admin_headers).json()
+    assert shown["store_title"] == "A bright Morgan"
+    assert shown["sales_description"] == "<p>Bright <b>luster</b>.</p>"
+
+
+def test_an_emptied_store_title_and_sales_description_save_as_blank(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """Blank is the column's empty value, not a refusal and not markup."""
+    item = build_bare_item(db)
+    item.store_title = "Old"
+    item.sales_description = "<p>Old</p>"
+    db.commit()
+
+    response = patch_current(
+        client,
+        f"/api/inventory/{item.id}",
+        json={"store_title": "", "sales_description": "<p><br></p>"},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    db.refresh(item)
+    assert (item.store_title, item.sales_description) == ("", "")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"store_title": None},
+        {"sales_description": None},
+        {"store_title": "x" * 501},
+        {"sales_description": "x" * 20_001},
+        {"sales_description": "x" * 400_001},
+    ],
+)
+def test_a_store_field_refuses_null_and_overlong_text(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    db: Session,
+    change: dict[str, object],
+) -> None:
+    item = build_bare_item(db)
+
+    response = patch_current(
+        client, f"/api/inventory/{item.id}", json=change, headers=admin_headers
+    )
+
+    assert response.status_code == 422, response.text
+
+
+def test_a_pasted_description_is_measured_once_cleaned(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """Styles a paste brings in are removed before the length is counted."""
+    item = build_bare_item(db)
+    pasted = '<p><span style="font-family:Calibri;color:#222">word</span></p>' * 400
+
+    response = patch_current(
+        client,
+        f"/api/inventory/{item.id}",
+        json={"sales_description": pasted},
+        headers=admin_headers,
+    )
+
+    assert len(pasted) > 20_000
+    assert response.status_code == 200, response.text
+    db.refresh(item)
+    assert item.sales_description == "<p>word</p>" * 400

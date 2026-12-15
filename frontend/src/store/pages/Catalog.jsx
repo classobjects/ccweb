@@ -10,6 +10,8 @@ import { useDebounced } from '../../shared/useDebounced'
 import { useRequest } from '../../shared/useRequest'
 import { useCart } from '../cart-context'
 import SalePrice from '../SalePrice'
+import SoldFrame from '../Sold'
+import { isSold } from '../sold-state'
 import { summarize, thumbnail } from './lot-entry'
 
 const PAGE_SIZE = 12
@@ -100,8 +102,7 @@ export default function Catalog() {
             checked={filters.in_stock}
             onChange={(e) => applyFilter({ in_stock: e.target.checked })}
           />
-          {/* */}
-          In stock only
+          Hide sold items
         </label>
       </div>
 
@@ -125,13 +126,15 @@ export default function Catalog() {
               {/* Most of a real collection is unphotographed, so the card has
                 to look deliberate with no image rather than broken. A lot's
                 picture is one of its coins, and the alt text says so. */}
-              {thumb ? (
-                <Link to={`/coins/${coin.id}`} className="card-thumb">
-                  <img src={thumb.url} alt={thumb.alt} loading="lazy" />
-                </Link>
-              ) : (
-                <div className="card-thumb card-thumb-empty" aria-hidden="true" />
-              )}
+              <SoldFrame sold={isSold(coin)}>
+                {thumb ? (
+                  <Link to={`/coins/${coin.id}`} className="card-thumb">
+                    <img src={thumb.url} alt={thumb.alt} loading="lazy" />
+                  </Link>
+                ) : (
+                  <div className="card-thumb card-thumb-empty" aria-hidden="true" />
+                )}
+              </SoldFrame>
               <div className="card-body">
                 <h3>
                   <Link to={`/coins/${coin.id}`}>{coin.title}</Link>
@@ -148,12 +151,10 @@ export default function Catalog() {
                     : 'Sold out'}
                 </p>
               </div>
-              <button
-                disabled={coin.quantity_available === 0}
-                onClick={() => add(coin, 1)}
-              >
-                {coin.quantity_available === 0 ? 'Sold out' : 'Add to cart'}
-              </button>
+              {/* Sold: the band says so, and there is nothing to add. */}
+              {!isSold(coin) && (
+                <button onClick={() => add(coin, 1)}>Add to cart</button>
+              )}
             </article>
           )
         })}

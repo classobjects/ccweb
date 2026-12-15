@@ -552,12 +552,72 @@ fieldset.identify {
   grid-template-columns: 9rem minmax(12rem, 24rem) auto;
   margin-bottom: 0.4rem;
 }
+/* The item editor's Store group: the theme's border, as Identify has. */
+fieldset.store-fields {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin: 0.6rem 0 1rem;
+  padding: 0.4rem 0.9rem 0.6rem;
+  min-width: 0;
+}
+/* The sales description is a page of text, not a box of one line: its
+   editor takes the rest of the row, up to a width that still reads well. */
+.edit-form .field.sales-field {
+  align-items: start;
+  grid-template-columns: 9rem minmax(0, 40rem);
+}
+.sales-editor {
+  min-width: 0;
+}
+.sales-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin-bottom: 0.3rem;
+}
+.sales-link {
+  flex-wrap: wrap;
+  margin-bottom: 0.3rem;
+}
+.sales-link input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.sales-box,
+.sales-source {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-sizing: border-box;
+  min-height: 8rem;
+  max-height: 24rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 0.4rem 0.6rem;
+  width: 100%;
+  background: var(--surface);
+  color: var(--text);
+}
+.sales-box:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.sales-box h3,
+.sales-box h4 {
+  margin: 0.6rem 0 0.3rem;
+}
+.sales-box blockquote {
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+  margin: 0.4rem 0;
+  padding-left: 0.6rem;
+}
 /* On a phone the three columns (label, box, note) need more than the dialog
    has: each field stacks, its label over its box, and the box takes the
    width it is given. A single `minmax(0, 1fr)` track, not `1fr`, so a long
    value or a wide control cannot hold the column open. */
 @media (max-width: 40rem) {
-  .edit-form .field {
+  .edit-form .field,
+  .edit-form .field.sales-field {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;
     margin-bottom: 0.8rem;

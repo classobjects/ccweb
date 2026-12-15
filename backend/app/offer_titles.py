@@ -9,8 +9,9 @@ is often not a name at all: thousands of items are titled only by their
 denomination -- "1", "0.25" or "$1 Bill" -- and a Whatnot purchase carries
 lines such as "ITEM SEEN ON SCREEN ASK QUESTIONS NO CANCELLATIONS".
 
-`suggested_title` builds the title from the item's own classified facts
-instead, the way a collector would write it:
+`suggested_title` starts from the owner's own wording -- the item's store
+title, else its description -- and for an item with neither builds the title
+from its classified facts, the way a collector would write it:
 
 - a coin: ``1921-S Morgan Dollar PCGS MS64`` -- year (or span) and mint mark,
   then the set form, series or denomination, the variety, the grading
@@ -277,20 +278,33 @@ def name_of(db: Session, item: InventoryItem, *, dated: bool = False) -> str | N
     return " ".join(described) if named and described else None
 
 
-def suggested_title(db: Session, item: InventoryItem) -> str:
-    """The title a listing of this item should start from.
+def composed_title(db: Session, item: InventoryItem) -> str:
+    """A title built from the item's classified facts.
 
-    Built from the item's classified facts; falls back to `source_title`
-    when nothing in them names the item -- a date, a mint mark, a country or
-    a grade alone says nothing a buyer is looking for, and the seller's wording,
-    however rough, is at least the operator's own record of what it is.
-    Empty only when that is empty too, and the dialog then shows an empty
-    title for the operator to write.
+    Falls back to `source_title` when nothing in them names the item -- a
+    date, a mint mark, a country or a grade alone says nothing a buyer is
+    looking for, and the seller's wording, however rough, is at least the
+    operator's own record of what it is. Empty only when that is empty too.
     """
     name = name_of(db, item)
     if name is None:
         return item.source_title
     return " ".join([name, *_graded(item)])
+
+
+def suggested_title(db: Session, item: InventoryItem) -> str:
+    """The title a listing of this item should start from.
+
+    The owner's own wording first: the item's store title, else its
+    description, which is what the store's page heads the item with
+    (`app.store_text.item_heading`), so a listing opens titled the way the
+    store would show it. An item with neither gets `composed_title`; one
+    with nothing at all gets an empty title for the operator to write.
+    """
+    for wording in (item.store_title, item.description):
+        if wording.strip():
+            return wording.strip()
+    return composed_title(db, item)
 
 
 def suggested_titles(db: Session, item_ids: Sequence[int]) -> dict[int, str]:

@@ -491,8 +491,28 @@ export const FIELD_HELP = {
   description: {
     title: 'Description',
     text:
-      "Anything else worth keeping about this item: the seller's full description, " +
-      'notes on condition or where it came from.',
+      'What this item is, as you would name it. Suggest description writes it ' +
+      "from the facts above. The store heads the item's page with it, unless " +
+      'a Store title is set, and a new listing starts titled with it.',
+  },
+  store_title: {
+    title: 'Store title',
+    text:
+      "The heading of the item's page on the store. It opens as a copy of the " +
+      'Description: change it here to show other wording, without changing ' +
+      'the Description. Left as the copy, the store keeps following the ' +
+      "Description when it changes. A listing's own Title, set in Listings, " +
+      'comes before it.',
+  },
+  sales_description: {
+    title: 'Sales description',
+    text:
+      "Formatted text for the store's page of the item, shown under its " +
+      'heading: what makes the piece worth buying. Use the buttons for bold, ' +
+      'italic, lists, a heading, a quotation and links, or HTML view to write ' +
+      'the markup itself. On saving, anything the store does not show -- ' +
+      'pictures, colors, fonts, scripts -- is removed, and a link must go to ' +
+      'a web address (https://) or an email address (mailto:).',
   },
   purchase_mode: {
     title: 'New or existing purchase',
@@ -1085,7 +1105,10 @@ export const FIELD_HELP = {
   },
   listing_description: {
     title: 'Description',
-    text: 'The wording that goes with the title. It may be left empty.',
+    text:
+      "The wording that goes with the title. The store shows it on a lot's " +
+      "page; a single item's page shows the item's Sales description instead, " +
+      'set in the item editor. It may be left empty.',
   },
   listing_number: {
     title: 'Listing number',

@@ -1478,6 +1478,8 @@ def item_detail(
                 "version",
                 "source_title",
                 "description",
+                "store_title",
+                "sales_description",
                 "rating",
                 "year_start",
                 "year_end",
@@ -2300,6 +2302,8 @@ REQUIRED_CLASSIFIERS: frozenset[str] = frozenset(
 EDITABLE_SCALARS: tuple[str, ...] = (
     "source_title",
     "description",
+    "store_title",
+    "sales_description",
     "rating",
     "year_start",
     "year_end",
@@ -2325,6 +2329,8 @@ REQUIRED_SCALARS: frozenset[str] = frozenset(
     {
         "source_title",
         "description",
+        "store_title",
+        "sales_description",
         "piece_count",
         "item_cost",
         "shipping_cost",

@@ -258,7 +258,7 @@ def test_owner_can_name_only_that_customers_orders(
     db.commit()
     own_order = _order(db, mine)
     foreign_order = _order(db, other)
-    listing = build_listing(db, title="Any listing")
+    listing = build_listing(db, title="Any listing", description="")
     url = f"{URL}/{conversation.id}/messages"
 
     ok_order = client.post(

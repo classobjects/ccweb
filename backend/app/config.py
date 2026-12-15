@@ -117,6 +117,11 @@ class Settings(RuntimeFields):
     # named.
     vite_shop_name: str = ""
     vite_shop_owner: str = ""
+    # How a buyer reaches the shop, on its Contact page: an email address and
+    # a phone number, read by the frontend build like the name. Empty: the
+    # page leaves that line out.
+    vite_shop_email: str = ""
+    vite_shop_phone: str = ""
 
     # Whether the public shop is open (SHOP_OPEN). Closed, the catalog
     # answers signed-in callers only, registration is refused, and the

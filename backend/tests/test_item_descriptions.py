@@ -46,7 +46,7 @@ from app.models import (
     StrikeType,
 )
 from app.models.reference import Grade
-from app.offer_titles import suggested_title
+from app.offer_titles import composed_title
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -597,7 +597,7 @@ def test_a_round_is_named_by_its_bullion_form(db: Session) -> None:
         f"{_label(db, BullionForm, 'copper_round')}. "
         f"{_label(db, Metal, 'copper')}, 0.999 ozt fine."
     )
-    assert _label(db, BullionForm, "copper_round") in suggested_title(db, item)
+    assert _label(db, BullionForm, "copper_round") in composed_title(db, item)
 
 
 def test_a_round_carrying_a_coins_design_is_still_a_round(db: Session) -> None:
@@ -659,8 +659,8 @@ def test_a_designation_naming_the_strike_stands_by_the_number(db: Session) -> No
     assert text.startswith("PF (Proof) 68 1959")
     assert "pf_test" not in text
     assert "PR68" not in text
-    assert "PMG" not in suggested_title(db, item)
-    assert "PF (Proof) 68" in suggested_title(db, item)
+    assert "PMG" not in composed_title(db, item)
+    assert "PF (Proof) 68" in composed_title(db, item)
 
 
 def test_a_designation_is_written_by_its_abbreviation_not_its_code(
@@ -671,7 +671,7 @@ def test_a_designation_is_written_by_its_abbreviation_not_its_code(
     text = suggested_description(db, item)
     assert text.startswith("PR68 XD 1959")
     assert "xd_test" not in text
-    assert "PR68 XD" in suggested_title(db, item)
+    assert "PR68 XD" in composed_title(db, item)
 
 
 def test_a_coins_variety_follows_its_name(db: Session) -> None:
@@ -697,7 +697,7 @@ def test_a_coins_variety_follows_its_name(db: Session) -> None:
         f"1900 {_label(db, Series, 'morgan_dollar')} O/S. "
         f"{_label(db, Metal, 'silver')}, 0.77344 ozt fine."
     )
-    assert "Morgan Dollar O/S" in suggested_title(db, item)
+    assert "Morgan Dollar O/S" in composed_title(db, item)
 
 
 def test_a_variety_the_name_already_says_is_not_said_twice(db: Session) -> None:
@@ -719,7 +719,7 @@ def test_a_variety_the_name_already_says_is_not_said_twice(db: Session) -> None:
 
     name = _label(db, Series, "morgan_dollar")
     assert suggested_description(db, item) == f"1900 {name}."
-    assert suggested_title(db, item) == f"1900 {name}"
+    assert composed_title(db, item) == f"1900 {name}"
 
 
 def test_a_foreign_coin_names_its_country_before_what_it_is(db: Session) -> None:
@@ -784,7 +784,7 @@ def test_an_item_with_nothing_recorded_gets_an_empty_suggestion(db: Session) -> 
 
 def test_the_listing_title_carries_the_designation(db: Session) -> None:
     item = _note(db)
-    assert suggested_title(db, item).endswith(f"PMG {_label(db, Grade, 'N67')} EPQ")
+    assert composed_title(db, item).endswith(f"PMG {_label(db, Grade, 'N67')} EPQ")
 
 
 def test_the_route_writes_nothing(

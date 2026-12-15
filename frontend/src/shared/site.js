@@ -37,3 +37,33 @@ export const SHOP_NAME = site.shopName
  * shows the shop's name with no copyright holder.
  */
 export const SHOP_OWNER = site.shopOwner
+
+/**
+ * A phone number as a person reads it. A North American number written
+ * with its country code (`+18605550100`) is grouped `+1 860-555-0100`;
+ * any other is shown as it was written.
+ */
+export function phoneShown(phone) {
+  const digits = phone.replace(/[^\d]/g, '')
+  if (phone.trim().startsWith('+') && digits.length === 11 && digits.startsWith('1')) {
+    return `+1 ${digits.slice(1, 4)}-${digits.slice(4, 7)}-${digits.slice(7)}`
+  }
+  return phone.trim()
+}
+
+/**
+ * How a buyer reaches the shop, from a set of build settings
+ * (VITE_SHOP_EMAIL, VITE_SHOP_PHONE): `email` and `phone` as set, blank for
+ * none, and `tel`, the phone's call address -- its digits and a leading +.
+ */
+export function contactFrom(env = {}) {
+  const email = String(env.VITE_SHOP_EMAIL ?? '').trim()
+  const phone = String(env.VITE_SHOP_PHONE ?? '').trim()
+  const tel = phone
+    ? (phone.startsWith('+') ? '+' : '') + phone.replace(/[^\d]/g, '')
+    : ''
+  return { email, phone: phone ? phoneShown(phone) : '', tel }
+}
+
+/** The shop's contact details, for its Contact us page. */
+export const SHOP_CONTACT = contactFrom(import.meta.env ?? {})

@@ -493,6 +493,18 @@ class InventoryItem(VersionedMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(
         Text, default="", server_default=text("''"), nullable=False
     )
+    #: The heading the store shows the item by, when the owner wants other
+    #: wording than `description`. Empty: the store uses `description`
+    #: (`app.store_text.item_heading`).
+    store_title: Mapped[str] = mapped_column(
+        String(500), default="", server_default=text("''"), nullable=False
+    )
+    #: Formatted text for the store's page of the item, under its heading:
+    #: HTML, cleaned by `app.store_text.clean_sales_html` whenever it is
+    #: written and again whenever the store serves it.
+    sales_description: Mapped[str] = mapped_column(
+        Text, default="", server_default=text("''"), nullable=False
+    )
     listing_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     #: The seller's own id for the listing it was bought from -- eBay's item
     #: number (`https://www.ebay.com/itm/<id>`). Every piece of one listing

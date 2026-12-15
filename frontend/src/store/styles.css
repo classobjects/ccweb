@@ -220,6 +220,113 @@
   margin: 0 0 8px;
 }
 
+/* Buy now, Add to cart and Copy URL in one row, wrapping on a phone. */
+.detail-buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 16px 0;
+}
+
+/* The address to copy by hand, when the browser refuses the clipboard:
+   as wide as the row allows, never wider. */
+.copy-url {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.copy-url input {
+  min-width: 0;
+  width: 22rem;
+  max-width: 100%;
+}
+
+/* --- sold --------------------------------------------------------------- */
+/* A SOLD band across a picture: drawn over it, so what sold still shows. */
+.sold-frame {
+  position: relative;
+  overflow: hidden;
+}
+
+.detail-frame {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.detail-frame .detail-image {
+  display: block;
+}
+
+/* Where a sold entry has no picture: a frame the size of a small one. */
+.detail-image-empty {
+  width: 18rem;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--bg);
+}
+
+.sold-band {
+  position: absolute;
+  top: 50%;
+  left: -10%;
+  width: 120%;
+  transform: translateY(-50%) rotate(-12deg);
+  padding: 6px 0;
+  /* A fixed deep red in both themes: dark mode's --danger is a light pink
+     that white lettering would not read on. */
+  background: rgb(161 47 47 / 90%);
+  color: #fff;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+/* --- the sales description ---------------------------------------------- */
+/* The owner's formatted text: a long address breaks rather than widening
+   the page. */
+.sales-text {
+  overflow-wrap: anywhere;
+  max-width: 48rem;
+}
+
+.sales-text h3,
+.sales-text h4 {
+  margin: 16px 0 6px;
+}
+
+.sales-text blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+/* --- contact ------------------------------------------------------------ */
+.contact-ways {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 16px 0;
+}
+
+.contact-ways dt {
+  color: var(--muted);
+}
+
+.contact-ways dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* --- offers ------------------------------------------------------------- */
 /* A button that is not the page's main action: the accent as an outline. */
 button.secondary {

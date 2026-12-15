@@ -125,7 +125,7 @@ def test_send_and_read_back(
 def test_a_message_about_a_listing_carries_its_title(
     client: TestClient, db: Session, customer_headers: dict[str, str]
 ) -> None:
-    listing = build_listing(db, title="A fine cent")
+    listing = build_listing(db, title="A fine cent", description="")
 
     sent = client.post(
         URL, json={"body": "Hi", "listing_id": listing.id}, headers=customer_headers

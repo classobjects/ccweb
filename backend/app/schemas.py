@@ -38,6 +38,7 @@ from pydantic_core import PydanticCustomError
 from . import plates
 from .fr_format import fr_district, fr_problem, normalize_fr
 from .models import AddressKind, Theme, UserRole
+from .store_text import MAX_SALES_HTML, MAX_SALES_HTML_SENT, clean_sales_html
 
 #: A price, cost, fee or reserve in dollars and cents. Never negative, and
 #: held to the `NUMERIC(12,2)` columns it is stored in: `decimal_places` must
@@ -96,6 +97,41 @@ def _name_or_refuse(value: str) -> str:
 #: number. Text, as the seller prints it; blank clears it.
 SellersItemId = Annotated[
     str | None, Field(max_length=64), AfterValidator(_strip_or_none)
+]
+
+
+def _stripped(value: str | None) -> str | None:
+    """Surrounding space is not part of it; blank stays blank, not None."""
+    return None if value is None else value.strip()
+
+
+def _cleaned_html(value: str | None) -> str | None:
+    """The HTML the store may show (`app.store_text.clean_sales_html`).
+
+    Measured once cleaned: what a paste brings in and cleaning removes is
+    not counted against the description.
+    """
+    if value is None:
+        return None
+    cleaned = clean_sales_html(value)
+    if len(cleaned) > MAX_SALES_HTML:
+        raise PydanticCustomError(
+            "sales_description_too_long",
+            "The sales description is {length} characters of HTML; it may be "
+            "{limit} at most.",
+            {"length": len(cleaned), "limit": MAX_SALES_HTML},
+        )
+    return cleaned
+
+
+#: The heading the store shows an item by; blank means its description.
+StoreTitle = Annotated[str | None, Field(max_length=500), AfterValidator(_stripped)]
+
+#: The store's formatted text for an item, cleaned on arrival.
+SalesDescription = Annotated[
+    str | None,
+    Field(max_length=MAX_SALES_HTML_SENT),
+    AfterValidator(_cleaned_html),
 ]
 
 
@@ -418,6 +454,8 @@ class CatalogMemberOut(CatalogDescription):
     item_code: str
     title: str
     description: str
+    #: The member's sales description, as cleaned HTML; empty for none.
+    sales_description: str = ""
     piece_count: int = 1
 
     #: Renditions of this member's primary photograph, null when it has none
@@ -455,7 +493,13 @@ class CatalogItemOut(CatalogDescription):
     #: on a lot listing: a lot is not an item and has no code.
     item_code: str | None = None
     title: str
+    #: The listing's own wording; for an item listing, the item's
+    #: description when the listing has none. The store shows it for a
+    #: lot, which has no sales description of its own.
     description: str
+    #: The item's sales description, as cleaned HTML: the store's text
+    #: under the heading. Empty on a lot listing and for an item with none.
+    sales_description: str = ""
     #: How many objects this entry is: the item's own count for a coin, and
     #: the **sum** of its members' for a lot. Summed rather than counted
     #: because a member may itself be a multi-piece row, and never left at 1
@@ -1424,6 +1468,10 @@ class ItemDetailOut(InventoryItemOut):
     # -- the rest of EDITABLE_SCALARS: not on InventoryItemOut, which is the
     # shape a split's pieces come back as and has no reason to carry these.
     description: str = ""
+    #: The store's heading for the item; empty means its description.
+    store_title: str = ""
+    #: The store's formatted text for the item, as cleaned HTML.
+    sales_description: str = ""
     #: The owner's rating, in their own words; never shown to a buyer.
     rating: str | None = None
     year_end: int | None = None
@@ -1733,6 +1781,11 @@ class InventoryItemUpdate(BaseModel):
 
     source_title: str | None = Field(default=None, min_length=1, max_length=500)
     description: str | None = None
+    #: The store's heading for the item; blank, its description is used.
+    store_title: StoreTitle = None
+    #: The store's formatted text for the item, as HTML; cleaned on
+    #: arrival, so what is saved is what the store may show.
+    sales_description: SalesDescription = None
     #: The owner's own words about the piece. The search and the passes
     #: read it as evidence, so a wrong word here is corrected here.
     rating: Rating = None

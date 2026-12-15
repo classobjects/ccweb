@@ -17,6 +17,7 @@ import Account from './pages/Account'
 import Cart from './pages/Cart'
 import Catalog from './pages/Catalog'
 import CoinDetail from './pages/CoinDetail'
+import Contact from './pages/Contact'
 import Login from './pages/Login'
 import Messages from './pages/Messages'
 import Offers from './pages/Offers'
@@ -173,6 +174,7 @@ export default function StoreApp() {
           )}
           {user?.role === 'customer' && <NavLink to="/offers">Offers</NavLink>}
           {user && <NavLink to="/account">Account</NavLink>}
+          <NavLink to="/contact">Contact us</NavLink>
         </nav>
 
         <div className="account">
@@ -200,6 +202,7 @@ export default function StoreApp() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/cart" element={<Cart />} />
+          <Route path="/contact" element={<Contact />} />
           <Route
             path="/orders"
             element={
