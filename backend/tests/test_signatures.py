@@ -96,12 +96,11 @@ def test_a_year_narrows_to_the_possible_pairs(
     assert _labels(client, admin_headers, "?year=1936") == ["Julian / Morgenthau"]
     assert _labels(client, admin_headers, "?year=1954") == ["Priest / Humphrey"]
     # Two pairs signed in 1969: Granahan/Barr until January (the $1 1963B),
-    # then Elston/Kennedy. Both are possible, in the order they were used --
-    # signature_combination is a curated, chronological sequence, so it
-    # keeps sort_order rather than coming back alphabetical.
+    # then Elston/Kennedy. Both are possible, alphabetical like every list
+    # of pairs.
     assert _labels(client, admin_headers, "?year=1969") == [
-        "Granahan / Barr",
         "Elston / Kennedy",
+        "Granahan / Barr",
     ]
 
 

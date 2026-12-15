@@ -34,9 +34,10 @@ The shop's filters read the same ordered vocabularies.
   - a **lifecycle**: `item_status`, `disposition`, `sales_order_status`,
     `shipment_status`;
   - a **curated sequence**: `item_kind` (by how often each kind occurs, so
-    coin and currency lead), `signature_combination` (chronological) and
-    `sales_fee_kind` (the order a platform statement is read in, with Other
-    last).
+    coin and currency lead) and `sales_fee_kind` (the order a platform
+    statement is read in, with Other last). `signature_combination` is
+    alphabetical like the descriptive lists: a pair is looked for by its
+    signers' names.
 
 The response says `sequenced` so clients can tell. Ordering is decided by the
 API so that the shop's filters, the console's forms and the entry panels

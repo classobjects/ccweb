@@ -452,18 +452,21 @@ def test_item_kind_keeps_its_curated_order(client: TestClient) -> None:
     assert codes.index("coin") < codes.index("currency") < codes.index("bullion")
 
 
-def test_signature_combinations_keep_their_chronological_order(
+def test_signature_combinations_sort_by_their_signers_names(
     client: TestClient, admin_headers: dict[str, str]
 ) -> None:
-    """Oldest first: the order the pairs held office in.
+    """Alphabetical, as a pair is looked for: not the order they held office.
 
-    Julian / Morgenthau (1934) before Clark / Snyder (1949): by label or by
-    code the two sort the other way, so only the curated order passes.
+    Clark / Snyder (1949) before Julian / Morgenthau (1934), and Jones / Woods
+    before Woods / Mellon: chronological order puts both the other way round.
     """
-    codes = [v["code"] for v in _values(client, admin_headers, "signature_combination")]
+    labels = [
+        v["label"] for v in _values(client, admin_headers, "signature_combination")
+    ]
 
-    assert codes.index("tate_mellon") < codes.index("woods_mellon")
-    assert codes.index("julian_morgenthau") < codes.index("clark_snyder")
+    assert labels == sorted(labels, key=str.lower)
+    assert labels.index("Clark / Snyder") < labels.index("Julian / Morgenthau")
+    assert labels.index("Jones / Woods") < labels.index("Woods / Mellon")
 
 
 def test_a_value_added_late_still_sorts_alphabetically(

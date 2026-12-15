@@ -2212,20 +2212,20 @@ are right. Merge a duplicate or a mistake, so no record keeps it.
 ### What a picker offers, and in what order
 
 **Order.** Values are listed alphabetically by label, ignoring case, except
-in ten tables ordered by `sort_order`:
+in nine tables ordered by `sort_order`:
 
 - `grade` -- the scale's own order;
 - `denomination` -- face value, coins then notes;
 - the lifecycles `item_status`, `disposition`, `sales_order_status` and
   `shipment_status`;
 - `item_kind` -- by how often each kind occurs;
-- `signature_combination` -- chronological. `?year=` narrows it to the pairs
-  in office that year, which no picker asks for;
 - `sales_fee_kind` -- the order a platform statement reads, "Other" last;
 - `label_cost_band` -- a scale, cheapest bracket first.
 
 The order is decided once, in the API, so the shop, console and entry panels
-agree (`GET /api/reference/{table}`).
+agree (`GET /api/reference/{table}`). `signature_combination` is
+alphabetical, though its `sort_order` runs oldest pair first; `?year=`
+narrows it to the pairs in office that year, which no picker asks for.
 
 **Fit.** Some values apply only to coins or only to notes, and a picker
 offers only those that fit the item. A banknote's denomination picker never

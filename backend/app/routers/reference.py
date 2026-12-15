@@ -87,16 +87,17 @@ TABLES: dict[str, type[ReferenceMixin]] = {
 #: a lifecycle (item_status, disposition, sales_order_status, shipment_status
 #: each run ordered -> received -> ... or an equivalent progression), or a
 #: curated sequence (item_kind is ranked by how often a kind occurs -- coin
-#: and currency cover the whole collection, so they lead; signature_combination
-#: is chronological, oldest pair first; `?year=` narrows it to the pairs in
-#: office that year, which no picker asks for (`_limit_to_year`);
+#: and currency cover the whole collection, so they lead;
 #: `sales_fee_kind` is curated too: the migration orders it commission,
 #: processing, listing, shipping label, promotion, other, which is the order
 #: a person reads a platform's statement in and puts the catch-all last,
 #: where alphabetical by label puts "Other" third; `label_cost_band` is a
 #: scale, cheapest bracket first). Everything else is a
 #: descriptive list that is scanned by name, and alphabetical is the only
-#: order a reader can predict.
+#: order a reader can predict -- signature_combination among them, by the
+#: owner's choice: a pair is looked for by its signers' names, not by when
+#: they held office (its `sort_order` still runs oldest first, and `?year=`
+#: narrows it to the pairs in office that year, `_limit_to_year`).
 _SEQUENCED_TABLES = frozenset(
     {
         "grade",
@@ -106,7 +107,6 @@ _SEQUENCED_TABLES = frozenset(
         "sales_order_status",
         "shipment_status",
         "item_kind",
-        "signature_combination",
         "sales_fee_kind",
         "label_cost_band",
     }
