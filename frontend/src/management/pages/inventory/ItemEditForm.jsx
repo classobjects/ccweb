@@ -1388,7 +1388,6 @@ export default function ItemEditForm({
           // cannot act on.
           allowBlank={key !== 'status' && key !== 'storage_form'}
           filter={offeredFor(key)}
-          typeToFind
           {...accel(letter)}
         />
         {side(key, columnOf(key, true))}

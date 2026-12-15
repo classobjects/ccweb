@@ -87,7 +87,6 @@ export default function AttributesField({ item, codes, onChange, kind }) {
             addFields={{ applies_to: sideFor(kind) }}
             groupField="attribute_group"
             groupOptions={ATTRIBUTE_GROUPS}
-            typeToFind
             placeholder="Type to add..."
             filter={(entry) => fitsKind(entry, kind) && !codes.includes(entry.code)}
             onChange={(e) => {

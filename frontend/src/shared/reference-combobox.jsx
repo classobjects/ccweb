@@ -7,8 +7,9 @@ import { findEntries, optionText } from './reference-match'
 
 /**
  * One box over a long vocabulary: it shows the value chosen, and typing in it
- * finds one -- by label, code or alias, as `ReferenceSelect`'s find box does --
- * in a list that opens under it with the first match highlighted.
+ * finds one -- by label, code or alias (`findEntries`) -- in a list that opens
+ * under it with the first match highlighted. `ReferenceSelect` draws it for
+ * every vocabulary of more than `FIND_FROM` values.
  *
  * - Tab, Enter, or leaving the box takes the highlighted value, so a few
  *   letters and Tab are enough. The arrows move the highlight first.

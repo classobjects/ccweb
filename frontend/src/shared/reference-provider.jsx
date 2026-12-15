@@ -30,7 +30,7 @@ import { ReferenceContext } from './reference-context'
  * The provider is a module of its own, apart from `ReferenceSelect`, because
  * the shop mounts the provider and never the picker: a module both apps
  * import lands whole in the bundle they share, so the picker -- with its add
- * form, find box and their helpers -- would be downloaded by every visitor
+ * form, type-to-find box and their helpers -- would be downloaded by every visitor
  * to the shop for nothing.
  */
 

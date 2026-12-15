@@ -8,7 +8,7 @@ import { api } from './api'
 import { codeFromLabel } from './reference-codes'
 import { ReferenceContext, useReference } from './reference-context'
 import { ReferenceCombobox } from './reference-combobox'
-import { findEntries, optionText } from './reference-match'
+import { optionText } from './reference-match'
 
 //: A vocabulary longer than this gets a box to find a value by name or alias.
 //: A short list is quicker to read than to search.
@@ -21,12 +21,11 @@ export const FIND_FROM = 10
  * could not be fetched, or when it holds no values, so the form is always
  * usable -- degraded, never broken.
  *
- * A long vocabulary gets a find box beside it. Typing narrows the options by
- * label, code or alias -- "Walker" offers Walking Liberty Half Dollar, with
- * the alias shown so the match makes sense -- and Enter picks the first. A
- * native select's own type-ahead only matches the start of a label. With
- * `typeToFind` the find box and select are one box instead, typed in
- * straight away (`ReferenceCombobox`).
+ * A long vocabulary is one box to type in instead (`ReferenceCombobox`):
+ * typing finds a value by label, code or alias -- "Walker" offers Walking
+ * Liberty Half Dollar, with the alias shown so the match makes sense -- and
+ * Tab or Enter takes the one highlighted. A native select's own type-ahead
+ * only matches the start of a label.
  */
 export function ReferenceSelect({
   table,
@@ -44,7 +43,7 @@ export function ReferenceSelect({
   //: picker offers only the paper-money scale.
   filter,
   //: Keyboard accelerator attributes (`accessKey`, `aria-keyshortcuts`),
-  //: passed straight to the `<select>` -- this module stays outside
+  //: passed straight to the `<select>` or box -- this module stays outside
   //: `management/`, so it takes the attributes rather than importing `shortcuts`.
   accessKey,
   'aria-keyshortcuts': ariaKeyshortcuts,
@@ -70,16 +69,13 @@ export function ReferenceSelect({
   //: value posted without one would 422, and a silent default was the
   //: wrong call for the person to have made for them.
   groupOptions,
-  //: Holds the picker still -- select, find box, and the text box shown
+  //: Holds the picker still -- select or box, and the text box shown
   //: before the vocabulary loads -- while its form is saving.
   disabled = false,
   //: The picker's accessible name: the table's own name unless the form
   //: calls the field something else, which an `aria-label` would otherwise
   //: hide from a screen reader.
   label = table,
-  //: When true, a long vocabulary is one box to type in rather than a find
-  //: box beside a select (`ReferenceCombobox`). A short one stays a select.
-  typeToFind = false,
 }) {
   const values = useReference(table, { includeRetired: true })
   const context = useContext(ReferenceContext)
@@ -90,7 +86,6 @@ export function ReferenceSelect({
   // is chosen instead -- visible, so it does not look like an add that did
   // nothing. Cleared by the next pick.
   const [notice, setNotice] = useState('')
-  const [find, setFind] = useState('')
   const addOption = useAddOption()
   // Escape in the add form cancels the add, not the dialog the form is in.
   const addForm = useEscapeCancels(() => setAdding(false))
@@ -259,19 +254,8 @@ export function ReferenceSelect({
     (e) => (e.is_active !== false && (!filter || filter(e))) || e.code === value,
   )
   const active = values.filter((e) => e.is_active !== false)
-  const found = findEntries(choosable, find)
-  // A filter narrows what is offered, never what is shown as chosen: a value
-  // already set stays visible even if it no longer fits.
-  const offered = found.some(({ entry }) => entry.code === value)
-    ? found
-    : [
-        ...choosable
-          .filter((entry) => entry.code === value)
-          .map((entry) => ({ entry, match: { alias: null } })),
-        ...found,
-      ]
 
-  if (typeToFind && active.length > FIND_FROM) {
+  if (active.length > FIND_FROM) {
     return (
       <div className="reference-select">
         <ReferenceCombobox
@@ -299,27 +283,8 @@ export function ReferenceSelect({
     )
   }
 
-  function pickFirst(e) {
-    if (e.key !== 'Enter') return
-    // Enter in a form would otherwise submit it.
-    e.preventDefault()
-    if (found.length > 0) onChange({ target: { value: found[0].entry.code } })
-  }
-
   return (
     <div className="reference-select">
-      {active.length > FIND_FROM && (
-        <input
-          className="reference-find"
-          type="search"
-          placeholder="Find..."
-          aria-label={`Find ${table}`}
-          value={find}
-          onChange={(e) => setFind(e.target.value)}
-          onKeyDown={pickFirst}
-          disabled={disabled}
-        />
-      )}
       <select
         value={value ?? ''}
         onKeyDown={addOption.onKeyDown}
@@ -344,18 +309,12 @@ export function ReferenceSelect({
         {/* Above the values, not below: under a long list it is a scroll
             away, and not known to be there. */}
         {allowAdd && <option value={ADD}>+ Add a new value...</option>}
-        {offered.map(({ entry, match }) => (
+        {choosable.map((entry) => (
           <option key={entry.code} value={entry.code}>
             {optionText(table, entry.label)}
-            {match.alias ? ` (${match.alias})` : ''}
             {entry.is_active === false ? ' (retired)' : ''}
           </option>
         ))}
-        {find && found.length === 0 && (
-          <option value="" disabled>
-            nothing matches {find}
-          </option>
-        )}
       </select>
       {notice && <output className="muted">{notice}</output>}
     </div>

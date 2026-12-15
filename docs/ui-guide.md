@@ -67,6 +67,16 @@ that field. A window whose button shows "Ctrl+S" saves on Ctrl+S, and Escape
 closes a dialog. The full rules are in
 [system-administration.md](system-administration.md#the-keyboard-in-edit-windows).
 
+A list of more than ten values, such as grade, series, signatures,
+attributes, vendor or storage location, is one box to type in, on every
+page. Start typing: the values whose name, code or other name holds the
+text open under it, the first highlighted. **Tab**, **Enter** or a click
+takes the highlighted one; the arrow keys move the highlight first. Text
+that matches nothing, or **Escape**, puts back what was there; an emptied
+box clears the field where it may be blank. A click or the down arrow
+shows the whole list, with "--" and "+ Add a new value..." at its head.
+Enter never saves the form. A shorter list stays a plain dropdown.
+
 ![The Selling group open in the console's menu](images/ui-guide/menu.png)
 
 ### Inventory
@@ -193,15 +203,9 @@ Everything recorded about one item is here. Changes are held until **Save**.
 
 - A value marked *suggested* was worked out from the facts. Type over it and
   it is yours: nothing fills that field again.
-- A list of more than ten values, such as grade, series, signatures,
-  attributes or error type, is one box to type in. Start typing: the values
-  whose name, code or other name holds the text open under it, the first
-  highlighted. **Tab**, **Enter** or a click takes the highlighted one; the
-  arrow keys move the highlight first. Text that matches nothing, or
-  **Escape**, puts back what was there; an emptied box clears the field
-  where it may be blank. A click or the down arrow shows the whole list,
-  with "--" and "+ Add a new value..." at its head. Enter never saves the
-  item. A shorter list stays a plain dropdown.
+- A long list, such as grade, series or signatures, is one box to type in
+  ([Getting around](#getting-around)). Signatures are listed by the
+  signers' names, alphabetically.
 - **Suggest description** writes a description from what the form shows,
   unsaved changes included: a Fr. number chosen but not yet saved, catalog
   numbers ("Criswell NC-125") and certificate numbers. The fields it reads

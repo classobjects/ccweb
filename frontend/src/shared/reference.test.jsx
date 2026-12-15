@@ -43,6 +43,8 @@ const OTHERS = Array.from({ length: FIND_FROM }, (_, n) =>
   value(`series_${n}`, `Series ${n}`),
 )
 const SERIES = [WALKER, MERCURY, ...OTHERS]
+// A list short enough to stay a select, for what only a select does.
+const SHORT = [WALKER, MERCURY]
 
 function renderPicker(props = {}, values = SERIES) {
   const onChange = vi.fn()
@@ -83,7 +85,7 @@ describe('ReferenceSelect: grades', () => {
   })
 
   it('leaves other vocabularies as they are labeled', () => {
-    renderPicker({}, [value('ink_smear_2', 'Ink Smear 2'), ...SERIES])
+    renderPicker({}, [value('ink_smear_2', 'Ink Smear 2'), ...SHORT])
     expect(offered()).toContain('Ink Smear 2')
   })
 })
@@ -131,26 +133,25 @@ describe('entryMatch', () => {
   })
 })
 
-describe('ReferenceSelect find box', () => {
+describe('ReferenceSelect: a long list is one box to type in', () => {
+  const box = () => screen.getByRole('combobox', { name: 'series' })
+  const listed = () =>
+    within(screen.getByRole('listbox'))
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+
   it('offers a value by its alias, and says which alias', async () => {
     const user = userEvent.setup()
     renderPicker()
-    await user.type(screen.getByRole('searchbox', { name: 'Find series' }), 'Walker')
+    await user.type(box(), 'Walker')
 
-    expect(offered()).toEqual([
-      '--',
-      '+ Add a new value...',
-      'Walking Liberty Half Dollar (Walker)',
-    ])
+    expect(listed()).toEqual(['Walking Liberty Half Dollar (Walker)'])
   })
 
-  it('picks the first match on Enter', async () => {
+  it('picks the highlighted match on Enter', async () => {
     const user = userEvent.setup()
     const onChange = renderPicker()
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Find series' }),
-      'merc{Enter}',
-    )
+    await user.type(box(), 'merc{Enter}')
 
     expect(onChange).toHaveBeenCalledWith({
       target: { value: 'winged_liberty_head_dime' },
@@ -160,50 +161,43 @@ describe('ReferenceSelect find box', () => {
   it('says when nothing matches', async () => {
     const user = userEvent.setup()
     const onChange = renderPicker()
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Find series' }),
-      'zzz{Enter}',
-    )
+    await user.type(box(), 'zzz{Enter}')
 
-    expect(offered()).toContain('nothing matches zzz')
     expect(onChange).not.toHaveBeenCalled()
+    await user.type(box(), 'zzz')
+    expect(screen.getByRole('listbox')).toHaveTextContent('nothing matches zzz')
   })
 
-  it('keeps the chosen value visible while finding another', async () => {
-    const user = userEvent.setup()
+  it('shows the chosen value in the box', () => {
     renderPicker({ value: 'winged_liberty_head_dime' })
-    await user.type(screen.getByRole('searchbox', { name: 'Find series' }), 'walker')
-
-    expect(offered()).toEqual([
-      '--',
-      '+ Add a new value...',
-      'Winged Liberty Head Dime',
-      'Walking Liberty Half Dollar (Walker)',
-    ])
+    expect(box()).toHaveValue('Winged Liberty Head Dime')
   })
 
-  it('leaves a short vocabulary without one', () => {
+  it('leaves a short vocabulary a select', () => {
     renderPicker({}, [WALKER, MERCURY])
-    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(box().tagName).toBe('SELECT')
     expect(offered()).toContain('Walking Liberty Half Dollar')
   })
 
   it('shows a retired value an item still holds, and offers no other', async () => {
+    const user = userEvent.setup()
     const retired = { ...value('old_series', 'Old Series'), is_active: false }
     const gone = { ...value('gone_series', 'Gone Series'), is_active: false }
     renderPicker({ value: 'old_series' }, [...SERIES, retired, gone])
-    const options = offered()
+    expect(box()).toHaveValue('Old Series (retired)')
+    await user.click(box())
+    const options = listed()
     expect(options).toContain('Old Series (retired)')
     expect(options.join()).not.toContain('Gone Series')
   })
 
-  it('counts only active values when deciding on a find box', () => {
+  it('counts only active values when deciding on the box', () => {
     const retired = Array.from({ length: FIND_FROM }, (_, n) => ({
       ...value(`old_${n}`, `Old ${n}`),
       is_active: false,
     }))
     renderPicker({}, [WALKER, MERCURY, ...retired])
-    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(box().tagName).toBe('SELECT')
     expect(offered()).toEqual([
       '--',
       '+ Add a new value...',
@@ -326,7 +320,7 @@ describe('ReferenceSelect adding a value by its label alone', () => {
 
   it('asks for code and label when labelOnly is not set', async () => {
     const user = userEvent.setup()
-    renderPicker()
+    renderPicker({}, SHORT)
     await openAddForm(user, 'series')
 
     expect(screen.getByPlaceholderText('code')).toBeInTheDocument()
@@ -337,7 +331,7 @@ describe('ReferenceSelect adding a value by its label alone', () => {
     // The code is optional and derived from the label, so the label is what
     // is typed first, in both forms.
     const user = userEvent.setup()
-    renderPicker()
+    renderPicker({}, SHORT)
     await openAddForm(user, 'series')
     expect(screen.getByPlaceholderText('label')).toHaveFocus()
   })
@@ -354,7 +348,7 @@ describe('ReferenceSelect adding a value by its label alone', () => {
     // from the label, so Add must not stay disabled.
     const user = userEvent.setup()
     api.addReferenceValue.mockResolvedValue({})
-    renderPicker()
+    renderPicker({}, SHORT)
     await openAddForm(user, 'series')
     await user.type(screen.getByPlaceholderText('label'), 'Mixed Set')
 
@@ -460,7 +454,7 @@ describe('ReferenceSelect from the keyboard', () => {
   }
 
   it('steps a down arrow over Add to the first value', () => {
-    const onChange = renderPicker()
+    const onChange = renderPicker({}, SHORT)
     const select = screen.getByRole('combobox', { name: 'series' })
 
     arrowOnto(select, 'ArrowDown', '__add__')
@@ -470,7 +464,7 @@ describe('ReferenceSelect from the keyboard', () => {
   })
 
   it('steps an up arrow over Add back to no value', () => {
-    const onChange = renderPicker({ value: WALKER.code })
+    const onChange = renderPicker({ value: WALKER.code }, SHORT)
     const select = screen.getByRole('combobox', { name: 'series' })
 
     arrowOnto(select, 'ArrowUp', '__add__')
@@ -480,7 +474,7 @@ describe('ReferenceSelect from the keyboard', () => {
   })
 
   it('opens the add form when Add is chosen from the open list with Enter', () => {
-    const onChange = renderPicker()
+    const onChange = renderPicker({}, SHORT)
     const select = screen.getByRole('combobox', { name: 'series' })
 
     // In the open list an arrow only moves the highlight; Enter chooses.
@@ -500,7 +494,7 @@ describe('ReferenceSelect from the keyboard', () => {
       <div onKeyDown={outer}>
         <ReferenceSelect table="series" value="" onChange={onChange} />
       </div>,
-      { reference: emptyReference({ tables: { series: SERIES } }) },
+      { reference: emptyReference({ tables: { series: SHORT } }) },
     )
     await user.selectOptions(
       screen.getByRole('combobox', { name: 'series' }),
@@ -866,10 +860,14 @@ describe('useReference', () => {
 })
 
 describe('ReferenceSelect: disabled', () => {
-  it('disables the select and its find box', () => {
+  it('disables the box over a long list', () => {
     renderPicker({ disabled: true })
     expect(screen.getByRole('combobox', { name: 'series' })).toBeDisabled()
-    expect(screen.getByRole('searchbox', { name: 'Find series' })).toBeDisabled()
+  })
+
+  it('disables the select over a short list', () => {
+    renderPicker({ disabled: true }, [WALKER, MERCURY])
+    expect(screen.getByRole('combobox', { name: 'series' })).toBeDisabled()
   })
 
   it('disables the text box shown before the vocabulary loads', () => {
