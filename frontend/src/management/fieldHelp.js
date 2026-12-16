@@ -1742,7 +1742,8 @@ export const FIELD_HELP = {
   report_catalog: {
     title: 'Reports',
     text:
-      'Every report, by what it is about. Choose one to run it with its usual ' +
+      'Every report, by what it is about, in order of name within each group. ' +
+      'Choose one to run it with its usual ' +
       'settings; the address then names it, so it can be bookmarked or reopened.',
   },
   report_param: {

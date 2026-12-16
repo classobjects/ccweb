@@ -1156,7 +1156,7 @@ The parameters and controls, each report showing only its own:
 
 | Field | Shown | What it is |
 |---|---|---|
-| **The list of reports** |  | Every report, by what it is about. Choose one to run it with its usual settings; the address then names it, so it can be bookmarked or reopened. |
+| **The list of reports** |  | Every report, by what it is about, in order of name within each group. Choose one to run it with its usual settings; the address then names it, so it can be bookmarked or reopened. |
 | **Status** | reports of what is held | Which items to count by where they stand in buying: received (in hand) by default, or ordered (bought, not yet arrived), canceled (the order was called off), returned (sent back to the seller), missing (paid for, never arrived), unknown -- or all of them. |
 | **Disposition** | reports of what is held | Which items to count by where they are in selling: held (still owned) by default, or listed, sold, shipped, delivered, returned by the buyer -- or all. |
 | **Denomination** | Matching serial numbers | Whether matching notes must be of the same denomination: any, so a $1 and a $5 of one serial are a set, or must match. |

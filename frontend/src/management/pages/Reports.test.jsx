@@ -293,6 +293,24 @@ describe('Reports page', () => {
     expect(api.runReport).not.toHaveBeenCalled()
   })
 
+  it('lists the reports of each group by name, the groups in the API order', async () => {
+    renderAt('/reports')
+
+    const catalog = await screen.findByRole('navigation', { name: 'Reports' })
+    const groups = within(catalog).getAllByRole('group')
+    expect(groups.length).toBeGreaterThan(1)
+    for (const group of groups) {
+      const names = within(group)
+        .getAllByRole('link')
+        .map((link) => link.textContent)
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+    }
+    const purchasing = within(catalog).getByRole('group', {
+      name: 'Purchasing and receiving',
+    })
+    expect(within(purchasing).getAllByRole('link').length).toBeGreaterThan(1)
+  })
+
   it('runs the report the address names, with its parameters', async () => {
     renderAt('/reports?report=pr_outstanding&overdue_days=30')
 

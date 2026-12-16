@@ -154,14 +154,23 @@ function formValue(param, search) {
   return asked
 }
 
-/** The catalog, one labeled group of links per group, in the API's order. */
+/**
+ * The catalog, one labeled group of links per group: the groups in the
+ * API's order, the reports within each by name, so one is found by reading
+ * down rather than remembering where it was added.
+ */
 function Catalog({ entries, current }) {
   const byGroup = new Map()
   for (const entry of entries) {
     if (!byGroup.has(entry.group)) byGroup.set(entry.group, [])
     byGroup.get(entry.group).push(entry)
   }
-  const groups = [...byGroup].map(([name, members]) => ({ name, entries: members }))
+  const groups = [...byGroup].map(([name, members]) => ({
+    name,
+    entries: members.toSorted((a, b) =>
+      a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
+    ),
+  }))
   return (
     <nav className="report-catalog" aria-label="Reports" data-help="report_catalog">
       {groups.map((group, index) => (
