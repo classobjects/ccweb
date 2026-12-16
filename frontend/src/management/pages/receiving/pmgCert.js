@@ -53,3 +53,31 @@ export function pmgCertUrl(item) {
   const grade = /\d+/.exec(item?.grade ?? '')?.[0]
   return cert && grade ? `${CERT_LOOKUP}${cert}/${grade}/` : null
 }
+
+//: PCGS's page for one coin certificate: the number alone, no grade.
+const PCGS_COIN_CERT = 'https://www.pcgs.com/cert/'
+
+//: NGC's page for one coin certificate, which needs the grade as PMG's does.
+const NGC_CERT_LOOKUP = 'https://www.ngccoin.com/certlookup/'
+
+/**
+ * The address of PCGS's page for a coin's certificate, or null when the
+ * coin is not in a PCGS holder with a certificate of digits.
+ */
+export function pcgsCoinCertUrl(item) {
+  const banknote = pcgsCertUrl(item)
+  return banknote ? banknote.replace(PCGS_BANKNOTE_CERT, PCGS_COIN_CERT) : null
+}
+
+/**
+ * The address of NGC's page for a coin's certificate, or null when there is
+ * no NGC certificate or no grade. NGC writes its certificates as PMG does
+ * (1234567-001), and some are stored without the dash, so it is put back;
+ * the grade's number (`69+` -> 69) is part of the address.
+ */
+export function ngcCertUrl(item) {
+  if (item?.grading_service !== 'NGC') return null
+  const cert = pmgCertNumber({ ...item, grading_service: 'PMG' })
+  const grade = /\d+/.exec(item?.grade ?? '')?.[0]
+  return cert && grade ? `${NGC_CERT_LOOKUP}${cert}/${grade}/` : null
+}

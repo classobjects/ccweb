@@ -2,8 +2,9 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import { api } from '../../api'
+import { denominationFilter, describeDenomination } from '../../denominations'
 import { NUMBERS, identifyKeys, isYearRange } from '../../identify'
-import { fitsKind, isCurrencyKind } from '../../../shared/kinds'
+import { isCurrencyKind } from '../../../shared/kinds'
 import { ReferenceSelect } from '../../../shared/reference'
 import { useReference } from '../../../shared/reference-context'
 import { useDebounced } from '../../../shared/useDebounced'
@@ -115,6 +116,10 @@ export default function IdentifySection({ item, values, onChange, disabled }) {
   const kinds = useReference('item_kind', { includeRetired: true })
   const kindLabel = kinds?.find((entry) => entry.code === kind)?.label ?? kind
   const set = (key) => (e) => onChange({ ...values, [key]: e.target.value })
+  // The item's country narrows its denominations, as in the item editor:
+  // none recorded is the United States (`denominationFilter`).
+  const countryLinks = useReference('country_currency')
+  const currencies = useReference('currency')
 
   function control(key) {
     if (key === 'denomination') {
@@ -123,7 +128,8 @@ export default function IdentifySection({ item, values, onChange, disabled }) {
           table="denomination"
           value={values.denomination}
           onChange={set('denomination')}
-          filter={(entry) => fitsKind(entry, kind)}
+          filter={denominationFilter(kind, countryLinks, item.country)}
+          describe={describeDenomination(currencies)}
           allowAdd={false}
           disabled={disabled}
         />

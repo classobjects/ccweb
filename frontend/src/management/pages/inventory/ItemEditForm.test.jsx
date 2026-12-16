@@ -699,10 +699,35 @@ describe('Grading: designation, service and certificate', () => {
     )
   })
 
-  it('offers no lookup for a coin, or a PMG note with no grade', async () => {
+  it("links a PCGS coin's certificate to PCGS's coin page", async () => {
     await open({
       item_kind: 'coin',
       grading_service: 'PCGS',
+      cert_numbers: ['12345678'],
+    })
+    expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
+      'href',
+      'https://www.pcgs.com/cert/12345678',
+    )
+  })
+
+  it("links an NGC coin's certificate to NGC's page, the dash put back", async () => {
+    await open({
+      item_kind: 'coin',
+      grading_service: 'NGC',
+      grade: '69+',
+      cert_numbers: ['8324219138'],
+    })
+    expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
+      'href',
+      'https://www.ngccoin.com/certlookup/8324219-138/69/',
+    )
+  })
+
+  it('offers no lookup for another grader, or a PMG note with no grade', async () => {
+    await open({
+      item_kind: 'coin',
+      grading_service: 'ANACS',
       cert_numbers: ['12345678'],
     })
     expect(screen.queryByRole('link', { name: 'Review' })).toBeNull()

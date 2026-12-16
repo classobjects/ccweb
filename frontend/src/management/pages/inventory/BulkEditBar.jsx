@@ -11,6 +11,10 @@ import ModalDialog from '../../ModalDialog'
 import OfferDialog from './OfferDialog'
 import { useMounted } from '../../useMounted'
 import { useRequest } from '../../../shared/useRequest'
+import { fitsKind } from '../../../shared/kinds'
+import { ReferenceSelect } from '../../../shared/reference'
+import { useReference } from '../../../shared/reference-context'
+import { denominationFilter, describeDenomination } from '../../denominations'
 import { ASSEMBLING_LOTS } from '../assembling-lots'
 
 /**
@@ -49,8 +53,9 @@ const BULK_FIELDS = [
   //: Coins only: a note's year is its series year, and it holds no other.
   ['Year', 'year_start', 'number', 'coins'],
   ['Grade', 'grade', 'text'],
-  ['Country', 'country', 'text'],
-  ['Denomination', 'denomination', 'text'],
+  //: Picked from their vocabularies, as in the item editor.
+  ['Country', 'country', 'reference'],
+  ['Denomination', 'denomination', 'reference'],
   //: Coins only. Paper has no metal, and `metal` is a coin-view column and
   //: filter in `inventory_search` -- it does not exist on the currency view.
   ['Metal', 'metal', 'text', 'coins'],
@@ -239,6 +244,9 @@ export default function BulkEditBar({
   // What the last grouping, Add to label batch or Mark label applied did, so
   // the bar says so where the selection is.
   const [notice, setNotice] = useState('')
+  // One hook per vocabulary, before the early return.
+  const countryLinks = useReference('country_currency')
+  const currencies = useReference('currency')
 
   if (ids.length === 0) return null
 
@@ -254,20 +262,41 @@ export default function BulkEditBar({
   // puts around this bar.
   const topic = HELP_FOR[field] ?? field
 
+  // The denominations offered: the page's kind, and the selection's
+  // country when every selected item is on this page and they share one
+  // (none recorded is the United States, as in the item editor). A mixed
+  // selection, or one reaching past this page, is offered every country's.
+  const kind = view === 'currency' ? 'currency' : 'coin'
+  const countries = new Set(chosen.map((row) => row.country ?? null))
+  const shared =
+    chosen.length === ids.length &&
+    countries.size === 1 &&
+    chosen.every((row) => 'country' in row)
+  const offered =
+    field !== 'denomination'
+      ? undefined
+      : shared
+        ? denominationFilter(kind, countryLinks, [...countries][0])
+        : (entry) => fitsKind(entry, kind)
+
   async function apply() {
     // Live with nothing chosen, and says what it wants rather than graying.
     if (value === '') {
       setError(
         type === 'location'
           ? 'Choose the location first.'
-          : 'Type the new value first.',
+          : type === 'reference'
+            ? 'Choose the new value first.'
+            : 'Type the new value first.',
       )
       return
     }
     setBusy(true)
     try {
       // A year and a location's id go as numbers; a code goes as typed.
-      const changes = { [field]: type === 'text' ? value : Number(value) }
+      // A year and a location are numbers; a picked code and typed text are not.
+      const numeric = type === 'number' || type === 'location'
+      const changes = { [field]: numeric ? Number(value) : value }
       if (acknowledged) changes.acknowledge_for_sale = true
       await api.bulkEditInventory(ids, changes)
       setError('')
@@ -342,6 +371,20 @@ export default function BulkEditBar({
       {type === 'location' ? (
         <span data-help={topic}>
           <LocationSelect value={value} onChange={setValue} />
+        </span>
+      ) : type === 'reference' ? (
+        <span data-help={topic}>
+          <ReferenceSelect
+            key={field}
+            table={field}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            filter={offered}
+            describe={
+              field === 'denomination' ? describeDenomination(currencies) : undefined
+            }
+            allowAdd={false}
+          />
         </span>
       ) : (
         <input

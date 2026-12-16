@@ -7,8 +7,8 @@
   "Countries, currencies and denominations already entered by hand on",
   "the live collection keep the codes they have there, so the loader",
   "finds them and leaves them as entered.",
-  "Pre-decimal sterling (shillings, pence before 1971) is not here: a",
-  "face value in pounds cannot hold it."
+  "Pre-decimal sterling (gbp_lsd, before 1971) is its own currency, its",
+  "face values a pound's fraction to four places: a penny is 0.0042."
  ],
  "country": [
   {
@@ -330,25 +330,32 @@
    "sort_order": 420
   },
   {
+   "code": "gbp_lsd",
+   "label": "Pound Sterling (pre-decimal)",
+   "symbol": "£",
+   "minor_units": 2,
+   "sort_order": 430
+  },
+  {
    "code": "goldback",
    "label": "Goldback",
    "symbol": "",
    "minor_units": 2,
-   "sort_order": 430
+   "sort_order": 440
   },
   {
    "code": "indian_gold_bele",
    "label": "Indian Gold Bele",
    "symbol": "",
    "minor_units": 2,
-   "sort_order": 440
+   "sort_order": 450
   },
   {
    "code": "new_york_penny",
    "label": "New York Penny",
    "symbol": "",
    "minor_units": 2,
-   "sort_order": 450
+   "sort_order": 460
   }
  ],
  "denomination": [
@@ -4772,6 +4779,177 @@
    "kind": "coin",
    "sort_order": 4106,
    "year_from": 1976
+  },
+  {
+   "code": "gbp_lsd_coin_0_001",
+   "label": "Farthing",
+   "currency": "gbp_lsd",
+   "face_value": "0.0010",
+   "kind": "coin",
+   "sort_order": 4200,
+   "year_to": 1956
+  },
+  {
+   "code": "gbp_lsd_coin_0_0021",
+   "label": "Halfpenny",
+   "currency": "gbp_lsd",
+   "face_value": "0.0021",
+   "kind": "coin",
+   "sort_order": 4201,
+   "year_to": 1967
+  },
+  {
+   "code": "gbp_lsd_coin_0_0042",
+   "label": "Penny",
+   "currency": "gbp_lsd",
+   "face_value": "0.0042",
+   "kind": "coin",
+   "sort_order": 4202,
+   "year_to": 1967
+  },
+  {
+   "code": "gbp_lsd_coin_0_0125",
+   "label": "Threepence",
+   "currency": "gbp_lsd",
+   "face_value": "0.0125",
+   "kind": "coin",
+   "sort_order": 4203,
+   "year_to": 1967
+  },
+  {
+   "code": "gbp_lsd_coin_0_025",
+   "label": "Sixpence",
+   "currency": "gbp_lsd",
+   "face_value": "0.0250",
+   "kind": "coin",
+   "sort_order": 4204,
+   "year_to": 1967
+  },
+  {
+   "code": "gbp_lsd_coin_0_05",
+   "label": "Shilling",
+   "currency": "gbp_lsd",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 4205,
+   "year_to": 1966
+  },
+  {
+   "code": "gbp_lsd_coin_0_10",
+   "label": "Florin",
+   "currency": "gbp_lsd",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 4206,
+   "year_from": 1849,
+   "year_to": 1967
+  },
+  {
+   "code": "gbp_lsd_coin_0_125",
+   "label": "Half Crown",
+   "currency": "gbp_lsd",
+   "face_value": "0.1250",
+   "kind": "coin",
+   "sort_order": 4207,
+   "year_to": 1967
+  },
+  {
+   "code": "gbp_lsd_coin_0_20",
+   "label": "Double Florin",
+   "currency": "gbp_lsd",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 4208,
+   "year_from": 1887,
+   "year_to": 1890
+  },
+  {
+   "code": "gbp_lsd_coin_0_25",
+   "label": "Crown",
+   "currency": "gbp_lsd",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 4209,
+   "year_to": 1965
+  },
+  {
+   "code": "gbp_lsd_coin_0_50",
+   "label": "Half Sovereign",
+   "currency": "gbp_lsd",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 4210
+  },
+  {
+   "code": "gbp_lsd_coin_1_00",
+   "label": "Sovereign",
+   "currency": "gbp_lsd",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 4211
+  },
+  {
+   "code": "gbp_lsd_coin_1_05",
+   "label": "Guinea",
+   "currency": "gbp_lsd",
+   "face_value": "1.0500",
+   "kind": "coin",
+   "sort_order": 4212,
+   "year_to": 1814
+  },
+  {
+   "code": "gbp_lsd_coin_2_00",
+   "label": "Double Sovereign",
+   "currency": "gbp_lsd",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 4213
+  },
+  {
+   "code": "gbp_lsd_coin_5_00",
+   "label": "Five Pounds",
+   "currency": "gbp_lsd",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 4214
+  },
+  {
+   "code": "gbp_lsd_note_0_5",
+   "label": "10 Shillings",
+   "currency": "gbp_lsd",
+   "face_value": "0.5000",
+   "kind": "note",
+   "sort_order": 13200,
+   "year_from": 1928,
+   "year_to": 1969
+  },
+  {
+   "code": "gbp_lsd_note_1",
+   "label": "1 Pound",
+   "currency": "gbp_lsd",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 13201,
+   "year_to": 1970
+  },
+  {
+   "code": "gbp_lsd_note_5",
+   "label": "5 Pounds",
+   "currency": "gbp_lsd",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 13202,
+   "year_to": 1970
+  },
+  {
+   "code": "gbp_lsd_note_10",
+   "label": "10 Pounds",
+   "currency": "gbp_lsd",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 13203,
+   "year_from": 1964,
+   "year_to": 1970
   }
  ],
  "country_currency": [
@@ -4824,18 +5002,27 @@
    "year_from": 1993
   },
   {
+   "code": "gb_gbp_lsd",
+   "label": "United Kingdom: Pound Sterling (pre-decimal)",
+   "country": "GB",
+   "currency": "gbp_lsd",
+   "sort_order": 70,
+   "year_to": 1970
+  },
+  {
    "code": "gb_gbp",
    "label": "United Kingdom: Pound Sterling",
    "country": "GB",
    "currency": "GBP",
-   "sort_order": 70
+   "sort_order": 80,
+   "year_from": 1971
   },
   {
    "code": "za_zar",
    "label": "South Africa: South African Rand",
    "country": "ZA",
    "currency": "ZAR",
-   "sort_order": 80,
+   "sort_order": 90,
    "year_from": 1961
   },
   {
@@ -4843,7 +5030,7 @@
    "label": "Austria: Austro-Hungarian Krone",
    "country": "AT",
    "currency": "austro_hungarian_krone",
-   "sort_order": 90,
+   "sort_order": 100,
    "year_from": 1892,
    "year_to": 1918
   },
@@ -4852,7 +5039,7 @@
    "label": "Austria: Austrian Schilling",
    "country": "AT",
    "currency": "ATS",
-   "sort_order": 100,
+   "sort_order": 110,
    "year_from": 1925,
    "year_to": 2001
   },
@@ -4861,7 +5048,7 @@
    "label": "Austria: Reichsmark",
    "country": "AT",
    "currency": "reichsmark",
-   "sort_order": 110,
+   "sort_order": 120,
    "year_from": 1938,
    "year_to": 1945
   },
@@ -4870,7 +5057,7 @@
    "label": "Austria: Euro",
    "country": "AT",
    "currency": "EUR",
-   "sort_order": 120,
+   "sort_order": 130,
    "year_from": 2002
   },
   {
@@ -4878,7 +5065,7 @@
    "label": "Australia: Australian Dollar",
    "country": "AU",
    "currency": "AUD",
-   "sort_order": 130,
+   "sort_order": 140,
    "year_from": 1966
   },
   {
@@ -4886,7 +5073,7 @@
    "label": "China: Chinese Yuan",
    "country": "CN",
    "currency": "CNY",
-   "sort_order": 140,
+   "sort_order": 150,
    "year_from": 1948
   },
   {
@@ -4894,7 +5081,7 @@
    "label": "Afghanistan: Afghan Afghani (1925-2002)",
    "country": "afghanistan",
    "currency": "AFA",
-   "sort_order": 150,
+   "sort_order": 160,
    "year_from": 1925,
    "year_to": 2002
   },
@@ -4903,7 +5090,7 @@
    "label": "Afghanistan: Afghan Afghani",
    "country": "afghanistan",
    "currency": "AFN",
-   "sort_order": 160,
+   "sort_order": 170,
    "year_from": 2002
   },
   {
@@ -4911,7 +5098,7 @@
    "label": "Argentina: Argentine Peso Moneda Nacional",
    "country": "AR",
    "currency": "ARM",
-   "sort_order": 170,
+   "sort_order": 180,
    "year_from": 1881,
    "year_to": 1969
   },
@@ -4920,7 +5107,7 @@
    "label": "Argentina: Argentine Peso",
    "country": "AR",
    "currency": "ARS",
-   "sort_order": 180,
+   "sort_order": 190,
    "year_from": 1992
   },
   {
@@ -4928,7 +5115,7 @@
    "label": "Bahamas: Bahamian Dollar",
    "country": "BS",
    "currency": "BSD",
-   "sort_order": 190,
+   "sort_order": 200,
    "year_from": 1966
   },
   {
@@ -4936,7 +5123,7 @@
    "label": "Bermuda: Bermudian Dollar",
    "country": "BM",
    "currency": "BMD",
-   "sort_order": 200,
+   "sort_order": 210,
    "year_from": 1970
   },
   {
@@ -4944,7 +5131,7 @@
    "label": "Cook Islands: Cook Islands Dollar",
    "country": "CK",
    "currency": "CKD",
-   "sort_order": 210,
+   "sort_order": 220,
    "year_from": 1972
   },
   {
@@ -4952,7 +5139,7 @@
    "label": "Cook Islands: New Zealand Dollar",
    "country": "CK",
    "currency": "NZD",
-   "sort_order": 220,
+   "sort_order": 230,
    "year_from": 1967
   },
   {
@@ -4960,7 +5147,7 @@
    "label": "Denmark: Danish Krone",
    "country": "DK",
    "currency": "DKK",
-   "sort_order": 230,
+   "sort_order": 240,
    "year_from": 1875
   },
   {
@@ -4968,7 +5155,7 @@
    "label": "Fiji: Fijian Dollar",
    "country": "FJ",
    "currency": "FJD",
-   "sort_order": 240,
+   "sort_order": 250,
    "year_from": 1969
   },
   {
@@ -4976,7 +5163,7 @@
    "label": "Germany: German Mark (1873-1923)",
    "country": "germany",
    "currency": "german_mark",
-   "sort_order": 250,
+   "sort_order": 260,
    "year_from": 1873,
    "year_to": 1923
   },
@@ -4985,7 +5172,7 @@
    "label": "Germany: Reichsmark",
    "country": "germany",
    "currency": "reichsmark",
-   "sort_order": 260,
+   "sort_order": 270,
    "year_from": 1924,
    "year_to": 1948
   },
@@ -4994,7 +5181,7 @@
    "label": "Germany: Deutsche Mark",
    "country": "germany",
    "currency": "DEM",
-   "sort_order": 270,
+   "sort_order": 280,
    "year_from": 1948,
    "year_to": 2001
   },
@@ -5003,7 +5190,7 @@
    "label": "Germany: Euro",
    "country": "germany",
    "currency": "EUR",
-   "sort_order": 280,
+   "sort_order": 290,
    "year_from": 2002
   },
   {
@@ -5011,21 +5198,21 @@
    "label": "India: Indian Rupee",
    "country": "india",
    "currency": "INR",
-   "sort_order": 290
+   "sort_order": 300
   },
   {
    "code": "india_indian_gold_bele",
    "label": "India: Indian Gold Bele",
    "country": "india",
    "currency": "indian_gold_bele",
-   "sort_order": 300
+   "sort_order": 310
   },
   {
    "code": "indonesia_idr",
    "label": "Indonesia: Indonesian Rupiah",
    "country": "indonesia",
    "currency": "IDR",
-   "sort_order": 310,
+   "sort_order": 320,
    "year_from": 1949
   },
   {
@@ -5033,7 +5220,7 @@
    "label": "Japan: Japanese Yen",
    "country": "JP",
    "currency": "JPY",
-   "sort_order": 320,
+   "sort_order": 330,
    "year_from": 1871
   },
   {
@@ -5041,7 +5228,7 @@
    "label": "Lebanon: Lebanese Pound",
    "country": "lebanon",
    "currency": "LBP",
-   "sort_order": 330,
+   "sort_order": 340,
    "year_from": 1939
   },
   {
@@ -5049,14 +5236,14 @@
    "label": "Marshall Islands: US Dollar",
    "country": "MH",
    "currency": "USD",
-   "sort_order": 340
+   "sort_order": 350
   },
   {
    "code": "mongolia_mnt",
    "label": "Mongolia: Mongolian Tögrög",
    "country": "mongolia",
    "currency": "MNT",
-   "sort_order": 350,
+   "sort_order": 360,
    "year_from": 1925
   },
   {
@@ -5064,7 +5251,7 @@
    "label": "Netherlands: Dutch Guilder",
    "country": "NL",
    "currency": "NLG",
-   "sort_order": 360,
+   "sort_order": 370,
    "year_from": 1817,
    "year_to": 2001
   },
@@ -5073,7 +5260,7 @@
    "label": "Netherlands: Euro",
    "country": "NL",
    "currency": "EUR",
-   "sort_order": 370,
+   "sort_order": 380,
    "year_from": 2002
   },
   {
@@ -5081,7 +5268,7 @@
    "label": "New Zealand: New Zealand Dollar",
    "country": "new_zealand",
    "currency": "NZD",
-   "sort_order": 380,
+   "sort_order": 390,
    "year_from": 1967
   },
   {
@@ -5089,7 +5276,7 @@
    "label": "Niue: New Zealand Dollar",
    "country": "NU",
    "currency": "NZD",
-   "sort_order": 390,
+   "sort_order": 400,
    "year_from": 1967
   },
   {
@@ -5097,7 +5284,7 @@
    "label": "Spain: Spanish Peseta",
    "country": "ES",
    "currency": "spanish_peseta",
-   "sort_order": 400,
+   "sort_order": 410,
    "year_from": 1869,
    "year_to": 2001
   },
@@ -5106,7 +5293,7 @@
    "label": "Spain: Euro",
    "country": "ES",
    "currency": "EUR",
-   "sort_order": 410,
+   "sort_order": 420,
    "year_from": 2002
   },
   {
@@ -5114,7 +5301,7 @@
    "label": "Switzerland: Swiss Franc",
    "country": "switzerland",
    "currency": "CHF",
-   "sort_order": 420,
+   "sort_order": 430,
    "year_from": 1850
   },
   {
@@ -5122,14 +5309,14 @@
    "label": "Tuvalu: Australian Dollar",
    "country": "TV",
    "currency": "AUD",
-   "sort_order": 430
+   "sort_order": 440
   },
   {
    "code": "tv_tvd",
    "label": "Tuvalu: Tuvaluan Dollar",
    "country": "TV",
    "currency": "TVD",
-   "sort_order": 440,
+   "sort_order": 450,
    "year_from": 1976
   }
  ]

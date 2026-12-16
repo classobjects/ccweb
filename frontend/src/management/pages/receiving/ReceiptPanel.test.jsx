@@ -45,7 +45,7 @@ vi.mock('../../api', () => ({
 
 import { api } from '../../api'
 import ReceiptPanel from './ReceiptPanel'
-import { renderWithProviders } from '../../../test/helpers'
+import { emptyReference, renderWithProviders } from '../../../test/helpers'
 
 const LOCATIONS = [{ id: 3, label: 'Safe deposit box', kind: 'safe_deposit_box' }]
 
@@ -1061,5 +1061,74 @@ describe('ReceiptPanel: Identify', () => {
       ),
     )
     expect(await screen.findByText(/silver_certificate/)).toBeInTheDocument()
+  })
+})
+
+describe("ReceiptPanel: Identify offers the item's country's denominations", () => {
+  const entryOf = (code, label, extra = {}) => ({
+    code,
+    label,
+    source: 'seeded',
+    extra,
+  })
+  const world = () =>
+    emptyReference({
+      tables: {
+        country_currency: [
+          entryOf('us_usd', 'United States: US Dollar', {
+            country: 'US',
+            currency: 'USD',
+          }),
+          entryOf('lebanon_lbp', 'Lebanon: Lebanese Pound', {
+            country: 'lebanon',
+            currency: 'LBP',
+          }),
+        ],
+        currency: [entryOf('USD', 'US Dollar'), entryOf('LBP', 'Lebanese Pound')],
+        denomination: [
+          entryOf('usd_note_1', '$1 Bill', { kind: 'note', currency: 'USD' }),
+          entryOf('lbp_note_25', '25 Livres', { kind: 'note', currency: 'LBP' }),
+          entryOf('lbp_note_50', '50 Livres', {
+            kind: 'note',
+            currency: 'LBP',
+            year_from: 1939,
+          }),
+        ],
+      },
+    })
+  const NOTE = {
+    ...ITEM,
+    item_kind: 'currency',
+    denomination: null,
+    series_year: 1939,
+    series_letter: null,
+    serial_number: 'A1',
+    face_plate_number: null,
+    back_plate_number: null,
+  }
+  const offered = () =>
+    [...screen.getByLabelText('denomination').options]
+      .map((option) => option.textContent)
+      .filter((text) => text !== '--')
+
+  it("offers a Lebanese note Lebanon's denominations, named and dated", async () => {
+    api.getInventoryItem.mockResolvedValue({ ...NOTE, country: 'lebanon' })
+    renderWithProviders(<ReceiptPanel itemIds={[412]} onDone={vi.fn()} />, {
+      reference: world(),
+    })
+    await screen.findByRole('textbox', { name: /serial number/i })
+    expect(offered()).toEqual([
+      '25 Livres (Lebanese Pound)',
+      '50 Livres (Lebanese Pound, 1939-)',
+    ])
+  })
+
+  it('offers a note with no country the US dollar', async () => {
+    api.getInventoryItem.mockResolvedValue({ ...NOTE, country: null })
+    renderWithProviders(<ReceiptPanel itemIds={[412]} onDone={vi.fn()} />, {
+      reference: world(),
+    })
+    await screen.findByRole('textbox', { name: /serial number/i })
+    expect(offered()).toEqual(['$1 Bill'])
   })
 })

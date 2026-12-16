@@ -267,9 +267,10 @@ export const FIELD_HELP = {
   cert_lookup: {
     title: 'Review',
     text:
-      "Opens the grader's own page for the note's certificate in a new tab: " +
-      "PMG's, which needs the note's grade, or PCGS's banknote page. Shown for a " +
-      'note graded by PMG or PCGS once its certificate number is in the box.',
+      "Opens the grader's own page for the certificate in a new tab. For a " +
+      "note, PMG's, which needs the note's grade, or PCGS's banknote page; for " +
+      "a coin, PCGS's coin page, or NGC's, which needs the coin's grade. Shown " +
+      'once the certificate number is in the box.',
   },
   cert_numbers: {
     title: 'Certificate no.',
@@ -653,9 +654,11 @@ export const FIELD_HELP = {
     title: 'Denomination',
     text:
       'The face value printed on the note or coin -- $1, $5, a half dollar. In ' +
-      "the item editor it offers the chosen country's currencies' face values, " +
-      'each with its currency where that is not the US dollar and the years it ' +
-      'was issued where known: 5 Pesetas (Spanish Peseta), 2 Euros (2002-).',
+      "the item editor, Receiving and bulk edit it offers the item's country's " +
+      "currencies' face values (a bulk edit's when every selected item on the " +
+      'page shares one country), each with its currency where that is not the ' +
+      'US dollar and the years it was issued where known: 5 Pesetas (Spanish ' +
+      'Peseta), 2 Euros (2002-).',
   },
   note_type: {
     title: 'Note type',
@@ -1028,8 +1031,9 @@ export const FIELD_HELP = {
     text:
       'Which one field to set on every selected item. The value beside it ' +
       'replaces what each item holds. All of them are changed or none: if any ' +
-      'one is refused, nothing is. Grade is typed as on an item (65, MS65); ' +
-      'country, denomination and metal are typed as their code.',
+      'one is refused, nothing is. Grade is typed as on an item (65, MS65) ' +
+      'and metal as its code; country and denomination are picked from their ' +
+      'lists.',
   },
   lot_target: {
     title: 'Lot',

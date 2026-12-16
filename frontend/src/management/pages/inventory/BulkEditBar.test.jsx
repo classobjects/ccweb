@@ -25,7 +25,7 @@ vi.mock('../../api', () => ({
 
 import { api } from '../../api'
 import BulkEditBar from './BulkEditBar'
-import { renderWithProviders } from '../../../test/helpers'
+import { emptyReference, renderWithProviders } from '../../../test/helpers'
 
 // What the inventory page has on screen: the current page of results. Only
 // these rows can be priced, because only these have been loaded.
@@ -646,5 +646,79 @@ describe('BulkEditBar', () => {
     await user.click(screen.getByRole('button', { name: 'Apply to 1' }))
     expect(await screen.findByText('Unknown grade: zz')).toBeVisible()
     expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+})
+
+describe("BulkEditBar: a denomination picked for the selection's country", () => {
+  const entryOf = (code, label, extra = {}) => ({
+    code,
+    label,
+    source: 'seeded',
+    extra,
+  })
+  const world = () =>
+    emptyReference({
+      tables: {
+        country_currency: [
+          entryOf('us_usd', 'United States: US Dollar', {
+            country: 'US',
+            currency: 'USD',
+          }),
+          entryOf('lebanon_lbp', 'Lebanon: Lebanese Pound', {
+            country: 'lebanon',
+            currency: 'LBP',
+          }),
+        ],
+        currency: [entryOf('USD', 'US Dollar'), entryOf('LBP', 'Lebanese Pound')],
+        denomination: [
+          entryOf('usd_note_1', '$1 Bill', { kind: 'note', currency: 'USD' }),
+          entryOf('usd_coin_1_00', 'Dollar', { kind: 'coin', currency: 'USD' }),
+          entryOf('lbp_note_25', '25 Livres', { kind: 'note', currency: 'LBP' }),
+        ],
+      },
+    })
+  const offered = () =>
+    [...screen.getByLabelText('denomination').options]
+      .map((option) => option.textContent)
+      .filter((text) => text !== '--')
+
+  async function pickDenomination(rows, ids = rows.map((row) => row.id)) {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <BulkEditBar view="currency" ids={ids} rows={rows} onClear={vi.fn()} />,
+      { reference: world() },
+    )
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Field to change' }),
+      'denomination',
+    )
+    return user
+  }
+
+  it('offers the notes of the country every selected item shares, and sends the code', async () => {
+    api.bulkEditInventory.mockResolvedValueOnce({ updated: 2 })
+    const user = await pickDenomination([
+      { id: 1, country: 'lebanon' },
+      { id: 2, country: 'lebanon' },
+    ])
+    expect(offered()).toEqual(['25 Livres (Lebanese Pound)'])
+    await user.selectOptions(screen.getByLabelText('denomination'), 'lbp_note_25')
+    await user.click(screen.getByRole('button', { name: 'Apply to 2' }))
+    expect(api.bulkEditInventory).toHaveBeenLastCalledWith([1, 2], {
+      denomination: 'lbp_note_25',
+    })
+  })
+
+  it("offers every country's notes for a mixed selection", async () => {
+    await pickDenomination([
+      { id: 1, country: 'lebanon' },
+      { id: 2, country: null },
+    ])
+    expect(offered()).toEqual(['$1 Bill', '25 Livres (Lebanese Pound)'])
+  })
+
+  it("offers every country's notes when the selection reaches past this page", async () => {
+    await pickDenomination([{ id: 1, country: 'lebanon' }], [1, 7])
+    expect(offered()).toEqual(['$1 Bill', '25 Livres (Lebanese Pound)'])
   })
 })

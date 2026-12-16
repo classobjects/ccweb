@@ -55,7 +55,17 @@ import TakeOutDialog from './TakeOutDialog'
 import { SaveButton } from '../../SaveButton'
 import WeightFields from '../../WeightFields'
 import { isWebAddress } from '../../web-address'
-import { pcgsCertUrl, pmgCertUrl } from '../receiving/pmgCert'
+import {
+  countryCurrencies,
+  denominationFilter,
+  describeDenomination,
+} from '../../denominations'
+import {
+  ngcCertUrl,
+  pcgsCertUrl,
+  pcgsCoinCertUrl,
+  pmgCertUrl,
+} from '../receiving/pmgCert'
 
 /**
  * One item, every field, with what the lot claimed beside each.
@@ -96,33 +106,6 @@ const FACTS_ASKED = {
   medal: BULLION_FACTS,
   token: BULLION_FACTS,
   set: ['set_form', 'year', 'mint', 'country', 'denomination'],
-}
-
-//: The country an item with none recorded is taken to be from, for the
-//: denominations offered: most of the collection is American, so a piece
-//: with no country is offered the US dollar's. A code the API keeps from
-//: being retired (`references._CODE_KEYED_VALUES`), as is USD.
-const DEFAULT_COUNTRY = 'US'
-
-/**
- * The currencies a country issued or used, by code, from the
- * `country_currency` vocabulary -- the United States' for none chosen.
- * Empty for a country with none recorded, such as Unknown, which offers
- * every denomination.
- */
-function countryCurrencies(links, country) {
-  const asked = country || DEFAULT_COUNTRY
-  return (links ?? [])
-    .filter((link) => link.extra?.country === asked)
-    .map((link) => link.extra.currency)
-}
-
-/** "1971-1984", "1983-", "-1988", or '' for no years. */
-function yearSpan(extra) {
-  const from = extra?.year_from
-  const to = extra?.year_to
-  if (from == null && to == null) return ''
-  return `${from ?? ''}-${to ?? ''}`
 }
 
 //: What a coin's facts decide, shown right after them and marked suggested
@@ -454,29 +437,17 @@ const factsDecidedFor = (kind, askedFacts) =>
   isCurrencyKind(kind) ? [] : FACTS_DECIDED.filter((fact) => !askedFacts.includes(fact))
 
 /**
- * The editor for item `itemId`: its fields, photographs, Friedberg number,
- * errors, offers and history.
- *
- * Everything edited is held until Save, which sends only what changed and
- * is refused while a field edited here has also been changed elsewhere, or
- * while the item is for sale and that has not been acknowledged. `onSaved`
- * runs when all of it was saved; `onChanged` when only part of it was, or
- * when the item was split, so whoever opened the form reads its list again.
- * `onDeleted` runs when the item was deleted; a caller that gives none is
- * told through `onSaved`, since either way the form is done with.
- * `onClose`, when given, adds a button that leaves without saving.
- */
-/**
- * A link to the grader's own page for a note's certificate -- PMG's, which
- * needs the note's grade in its address, or PCGS's banknote page -- opened
- * in the browser; nothing is fetched from either here. Nothing where
- * there is none to open: a coin, another grader, no certificate number, or
- * a PMG note with no grade yet.
+ * A link to the grader's own page for the item's certificate, opened in the
+ * browser; nothing is fetched from either here. A note's is PMG's, which
+ * needs its grade in the address, or PCGS's banknote page; a coin's is
+ * PCGS's coin page, or NGC's, which needs the grade too. Nothing where there
+ * is none to open: another grader, no certificate number, or a PMG or NGC
+ * piece with no grade yet.
  */
 function CertLookup({ item }) {
   const url = isCurrencyKind(item.item_kind)
     ? (pmgCertUrl(item) ?? pcgsCertUrl(item))
-    : null
+    : (pcgsCoinCertUrl(item) ?? ngcCertUrl(item))
   if (!url) return null
   return (
     <a
@@ -491,6 +462,19 @@ function CertLookup({ item }) {
   )
 }
 
+/**
+ * The editor for item `itemId`: its fields, photographs, Friedberg number,
+ * errors, offers and history.
+ *
+ * Everything edited is held until Save, which sends only what changed and
+ * is refused while a field edited here has also been changed elsewhere, or
+ * while the item is for sale and that has not been acknowledged. `onSaved`
+ * runs when all of it was saved; `onChanged` when only part of it was, or
+ * when the item was split, so whoever opened the form reads its list again.
+ * `onDeleted` runs when the item was deleted; a caller that gives none is
+ * told through `onSaved`, since either way the form is done with.
+ * `onClose`, when given, adds a button that leaves without saving.
+ */
 export default function ItemEditForm({
   itemId,
   onSaved,
@@ -1450,10 +1434,11 @@ export default function ItemEditForm({
   const offeredFor = (key) => {
     if (key === 'grade') return (grade) => gradeFitsKind(grade, value('item_kind'))
     if (key === 'denomination') {
-      const currencies = countryCurrencies(vocab.country_currency, value('country'))
-      return (entry) =>
-        fitsKind(entry, value('item_kind')) &&
-        (currencies.length === 0 || currencies.includes(entry.extra?.currency))
+      return denominationFilter(
+        value('item_kind'),
+        vocab.country_currency,
+        value('country'),
+      )
     }
     if (key === 'grade_designation' || key === 'series') {
       return (entry) => fitsKind(entry, value('item_kind'))
@@ -1464,20 +1449,9 @@ export default function ItemEditForm({
     return undefined
   }
 
-  // What a denomination says after its label: its currency -- "1 Dollar"
-  // is many currencies' -- unless that is the US dollar or the label says
-  // it already ("2 Euros"), and the years it was issued, where known.
-  const describeFor = (key) => {
-    if (key !== 'denomination') return undefined
-    const currencyLabel = (code) =>
-      vocab.currency?.find((entry) => entry.code === code)?.label ?? code
-    return (entry) => {
-      const currency = entry.extra?.currency
-      const named = currencyLabel(currency)
-      const said = !currency || currency === 'USD' || entry.label.includes(named)
-      return [said ? '' : named, yearSpan(entry.extra)].filter(Boolean).join(', ')
-    }
-  }
+  // What a denomination says after its label (`describeDenomination`).
+  const describeFor = (key) =>
+    key === 'denomination' ? describeDenomination(vocab.currency) : undefined
 
   // A classifier's row, for those `wanted` that fit the item's kind.
   const classifierRows = (wanted) =>
