@@ -9,6 +9,29 @@ import { todayLocal } from '../../../shared/format'
 import { BAD_COUNT, badCount, bodyOf, shown } from './populationCounts'
 
 /**
+ * A saved certificate's Front and Back image links, each in a new tab; none
+ * for a certificate without its addresses. The addresses are the grading
+ * service's own (recorded by the PMG certs import); the browser opens them.
+ */
+function CertImages({ cert }) {
+  if (!cert?.image_front_url && !cert?.image_back_url) return null
+  return (
+    <div data-help="cert_images">
+      {cert.image_front_url && (
+        <a href={cert.image_front_url} target="_blank" rel="noopener noreferrer">
+          Front
+        </a>
+      )}{' '}
+      {cert.image_back_url && (
+        <a href={cert.image_back_url} target="_blank" rel="noopener noreferrer">
+          Back
+        </a>
+      )}
+    </div>
+  )
+}
+
+/**
  * Each certificate's population, as read off the grading service's cert
  * page: how many it has graded at this grade, how many higher, and when.
  *
@@ -20,7 +43,8 @@ import { BAD_COUNT, badCount, bodyOf, shown } from './populationCounts'
  * the editor records it right after (`populationsToSave`).
  *
  * With a grading service chosen and no certificate number, it says what is
- * needed first.
+ * needed first. A certificate with image addresses links them under its
+ * number (`CertImages`).
  */
 export default function CertPopulation({
   itemId,
@@ -106,6 +130,7 @@ export default function CertPopulation({
               <tr key={number}>
                 <td className="mono" data-label="Certificate">
                   {number}
+                  <CertImages cert={savedBy[number]} />
                 </td>
                 <td data-label="At grade">
                   <input

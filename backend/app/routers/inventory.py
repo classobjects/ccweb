@@ -1663,6 +1663,8 @@ def _certification_out(db: Session, row: ItemCertification) -> CertificationOut:
         pop_at_grade=row.pop_at_grade,
         pop_higher=row.pop_higher,
         pop_as_of=row.pop_as_of,
+        image_front_url=row.image_front_url,
+        image_back_url=row.image_back_url,
     )
 
 

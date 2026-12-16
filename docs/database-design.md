@@ -453,7 +453,7 @@ are kept apart:
 
 | Table | Key and columns | Notes |
 |---|---|---|
-| `item_certification` | `id`; `inventory_item_id`, `grading_service_id`, `cert_number` (indexed); `pop_at_grade`, `pop_higher` (integer null, never negative), `pop_as_of` (date null) | one to many: a lot may hold several certified pieces; unique `(inventory_item_id, cert_number)`. The population is the grading service's count at this grade and higher, typed by the owner from the cert page on `pop_as_of`, never fetched |
+| `item_certification` | `id`; `inventory_item_id`, `grading_service_id`, `cert_number` (indexed); `pop_at_grade`, `pop_higher` (integer null, never negative), `pop_as_of` (date null); `image_front_url`, `image_back_url` (varchar 2000 null) | one to many: a lot may hold several certified pieces; unique `(inventory_item_id, cert_number)`. The population is the grading service's count at this grade and higher, typed by the owner from the cert page on `pop_as_of`, never fetched. The image addresses are the holder's full-size front and back on the grading service's image host, recorded by the PMG certs import from the saved cert pages; stored and linked, never fetched |
 | `item_error` | `id`; `inventory_item_id`, `error_type_id`, `details`, `source`, `noted_by_id`, `noted_at` | unique `(inventory_item_id, error_type_id)`: a miscut and an overprint on one bill are two rows, the same error twice is one |
 | `item_attribute_link` | pk `(inventory_item_id, item_attribute_id)`; `source`, `derived_by`, `noted_by_id`, `noted_at`, `removed_at` | many to many; `derived_by` names the rule (`serial_pattern`, `attribute_rule`, `no_cost`) |
 

@@ -303,7 +303,7 @@ an order suited to each.
 | **Variety** | not a note | A die variety or other variant within the date and mint -- a doubled die, an overdate -- as the seller or grader names it. |
 | **Serial number** | bullion | The number stamped or printed on this bar, round or Goldback, exactly as it reads, letters and leading zeros included. It tells this piece from every other of its kind, so it is what to give the police or an insurer if the piece is stolen. |
 | **Certificate no.** |  | The certification number printed on the holder's label, used to look it up on the grader's site. Separate several with commas. A number added here is recorded as graded by the grading service above. A PMG number typed as ten digits is saved with its hyphen, as PMG prints it: 2609646011 becomes 2609646-011. |
-| **Population** | a certificate number, or a grading service | For each certificate number in the form, saved or just typed, the grading service's population as its cert page shows it: how many it has graded at this grade, how many higher, and the day you read them. Typing a count dates it today. A saved certificate's row saves on its own, with Save population. A certificate just typed says *Saved with the item*: its counts are recorded right after the item's Save makes the certificate. With a grading service chosen and no certificate number, it asks for the number first. |
+| **Population** | a certificate number, or a grading service | For each certificate number in the form, saved or just typed, the grading service's population as its cert page shows it: how many it has graded at this grade, how many higher, and the day you read them. Typing a count dates it today. A saved certificate's row saves on its own, with Save population. A certificate just typed says *Saved with the item*: its counts are recorded right after the item's Save makes the certificate. With a grading service chosen and no certificate number, it asks for the number first. A certificate whose image addresses the PMG certs import recorded shows **Front** and **Back** under its number: links to the holder's full-size images on the grading service's own image host, each opening in a new tab. |
 | **Catalog numbers** |  | Numbers other catalogs give the item: pick the catalog and type the number as it prints it, such as Criswell NC-125 for a North Carolina bond, or KM 112. Add catalog number adds a row; Remove takes one away; a row left with no number is not saved. A note's Friedberg number is not entered here: it has its own Fr# box. A catalog missing from the list is added on the Lists page, under Catalog, or from the picker. |
 | **Fr. number** | a note | The Friedberg catalog number for this type of note, in the form 9901-B: a number for the type and, on a Federal Reserve Note, the Reserve Bank letter. Read it off the slab or holder or a reference, or copy it from a match in your own catalog. |
 | **Web press (Friedberg lookup)** | a note | Printed on the Bureau of Engraving and Printing's experimental web press, from a roll of paper, instead of the usual sheet-fed press. Only some $1 notes of series 1988-A, 1993 and 1995 were. The two printings have different Friedberg numbers. Leave it as not known unless you can tell. |
@@ -542,6 +542,14 @@ Each row shows:
   - **Grade** (unticked): offered when the note has no grade and PMG's is a
     number that is one note grade, with EPQ or PPQ when PMG gives one:
     "30 EPQ" is Very Fine 30, EPQ.
+
+  Under it, **Image addresses**: the addresses of the certificate's
+  full-size images on PMG's image host, with **Front** and **Back** links
+  that open them in a new tab. Ticked when the certificate holds none -- a
+  certificate recorded by an earlier import gains them by choosing the file
+  again; unticked, with the ones it holds under it, when they differ; "Images:
+  already recorded" when they are the page's. An address on any other host
+  is never offered.
 - **Population:** PMG's Total Graded, in this grade and higher, ticked, with
   what the certificate records now under it. A page for a note PMG did not
   grade gives none.
@@ -562,11 +570,13 @@ Each row shows:
 nothing changes them between the checks and the writes. Each change is
 checked again first, and these stop the whole Apply, writing nothing:
 
-- a bank or town changed since the preview: choose the file again;
+- a bank or town, or a certificate's image addresses, changed since the
+  preview: choose the file again;
 - a change the page could not have sent: two certificates for one note, a
   note that no longer holds its certificate or is not PMG's, an item that
   is not a note, a bank for a note that is not a National, a paper quality
-  without its grade.
+  without its grade, an image address that is not PMG's full-size image
+  of that certificate.
 
 A note matched by serial that changed since (deleted, its serial, its
 grading service, its grade, or the certificate now on another note) is
@@ -577,9 +587,11 @@ preview. The certificate, grading service,
 grade, bank and town are saved as an edit saves them: in the item's
 history, with a blank description written from the record. The population
 replaces the certificate's, dated **Population as of**; on a note matched
-by serial, it goes on the certificate just recorded. A line then says how
-many certificates, grades, populations and banks were written, and on
-which items.
+by serial, it goes on the certificate just recorded. The image addresses
+go on the certificate the same way; like the population, they are not in
+the item's history. Only the addresses are kept: the server never fetches
+the images. A line then says how many certificates, grades, populations,
+banks and image addresses were written, and on which items.
 
 On a phone each row stacks into a card.
 
@@ -591,6 +603,7 @@ Its fields:
 | **Population as of** | The day the population was read: it starts on the day the file was saved, in Eastern time. Change it if the file was saved later than the pages were read. |
 | **Population (each note)** | PMG's Total Graded: how many notes it has graded in this grade, and how many higher. Ticked, it replaces the population recorded on the certificate, dated Population as of. |
 | **Bank and town (each note)** | A National Bank Note only: the issuing bank and its town and state, read from PMG's Note Description. Ticked when the note has none; unticked, with the note's own shown under it, when the two differ. Saved as an edit is: in the history, and a blank description is written. |
+| **Image addresses (each note)** | The addresses of the certificate's full-size images on PMG's image host, the holder's front and its back, as the cert page links them; Front and Back open them in a new tab. Ticked when the certificate holds none; unticked, with the ones it holds shown under it, when the two differ. Only the addresses are kept, for the item editor to link: the server never fetches the images. |
 | **Record PMG cert (a note matched by serial)** | For a note matched by its serial because no note holds this certificate: records PMG's certificate on it, and sets its grading service to PMG when it has none, as the item editor would. Untick to leave the note alone; its other changes need the certificate. |
 | **Grade (a note matched by serial)** | PMG's grade as the note grade it names, with EPQ or PPQ when PMG gives one. Offered only to a note matched by serial that has no grade; tick to set it. |
 
@@ -743,11 +756,11 @@ Photo:
 | **Year** | not a note | As under *The item editor*. |
 | **Mint** | not a note | As under *Search and filters (Coins and Currency)*. |
 | **Series year** | a note | As under *Search and filters (Coins and Currency)*. |
-| **Series letter** | a note | As under *The item editor*. |
+| **Series letter** | a note other than a bearer bond | As under *The item editor*. |
 | **Denomination** |  | As under *Search and filters (Coins and Currency)*. |
 | **Serial number** | a note | As under *The item editor*. |
-| **Face plate** | a note | As under *The item editor*. |
-| **Back plate** | a note | As under *The item editor*. |
+| **Face plate** | a note other than a bearer bond | As under *The item editor*. |
+| **Back plate** | a note other than a bearer bond | As under *The item editor*. |
 | **Charter number** | a National Bank Note | As under *The item editor*. |
 | **Bank name** | a National Bank Note or Federal Reserve Bank Note | As under *The item editor*. |
 | **Bank town** | a National Bank Note or Federal Reserve Bank Note | As under *The item editor*. |

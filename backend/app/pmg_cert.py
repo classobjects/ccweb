@@ -47,7 +47,24 @@ PMG_FILE: dict[NoteSide, str] = {"obverse": "REV", "reverse": "OBV"}
 MAX_BLOCK = 20_000
 
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-_IMAGE = re.compile(rf"/({_UUID})/(?:TN_)?PMG(\d+-\d{{3}})_(?:OBV|REV)\.jpg")
+#: An image address on PMG's image host: an address anywhere else names no
+#: note's folder, and is not taken.
+_IMAGE = re.compile(
+    rf"{re.escape(IMAGE_HOST)}({_UUID})/(?:TN_)?PMG(\d+-\d{{3}})_(?:OBV|REV)\.jpg"
+)
+
+
+def image_cert(url: str, side: NoteSide) -> str | None:
+    """The cert a full-size image address of one side names; None if not one.
+
+    Only an address `CertPage.image_url` would build is one: on PMG's image
+    host, in a note's folder, the full-size file of that side. The PMG certs
+    import stores nothing else as a note's image address.
+    """
+    found = re.fullmatch(
+        rf"{re.escape(IMAGE_HOST)}{_UUID}/PMG(\d+-\d{{3}})_{PMG_FILE[side]}\.jpg", url
+    )
+    return found.group(1) if found else None
 
 
 def _field(block: str, label: str, until: str) -> str:

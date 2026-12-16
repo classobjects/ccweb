@@ -24,21 +24,26 @@ Two steps, so nothing is written unseen:
      offered PMG's certificate, PMG as its grading service when it has
      none, and, when it has no grade, the note grade PMG's maps to.
 
-  Each match shows its population now and the page's, and, for a National
+  Each match shows its population now and the page's; the addresses of the
+  certificate's full-size front and back images now and the page's (on
+  PMG's image host only, `app.pmg_cert.IMAGE_HOST`); and, for a National
   Bank Note whose description splits (`app.pmg_cert.national_bank`), its
   bank and town now and the page's. Every page matched by neither is listed
   with the reason.
 * **Apply** locks the items named, checks each change against the database
   again, and writes them in one transaction. A malformed change is a 422
-  and a bank changed since the preview a 409, and either writes nothing
-  (`apply` lists them). A note matched by serial that has moved since --
-  deleted, its serial, its grading service, its grade -- is left alone and
-  listed with the reason, and the rest are written. The population goes
-  through the population
-  PUT's writer (`inventory.record_population`); everything else through the
-  item edit's own steps (`inventory.edit_for_import`), so it is in the
-  item's history and its blank description is written, as an edit leaves
-  them.
+  and a bank or image address changed since the preview a 409, and either
+  writes nothing (`apply` lists them). A note matched by serial that has
+  moved since -- deleted, its serial, its grading service, its grade -- is
+  left alone and listed with the reason, and the rest are written. The
+  population goes through the population PUT's writer
+  (`inventory.record_population`) and the image addresses straight onto the
+  certificate, neither an item field; everything else through the item
+  edit's own steps (`inventory.edit_for_import`), so it is in the item's
+  history and its blank description is written, as an edit leaves them.
+
+The image addresses are only stored, for the item editor to link: nothing
+here or anywhere in the server fetches them.
 """
 
 from __future__ import annotations
@@ -66,7 +71,9 @@ from ..models import (
 )
 from ..pmg_cert import (
     CertPage,
+    NoteSide,
     cert_key,
+    image_cert,
     national_bank,
     parse_records,
     pmg_grade,
@@ -384,6 +391,10 @@ def _row(
         new_grade=grade.code if grade else None,
         new_grade_label=grade.label if grade else None,
         new_grade_designation=grade.designation if grade else None,
+        image_front_url=cert.image_front_url if cert is not None else None,
+        image_back_url=cert.image_back_url if cert is not None else None,
+        new_image_front_url=page.image_url("obverse") or None,
+        new_image_back_url=page.image_url("reverse") or None,
     )
 
 
@@ -459,9 +470,10 @@ def _check_change(
     The item must hold the certificate, be PMG's and not be deleted; a
     bank goes only on a National Bank Note.
     """
-    if change.population is None and change.bank is None:
+    if change.population is None and change.bank is None and change.images is None:
         raise _unprocessable(
-            f"Item {change.item_id}: a change must carry a population, a bank, or both."
+            f"Item {change.item_id}: a change must carry a population, a bank or "
+            "image addresses."
         )
     found = [
         (cert, item)
@@ -572,6 +584,30 @@ def _refuse_bank_moved(item: InventoryItem, change: PmgCertChangeIn) -> None:
         )
 
 
+def _refuse_foreign_images(change: PmgCertChangeIn) -> None:
+    """422 for an image address that is not PMG's own image of this certificate.
+
+    Each must be the full-size image of its side on PMG's image host, of
+    the certificate the change names (`app.pmg_cert.image_cert`): an
+    address anywhere else is never stored.
+    """
+    images = change.images
+    if images is None:
+        return
+    wanted = cert_key(change.cert_number)
+    sides: tuple[tuple[str, NoteSide], ...] = (
+        (images.front_url, "obverse"),
+        (images.back_url, "reverse"),
+    )
+    for url, side in sides:
+        named = image_cert(url, side)
+        if named is None or cert_key(named) != wanted:
+            raise _unprocessable(
+                f"Item {change.item_id}: {url} is not PMG's full-size image of "
+                f"certificate {change.cert_number}. Nothing was changed."
+            )
+
+
 @dataclass(frozen=True)
 class _Checked:
     """A change that passed its checks: the note, and its certificate if held."""
@@ -579,6 +615,27 @@ class _Checked:
     change: PmgCertChangeIn
     item: InventoryItem
     cert: ItemCertification | None
+
+
+def _refuse_images_moved(checked: _Checked) -> None:
+    """409 when the certificate's image addresses are not what the preview showed.
+
+    A certificate a note matched by serial is to be given holds none yet,
+    so there is nothing to compare.
+    """
+    images, cert = checked.change.images, checked.cert
+    if images is None or cert is None:
+        return
+    if (cert.image_front_url, cert.image_back_url) != (
+        images.was_front_url,
+        images.was_back_url,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{checked.item.item_code}'s image addresses for certificate "
+            f"{cert.cert_number} were changed since the preview was read. Preview "
+            "the file again. Nothing was changed.",
+        )
 
 
 def _edit_data(item: InventoryItem, change: PmgCertChangeIn) -> dict[str, object]:
@@ -599,7 +656,12 @@ def _edit_data(item: InventoryItem, change: PmgCertChangeIn) -> dict[str, object
 
 
 def _write(db: Session, checked: _Checked, pop_as_of: date, user_id: int) -> None:
-    """Write one change: its certificate and edit first, then its population."""
+    """Write one change: its certificate and edit first, then its population and images.
+
+    The image addresses go straight onto the certificate: like the
+    population, they are not a field the item editor saves, so the item's
+    version and history do not move for them.
+    """
     change, item = checked.change, checked.item
     data = _edit_data(item, change)
     certs = None
@@ -607,7 +669,7 @@ def _write(db: Session, checked: _Checked, pop_as_of: date, user_id: int) -> Non
         certs = [*_cert_numbers(db, item.id), change.cert_number]
     if data or certs is not None:
         edit_for_import(db, item, data, user_id, certs=certs)
-    if change.population is None:
+    if change.population is None and change.images is None:
         return
     cert = (
         checked.cert
@@ -618,14 +680,18 @@ def _write(db: Session, checked: _Checked, pop_as_of: date, user_id: int) -> Non
             )
         ).one()
     )
-    record_population(
-        cert,
-        CertPopulationIn(
-            pop_at_grade=change.population.pop_at_grade,
-            pop_higher=change.population.pop_higher,
-            pop_as_of=pop_as_of,
-        ),
-    )
+    if change.population is not None:
+        record_population(
+            cert,
+            CertPopulationIn(
+                pop_at_grade=change.population.pop_at_grade,
+                pop_higher=change.population.pop_higher,
+                pop_as_of=pop_as_of,
+            ),
+        )
+    if change.images is not None:
+        cert.image_front_url = change.images.front_url
+        cert.image_back_url = change.images.back_url
 
 
 def _refuse_two_certs_for_one_note(db: Session, changes: list[PmgCertChangeIn]) -> None:
@@ -679,9 +745,15 @@ def apply(payload: PmgCertApplyIn, db: DbSession, admin: AdminUser) -> PmgCertAp
       hold the certificate named, is not PMG's, or is deleted (a change with
       no `record_cert`); an id that is no note; a change with nothing in it;
       a bank for a note that is not a National; a paper quality without its
-      grade.
-    * 409: a bank or town changed since the preview; a note for sale
-      changed without `acknowledge_for_sale` ("For sale ...").
+      grade; an image address that is not PMG's full-size image of the
+      certificate named, on its image host.
+    * 409: a bank or town, or a certificate's image addresses, changed since
+      the preview; a note for sale changed without `acknowledge_for_sale`
+      ("For sale ...").
+
+    Image addresses a certificate already holds are replaced only by a
+    change that says what it held (`was_*`), as the preview offers when the
+    page's differ; the console sends that only when the owner ticks it.
 
     A note matched by serial that moved since the preview -- deleted, its
     serial no longer its alone, graded elsewhere, given a certificate or a
@@ -691,6 +763,8 @@ def apply(payload: PmgCertApplyIn, db: DbSession, admin: AdminUser) -> PmgCertAp
     matched by serial, to the certificate recorded.
     """
     _refuse_two_certs_for_one_note(db, payload.changes)
+    for change in payload.changes:
+        _refuse_foreign_images(change)
     _lock(db, payload.changes)
     checked: list[_Checked] = []
     refused: list[PmgCertRefusedOut] = []
@@ -710,6 +784,7 @@ def apply(payload: PmgCertApplyIn, db: DbSession, admin: AdminUser) -> PmgCertAp
             )
     for one in checked:
         _refuse_bank_moved(one.item, one.change)
+        _refuse_images_moved(one)
     edited = [
         one.item
         for one in checked
@@ -728,6 +803,7 @@ def apply(payload: PmgCertApplyIn, db: DbSession, admin: AdminUser) -> PmgCertAp
     return PmgCertApplyOut(
         populations=sum(change.population is not None for change in changes),
         banks=sum(change.bank is not None for change in changes),
+        images=sum(change.images is not None for change in changes),
         certs=sum(change.record_cert is not None for change in changes),
         grades=sum(
             change.record_cert is not None and change.record_cert.grade is not None

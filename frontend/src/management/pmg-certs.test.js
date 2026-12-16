@@ -3,7 +3,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
 
-import { bankState, changesFor, easternDay, initialChoices } from './pmg-certs'
+import {
+  bankState,
+  changesFor,
+  easternDay,
+  imagesState,
+  initialChoices,
+} from './pmg-certs'
 
 const row = (overrides) => ({
   item_id: 7,
@@ -60,9 +66,27 @@ describe('initialChoices', () => {
       row({ item_id: 9, new_pop_at_grade: null, new_pop_higher: null }),
     ]
     expect(initialChoices(rows)).toEqual({
-      '7:9900001-001': { population: true, bank: true, record: false, grade: false },
-      '8:9900001-001': { population: true, bank: false, record: false, grade: false },
-      '9:9900001-001': { population: false, bank: true, record: false, grade: false },
+      '7:9900001-001': {
+        population: true,
+        bank: true,
+        images: false,
+        record: false,
+        grade: false,
+      },
+      '8:9900001-001': {
+        population: true,
+        bank: false,
+        images: false,
+        record: false,
+        grade: false,
+      },
+      '9:9900001-001': {
+        population: false,
+        bank: true,
+        images: false,
+        record: false,
+        grade: false,
+      },
     })
   })
 })
@@ -117,7 +141,13 @@ describe('a note matched by serial', () => {
 
   it('starts with its cert ticked and its grade not', () => {
     expect(initialChoices([bySerial()])).toEqual({
-      '7:9900001-001': { population: true, bank: true, record: true, grade: false },
+      '7:9900001-001': {
+        population: true,
+        bank: true,
+        images: false,
+        record: true,
+        grade: false,
+      },
     })
   })
 
@@ -159,5 +189,67 @@ describe('a note matched by serial', () => {
         record_cert: { serial: 'A12345678A', grade: null, grade_designation: null },
       },
     ])
+  })
+})
+
+describe('image addresses', () => {
+  const FRONT =
+    'https://ccg-imaging-pmg-notes-production.s3.amazonaws.com/f/PMG9900001-001_REV.jpg'
+  const BACK =
+    'https://ccg-imaging-pmg-notes-production.s3.amazonaws.com/f/PMG9900001-001_OBV.jpg'
+  const withImages = (overrides) =>
+    row({
+      new_bank_name: null,
+      new_bank_town: null,
+      new_pop_at_grade: null,
+      new_pop_higher: null,
+      image_front_url: null,
+      image_back_url: null,
+      new_image_front_url: FRONT,
+      new_image_back_url: BACK,
+      ...overrides,
+    })
+
+  it('fills a certificate holding none, and asks before replacing others', () => {
+    expect(imagesState(withImages())).toBe('fill')
+    expect(imagesState(withImages({ image_front_url: 'x', image_back_url: 'y' }))).toBe(
+      'differs',
+    )
+    expect(
+      imagesState(withImages({ image_front_url: FRONT, image_back_url: BACK })),
+    ).toBe('same')
+    expect(imagesState(withImages({ new_image_front_url: null }))).toBe('none')
+  })
+
+  it('ticks addresses to fill, and sends them alone for a cert already recorded', () => {
+    const rows = [withImages()]
+    const choices = initialChoices(rows)
+    expect(choices['7:9900001-001'].images).toBe(true)
+    expect(changesFor(rows, choices)).toEqual([
+      {
+        item_id: 7,
+        cert_number: '9900001-001',
+        images: {
+          front_url: FRONT,
+          back_url: BACK,
+          was_front_url: null,
+          was_back_url: null,
+        },
+      },
+    ])
+  })
+
+  it('leaves different addresses unticked, and sends what was held when chosen', () => {
+    const rows = [withImages({ image_front_url: 'x', image_back_url: 'y' })]
+    const choices = initialChoices(rows)
+    expect(choices['7:9900001-001'].images).toBe(false)
+    expect(changesFor(rows, choices)).toEqual([])
+    choices['7:9900001-001'].images = true
+    expect(changesFor(rows, choices)[0].images).toEqual({
+      front_url: FRONT,
+      back_url: BACK,
+      was_front_url: 'x',
+      was_back_url: 'y',
+    })
   })
 })

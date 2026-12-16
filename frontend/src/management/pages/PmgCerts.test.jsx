@@ -135,6 +135,7 @@ describe('PMG certs', () => {
     api.applyPmgCerts.mockResolvedValue({
       populations: 3,
       banks: 1,
+      images: 0,
       certs: 0,
       grades: 0,
       items: ['CC-000007', 'CC-000008', 'CC-000009'],
@@ -168,6 +169,7 @@ describe('PMG certs', () => {
     api.applyPmgCerts.mockRejectedValueOnce(refusal).mockResolvedValueOnce({
       populations: 3,
       banks: 2,
+      images: 0,
       certs: 0,
       grades: 0,
       items: ['CC-000008'],
@@ -235,6 +237,7 @@ describe('PMG certs', () => {
     api.applyPmgCerts.mockResolvedValue({
       populations: 0,
       banks: 0,
+      images: 0,
       certs: 0,
       grades: 0,
       items: [],
@@ -263,5 +266,55 @@ describe('PMG certs', () => {
     renderWithProviders(<PmgCerts />)
     await user.upload(screen.getByLabelText('Saved cert pages'), FILE)
     expect(await screen.findByText('The file is not JSON.')).toBeInTheDocument()
+  })
+
+  it("offers a certificate's image addresses as links, ticked when it holds none", async () => {
+    const user = userEvent.setup()
+    const host = 'https://ccg-imaging-pmg-notes-production.s3.amazonaws.com/f/'
+    api.previewPmgCerts.mockResolvedValue({
+      pages: 1,
+      rows: [
+        row({
+          new_bank_name: null,
+          new_bank_town: null,
+          image_front_url: null,
+          image_back_url: null,
+          new_image_front_url: `${host}PMG9900001-001_REV.jpg`,
+          new_image_back_url: `${host}PMG9900001-001_OBV.jpg`,
+        }),
+      ],
+      unmatched: [],
+    })
+    api.applyPmgCerts.mockResolvedValue({
+      populations: 1,
+      banks: 0,
+      images: 1,
+      certs: 0,
+      grades: 0,
+      items: ['CC-000007'],
+      refused: [],
+    })
+    const { container } = await preview(user)
+    expect(
+      screen.getByRole('checkbox', { name: 'Image addresses for CC-000007' }),
+    ).toBeChecked()
+    const front = screen.getByRole('link', { name: 'Front' })
+    expect(front).toHaveAttribute('href', `${host}PMG9900001-001_REV.jpg`)
+    expect(front).toHaveAttribute('target', '_blank')
+    expect(front).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute(
+      'href',
+      `${host}PMG9900001-001_OBV.jpg`,
+    )
+    expect(uncovered(container)).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: /Apply/ }))
+    expect(api.applyPmgCerts.mock.calls[0][0].changes[0].images).toEqual({
+      front_url: `${host}PMG9900001-001_REV.jpg`,
+      back_url: `${host}PMG9900001-001_OBV.jpg`,
+      was_front_url: null,
+      was_back_url: null,
+    })
+    expect(await screen.findByText(/image addresses of 1 note:/)).toBeInTheDocument()
   })
 })

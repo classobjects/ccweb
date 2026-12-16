@@ -184,6 +184,13 @@ issuing bank. The console copies them onto the notes in the collection.
      the certificate, and PMG as the grading service when the note has
      none. **Grade**, offered when the note has no grade, starts unticked.
    - **Population** is ticked for every note PMG gave one.
+   - **Image addresses** (the certificate's full-size front and back on
+     PMG's image host, with Front and Back links) is ticked when the
+     certificate holds none, and unticked, showing both, when it holds
+     others. A file imported before the addresses were kept can be chosen
+     again: its notes are offered just their image addresses. The server
+     stores the addresses and the item editor links them; nothing fetches
+     the images.
    - **Bank and town** is offered for a National Bank Note whose description
      reads as bank, town and state: "The First NB Adairville Kentucky"
      becomes "The First NB" in "Adairville, Kentucky". It is ticked when the

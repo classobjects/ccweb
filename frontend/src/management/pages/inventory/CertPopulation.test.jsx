@@ -43,6 +43,29 @@ describe('CertPopulation', () => {
     expect(screen.getByLabelText('At grade for 8123456-002')).toHaveValue('')
   })
 
+  it("links a certificate's front and back images in a new tab, and only where held", () => {
+    const host = 'https://ccg-imaging-pmg-notes-production.s3.amazonaws.com/f/'
+    const withImages = [
+      {
+        ...CERTS[0],
+        image_front_url: `${host}PMG8123456-001_REV.jpg`,
+        image_back_url: `${host}PMG8123456-001_OBV.jpg`,
+      },
+      CERTS[1],
+    ]
+    render(<CertPopulation itemId={12} certifications={withImages} />)
+    const front = screen.getByRole('link', { name: 'Front' })
+    expect(front).toHaveAttribute('href', `${host}PMG8123456-001_REV.jpg`)
+    expect(front).toHaveAttribute('target', '_blank')
+    expect(front).toHaveAttribute('rel', 'noopener noreferrer')
+    const back = screen.getByRole('link', { name: 'Back' })
+    expect(back).toHaveAttribute('href', `${host}PMG8123456-001_OBV.jpg`)
+    expect(back).toHaveAttribute('target', '_blank')
+    // One pair: the second certificate holds no addresses.
+    expect(screen.getAllByRole('link')).toHaveLength(2)
+    expect(front.closest('tr')).toHaveTextContent('8123456-001')
+  })
+
   it('shows nothing for an item with no certificate', () => {
     const { container } = render(<CertPopulation itemId={12} certifications={[]} />)
     expect(container).toBeEmptyDOMElement()

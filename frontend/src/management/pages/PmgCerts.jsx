@@ -10,6 +10,7 @@ import {
   changesFor,
   easternDay,
   hasPopulation,
+  imagesState,
   initialChoices,
   rowKey,
 } from '../pmg-certs'
@@ -74,10 +75,59 @@ function SerialChoices({ row, chosen, onChoose }) {
   )
 }
 
+/** A Front and a Back link to images on PMG's host, each in a new tab. */
+function ImageLinks({ front, back }) {
+  return (
+    <>
+      <a href={front} target="_blank" rel="noopener noreferrer">
+        Front
+      </a>{' '}
+      <a href={back} target="_blank" rel="noopener noreferrer">
+        Back
+      </a>
+    </>
+  )
+}
+
+/**
+ * The certificate's image addresses from the page: ticked when it holds
+ * none, unticked with its own shown when they differ, "Already recorded"
+ * when they are the page's. Only stored; your browser opens the links.
+ */
+function ImageChoice({ row, chosen, blocked, onChoose }) {
+  const state = imagesState(row)
+  if (state === 'none') return null
+  if (state === 'same') return <div className="muted">Images: already recorded</div>
+  return (
+    <>
+      <label data-help="pmg_certs_images" className="checkbox">
+        <input
+          type="checkbox"
+          aria-label={`Image addresses for ${row.item_code}`}
+          checked={chosen.images}
+          disabled={blocked}
+          onChange={(e) => onChoose({ ...chosen, images: e.target.checked })}
+        />
+        {/* */}
+        Image addresses
+      </label>
+      <div>
+        <ImageLinks front={row.new_image_front_url} back={row.new_image_back_url} />
+      </div>
+      {state === 'differs' && (
+        <div className="muted">
+          Now: <ImageLinks front={row.image_front_url} back={row.image_back_url} />
+        </div>
+      )}
+    </>
+  )
+}
+
 /**
  * One previewed note: the item, PMG's cert, and a tick for each change the
- * page offers. A bank already recorded as the page has it is not offered.
- * A note matched by serial has its other changes only with its certificate.
+ * page offers. A bank or image addresses already recorded as the page has
+ * them are not offered. A note matched by serial has its other changes only
+ * with its certificate.
  */
 function PreviewRow({ row, chosen, onChoose }) {
   const bank = bankState(row)
@@ -97,6 +147,12 @@ function PreviewRow({ row, chosen, onChoose }) {
           {row.matched_by === 'serial' && (
             <SerialChoices row={row} chosen={chosen} onChoose={onChoose} />
           )}
+          <ImageChoice
+            row={row}
+            chosen={chosen}
+            blocked={blocked}
+            onChoose={onChoose}
+          />
         </div>
       </td>
       <td data-label="Population">
@@ -152,8 +208,8 @@ function PreviewRow({ row, chosen, onChoose }) {
  *
  * Choosing the `pmg-INVOICE-certs.json` file (docs/pmg-submission-results.md)
  * sends it for a preview: each note of the collection a page matches, with
- * its population and, for a National Bank Note, its bank and town -- now,
- * and as the page has them. Nothing is written until Apply, which sends the
+ * its population, its certificate's image addresses and, for a National
+ * Bank Note, its bank and town -- now, and as the page has them. Nothing is written until Apply, which sends the
  * ticked changes; the server checks each again. A malformed change, or a
  * bank changed since, writes nothing; otherwise the rest are written
  * together.
@@ -233,9 +289,10 @@ export default function PmgCerts() {
     <HelpScope>
       <h1>PMG certs</h1>
       <p className="muted">
-        Fill population, and a National&apos;s bank and town, from the cert pages your
-        browser saved for a PMG submission, and record a certificate (and a grade) on a
-        note found by its serial. Nothing is written until you apply.
+        Fill population, each certificate&apos;s image addresses, and a National&apos;s
+        bank and town, from the cert pages your browser saved for a PMG submission, and
+        record a certificate (and a grade) on a note found by its serial. Nothing is
+        written until you apply.
       </p>
       <div className="filter-grid">
         <label data-help="pmg_certs_file">
@@ -268,8 +325,9 @@ export default function PmgCerts() {
       {result && (
         <output className="status-line">
           Recorded the cert of {notes(result.certs)} and the grade of{' '}
-          {notes(result.grades)}; wrote the population of {notes(result.populations)}{' '}
-          and the bank of {notes(result.banks)}: {result.items.join(', ') || 'nothing'}.
+          {notes(result.grades)}; wrote the population of {notes(result.populations)},
+          the bank of {notes(result.banks)} and the image addresses of{' '}
+          {notes(result.images)}: {result.items.join(', ') || 'nothing'}.
         </output>
       )}
       {result?.refused.length > 0 && (

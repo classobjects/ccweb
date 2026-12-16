@@ -49,8 +49,9 @@ def _page(
     *,
     serial: str = "B1",
     grade: str = "30 EPQ",
+    imgs: list[str] | None = None,
 ) -> dict[str, object]:
-    """One saved cert page, as the console script writes it."""
+    """One saved cert page, as the console script writes it; no image unless given."""
     population = (
         f"Total Graded by PMG In 30EPQ: {at_grade} In Higher Grades: {higher} "
         if at_grade
@@ -60,7 +61,7 @@ def _page(
         "path": f"/certlookup/{cert}/30/",
         "status": 200,
         "title": "Cert lookup",
-        "imgs": [],
+        "imgs": imgs or [],
         "text": (
             "Your search activity has exceeded our limits PMG Cert: "
             f"{cert} Note Description: {title} Note #: 1801-1 Serial #: {serial} "
@@ -352,6 +353,7 @@ def test_apply_writes_the_population_with_the_date_sent(
     assert response.json() == {
         "populations": 1,
         "banks": 0,
+        "images": 0,
         "certs": 0,
         "grades": 0,
         "items": [item.item_code],
@@ -421,6 +423,7 @@ def test_a_population_survives_a_later_note_s_bank_edit(
     assert response.json() == {
         "populations": 2,
         "banks": 1,
+        "images": 0,
         "certs": 0,
         "grades": 0,
         "items": [first.item_code, second.item_code],
@@ -636,6 +639,7 @@ def test_apply_records_the_cert_and_its_population_as_an_edit_does(
     assert response.json() == {
         "populations": 1,
         "banks": 1,
+        "images": 0,
         "certs": 1,
         "grades": 1,
         "items": [item.item_code],
@@ -864,3 +868,209 @@ def test_apply_locks_the_notes_it_checks_before_checking_them(
     assert statements.index(locks[0]) < min(
         i for i, sql in enumerate(statements) if "item_certification" in sql
     )
+
+
+# --------------------------------------------------------------------------
+# Image addresses: kept on the certificate, never fetched
+# --------------------------------------------------------------------------
+
+FOLDER = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
+HOST = "https://ccg-imaging-pmg-notes-production.s3.amazonaws.com/"
+
+
+def _image(cert: str, pmg_file: str, folder: str = FOLDER, host: str = HOST) -> str:
+    """A full-size image address as PMG names it: `_REV` is the holder's front."""
+    return f"{host}{folder}/PMG{cert}_{pmg_file}.jpg"
+
+
+def _images(
+    cert: str, was: tuple[str | None, str | None] = (None, None)
+) -> dict[str, object]:
+    """An image change as the console sends it from the preview."""
+    return {
+        "front_url": _image(cert, "REV"),
+        "back_url": _image(cert, "OBV"),
+        "was_front_url": was[0],
+        "was_back_url": was[1],
+    }
+
+
+def test_a_cert_already_recorded_gains_its_image_addresses_on_a_new_import(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """The owner's files were imported before the addresses were kept."""
+    item = _note(db, "9900001-001")
+    # Only the thumbnail on the page: the full-size address is built from it.
+    page = _page("9900001-001", imgs=[f"{HOST}{FOLDER}/TN_PMG9900001-001_OBV.jpg"])
+    row = _row(_preview(client, admin_headers, [page]), item)
+    assert (row["image_front_url"], row["image_back_url"]) == (None, None)
+    assert row["new_image_front_url"] == _image("9900001-001", "REV")
+    assert row["new_image_back_url"] == _image("9900001-001", "OBV")
+    version = item.version
+
+    response = _apply(
+        client,
+        admin_headers,
+        [
+            {
+                "item_id": item.id,
+                "cert_number": "9900001-001",
+                "images": _images("9900001-001"),
+            }
+        ],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["images"] == 1
+    cert = _cert(db, item)
+    assert (cert.image_front_url, cert.image_back_url) == (
+        _image("9900001-001", "REV"),
+        _image("9900001-001", "OBV"),
+    )
+    # Not an item field: neither the version nor the history moves.
+    assert db.get_one(InventoryItem, item.id).version == version
+    assert _changes(db, item) == {}
+    detail = client.get(f"/api/inventory/{item.id}", headers=admin_headers).json()
+    assert detail["certifications"][0]["image_front_url"] == cert.image_front_url
+    assert detail["certifications"][0]["image_back_url"] == cert.image_back_url
+    # Read again, the page's addresses are the ones held.
+    row = _row(_preview(client, admin_headers, [page]), item)
+    assert row["image_front_url"] == row["new_image_front_url"]
+
+
+def test_a_note_matched_by_serial_gets_its_image_addresses_with_its_cert(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db, None, grader=None, serial_number="A12345678A")
+    page = _page(
+        "9900001-001",
+        serial="A12345678A",
+        imgs=[_image("9900001-001", "REV"), _image("9900001-001", "OBV")],
+    )
+    row = _row(_preview(client, admin_headers, [page]), item)
+    assert row["matched_by"] == "serial"
+    assert row["new_image_front_url"] == _image("9900001-001", "REV")
+    response = _apply(
+        client,
+        admin_headers,
+        [
+            {
+                "item_id": item.id,
+                "cert_number": "9900001-001",
+                "record_cert": _record(),
+                "images": _images("9900001-001"),
+            }
+        ],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["certs"] == 1
+    assert _cert(db, item).image_back_url == _image("9900001-001", "OBV")
+
+
+def test_an_image_on_another_host_is_neither_offered_nor_stored(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db, "9900001-001")
+    elsewhere = "https://images.example.com/"
+    page = _page("9900001-001", imgs=[_image("9900001-001", "REV", host=elsewhere)])
+    row = _row(_preview(client, admin_headers, [page]), item)
+    assert (row["new_image_front_url"], row["new_image_back_url"]) == (None, None)
+
+    change = _images("9900001-001")
+    change["front_url"] = _image("9900001-001", "REV", host=elsewhere)
+    response = _apply(
+        client,
+        admin_headers,
+        [
+            {
+                "item_id": item.id,
+                "cert_number": "9900001-001",
+                "population": {"pop_at_grade": 1, "pop_higher": 2},
+                "images": change,
+            }
+        ],
+    )
+    assert response.status_code == 422
+    cert = _cert(db, item)
+    assert (cert.image_front_url, cert.image_back_url, cert.pop_at_grade) == (
+        None,
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("front", "back"),
+    [
+        # The sides swapped: `_OBV` is the holder's back, not its front.
+        ("OBV", "REV"),
+        # Another note's image.
+        ("REV", "OBV-other"),
+    ],
+)
+def test_apply_refuses_an_address_that_is_not_this_cert_s_side(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    db: Session,
+    front: str,
+    back: str,
+) -> None:
+    item = _note(db, "9900001-001")
+    change = _images("9900001-001")
+    change["front_url"] = _image("9900001-001", front)
+    change["back_url"] = (
+        _image("9900001-002", "OBV")
+        if back == "OBV-other"
+        else _image("9900001-001", back)
+    )
+    response = _apply(
+        client,
+        admin_headers,
+        [{"item_id": item.id, "cert_number": "9900001-001", "images": change}],
+    )
+    assert response.status_code == 422
+    assert _cert(db, item).image_front_url is None
+
+
+def test_addresses_held_are_replaced_only_as_the_preview_showed_them(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _note(db, "9900001-001")
+    cert = _cert(db, item)
+    old = ("https://old.example/front.jpg", "https://old.example/back.jpg")
+    cert.image_front_url, cert.image_back_url = old
+    db.commit()
+    page = _page("9900001-001", imgs=[_image("9900001-001", "REV")])
+    row = _row(_preview(client, admin_headers, [page]), item)
+    assert (row["image_front_url"], row["image_back_url"]) == old
+    assert row["new_image_front_url"] == _image("9900001-001", "REV")
+
+    # Sent as if the certificate held none: refused, nothing written.
+    stale = _apply(
+        client,
+        admin_headers,
+        [
+            {
+                "item_id": item.id,
+                "cert_number": "9900001-001",
+                "images": _images("9900001-001"),
+            }
+        ],
+    )
+    assert stale.status_code == 409
+    assert item.item_code in stale.json()["detail"]
+    assert _cert(db, item).image_front_url == old[0]
+
+    # Sent with what the preview showed: the owner chose to replace them.
+    chosen = _apply(
+        client,
+        admin_headers,
+        [
+            {
+                "item_id": item.id,
+                "cert_number": "9900001-001",
+                "images": _images("9900001-001", was=old),
+            }
+        ],
+    )
+    assert chosen.status_code == 200, chosen.text
+    assert _cert(db, item).image_front_url == _image("9900001-001", "REV")

@@ -289,6 +289,14 @@ export const FIELD_HELP = {
       "recorded with the item's Save. With a grading service and no certificate " +
       'number, it asks for the number first.',
   },
+  cert_images: {
+    title: 'Front and Back',
+    text:
+      "Links to the certificate's full-size images on the grading service's own " +
+      "image host: the holder's front and its back. The PMG certs import records " +
+      'them from the cert pages your browser saved; each opens in a new tab. ' +
+      'Shown only for a certificate that has them.',
+  },
   strike_type: {
     title: 'Strike type',
     text:
@@ -1639,6 +1647,16 @@ export const FIELD_HELP = {
       "from PMG's Note Description. Ticked when the note has none; unticked, " +
       "with the note's own shown under it, when the two differ. Saved as an " +
       'edit is: in the history, and a blank description is written.',
+  },
+  pmg_certs_images: {
+    title: 'Image addresses',
+    text:
+      "The addresses of the certificate's full-size images on PMG's image host, " +
+      "the holder's front and its back, as the cert page links them; Front and " +
+      'Back open them in a new tab. Ticked when the certificate holds none; ' +
+      'unticked, with the ones it holds shown under it, when the two differ. ' +
+      'Only the addresses are kept, for the item editor to link: the server ' +
+      'never fetches the images.',
   },
   pmg_certs_record: {
     title: 'Record PMG cert',

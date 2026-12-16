@@ -62,6 +62,8 @@ def test_a_population_is_recorded_and_read_back(
         "pop_at_grade": 7,
         "pop_higher": 1206,
         "pop_as_of": "2026-12-10",
+        "image_front_url": None,
+        "image_back_url": None,
     }
     detail = client.get(f"/api/inventory/{item.id}", headers=admin_headers).json()
     assert detail["certifications"] == [response.json()]

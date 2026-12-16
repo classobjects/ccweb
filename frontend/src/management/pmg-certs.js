@@ -9,7 +9,8 @@
  * now, and the cert page's (`new_*`). Population is ticked wherever the page
  * gives one. A bank is ticked only where it fills empty fields; one that
  * would replace a different value starts unticked, both shown, for the owner
- * to choose; one already recorded as the page has it is not offered.
+ * to choose; one already recorded as the page has it is not offered. The
+ * certificate's image addresses are offered the same way.
  *
  * A note matched by serial (`matched_by: 'serial'`) holds no certificate
  * yet: recording PMG's on it is a choice of its own, ticked, and its other
@@ -48,6 +49,22 @@ export function bankState(row) {
   return 'differs'
 }
 
+/**
+ * What the page says of the certificate's image addresses, as `bankState`
+ * says of a bank: `none` (it links no image of the note), `same`, `fill`
+ * (the certificate holds none -- a note matched by serial, or one imported
+ * before the addresses were kept) or `differs`.
+ */
+export function imagesState(row) {
+  if (!row.new_image_front_url || !row.new_image_back_url) return 'none'
+  const front = row.image_front_url ?? null
+  const back = row.image_back_url ?? null
+  if (front === row.new_image_front_url && back === row.new_image_back_url)
+    return 'same'
+  if (!front && !back) return 'fill'
+  return 'differs'
+}
+
 /** Whether the page gives a population to write. */
 export function hasPopulation(row) {
   return row.new_pop_at_grade !== null && row.new_pop_higher !== null
@@ -61,6 +78,7 @@ export function initialChoices(rows) {
       {
         population: hasPopulation(row),
         bank: bankState(row) === 'fill',
+        images: imagesState(row) === 'fill',
         record: row.matched_by === 'serial',
         grade: false,
       },
@@ -70,8 +88,8 @@ export function initialChoices(rows) {
 
 /**
  * The changes Apply sends: one per note with anything ticked, carrying the
- * values the preview read -- the bank as the note held it too, so one
- * changed since is refused rather than overwritten.
+ * values the preview read -- the bank and image addresses as they were held
+ * too, so one changed since is refused rather than overwritten.
  */
 export function changesFor(rows, choices) {
   const changes = []
@@ -81,7 +99,8 @@ export function changesFor(rows, choices) {
     if (bySerial && !chosen.record) continue
     const population = chosen.population && hasPopulation(row)
     const bank = chosen.bank && ['fill', 'differs'].includes(bankState(row))
-    if (!bySerial && !population && !bank) continue
+    const images = chosen.images && ['fill', 'differs'].includes(imagesState(row))
+    if (!bySerial && !population && !bank && !images) continue
     const change = { item_id: row.item_id, cert_number: row.cert_number }
     if (bySerial) {
       const grade = Boolean(chosen.grade && row.new_grade)
@@ -103,6 +122,14 @@ export function changesFor(rows, choices) {
         bank_town: row.new_bank_town,
         was_bank_name: row.bank_name ?? null,
         was_bank_town: row.bank_town ?? null,
+      }
+    }
+    if (images) {
+      change.images = {
+        front_url: row.new_image_front_url,
+        back_url: row.new_image_back_url,
+        was_front_url: row.image_front_url ?? null,
+        was_back_url: row.image_back_url ?? null,
       }
     }
     changes.push(change)

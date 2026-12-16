@@ -1439,6 +1439,11 @@ class CertificationOut(BaseModel):
     pop_at_grade: int | None = None
     pop_higher: int | None = None
     pop_as_of: date | None = None
+    #: The full-size image of the holder's front and back on the grading
+    #: service's image host, as the PMG certs import recorded them. Read
+    #: only: shown as links, never fetched.
+    image_front_url: str | None = None
+    image_back_url: str | None = None
 
 
 class CertPopulationIn(BaseModel):
@@ -1656,6 +1661,14 @@ class PmgCertRowOut(BaseModel):
     new_grade: str | None
     new_grade_label: str | None
     new_grade_designation: str | None
+    #: The certificate's image addresses now (None for a note matched by
+    #: serial, which holds no certificate yet), and the page's: the
+    #: full-size front and back on PMG's image host, None where the page
+    #: links no image of this note.
+    image_front_url: str | None = None
+    image_back_url: str | None = None
+    new_image_front_url: str | None = None
+    new_image_back_url: str | None = None
 
 
 class PmgCertMissOut(BaseModel):
@@ -1716,11 +1729,31 @@ class PmgRecordCertIn(BaseModel):
     grade_designation: str | None = Field(default=None, max_length=32)
 
 
+#: An image address as sent; `routers.pmg_certs` accepts only PMG's own
+#: full-size ones (`app.pmg_cert.image_cert`).
+ImageUrl = Annotated[str, StringConstraints(max_length=2000)]
+
+
+class PmgImagesIn(BaseModel):
+    """A certificate's image addresses to write, and what the preview showed.
+
+    `was_*` is the certificate's when the preview was read: addresses
+    changed since are not overwritten unseen.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    front_url: ImageUrl
+    back_url: ImageUrl
+    was_front_url: ImageUrl | None = None
+    was_back_url: ImageUrl | None = None
+
+
 class PmgCertChangeIn(BaseModel):
-    """The changes chosen for one note: its population, its bank, or both.
+    """The changes chosen for one note: population, bank, image addresses.
 
     `record_cert` first, for a note matched by serial: `cert_number` is then
-    PMG's, recorded on it, and the population is written to it.
+    PMG's, recorded on it, and the population and images are written to it.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1729,6 +1762,7 @@ class PmgCertChangeIn(BaseModel):
     cert_number: CertNumber
     population: PmgPopulationIn | None = None
     bank: PmgBankIn | None = None
+    images: PmgImagesIn | None = None
     record_cert: PmgRecordCertIn | None = None
 
 
@@ -1762,6 +1796,8 @@ class PmgCertApplyOut(BaseModel):
 
     populations: int
     banks: int
+    #: Certificates whose image addresses were written.
+    images: int
     #: Certificates recorded on notes matched by serial.
     certs: int
     grades: int
