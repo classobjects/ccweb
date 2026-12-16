@@ -253,7 +253,10 @@ export const FIELD_HELP = {
   },
   country: {
     title: 'Country',
-    text: 'The country that issued it.',
+    text:
+      'The country that issued it. In the item editor it comes before ' +
+      "Denomination and narrows it to the face values of that country's " +
+      "currencies; with none chosen, the United States'.",
   },
   errors: {
     title: 'Errors',
@@ -641,7 +644,11 @@ export const FIELD_HELP = {
   },
   denomination: {
     title: 'Denomination',
-    text: 'The face value printed on the note or coin -- $1, $5, a half dollar.',
+    text:
+      'The face value printed on the note or coin -- $1, $5, a half dollar. In ' +
+      "the item editor it offers the chosen country's currencies' face values, " +
+      'each with its currency where that is not the US dollar and the years it ' +
+      'was issued where known: 5 Pesetas (Spanish Peseta), 2 Euros (2002-).',
   },
   note_type: {
     title: 'Note type',

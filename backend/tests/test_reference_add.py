@@ -45,13 +45,16 @@ def test_a_vocabulary_says_what_its_values_need(
 ) -> None:
     fields = _fields(client, admin_headers, "denomination")
 
-    assert list(fields) == ["currency", "face_value", "kind"]
+    assert list(fields) == ["currency", "face_value", "kind", "year_from", "year_to"]
     assert fields["currency"]["kind"] == "reference"
     assert fields["currency"]["table"] == "currency"
     assert fields["face_value"]["kind"] == "decimal"
     assert fields["kind"]["kind"] == "choice"
     assert fields["kind"]["choices"] == ["coin", "note"]
-    assert all(field["required"] for field in fields.values())
+    required = [name for name, field in fields.items() if field["required"]]
+    assert required == ["currency", "face_value", "kind"]
+    # The years it was issued are known for some face values, not all.
+    assert fields["year_from"]["kind"] == "integer"
 
 
 def test_a_plain_vocabulary_needs_nothing_more(

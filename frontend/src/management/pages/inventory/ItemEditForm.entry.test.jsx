@@ -316,12 +316,14 @@ function runOf(order, ...keys) {
 const WEIGHTS = ['gross_weight_ozt', 'fineness', 'fine_weight_ozt', 'weight_note']
 
 describe('ItemEditForm: the facts asked for, by kind', () => {
-  it('asks a coin for its denomination, year and mint, then shows what they decide', async () => {
+  it('asks a coin for its country, denomination, year and mint, then shows what they decide', async () => {
     await openPiece()
     const order = fieldOrder()
 
     // Mint follows the year directly: the two together are the coin.
-    expect(runOf(order, 'item_kind', 'denomination', 'year', 'mint')).toBe(true)
+    expect(runOf(order, 'item_kind', 'country', 'denomination', 'year', 'mint')).toBe(
+      true,
+    )
     // What those decide comes next, before anything about its condition.
     expect(runOf(order, 'mint', 'series', 'metal', ...WEIGHTS)).toBe(true)
     expect(order.indexOf('strike_type')).toBeGreaterThan(order.indexOf('weight_note'))
@@ -346,6 +348,7 @@ describe('ItemEditForm: the facts asked for, by kind', () => {
           ...WEIGHTS,
           'year',
           'mint',
+          'country',
           'denomination',
           'series',
         ),
@@ -361,15 +364,17 @@ describe('ItemEditForm: the facts asked for, by kind', () => {
     await openPiece({ item_kind: 'set' })
     const order = fieldOrder()
 
-    expect(runOf(order, 'item_kind', 'set_form', 'year', 'mint', 'denomination')).toBe(
-      true,
-    )
+    expect(
+      runOf(order, 'item_kind', 'set_form', 'year', 'mint', 'country', 'denomination'),
+    ).toBe(true)
     expect(runOf(order, 'denomination', 'series', 'metal', ...WEIGHTS)).toBe(true)
   })
 
   it('asks a kind it has no order for as it asks a coin', async () => {
     await openPiece({ item_kind: 'other' })
-    expect(runOf(fieldOrder(), 'item_kind', 'denomination', 'year', 'mint')).toBe(true)
+    expect(
+      runOf(fieldOrder(), 'item_kind', 'country', 'denomination', 'year', 'mint'),
+    ).toBe(true)
   })
 
   it('shows every field once, whatever the kind', async () => {
@@ -394,7 +399,7 @@ describe('ItemEditForm: the facts asked for, by kind', () => {
 
   it('follows the kind as it is changed, before any save', async () => {
     const user = await openPiece()
-    expect(runOf(fieldOrder(), 'item_kind', 'denomination')).toBe(true)
+    expect(runOf(fieldOrder(), 'item_kind', 'country', 'denomination')).toBe(true)
 
     await user.selectOptions(
       screen.getByRole('combobox', { name: 'item_kind' }),
@@ -404,10 +409,10 @@ describe('ItemEditForm: the facts asked for, by kind', () => {
     expect(runOf(fieldOrder(), 'item_kind', 'bullion_form', 'metal')).toBe(true)
   })
 
-  it('leaves a note asked for as it was: denomination, then its own fields', async () => {
+  it('asks a note its country, its denomination, then its own fields', async () => {
     await open()
     const order = fieldOrder()
-    expect(runOf(order, 'item_kind', 'denomination')).toBe(true)
+    expect(runOf(order, 'item_kind', 'country', 'denomination')).toBe(true)
     expect(order).not.toContain('year')
     expect(order).not.toContain('mint')
     expect(order).not.toContain('fineness')
@@ -448,5 +453,98 @@ describe('ItemEditForm: the facts asked for, by kind', () => {
     expect(sent).not.toHaveProperty('series')
     expect(sent).not.toHaveProperty('metal')
     expect(sent).not.toHaveProperty('fineness')
+  })
+})
+
+describe('ItemEditForm: a country narrows the denominations', () => {
+  const worldReference = () =>
+    emptyReference({
+      tables: {
+        item_kind: [entry('coin', 'Coin'), entry('currency', 'Currency')],
+        country: [
+          entry('US', 'United States'),
+          entry('ES', 'Spain'),
+          entry('XX', 'Unknown'),
+        ],
+        currency: [
+          entry('USD', 'US Dollar'),
+          entry('spanish_peseta', 'Spanish Peseta'),
+          entry('EUR', 'Euro'),
+        ],
+        country_currency: [
+          entry('us_usd', 'United States: US Dollar', {
+            country: 'US',
+            currency: 'USD',
+          }),
+          entry('es_spanish_peseta', 'Spain: Spanish Peseta', {
+            country: 'ES',
+            currency: 'spanish_peseta',
+            year_from: 1869,
+            year_to: 2001,
+          }),
+          entry('es_eur', 'Spain: Euro', { country: 'ES', currency: 'EUR' }),
+        ],
+        denomination: [
+          entry('usd_coin_1_00', 'Dollar', { kind: 'coin', currency: 'USD' }),
+          entry('spanish_peseta_coin_5_00', '5 Pesetas', {
+            kind: 'coin',
+            currency: 'spanish_peseta',
+          }),
+          entry('eur_coin_2_00', '2 Euros', {
+            kind: 'coin',
+            currency: 'EUR',
+            year_from: 2002,
+          }),
+        ],
+      },
+    })
+
+  async function openWorld(overrides = {}) {
+    api.getInventoryItem.mockResolvedValue({ ...PIECE, ...overrides })
+    renderWithProviders(
+      <ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />,
+      { reference: worldReference() },
+    )
+    await screen.findByDisplayValue('A piece')
+    return userEvent.setup()
+  }
+
+  const offered = () =>
+    [...screen.getByRole('combobox', { name: 'denomination' }).options]
+      .map((option) => option.textContent)
+      .filter((text) => text !== '--' && !text.startsWith('+'))
+
+  it("offers only the country's currencies, each named, with its years", async () => {
+    await openWorld({ country: 'ES', denomination: null })
+    expect(offered()).toEqual(['5 Pesetas (Spanish Peseta)', '2 Euros (2002-)'])
+  })
+
+  it('names no currency for a US dollar', async () => {
+    await openWorld({ country: 'US', denomination: null })
+    expect(offered()).toEqual(['Dollar'])
+  })
+
+  it('offers the United States denominations for an item with no country', async () => {
+    await openWorld({ country: null, denomination: null })
+    expect(offered()).toEqual(['Dollar'])
+  })
+
+  it('offers every denomination for a country with no currency recorded', async () => {
+    await openWorld({ country: 'XX', denomination: null })
+    expect(offered()).toHaveLength(3)
+  })
+
+  it("clears a denomination the new country's currencies never had", async () => {
+    const user = await openWorld({ country: 'US', denomination: 'usd_coin_1_00' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'country' }), 'ES')
+    expect(screen.getByRole('combobox', { name: 'denomination' })).toHaveValue('')
+  })
+
+  it('keeps a denomination the new country also used', async () => {
+    const user = await openWorld({ country: 'XX', denomination: 'eur_coin_2_00' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'country' }), 'ES')
+    expect(screen.getByRole('combobox', { name: 'denomination' })).toHaveValue(
+      'eur_coin_2_00',
+    )
   })
 })

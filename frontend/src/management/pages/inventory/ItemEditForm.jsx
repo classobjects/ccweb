@@ -71,6 +71,8 @@ import { isWebAddress } from '../../web-address'
 const CHECK_EVERY_MS = 15000
 
 //: What identifies a piece, in the order the editor asks for it, by kind.
+//: The country comes before the denomination: it narrows the denominations
+//: offered to its own currencies' (`countryCurrencies`).
 //: A coin is its denomination, year and mint. A bar or a round has no face
 //: value: it is its form, its metal and what it weighs, and a year or a
 //: mint where it has one. A set is the kind of set it is, of a year, from a
@@ -83,15 +85,43 @@ const BULLION_FACTS = [
   'weights',
   'year',
   'mint',
+  'country',
   'denomination',
 ]
 const FACTS_ASKED = {
-  currency: ['denomination', 'note'],
-  coin: ['denomination', 'year', 'mint'],
+  currency: ['country', 'denomination', 'note'],
+  coin: ['country', 'denomination', 'year', 'mint'],
   bullion: BULLION_FACTS,
   medal: BULLION_FACTS,
   token: BULLION_FACTS,
-  set: ['set_form', 'year', 'mint', 'denomination'],
+  set: ['set_form', 'year', 'mint', 'country', 'denomination'],
+}
+
+//: The country an item with none recorded is taken to be from, for the
+//: denominations offered: most of the collection is American, so a piece
+//: with no country is offered the US dollar's. A code the API keeps from
+//: being retired (`references._CODE_KEYED_VALUES`), as is USD.
+const DEFAULT_COUNTRY = 'US'
+
+/**
+ * The currencies a country issued or used, by code, from the
+ * `country_currency` vocabulary -- the United States' for none chosen.
+ * Empty for a country with none recorded, such as Unknown, which offers
+ * every denomination.
+ */
+function countryCurrencies(links, country) {
+  const asked = country || DEFAULT_COUNTRY
+  return (links ?? [])
+    .filter((link) => link.extra?.country === asked)
+    .map((link) => link.extra.currency)
+}
+
+/** "1971-1984", "1983-", "-1988", or '' for no years. */
+function yearSpan(extra) {
+  const from = extra?.year_from
+  const to = extra?.year_to
+  if (from == null && to == null) return ''
+  return `${from ?? ''}-${to ?? ''}`
 }
 
 //: What a coin's facts decide, shown right after them and marked suggested
@@ -523,6 +553,8 @@ export default function ItemEditForm({
   const kinds = useReference('item_kind')
   const vocab = {
     denomination: useReference('denomination'),
+    country_currency: useReference('country_currency'),
+    currency: useReference('currency'),
     series: useReference('series'),
     grade: useReference('grade'),
     grade_designation: useReference('grade_designation'),
@@ -758,6 +790,26 @@ export default function ItemEditForm({
   // saying a person emptied it, and a rule would fill it straight back.
   const setOrClear = (key) => (e) =>
     setDraft({ ...draft, [key]: e.target.value === '' ? null : e.target.value })
+
+  // A country narrows the denominations to its currencies', so changing it
+  // clears a denomination of a currency the new country never used: it
+  // could not be chosen again, and would not be what the item is.
+  function setCountry(e) {
+    const country = e.target.value === '' ? null : e.target.value
+    const next = { ...draft, country }
+    const currencies = countryCurrencies(vocab.country_currency, country)
+    const chosen = vocab.denomination?.find(
+      (entry) => entry.code === value('denomination'),
+    )
+    if (
+      currencies.length > 0 &&
+      chosen &&
+      !currencies.includes(chosen.extra?.currency)
+    ) {
+      next.denomination = null
+    }
+    setDraft(next)
+  }
 
   // A storage form with a usual count -- 50 for a roll -- fills Pieces with
   // it, where Pieces says nothing of its own: still 1, or the count the
@@ -1371,13 +1423,34 @@ export default function ItemEditForm({
   // value of any other picker.
   const offeredFor = (key) => {
     if (key === 'grade') return (grade) => gradeFitsKind(grade, value('item_kind'))
-    if (key === 'denomination' || key === 'grade_designation' || key === 'series') {
+    if (key === 'denomination') {
+      const currencies = countryCurrencies(vocab.country_currency, value('country'))
+      return (entry) =>
+        fitsKind(entry, value('item_kind')) &&
+        (currencies.length === 0 || currencies.includes(entry.extra?.currency))
+    }
+    if (key === 'grade_designation' || key === 'series') {
       return (entry) => fitsKind(entry, value('item_kind'))
     }
     // An item of kind Set is one object holding coins; the currency forms
     // describe a group of notes, made in a note's Set panel (`ItemSetPanel`).
     if (key === 'set_form') return (entry) => entry?.extra?.for_kind !== 'currency'
     return undefined
+  }
+
+  // What a denomination says after its label: its currency -- "1 Dollar"
+  // is many currencies' -- unless that is the US dollar or the label says
+  // it already ("2 Euros"), and the years it was issued, where known.
+  const describeFor = (key) => {
+    if (key !== 'denomination') return undefined
+    const currencyLabel = (code) =>
+      vocab.currency?.find((entry) => entry.code === code)?.label ?? code
+    return (entry) => {
+      const currency = entry.extra?.currency
+      const named = currencyLabel(currency)
+      const said = !currency || currency === 'USD' || entry.label.includes(named)
+      return [said ? '' : named, yearSpan(entry.extra)].filter(Boolean).join(', ')
+    }
   }
 
   // A classifier's row, for those `wanted` that fit the item's kind.
@@ -1390,7 +1463,14 @@ export default function ItemEditForm({
         <ReferenceSelect
           table={table}
           value={value(key)}
-          onChange={key === 'storage_form' ? setStorageForm : setOrClear(key)}
+          onChange={
+            key === 'storage_form'
+              ? setStorageForm
+              : key === 'country'
+                ? setCountry
+                : setOrClear(key)
+          }
+          describe={describeFor(key)}
           allowAdd={!FIXED_VOCABULARIES.has(table)}
           // A series is offered by the kind of item it is for, so one
           // added here is marked for this item's kind. Unmarked, it

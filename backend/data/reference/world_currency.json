@@ -1,0 +1,5136 @@
+{
+ "_comment": [
+  "The world's currencies as the collection meets them: the countries",
+  "entered so far, the currencies each issued or used with the years",
+  "(country_currency), and their coin and note face values, with the",
+  "years issued where known. Face values and dates are facts.",
+  "Countries, currencies and denominations already entered by hand on",
+  "the live collection keep the codes they have there, so the loader",
+  "finds them and leaves them as entered.",
+  "Pre-decimal sterling (shillings, pence before 1971) is not here: a",
+  "face value in pounds cannot hold it."
+ ],
+ "country": [
+  {
+   "code": "afghanistan",
+   "label": "Afghanistan",
+   "iso_alpha2": "AF",
+   "sort_order": 500
+  },
+  {
+   "code": "AR",
+   "label": "Argentina",
+   "iso_alpha2": "AR",
+   "sort_order": 500
+  },
+  {
+   "code": "BS",
+   "label": "Bahamas",
+   "iso_alpha2": "BS",
+   "sort_order": 500
+  },
+  {
+   "code": "BM",
+   "label": "Bermuda",
+   "iso_alpha2": "BM",
+   "sort_order": 500
+  },
+  {
+   "code": "CK",
+   "label": "Cook Islands",
+   "iso_alpha2": "CK",
+   "sort_order": 500
+  },
+  {
+   "code": "DK",
+   "label": "Denmark",
+   "iso_alpha2": "DK",
+   "sort_order": 500
+  },
+  {
+   "code": "FJ",
+   "label": "Fiji",
+   "iso_alpha2": "FJ",
+   "sort_order": 500
+  },
+  {
+   "code": "germany",
+   "label": "Germany",
+   "iso_alpha2": "DE",
+   "sort_order": 500
+  },
+  {
+   "code": "india",
+   "label": "India",
+   "iso_alpha2": "IN",
+   "sort_order": 500
+  },
+  {
+   "code": "indonesia",
+   "label": "Indonesia",
+   "iso_alpha2": "ID",
+   "sort_order": 500
+  },
+  {
+   "code": "JP",
+   "label": "Japan",
+   "iso_alpha2": "JP",
+   "sort_order": 500
+  },
+  {
+   "code": "lebanon",
+   "label": "Lebanon",
+   "iso_alpha2": "LB",
+   "sort_order": 500
+  },
+  {
+   "code": "MH",
+   "label": "Marshall Islands",
+   "iso_alpha2": "MH",
+   "sort_order": 500
+  },
+  {
+   "code": "mongolia",
+   "label": "Mongolia",
+   "iso_alpha2": "MN",
+   "sort_order": 500
+  },
+  {
+   "code": "NL",
+   "label": "Netherlands",
+   "iso_alpha2": "NL",
+   "sort_order": 500
+  },
+  {
+   "code": "new_zealand",
+   "label": "New Zealand",
+   "iso_alpha2": "NZ",
+   "sort_order": 500
+  },
+  {
+   "code": "NU",
+   "label": "Niue",
+   "iso_alpha2": "NU",
+   "sort_order": 500
+  },
+  {
+   "code": "ES",
+   "label": "Spain",
+   "iso_alpha2": "ES",
+   "sort_order": 500
+  },
+  {
+   "code": "switzerland",
+   "label": "Switzerland",
+   "iso_alpha2": "CH",
+   "sort_order": 500
+  },
+  {
+   "code": "TV",
+   "label": "Tuvalu",
+   "iso_alpha2": "TV",
+   "sort_order": 500
+  }
+ ],
+ "currency": [
+  {
+   "code": "MXP",
+   "label": "Mexican Peso (1863-1992)",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 130
+  },
+  {
+   "code": "ZAR",
+   "label": "South African Rand",
+   "symbol": "R",
+   "minor_units": 2,
+   "sort_order": 160
+  },
+  {
+   "code": "AUD",
+   "label": "Australian Dollar",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 170
+  },
+  {
+   "code": "NZD",
+   "label": "New Zealand Dollar",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 180
+  },
+  {
+   "code": "CNY",
+   "label": "Chinese Yuan",
+   "symbol": "¥",
+   "minor_units": 2,
+   "sort_order": 190
+  },
+  {
+   "code": "JPY",
+   "label": "Japanese Yen",
+   "symbol": "¥",
+   "minor_units": 2,
+   "sort_order": 200
+  },
+  {
+   "code": "ATS",
+   "label": "Austrian Schilling",
+   "symbol": "S",
+   "minor_units": 2,
+   "sort_order": 210
+  },
+  {
+   "code": "austro_hungarian_krone",
+   "label": "Austro-Hungarian Krone",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 220
+  },
+  {
+   "code": "AFA",
+   "label": "Afghan Afghani (1925-2002)",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 230
+  },
+  {
+   "code": "AFN",
+   "label": "Afghan Afghani",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 240
+  },
+  {
+   "code": "ARM",
+   "label": "Argentine Peso Moneda Nacional",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 250
+  },
+  {
+   "code": "ARS",
+   "label": "Argentine Peso",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 260
+  },
+  {
+   "code": "BSD",
+   "label": "Bahamian Dollar",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 270
+  },
+  {
+   "code": "BMD",
+   "label": "Bermudian Dollar",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 280
+  },
+  {
+   "code": "CKD",
+   "label": "Cook Islands Dollar",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 290
+  },
+  {
+   "code": "DKK",
+   "label": "Danish Krone",
+   "symbol": "kr",
+   "minor_units": 2,
+   "sort_order": 300
+  },
+  {
+   "code": "FJD",
+   "label": "Fijian Dollar",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 310
+  },
+  {
+   "code": "german_mark",
+   "label": "German Mark (1873-1923)",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 320
+  },
+  {
+   "code": "reichsmark",
+   "label": "Reichsmark",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 330
+  },
+  {
+   "code": "DEM",
+   "label": "Deutsche Mark",
+   "symbol": "DM",
+   "minor_units": 2,
+   "sort_order": 340
+  },
+  {
+   "code": "INR",
+   "label": "Indian Rupee",
+   "symbol": "₹",
+   "minor_units": 2,
+   "sort_order": 350
+  },
+  {
+   "code": "IDR",
+   "label": "Indonesian Rupiah",
+   "symbol": "Rp",
+   "minor_units": 2,
+   "sort_order": 360
+  },
+  {
+   "code": "LBP",
+   "label": "Lebanese Pound",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 370
+  },
+  {
+   "code": "MNT",
+   "label": "Mongolian Tögrög",
+   "symbol": "₮",
+   "minor_units": 2,
+   "sort_order": 380
+  },
+  {
+   "code": "NLG",
+   "label": "Dutch Guilder",
+   "symbol": "ƒ",
+   "minor_units": 2,
+   "sort_order": 390
+  },
+  {
+   "code": "spanish_peseta",
+   "label": "Spanish Peseta",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 400
+  },
+  {
+   "code": "CHF",
+   "label": "Swiss Franc",
+   "symbol": "Fr",
+   "minor_units": 2,
+   "sort_order": 410
+  },
+  {
+   "code": "TVD",
+   "label": "Tuvaluan Dollar",
+   "symbol": "$",
+   "minor_units": 2,
+   "sort_order": 420
+  },
+  {
+   "code": "goldback",
+   "label": "Goldback",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 430
+  },
+  {
+   "code": "indian_gold_bele",
+   "label": "Indian Gold Bele",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 440
+  },
+  {
+   "code": "new_york_penny",
+   "label": "New York Penny",
+   "symbol": "",
+   "minor_units": 2,
+   "sort_order": 450
+  }
+ ],
+ "denomination": [
+  {
+   "code": "cad_coin_0_01",
+   "label": "1 Cent",
+   "currency": "CAD",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 1000,
+   "year_from": 1858,
+   "year_to": 2012
+  },
+  {
+   "code": "cad_coin_0_05",
+   "label": "5 Cents",
+   "currency": "CAD",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 1001
+  },
+  {
+   "code": "cad_coin_0_10",
+   "label": "10 Cents",
+   "currency": "CAD",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 1002
+  },
+  {
+   "code": "cad_coin_0_25",
+   "label": "25 Cents",
+   "currency": "CAD",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 1003
+  },
+  {
+   "code": "cad_coin_0_50",
+   "label": "50 Cents",
+   "currency": "CAD",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 1004
+  },
+  {
+   "code": "cad_coin_1_00",
+   "label": "1 Dollar",
+   "currency": "CAD",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1005
+  },
+  {
+   "code": "cad_coin_2_00",
+   "label": "2 Dollars",
+   "currency": "CAD",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 1006,
+   "year_from": 1996
+  },
+  {
+   "code": "cad_coin_5_00",
+   "label": "5 Dollars",
+   "currency": "CAD",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1007,
+   "year_from": 1988
+  },
+  {
+   "code": "cad_coin_10_00",
+   "label": "10 Dollars",
+   "currency": "CAD",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 1008
+  },
+  {
+   "code": "cad_coin_20_00",
+   "label": "20 Dollars",
+   "currency": "CAD",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 1009
+  },
+  {
+   "code": "cad_coin_50_00",
+   "label": "50 Dollars",
+   "currency": "CAD",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 1010,
+   "year_from": 1979
+  },
+  {
+   "code": "cad_note_1",
+   "label": "1 Dollar",
+   "currency": "CAD",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 10000,
+   "year_to": 1989
+  },
+  {
+   "code": "cad_note_2",
+   "label": "2 Dollars",
+   "currency": "CAD",
+   "face_value": "2.0000",
+   "kind": "note",
+   "sort_order": 10001,
+   "year_to": 1996
+  },
+  {
+   "code": "cad_note_5",
+   "label": "5 Dollars",
+   "currency": "CAD",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 10002
+  },
+  {
+   "code": "cad_note_10",
+   "label": "10 Dollars",
+   "currency": "CAD",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 10003
+  },
+  {
+   "code": "cad_note_20",
+   "label": "20 Dollars",
+   "currency": "CAD",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 10004
+  },
+  {
+   "code": "cad_note_50",
+   "label": "50 Dollars",
+   "currency": "CAD",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 10005
+  },
+  {
+   "code": "cad_note_100",
+   "label": "100 Dollars",
+   "currency": "CAD",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 10006
+  },
+  {
+   "code": "cad_note_1000",
+   "label": "1000 Dollars",
+   "currency": "CAD",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 10007,
+   "year_to": 2000
+  },
+  {
+   "code": "mxp_coin_0_01",
+   "label": "1 Centavo",
+   "currency": "MXP",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 1100
+  },
+  {
+   "code": "mxp_coin_0_05",
+   "label": "5 Centavos",
+   "currency": "MXP",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 1101
+  },
+  {
+   "code": "mxp_coin_0_10",
+   "label": "10 Centavos",
+   "currency": "MXP",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 1102
+  },
+  {
+   "code": "mxp_coin_0_20",
+   "label": "20 Centavos",
+   "currency": "MXP",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 1103
+  },
+  {
+   "code": "mxp_coin_0_25",
+   "label": "25 Centavos",
+   "currency": "MXP",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 1104
+  },
+  {
+   "code": "mxp_coin_0_50",
+   "label": "50 Centavos",
+   "currency": "MXP",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 1105
+  },
+  {
+   "code": "mxp_coin_1_00",
+   "label": "1 Peso",
+   "currency": "MXP",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1106
+  },
+  {
+   "code": "mxp_coin_2_00",
+   "label": "2 Pesos",
+   "currency": "MXP",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 1107
+  },
+  {
+   "code": "mxp_coin_2_50",
+   "label": "2½ Pesos",
+   "currency": "MXP",
+   "face_value": "2.5000",
+   "kind": "coin",
+   "sort_order": 1108
+  },
+  {
+   "code": "mxp_coin_5_00",
+   "label": "5 Pesos",
+   "currency": "MXP",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1109
+  },
+  {
+   "code": "mxp_coin_10_00",
+   "label": "10 Pesos",
+   "currency": "MXP",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 1110
+  },
+  {
+   "code": "mxp_coin_20_00",
+   "label": "20 Pesos",
+   "currency": "MXP",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 1111
+  },
+  {
+   "code": "mxp_coin_50_00",
+   "label": "50 Pesos",
+   "currency": "MXP",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 1112,
+   "year_from": 1921,
+   "year_to": 1947
+  },
+  {
+   "code": "mxp_coin_100_00",
+   "label": "100 Pesos",
+   "currency": "MXP",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 1113
+  },
+  {
+   "code": "mxp_coin_200_00",
+   "label": "200 Pesos",
+   "currency": "MXP",
+   "face_value": "200.0000",
+   "kind": "coin",
+   "sort_order": 1114
+  },
+  {
+   "code": "mxp_coin_500_00",
+   "label": "500 Pesos",
+   "currency": "MXP",
+   "face_value": "500.0000",
+   "kind": "coin",
+   "sort_order": 1115
+  },
+  {
+   "code": "mxp_coin_1000_00",
+   "label": "1000 Pesos",
+   "currency": "MXP",
+   "face_value": "1000.0000",
+   "kind": "coin",
+   "sort_order": 1116
+  },
+  {
+   "code": "mxp_coin_5000_00",
+   "label": "5000 Pesos",
+   "currency": "MXP",
+   "face_value": "5000.0000",
+   "kind": "coin",
+   "sort_order": 1117
+  },
+  {
+   "code": "mxp_note_1",
+   "label": "1 Peso",
+   "currency": "MXP",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 10100
+  },
+  {
+   "code": "mxp_note_5",
+   "label": "5 Pesos",
+   "currency": "MXP",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 10101
+  },
+  {
+   "code": "mxp_note_10",
+   "label": "10 Pesos",
+   "currency": "MXP",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 10102
+  },
+  {
+   "code": "mxp_note_20",
+   "label": "20 Pesos",
+   "currency": "MXP",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 10103
+  },
+  {
+   "code": "mxp_note_50",
+   "label": "50 Pesos",
+   "currency": "MXP",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 10104
+  },
+  {
+   "code": "mxp_note_100",
+   "label": "100 Pesos",
+   "currency": "MXP",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 10105
+  },
+  {
+   "code": "mxp_note_500",
+   "label": "500 Pesos",
+   "currency": "MXP",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 10106
+  },
+  {
+   "code": "mxp_note_1000",
+   "label": "1000 Pesos",
+   "currency": "MXP",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 10107
+  },
+  {
+   "code": "mxp_note_2000",
+   "label": "2000 Pesos",
+   "currency": "MXP",
+   "face_value": "2000.0000",
+   "kind": "note",
+   "sort_order": 10108
+  },
+  {
+   "code": "mxp_note_5000",
+   "label": "5000 Pesos",
+   "currency": "MXP",
+   "face_value": "5000.0000",
+   "kind": "note",
+   "sort_order": 10109
+  },
+  {
+   "code": "mxp_note_10000",
+   "label": "10000 Pesos",
+   "currency": "MXP",
+   "face_value": "10000.0000",
+   "kind": "note",
+   "sort_order": 10110
+  },
+  {
+   "code": "mxp_note_20000",
+   "label": "20000 Pesos",
+   "currency": "MXP",
+   "face_value": "20000.0000",
+   "kind": "note",
+   "sort_order": 10111
+  },
+  {
+   "code": "mxp_note_50000",
+   "label": "50000 Pesos",
+   "currency": "MXP",
+   "face_value": "50000.0000",
+   "kind": "note",
+   "sort_order": 10112
+  },
+  {
+   "code": "mxp_note_100000",
+   "label": "100000 Pesos",
+   "currency": "MXP",
+   "face_value": "100000.0000",
+   "kind": "note",
+   "sort_order": 10113
+  },
+  {
+   "code": "mxn_coin_0_05",
+   "label": "5 Centavos",
+   "currency": "MXN",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 1200
+  },
+  {
+   "code": "mxn_coin_0_10",
+   "label": "10 Centavos",
+   "currency": "MXN",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 1201
+  },
+  {
+   "code": "mxn_coin_0_20",
+   "label": "20 Centavos",
+   "currency": "MXN",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 1202
+  },
+  {
+   "code": "mxn_coin_0_50",
+   "label": "50 Centavos",
+   "currency": "MXN",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 1203
+  },
+  {
+   "code": "mxn_coin_1_00",
+   "label": "1 Peso",
+   "currency": "MXN",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1204
+  },
+  {
+   "code": "mxn_coin_2_00",
+   "label": "2 Pesos",
+   "currency": "MXN",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 1205
+  },
+  {
+   "code": "mxn_coin_5_00",
+   "label": "5 Pesos",
+   "currency": "MXN",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1206
+  },
+  {
+   "code": "mxn_coin_10_00",
+   "label": "10 Pesos",
+   "currency": "MXN",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 1207
+  },
+  {
+   "code": "mxn_coin_20_00",
+   "label": "20 Pesos",
+   "currency": "MXN",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 1208
+  },
+  {
+   "code": "mxn_note_10",
+   "label": "10 Pesos",
+   "currency": "MXN",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 10200
+  },
+  {
+   "code": "mxn_note_20",
+   "label": "20 Pesos",
+   "currency": "MXN",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 10201
+  },
+  {
+   "code": "mxn_note_50",
+   "label": "50 Pesos",
+   "currency": "MXN",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 10202
+  },
+  {
+   "code": "mxn_note_100",
+   "label": "100 Pesos",
+   "currency": "MXN",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 10203
+  },
+  {
+   "code": "mxn_note_200",
+   "label": "200 Pesos",
+   "currency": "MXN",
+   "face_value": "200.0000",
+   "kind": "note",
+   "sort_order": 10204
+  },
+  {
+   "code": "mxn_note_500",
+   "label": "500 Pesos",
+   "currency": "MXN",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 10205
+  },
+  {
+   "code": "mxn_note_1000",
+   "label": "1000 Pesos",
+   "currency": "MXN",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 10206
+  },
+  {
+   "code": "gbp_coin_0_005",
+   "label": "½ Penny",
+   "currency": "GBP",
+   "face_value": "0.0050",
+   "kind": "coin",
+   "sort_order": 1300,
+   "year_from": 1971,
+   "year_to": 1984
+  },
+  {
+   "code": "gbp_coin_0_01",
+   "label": "1 Penny",
+   "currency": "GBP",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 1301
+  },
+  {
+   "code": "gbp_coin_0_02",
+   "label": "2 Pence",
+   "currency": "GBP",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 1302
+  },
+  {
+   "code": "gbp_coin_0_05",
+   "label": "5 Pence",
+   "currency": "GBP",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 1303
+  },
+  {
+   "code": "gbp_coin_0_10",
+   "label": "10 Pence",
+   "currency": "GBP",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 1304
+  },
+  {
+   "code": "gbp_coin_0_20",
+   "label": "20 Pence",
+   "currency": "GBP",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 1305,
+   "year_from": 1982
+  },
+  {
+   "code": "gbp_coin_0_50",
+   "label": "50 Pence",
+   "currency": "GBP",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 1306
+  },
+  {
+   "code": "gbp_coin_1_00",
+   "label": "1 Pound",
+   "currency": "GBP",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1307,
+   "year_from": 1983
+  },
+  {
+   "code": "gbp_coin_2_00",
+   "label": "2 Pounds",
+   "currency": "GBP",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 1308,
+   "year_from": 1997
+  },
+  {
+   "code": "gbp_coin_5_00",
+   "label": "5 Pounds",
+   "currency": "GBP",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1309
+  },
+  {
+   "code": "gbp_coin_10_00",
+   "label": "10 Pounds",
+   "currency": "GBP",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 1310
+  },
+  {
+   "code": "gbp_coin_25_00",
+   "label": "25 Pounds",
+   "currency": "GBP",
+   "face_value": "25.0000",
+   "kind": "coin",
+   "sort_order": 1311
+  },
+  {
+   "code": "gbp_coin_50_00",
+   "label": "50 Pounds",
+   "currency": "GBP",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 1312
+  },
+  {
+   "code": "gbp_coin_100_00",
+   "label": "100 Pounds",
+   "currency": "GBP",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 1313
+  },
+  {
+   "code": "gbp_note_1",
+   "label": "1 Pound",
+   "currency": "GBP",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 10300,
+   "year_to": 1988
+  },
+  {
+   "code": "gbp_note_5",
+   "label": "5 Pounds",
+   "currency": "GBP",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 10301
+  },
+  {
+   "code": "gbp_note_10",
+   "label": "10 Pounds",
+   "currency": "GBP",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 10302
+  },
+  {
+   "code": "gbp_note_20",
+   "label": "20 Pounds",
+   "currency": "GBP",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 10303
+  },
+  {
+   "code": "gbp_note_50",
+   "label": "50 Pounds",
+   "currency": "GBP",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 10304
+  },
+  {
+   "code": "eur_coin_0_01",
+   "label": "1 Cent",
+   "currency": "EUR",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 1400,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_coin_0_02",
+   "label": "2 Cents",
+   "currency": "EUR",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 1401,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_coin_0_05",
+   "label": "5 Cents",
+   "currency": "EUR",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 1402,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_coin_0_10",
+   "label": "10 Cents",
+   "currency": "EUR",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 1403,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_coin_0_20",
+   "label": "20 Cents",
+   "currency": "EUR",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 1404,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_coin_0_50",
+   "label": "50 Cents",
+   "currency": "EUR",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 1405,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_coin_1_00",
+   "label": "1 Euro",
+   "currency": "EUR",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1406,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_coin_1_50",
+   "label": "1½ Euros",
+   "currency": "EUR",
+   "face_value": "1.5000",
+   "kind": "coin",
+   "sort_order": 1407,
+   "year_from": 2008
+  },
+  {
+   "code": "eur_coin_2_00",
+   "label": "2 Euros",
+   "currency": "EUR",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 1408,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_coin_5_00",
+   "label": "5 Euros",
+   "currency": "EUR",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1409
+  },
+  {
+   "code": "eur_coin_10_00",
+   "label": "10 Euros",
+   "currency": "EUR",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 1410
+  },
+  {
+   "code": "eur_coin_20_00",
+   "label": "20 Euros",
+   "currency": "EUR",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 1411
+  },
+  {
+   "code": "eur_coin_25_00",
+   "label": "25 Euros",
+   "currency": "EUR",
+   "face_value": "25.0000",
+   "kind": "coin",
+   "sort_order": 1412
+  },
+  {
+   "code": "eur_coin_50_00",
+   "label": "50 Euros",
+   "currency": "EUR",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 1413
+  },
+  {
+   "code": "eur_coin_100_00",
+   "label": "100 Euros",
+   "currency": "EUR",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 1414
+  },
+  {
+   "code": "eur_note_5",
+   "label": "5 Euros",
+   "currency": "EUR",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 10400,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_note_10",
+   "label": "10 Euros",
+   "currency": "EUR",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 10401,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_note_20",
+   "label": "20 Euros",
+   "currency": "EUR",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 10402,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_note_50",
+   "label": "50 Euros",
+   "currency": "EUR",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 10403,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_note_100",
+   "label": "100 Euros",
+   "currency": "EUR",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 10404,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_note_200",
+   "label": "200 Euros",
+   "currency": "EUR",
+   "face_value": "200.0000",
+   "kind": "note",
+   "sort_order": 10405,
+   "year_from": 2002
+  },
+  {
+   "code": "eur_note_500",
+   "label": "500 Euros",
+   "currency": "EUR",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 10406,
+   "year_from": 2002,
+   "year_to": 2019
+  },
+  {
+   "code": "zar_coin_0_01",
+   "label": "1 Cent",
+   "currency": "ZAR",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 1500
+  },
+  {
+   "code": "zar_coin_0_02",
+   "label": "2 Cents",
+   "currency": "ZAR",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 1501
+  },
+  {
+   "code": "zar_coin_0_05",
+   "label": "5 Cents",
+   "currency": "ZAR",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 1502
+  },
+  {
+   "code": "zar_coin_0_10",
+   "label": "10 Cents",
+   "currency": "ZAR",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 1503
+  },
+  {
+   "code": "zar_coin_0_20",
+   "label": "20 Cents",
+   "currency": "ZAR",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 1504
+  },
+  {
+   "code": "zar_coin_0_50",
+   "label": "50 Cents",
+   "currency": "ZAR",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 1505
+  },
+  {
+   "code": "zar_coin_1_00",
+   "label": "1 Rand",
+   "currency": "ZAR",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1506
+  },
+  {
+   "code": "zar_coin_2_00",
+   "label": "2 Rand",
+   "currency": "ZAR",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 1507
+  },
+  {
+   "code": "zar_coin_5_00",
+   "label": "5 Rand",
+   "currency": "ZAR",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1508
+  },
+  {
+   "code": "zar_note_10",
+   "label": "10 Rand",
+   "currency": "ZAR",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 10500
+  },
+  {
+   "code": "zar_note_20",
+   "label": "20 Rand",
+   "currency": "ZAR",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 10501
+  },
+  {
+   "code": "zar_note_50",
+   "label": "50 Rand",
+   "currency": "ZAR",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 10502
+  },
+  {
+   "code": "zar_note_100",
+   "label": "100 Rand",
+   "currency": "ZAR",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 10503
+  },
+  {
+   "code": "zar_note_200",
+   "label": "200 Rand",
+   "currency": "ZAR",
+   "face_value": "200.0000",
+   "kind": "note",
+   "sort_order": 10504
+  },
+  {
+   "code": "aud_coin_0_01",
+   "label": "1 Cent",
+   "currency": "AUD",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 1600,
+   "year_from": 1966,
+   "year_to": 1991
+  },
+  {
+   "code": "aud_coin_0_02",
+   "label": "2 Cents",
+   "currency": "AUD",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 1601,
+   "year_from": 1966,
+   "year_to": 1991
+  },
+  {
+   "code": "aud_coin_0_05",
+   "label": "5 Cents",
+   "currency": "AUD",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 1602
+  },
+  {
+   "code": "aud_coin_0_10",
+   "label": "10 Cents",
+   "currency": "AUD",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 1603
+  },
+  {
+   "code": "aud_coin_0_20",
+   "label": "20 Cents",
+   "currency": "AUD",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 1604
+  },
+  {
+   "code": "aud_coin_0_50",
+   "label": "50 Cents",
+   "currency": "AUD",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 1605
+  },
+  {
+   "code": "aud_coin_1_00",
+   "label": "1 Dollar",
+   "currency": "AUD",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1606,
+   "year_from": 1984
+  },
+  {
+   "code": "aud_coin_2_00",
+   "label": "2 Dollars",
+   "currency": "AUD",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 1607,
+   "year_from": 1988
+  },
+  {
+   "code": "aud_coin_5_00",
+   "label": "5 Dollars",
+   "currency": "AUD",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1608
+  },
+  {
+   "code": "aud_coin_10_00",
+   "label": "10 Dollars",
+   "currency": "AUD",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 1609
+  },
+  {
+   "code": "aud_coin_15_00",
+   "label": "15 Dollars",
+   "currency": "AUD",
+   "face_value": "15.0000",
+   "kind": "coin",
+   "sort_order": 1610
+  },
+  {
+   "code": "aud_coin_25_00",
+   "label": "25 Dollars",
+   "currency": "AUD",
+   "face_value": "25.0000",
+   "kind": "coin",
+   "sort_order": 1611
+  },
+  {
+   "code": "aud_coin_50_00",
+   "label": "50 Dollars",
+   "currency": "AUD",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 1612
+  },
+  {
+   "code": "aud_coin_100_00",
+   "label": "100 Dollars",
+   "currency": "AUD",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 1613
+  },
+  {
+   "code": "aud_note_1",
+   "label": "1 Dollar",
+   "currency": "AUD",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 10600,
+   "year_from": 1966,
+   "year_to": 1984
+  },
+  {
+   "code": "aud_note_2",
+   "label": "2 Dollars",
+   "currency": "AUD",
+   "face_value": "2.0000",
+   "kind": "note",
+   "sort_order": 10601,
+   "year_from": 1966,
+   "year_to": 1988
+  },
+  {
+   "code": "aud_note_5",
+   "label": "5 Dollars",
+   "currency": "AUD",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 10602
+  },
+  {
+   "code": "aud_note_10",
+   "label": "10 Dollars",
+   "currency": "AUD",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 10603
+  },
+  {
+   "code": "aud_note_20",
+   "label": "20 Dollars",
+   "currency": "AUD",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 10604
+  },
+  {
+   "code": "aud_note_50",
+   "label": "50 Dollars",
+   "currency": "AUD",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 10605
+  },
+  {
+   "code": "aud_note_100",
+   "label": "100 Dollars",
+   "currency": "AUD",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 10606,
+   "year_from": 1984
+  },
+  {
+   "code": "nzd_coin_0_01",
+   "label": "1 Cent",
+   "currency": "NZD",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 1700,
+   "year_from": 1967,
+   "year_to": 1987
+  },
+  {
+   "code": "nzd_coin_0_02",
+   "label": "2 Cents",
+   "currency": "NZD",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 1701,
+   "year_from": 1967,
+   "year_to": 1987
+  },
+  {
+   "code": "nzd_coin_0_05",
+   "label": "5 Cents",
+   "currency": "NZD",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 1702,
+   "year_from": 1967,
+   "year_to": 2006
+  },
+  {
+   "code": "nzd_coin_0_10",
+   "label": "10 Cents",
+   "currency": "NZD",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 1703
+  },
+  {
+   "code": "nzd_coin_0_20",
+   "label": "20 Cents",
+   "currency": "NZD",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 1704
+  },
+  {
+   "code": "nzd_coin_0_50",
+   "label": "50 Cents",
+   "currency": "NZD",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 1705
+  },
+  {
+   "code": "nzd_coin_1_00",
+   "label": "1 Dollar",
+   "currency": "NZD",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1706,
+   "year_from": 1991
+  },
+  {
+   "code": "nzd_coin_2_00",
+   "label": "2 Dollars",
+   "currency": "NZD",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 1707,
+   "year_from": 1991
+  },
+  {
+   "code": "nzd_coin_5_00",
+   "label": "5 Dollars",
+   "currency": "NZD",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1708
+  },
+  {
+   "code": "nzd_coin_10_00",
+   "label": "10 Dollars",
+   "currency": "NZD",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 1709
+  },
+  {
+   "code": "nzd_note_1",
+   "label": "1 Dollar",
+   "currency": "NZD",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 10700,
+   "year_from": 1967,
+   "year_to": 1991
+  },
+  {
+   "code": "nzd_note_2",
+   "label": "2 Dollars",
+   "currency": "NZD",
+   "face_value": "2.0000",
+   "kind": "note",
+   "sort_order": 10701,
+   "year_from": 1967,
+   "year_to": 1991
+  },
+  {
+   "code": "nzd_note_5",
+   "label": "5 Dollars",
+   "currency": "NZD",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 10702
+  },
+  {
+   "code": "nzd_note_10",
+   "label": "10 Dollars",
+   "currency": "NZD",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 10703
+  },
+  {
+   "code": "nzd_note_20",
+   "label": "20 Dollars",
+   "currency": "NZD",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 10704
+  },
+  {
+   "code": "nzd_note_50",
+   "label": "50 Dollars",
+   "currency": "NZD",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 10705
+  },
+  {
+   "code": "nzd_note_100",
+   "label": "100 Dollars",
+   "currency": "NZD",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 10706
+  },
+  {
+   "code": "cny_coin_0_01",
+   "label": "1 Fen",
+   "currency": "CNY",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 1800
+  },
+  {
+   "code": "cny_coin_0_02",
+   "label": "2 Fen",
+   "currency": "CNY",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 1801
+  },
+  {
+   "code": "cny_coin_0_05",
+   "label": "5 Fen",
+   "currency": "CNY",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 1802
+  },
+  {
+   "code": "cny_coin_0_10",
+   "label": "1 Jiao",
+   "currency": "CNY",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 1803
+  },
+  {
+   "code": "cny_coin_0_50",
+   "label": "5 Jiao",
+   "currency": "CNY",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 1804
+  },
+  {
+   "code": "cny_coin_1_00",
+   "label": "1 Yuan",
+   "currency": "CNY",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1805
+  },
+  {
+   "code": "cny_coin_5_00",
+   "label": "5 Yuan",
+   "currency": "CNY",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1806
+  },
+  {
+   "code": "cny_coin_10_00",
+   "label": "10 Yuan",
+   "currency": "CNY",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 1807
+  },
+  {
+   "code": "cny_coin_20_00",
+   "label": "20 Yuan",
+   "currency": "CNY",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 1808
+  },
+  {
+   "code": "cny_coin_50_00",
+   "label": "50 Yuan",
+   "currency": "CNY",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 1809
+  },
+  {
+   "code": "cny_coin_100_00",
+   "label": "100 Yuan",
+   "currency": "CNY",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 1810
+  },
+  {
+   "code": "cny_coin_500_00",
+   "label": "500 Yuan",
+   "currency": "CNY",
+   "face_value": "500.0000",
+   "kind": "coin",
+   "sort_order": 1811
+  },
+  {
+   "code": "cny_note_0_1",
+   "label": "1 Jiao",
+   "currency": "CNY",
+   "face_value": "0.1000",
+   "kind": "note",
+   "sort_order": 10800
+  },
+  {
+   "code": "cny_note_0_5",
+   "label": "5 Jiao",
+   "currency": "CNY",
+   "face_value": "0.5000",
+   "kind": "note",
+   "sort_order": 10801
+  },
+  {
+   "code": "cny_note_1",
+   "label": "1 Yuan",
+   "currency": "CNY",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 10802
+  },
+  {
+   "code": "cny_note_5",
+   "label": "5 Yuan",
+   "currency": "CNY",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 10803
+  },
+  {
+   "code": "cny_note_10",
+   "label": "10 Yuan",
+   "currency": "CNY",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 10804
+  },
+  {
+   "code": "cny_note_20",
+   "label": "20 Yuan",
+   "currency": "CNY",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 10805,
+   "year_from": 1999
+  },
+  {
+   "code": "cny_note_50",
+   "label": "50 Yuan",
+   "currency": "CNY",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 10806
+  },
+  {
+   "code": "cny_note_100",
+   "label": "100 Yuan",
+   "currency": "CNY",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 10807
+  },
+  {
+   "code": "jpy_coin_1_00",
+   "label": "1 Yen",
+   "currency": "JPY",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 1900,
+   "year_from": 1955
+  },
+  {
+   "code": "jpy_coin_5_00",
+   "label": "5 Yen",
+   "currency": "JPY",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 1901,
+   "year_from": 1949
+  },
+  {
+   "code": "jpy_coin_10_00",
+   "label": "10 Yen",
+   "currency": "JPY",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 1902,
+   "year_from": 1951
+  },
+  {
+   "code": "jpy_coin_50_00",
+   "label": "50 Yen",
+   "currency": "JPY",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 1903,
+   "year_from": 1955
+  },
+  {
+   "code": "jpy_coin_100_00",
+   "label": "100 Yen",
+   "currency": "JPY",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 1904,
+   "year_from": 1957
+  },
+  {
+   "code": "jpy_coin_500_00",
+   "label": "500 Yen",
+   "currency": "JPY",
+   "face_value": "500.0000",
+   "kind": "coin",
+   "sort_order": 1905,
+   "year_from": 1982
+  },
+  {
+   "code": "jpy_coin_1000_00",
+   "label": "1000 Yen",
+   "currency": "JPY",
+   "face_value": "1000.0000",
+   "kind": "coin",
+   "sort_order": 1906
+  },
+  {
+   "code": "jpy_coin_10000_00",
+   "label": "10000 Yen",
+   "currency": "JPY",
+   "face_value": "10000.0000",
+   "kind": "coin",
+   "sort_order": 1907
+  },
+  {
+   "code": "jpy_note_1000",
+   "label": "1000 Yen",
+   "currency": "JPY",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 10900
+  },
+  {
+   "code": "jpy_note_2000",
+   "label": "2000 Yen",
+   "currency": "JPY",
+   "face_value": "2000.0000",
+   "kind": "note",
+   "sort_order": 10901,
+   "year_from": 2000
+  },
+  {
+   "code": "jpy_note_5000",
+   "label": "5000 Yen",
+   "currency": "JPY",
+   "face_value": "5000.0000",
+   "kind": "note",
+   "sort_order": 10902
+  },
+  {
+   "code": "jpy_note_10000",
+   "label": "10000 Yen",
+   "currency": "JPY",
+   "face_value": "10000.0000",
+   "kind": "note",
+   "sort_order": 10903,
+   "year_from": 1958
+  },
+  {
+   "code": "ats_coin_0_02",
+   "label": "2 Groschen",
+   "currency": "ATS",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 2000
+  },
+  {
+   "code": "ats_coin_0_05",
+   "label": "5 Groschen",
+   "currency": "ATS",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 2001
+  },
+  {
+   "code": "ats_coin_0_10",
+   "label": "10 Groschen",
+   "currency": "ATS",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 2002
+  },
+  {
+   "code": "ats_coin_0_50",
+   "label": "50 Groschen",
+   "currency": "ATS",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 2003
+  },
+  {
+   "code": "ats_coin_1_00",
+   "label": "1 Schilling",
+   "currency": "ATS",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2004
+  },
+  {
+   "code": "ats_coin_5_00",
+   "label": "5 Schilling",
+   "currency": "ATS",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 2005
+  },
+  {
+   "code": "ats_coin_10_00",
+   "label": "10 Schilling",
+   "currency": "ATS",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 2006
+  },
+  {
+   "code": "ats_coin_20_00",
+   "label": "20 Schilling",
+   "currency": "ATS",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 2007
+  },
+  {
+   "code": "ats_coin_50_00",
+   "label": "50 Schilling",
+   "currency": "ATS",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 2008
+  },
+  {
+   "code": "ats_coin_100_00",
+   "label": "100 Schilling",
+   "currency": "ATS",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 2009
+  },
+  {
+   "code": "ats_coin_500_00",
+   "label": "500 Schilling",
+   "currency": "ATS",
+   "face_value": "500.0000",
+   "kind": "coin",
+   "sort_order": 2010
+  },
+  {
+   "code": "ats_coin_1000_00",
+   "label": "1000 Schilling",
+   "currency": "ATS",
+   "face_value": "1000.0000",
+   "kind": "coin",
+   "sort_order": 2011
+  },
+  {
+   "code": "ats_note_20",
+   "label": "20 Schilling",
+   "currency": "ATS",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 11000
+  },
+  {
+   "code": "ats_note_50",
+   "label": "50 Schilling",
+   "currency": "ATS",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 11001
+  },
+  {
+   "code": "ats_note_100",
+   "label": "100 Schilling",
+   "currency": "ATS",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 11002
+  },
+  {
+   "code": "ats_note_500",
+   "label": "500 Schilling",
+   "currency": "ATS",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 11003
+  },
+  {
+   "code": "ats_note_1000",
+   "label": "1000 Schilling",
+   "currency": "ATS",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 11004
+  },
+  {
+   "code": "ats_note_5000",
+   "label": "5000 Schilling",
+   "currency": "ATS",
+   "face_value": "5000.0000",
+   "kind": "note",
+   "sort_order": 11005
+  },
+  {
+   "code": "austro_hungarian_krone_coin_0_01",
+   "label": "1 Heller",
+   "currency": "austro_hungarian_krone",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 2100
+  },
+  {
+   "code": "austro_hungarian_krone_coin_0_02",
+   "label": "2 Heller",
+   "currency": "austro_hungarian_krone",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 2101
+  },
+  {
+   "code": "austro_hungarian_krone_coin_0_10",
+   "label": "10 Heller",
+   "currency": "austro_hungarian_krone",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 2102
+  },
+  {
+   "code": "austro_hungarian_krone_coin_0_20",
+   "label": "20 Heller",
+   "currency": "austro_hungarian_krone",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 2103
+  },
+  {
+   "code": "austro_hungarian_krone_coin_1_00",
+   "label": "1 Krone",
+   "currency": "austro_hungarian_krone",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2104
+  },
+  {
+   "code": "austro_hungarian_krone_coin_2_00",
+   "label": "2 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 2105
+  },
+  {
+   "code": "austro_hungarian_krone_coin_5_00",
+   "label": "5 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 2106
+  },
+  {
+   "code": "austro_hungarian_krone_coin_10_00",
+   "label": "10 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 2107
+  },
+  {
+   "code": "austro_hungarian_krone_coin_20_00",
+   "label": "20 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 2108
+  },
+  {
+   "code": "austro_hungarian_krone_coin_100_00",
+   "label": "100 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 2109
+  },
+  {
+   "code": "austro_hungarian_krone_note_1",
+   "label": "1 Krone",
+   "currency": "austro_hungarian_krone",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 11100
+  },
+  {
+   "code": "austro_hungarian_krone_note_2",
+   "label": "2 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "2.0000",
+   "kind": "note",
+   "sort_order": 11101
+  },
+  {
+   "code": "austro_hungarian_krone_note_10",
+   "label": "10 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 11102
+  },
+  {
+   "code": "austro_hungarian_krone_note_20",
+   "label": "20 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 11103
+  },
+  {
+   "code": "austro_hungarian_krone_note_50",
+   "label": "50 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 11104
+  },
+  {
+   "code": "austro_hungarian_krone_note_100",
+   "label": "100 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 11105
+  },
+  {
+   "code": "austro_hungarian_krone_note_1000",
+   "label": "1000 Kronen",
+   "currency": "austro_hungarian_krone",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 11106
+  },
+  {
+   "code": "afa_coin_0_25",
+   "label": "25 Pul",
+   "currency": "AFA",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 2200
+  },
+  {
+   "code": "afa_coin_0_50",
+   "label": "50 Pul",
+   "currency": "AFA",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 2201
+  },
+  {
+   "code": "afa_coin_1_00",
+   "label": "1 Afghani",
+   "currency": "AFA",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2202
+  },
+  {
+   "code": "afa_coin_2_00",
+   "label": "2 Afghanis",
+   "currency": "AFA",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 2203
+  },
+  {
+   "code": "afa_coin_5_00",
+   "label": "5 Afghanis",
+   "currency": "AFA",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 2204
+  },
+  {
+   "code": "afa_note_2",
+   "label": "2 Afghanis",
+   "currency": "AFA",
+   "face_value": "2.0000",
+   "kind": "note",
+   "sort_order": 11200
+  },
+  {
+   "code": "afa_note_5",
+   "label": "5 Afghanis",
+   "currency": "AFA",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 11201
+  },
+  {
+   "code": "afa_note_10",
+   "label": "10 Afghanis",
+   "currency": "AFA",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 11202
+  },
+  {
+   "code": "afa_note_20",
+   "label": "20 Afghanis",
+   "currency": "AFA",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 11203
+  },
+  {
+   "code": "afa_note_50",
+   "label": "50 Afghanis",
+   "currency": "AFA",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 11204
+  },
+  {
+   "code": "afa_note_100",
+   "label": "100 Afghanis",
+   "currency": "AFA",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 11205
+  },
+  {
+   "code": "afa_note_500",
+   "label": "500 Afghanis",
+   "currency": "AFA",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 11206
+  },
+  {
+   "code": "afa_note_1000",
+   "label": "1000 Afghanis",
+   "currency": "AFA",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 11207
+  },
+  {
+   "code": "afa_note_5000",
+   "label": "5000 Afghanis",
+   "currency": "AFA",
+   "face_value": "5000.0000",
+   "kind": "note",
+   "sort_order": 11208
+  },
+  {
+   "code": "afa_note_10000",
+   "label": "10000 Afghanis",
+   "currency": "AFA",
+   "face_value": "10000.0000",
+   "kind": "note",
+   "sort_order": 11209
+  },
+  {
+   "code": "afn_coin_1_00",
+   "label": "1 Afghani",
+   "currency": "AFN",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2300,
+   "year_from": 2004
+  },
+  {
+   "code": "afn_coin_2_00",
+   "label": "2 Afghanis",
+   "currency": "AFN",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 2301,
+   "year_from": 2004
+  },
+  {
+   "code": "afn_coin_5_00",
+   "label": "5 Afghanis",
+   "currency": "AFN",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 2302,
+   "year_from": 2004
+  },
+  {
+   "code": "afn_note_1",
+   "label": "1 Afghani",
+   "currency": "AFN",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 11300,
+   "year_from": 2002
+  },
+  {
+   "code": "afn_note_2",
+   "label": "2 Afghanis",
+   "currency": "AFN",
+   "face_value": "2.0000",
+   "kind": "note",
+   "sort_order": 11301,
+   "year_from": 2002
+  },
+  {
+   "code": "afn_note_5",
+   "label": "5 Afghanis",
+   "currency": "AFN",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 11302,
+   "year_from": 2002
+  },
+  {
+   "code": "afn_note_10",
+   "label": "10 Afghanis",
+   "currency": "AFN",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 11303
+  },
+  {
+   "code": "afn_note_20",
+   "label": "20 Afghanis",
+   "currency": "AFN",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 11304
+  },
+  {
+   "code": "afn_note_50",
+   "label": "50 Afghanis",
+   "currency": "AFN",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 11305
+  },
+  {
+   "code": "afn_note_100",
+   "label": "100 Afghanis",
+   "currency": "AFN",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 11306
+  },
+  {
+   "code": "afn_note_500",
+   "label": "500 Afghanis",
+   "currency": "AFN",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 11307
+  },
+  {
+   "code": "afn_note_1000",
+   "label": "1000 Afghanis",
+   "currency": "AFN",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 11308
+  },
+  {
+   "code": "arm_coin_0_01",
+   "label": "1 Centavo",
+   "currency": "ARM",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 2400
+  },
+  {
+   "code": "arm_coin_0_02",
+   "label": "2 Centavos",
+   "currency": "ARM",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 2401
+  },
+  {
+   "code": "arm_coin_0_05",
+   "label": "5 Centavos",
+   "currency": "ARM",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 2402
+  },
+  {
+   "code": "arm_coin_0_10",
+   "label": "10 Centavos",
+   "currency": "ARM",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 2403
+  },
+  {
+   "code": "arm_coin_0_20",
+   "label": "20 Centavos",
+   "currency": "ARM",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 2404
+  },
+  {
+   "code": "arm_coin_0_50",
+   "label": "50 Centavos",
+   "currency": "ARM",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 2405
+  },
+  {
+   "code": "arm_coin_1_00",
+   "label": "1 Peso",
+   "currency": "ARM",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2406
+  },
+  {
+   "code": "arm_coin_5_00",
+   "label": "5 Pesos",
+   "currency": "ARM",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 2407
+  },
+  {
+   "code": "arm_coin_10_00",
+   "label": "10 Pesos",
+   "currency": "ARM",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 2408
+  },
+  {
+   "code": "arm_note_1",
+   "label": "1 Peso",
+   "currency": "ARM",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 11400
+  },
+  {
+   "code": "arm_note_5",
+   "label": "5 Pesos",
+   "currency": "ARM",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 11401
+  },
+  {
+   "code": "arm_note_10",
+   "label": "10 Pesos",
+   "currency": "ARM",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 11402
+  },
+  {
+   "code": "arm_note_50",
+   "label": "50 Pesos",
+   "currency": "ARM",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 11403
+  },
+  {
+   "code": "arm_note_100",
+   "label": "100 Pesos",
+   "currency": "ARM",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 11404
+  },
+  {
+   "code": "arm_note_500",
+   "label": "500 Pesos",
+   "currency": "ARM",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 11405
+  },
+  {
+   "code": "arm_note_1000",
+   "label": "1000 Pesos",
+   "currency": "ARM",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 11406
+  },
+  {
+   "code": "ars_coin_0_01",
+   "label": "1 Centavo",
+   "currency": "ARS",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 2500
+  },
+  {
+   "code": "ars_coin_0_05",
+   "label": "5 Centavos",
+   "currency": "ARS",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 2501
+  },
+  {
+   "code": "ars_coin_0_10",
+   "label": "10 Centavos",
+   "currency": "ARS",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 2502
+  },
+  {
+   "code": "ars_coin_0_25",
+   "label": "25 Centavos",
+   "currency": "ARS",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 2503
+  },
+  {
+   "code": "ars_coin_0_50",
+   "label": "50 Centavos",
+   "currency": "ARS",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 2504
+  },
+  {
+   "code": "ars_coin_1_00",
+   "label": "1 Peso",
+   "currency": "ARS",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2505
+  },
+  {
+   "code": "ars_coin_2_00",
+   "label": "2 Pesos",
+   "currency": "ARS",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 2506
+  },
+  {
+   "code": "ars_coin_5_00",
+   "label": "5 Pesos",
+   "currency": "ARS",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 2507
+  },
+  {
+   "code": "ars_coin_10_00",
+   "label": "10 Pesos",
+   "currency": "ARS",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 2508
+  },
+  {
+   "code": "ars_note_2",
+   "label": "2 Pesos",
+   "currency": "ARS",
+   "face_value": "2.0000",
+   "kind": "note",
+   "sort_order": 11500
+  },
+  {
+   "code": "ars_note_5",
+   "label": "5 Pesos",
+   "currency": "ARS",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 11501
+  },
+  {
+   "code": "ars_note_10",
+   "label": "10 Pesos",
+   "currency": "ARS",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 11502
+  },
+  {
+   "code": "ars_note_20",
+   "label": "20 Pesos",
+   "currency": "ARS",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 11503
+  },
+  {
+   "code": "ars_note_50",
+   "label": "50 Pesos",
+   "currency": "ARS",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 11504
+  },
+  {
+   "code": "ars_note_100",
+   "label": "100 Pesos",
+   "currency": "ARS",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 11505
+  },
+  {
+   "code": "ars_note_200",
+   "label": "200 Pesos",
+   "currency": "ARS",
+   "face_value": "200.0000",
+   "kind": "note",
+   "sort_order": 11506
+  },
+  {
+   "code": "ars_note_500",
+   "label": "500 Pesos",
+   "currency": "ARS",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 11507
+  },
+  {
+   "code": "ars_note_1000",
+   "label": "1000 Pesos",
+   "currency": "ARS",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 11508
+  },
+  {
+   "code": "ars_note_2000",
+   "label": "2000 Pesos",
+   "currency": "ARS",
+   "face_value": "2000.0000",
+   "kind": "note",
+   "sort_order": 11509
+  },
+  {
+   "code": "bsd_coin_0_01",
+   "label": "1 Cent",
+   "currency": "BSD",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 2600
+  },
+  {
+   "code": "bsd_coin_0_05",
+   "label": "5 Cents",
+   "currency": "BSD",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 2601
+  },
+  {
+   "code": "bsd_coin_0_10",
+   "label": "10 Cents",
+   "currency": "BSD",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 2602
+  },
+  {
+   "code": "bsd_coin_0_15",
+   "label": "15 Cents",
+   "currency": "BSD",
+   "face_value": "0.1500",
+   "kind": "coin",
+   "sort_order": 2603
+  },
+  {
+   "code": "bsd_coin_0_25",
+   "label": "25 Cents",
+   "currency": "BSD",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 2604
+  },
+  {
+   "code": "bsd_coin_0_50",
+   "label": "50 Cents",
+   "currency": "BSD",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 2605
+  },
+  {
+   "code": "bsd_coin_1_00",
+   "label": "1 Dollar",
+   "currency": "BSD",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2606
+  },
+  {
+   "code": "bsd_coin_2_00",
+   "label": "2 Dollars",
+   "currency": "BSD",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 2607
+  },
+  {
+   "code": "bsd_coin_5_00",
+   "label": "5 Dollars",
+   "currency": "BSD",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 2608
+  },
+  {
+   "code": "bsd_note_0_5",
+   "label": "50 Cents",
+   "currency": "BSD",
+   "face_value": "0.5000",
+   "kind": "note",
+   "sort_order": 11600
+  },
+  {
+   "code": "bsd_note_1",
+   "label": "1 Dollar",
+   "currency": "BSD",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 11601
+  },
+  {
+   "code": "bsd_note_3",
+   "label": "3 Dollars",
+   "currency": "BSD",
+   "face_value": "3.0000",
+   "kind": "note",
+   "sort_order": 11602
+  },
+  {
+   "code": "bsd_note_5",
+   "label": "5 Dollars",
+   "currency": "BSD",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 11603
+  },
+  {
+   "code": "bsd_note_10",
+   "label": "10 Dollars",
+   "currency": "BSD",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 11604
+  },
+  {
+   "code": "bsd_note_20",
+   "label": "20 Dollars",
+   "currency": "BSD",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 11605
+  },
+  {
+   "code": "bsd_note_50",
+   "label": "50 Dollars",
+   "currency": "BSD",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 11606
+  },
+  {
+   "code": "bsd_note_100",
+   "label": "100 Dollars",
+   "currency": "BSD",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 11607
+  },
+  {
+   "code": "bmd_coin_0_01",
+   "label": "1 Cent",
+   "currency": "BMD",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 2700
+  },
+  {
+   "code": "bmd_coin_0_05",
+   "label": "5 Cents",
+   "currency": "BMD",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 2701
+  },
+  {
+   "code": "bmd_coin_0_10",
+   "label": "10 Cents",
+   "currency": "BMD",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 2702
+  },
+  {
+   "code": "bmd_coin_0_25",
+   "label": "25 Cents",
+   "currency": "BMD",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 2703
+  },
+  {
+   "code": "bmd_coin_1_00",
+   "label": "1 Dollar",
+   "currency": "BMD",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2704
+  },
+  {
+   "code": "bmd_note_2",
+   "label": "2 Dollars",
+   "currency": "BMD",
+   "face_value": "2.0000",
+   "kind": "note",
+   "sort_order": 11700
+  },
+  {
+   "code": "bmd_note_5",
+   "label": "5 Dollars",
+   "currency": "BMD",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 11701
+  },
+  {
+   "code": "bmd_note_10",
+   "label": "10 Dollars",
+   "currency": "BMD",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 11702
+  },
+  {
+   "code": "bmd_note_20",
+   "label": "20 Dollars",
+   "currency": "BMD",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 11703
+  },
+  {
+   "code": "bmd_note_50",
+   "label": "50 Dollars",
+   "currency": "BMD",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 11704
+  },
+  {
+   "code": "bmd_note_100",
+   "label": "100 Dollars",
+   "currency": "BMD",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 11705
+  },
+  {
+   "code": "ckd_coin_0_10",
+   "label": "10 Cents",
+   "currency": "CKD",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 2800
+  },
+  {
+   "code": "ckd_coin_0_20",
+   "label": "20 Cents",
+   "currency": "CKD",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 2801
+  },
+  {
+   "code": "ckd_coin_0_50",
+   "label": "50 Cents",
+   "currency": "CKD",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 2802
+  },
+  {
+   "code": "ckd_coin_1_00",
+   "label": "1 Dollar",
+   "currency": "CKD",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2803
+  },
+  {
+   "code": "ckd_coin_2_00",
+   "label": "2 Dollars",
+   "currency": "CKD",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 2804
+  },
+  {
+   "code": "ckd_coin_5_00",
+   "label": "5 Dollars",
+   "currency": "CKD",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 2805
+  },
+  {
+   "code": "ckd_note_3",
+   "label": "3 Dollars",
+   "currency": "CKD",
+   "face_value": "3.0000",
+   "kind": "note",
+   "sort_order": 11800
+  },
+  {
+   "code": "ckd_note_10",
+   "label": "10 Dollars",
+   "currency": "CKD",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 11801
+  },
+  {
+   "code": "ckd_note_20",
+   "label": "20 Dollars",
+   "currency": "CKD",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 11802
+  },
+  {
+   "code": "dkk_coin_0_25",
+   "label": "25 Øre",
+   "currency": "DKK",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 2900
+  },
+  {
+   "code": "dkk_coin_0_50",
+   "label": "50 Øre",
+   "currency": "DKK",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 2901
+  },
+  {
+   "code": "dkk_coin_1_00",
+   "label": "1 Krone",
+   "currency": "DKK",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 2902
+  },
+  {
+   "code": "dkk_coin_2_00",
+   "label": "2 Kroner",
+   "currency": "DKK",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 2903
+  },
+  {
+   "code": "dkk_coin_5_00",
+   "label": "5 Kroner",
+   "currency": "DKK",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 2904
+  },
+  {
+   "code": "dkk_coin_10_00",
+   "label": "10 Kroner",
+   "currency": "DKK",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 2905
+  },
+  {
+   "code": "dkk_coin_20_00",
+   "label": "20 Kroner",
+   "currency": "DKK",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 2906
+  },
+  {
+   "code": "dkk_note_50",
+   "label": "50 Kroner",
+   "currency": "DKK",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 11900
+  },
+  {
+   "code": "dkk_note_100",
+   "label": "100 Kroner",
+   "currency": "DKK",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 11901
+  },
+  {
+   "code": "dkk_note_200",
+   "label": "200 Kroner",
+   "currency": "DKK",
+   "face_value": "200.0000",
+   "kind": "note",
+   "sort_order": 11902
+  },
+  {
+   "code": "dkk_note_500",
+   "label": "500 Kroner",
+   "currency": "DKK",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 11903
+  },
+  {
+   "code": "dkk_note_1000",
+   "label": "1000 Kroner",
+   "currency": "DKK",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 11904
+  },
+  {
+   "code": "fjd_coin_0_01",
+   "label": "1 Cent",
+   "currency": "FJD",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 3000,
+   "year_from": 1969,
+   "year_to": 2012
+  },
+  {
+   "code": "fjd_coin_0_02",
+   "label": "2 Cents",
+   "currency": "FJD",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 3001,
+   "year_from": 1969,
+   "year_to": 2012
+  },
+  {
+   "code": "fjd_coin_0_05",
+   "label": "5 Cents",
+   "currency": "FJD",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 3002
+  },
+  {
+   "code": "fjd_coin_0_10",
+   "label": "10 Cents",
+   "currency": "FJD",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 3003
+  },
+  {
+   "code": "fjd_coin_0_20",
+   "label": "20 Cents",
+   "currency": "FJD",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 3004
+  },
+  {
+   "code": "fjd_coin_0_50",
+   "label": "50 Cents",
+   "currency": "FJD",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 3005
+  },
+  {
+   "code": "fjd_coin_1_00",
+   "label": "1 Dollar",
+   "currency": "FJD",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 3006
+  },
+  {
+   "code": "fjd_coin_2_00",
+   "label": "2 Dollars",
+   "currency": "FJD",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 3007
+  },
+  {
+   "code": "fjd_note_5",
+   "label": "5 Dollars",
+   "currency": "FJD",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 12000
+  },
+  {
+   "code": "fjd_note_10",
+   "label": "10 Dollars",
+   "currency": "FJD",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 12001
+  },
+  {
+   "code": "fjd_note_20",
+   "label": "20 Dollars",
+   "currency": "FJD",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 12002
+  },
+  {
+   "code": "fjd_note_50",
+   "label": "50 Dollars",
+   "currency": "FJD",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 12003
+  },
+  {
+   "code": "fjd_note_100",
+   "label": "100 Dollars",
+   "currency": "FJD",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 12004
+  },
+  {
+   "code": "german_mark_coin_0_01",
+   "label": "1 Pfennig",
+   "currency": "german_mark",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 3100
+  },
+  {
+   "code": "german_mark_coin_0_02",
+   "label": "2 Pfennig",
+   "currency": "german_mark",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 3101
+  },
+  {
+   "code": "german_mark_coin_0_05",
+   "label": "5 Pfennig",
+   "currency": "german_mark",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 3102
+  },
+  {
+   "code": "german_mark_coin_0_10",
+   "label": "10 Pfennig",
+   "currency": "german_mark",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 3103
+  },
+  {
+   "code": "german_mark_coin_0_20",
+   "label": "20 Pfennig",
+   "currency": "german_mark",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 3104
+  },
+  {
+   "code": "german_mark_coin_0_25",
+   "label": "25 Pfennig",
+   "currency": "german_mark",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 3105
+  },
+  {
+   "code": "german_mark_coin_0_50",
+   "label": "50 Pfennig",
+   "currency": "german_mark",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 3106
+  },
+  {
+   "code": "german_mark_coin_1_00",
+   "label": "1 Mark",
+   "currency": "german_mark",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 3107
+  },
+  {
+   "code": "german_mark_coin_2_00",
+   "label": "2 Mark",
+   "currency": "german_mark",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 3108
+  },
+  {
+   "code": "german_mark_coin_3_00",
+   "label": "3 Mark",
+   "currency": "german_mark",
+   "face_value": "3.0000",
+   "kind": "coin",
+   "sort_order": 3109
+  },
+  {
+   "code": "german_mark_coin_5_00",
+   "label": "5 Mark",
+   "currency": "german_mark",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 3110
+  },
+  {
+   "code": "german_mark_coin_10_00",
+   "label": "10 Mark",
+   "currency": "german_mark",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 3111
+  },
+  {
+   "code": "german_mark_coin_20_00",
+   "label": "20 Mark",
+   "currency": "german_mark",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 3112
+  },
+  {
+   "code": "german_mark_note_5",
+   "label": "5 Mark",
+   "currency": "german_mark",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 12100
+  },
+  {
+   "code": "german_mark_note_10",
+   "label": "10 Mark",
+   "currency": "german_mark",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 12101
+  },
+  {
+   "code": "german_mark_note_20",
+   "label": "20 Mark",
+   "currency": "german_mark",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 12102
+  },
+  {
+   "code": "german_mark_note_50",
+   "label": "50 Mark",
+   "currency": "german_mark",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 12103
+  },
+  {
+   "code": "german_mark_note_100",
+   "label": "100 Mark",
+   "currency": "german_mark",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 12104
+  },
+  {
+   "code": "german_mark_note_1000",
+   "label": "1000 Mark",
+   "currency": "german_mark",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 12105
+  },
+  {
+   "code": "reichsmark_coin_0_01",
+   "label": "1 Reichspfennig",
+   "currency": "reichsmark",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 3200
+  },
+  {
+   "code": "reichsmark_coin_0_02",
+   "label": "2 Reichspfennig",
+   "currency": "reichsmark",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 3201
+  },
+  {
+   "code": "reichsmark_coin_0_05",
+   "label": "5 Reichspfennig",
+   "currency": "reichsmark",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 3202
+  },
+  {
+   "code": "reichsmark_coin_0_10",
+   "label": "10 Reichspfennig",
+   "currency": "reichsmark",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 3203
+  },
+  {
+   "code": "reichsmark_coin_0_50",
+   "label": "50 Reichspfennig",
+   "currency": "reichsmark",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 3204
+  },
+  {
+   "code": "reichsmark_coin_1_00",
+   "label": "1 Reichsmark",
+   "currency": "reichsmark",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 3205
+  },
+  {
+   "code": "reichsmark_coin_2_00",
+   "label": "2 Reichsmark",
+   "currency": "reichsmark",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 3206
+  },
+  {
+   "code": "reichsmark_coin_5_00",
+   "label": "5 Reichsmark",
+   "currency": "reichsmark",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 3207
+  },
+  {
+   "code": "reichsmark_note_5",
+   "label": "5 Reichsmark",
+   "currency": "reichsmark",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 12200
+  },
+  {
+   "code": "reichsmark_note_10",
+   "label": "10 Reichsmark",
+   "currency": "reichsmark",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 12201
+  },
+  {
+   "code": "reichsmark_note_20",
+   "label": "20 Reichsmark",
+   "currency": "reichsmark",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 12202
+  },
+  {
+   "code": "reichsmark_note_50",
+   "label": "50 Reichsmark",
+   "currency": "reichsmark",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 12203
+  },
+  {
+   "code": "reichsmark_note_100",
+   "label": "100 Reichsmark",
+   "currency": "reichsmark",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 12204
+  },
+  {
+   "code": "reichsmark_note_1000",
+   "label": "1000 Reichsmark",
+   "currency": "reichsmark",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 12205
+  },
+  {
+   "code": "dem_coin_0_01",
+   "label": "1 Pfennig",
+   "currency": "DEM",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 3300
+  },
+  {
+   "code": "dem_coin_0_02",
+   "label": "2 Pfennig",
+   "currency": "DEM",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 3301
+  },
+  {
+   "code": "dem_coin_0_05",
+   "label": "5 Pfennig",
+   "currency": "DEM",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 3302
+  },
+  {
+   "code": "dem_coin_0_10",
+   "label": "10 Pfennig",
+   "currency": "DEM",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 3303
+  },
+  {
+   "code": "dem_coin_0_50",
+   "label": "50 Pfennig",
+   "currency": "DEM",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 3304
+  },
+  {
+   "code": "dem_coin_1_00",
+   "label": "1 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 3305
+  },
+  {
+   "code": "dem_coin_2_00",
+   "label": "2 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 3306
+  },
+  {
+   "code": "dem_coin_5_00",
+   "label": "5 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 3307
+  },
+  {
+   "code": "dem_coin_10_00",
+   "label": "10 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 3308,
+   "year_from": 1987,
+   "year_to": 2001
+  },
+  {
+   "code": "dem_note_5",
+   "label": "5 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 12300
+  },
+  {
+   "code": "dem_note_10",
+   "label": "10 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 12301
+  },
+  {
+   "code": "dem_note_20",
+   "label": "20 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 12302
+  },
+  {
+   "code": "dem_note_50",
+   "label": "50 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 12303
+  },
+  {
+   "code": "dem_note_100",
+   "label": "100 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 12304
+  },
+  {
+   "code": "dem_note_200",
+   "label": "200 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "200.0000",
+   "kind": "note",
+   "sort_order": 12305
+  },
+  {
+   "code": "dem_note_500",
+   "label": "500 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 12306
+  },
+  {
+   "code": "dem_note_1000",
+   "label": "1000 Deutsche Mark",
+   "currency": "DEM",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 12307
+  },
+  {
+   "code": "inr_coin_0_25",
+   "label": "25 Paise",
+   "currency": "INR",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 3400
+  },
+  {
+   "code": "inr_coin_0_50",
+   "label": "50 Paise",
+   "currency": "INR",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 3401
+  },
+  {
+   "code": "inr_coin_1_00",
+   "label": "1 Rupee",
+   "currency": "INR",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 3402
+  },
+  {
+   "code": "inr_coin_2_00",
+   "label": "2 Rupees",
+   "currency": "INR",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 3403
+  },
+  {
+   "code": "inr_coin_5_00",
+   "label": "5 Rupees",
+   "currency": "INR",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 3404
+  },
+  {
+   "code": "inr_coin_10_00",
+   "label": "10 Rupees",
+   "currency": "INR",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 3405
+  },
+  {
+   "code": "inr_coin_20_00",
+   "label": "20 Rupees",
+   "currency": "INR",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 3406
+  },
+  {
+   "code": "inr_note_1",
+   "label": "1 Rupee",
+   "currency": "INR",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 12400
+  },
+  {
+   "code": "inr_note_2",
+   "label": "2 Rupees",
+   "currency": "INR",
+   "face_value": "2.0000",
+   "kind": "note",
+   "sort_order": 12401
+  },
+  {
+   "code": "inr_note_5",
+   "label": "5 Rupees",
+   "currency": "INR",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 12402
+  },
+  {
+   "code": "inr_note_10",
+   "label": "10 Rupees",
+   "currency": "INR",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 12403
+  },
+  {
+   "code": "inr_note_20",
+   "label": "20 Rupees",
+   "currency": "INR",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 12404
+  },
+  {
+   "code": "inr_note_50",
+   "label": "50 Rupees",
+   "currency": "INR",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 12405
+  },
+  {
+   "code": "inr_note_100",
+   "label": "100 Rupees",
+   "currency": "INR",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 12406
+  },
+  {
+   "code": "inr_note_200",
+   "label": "200 Rupees",
+   "currency": "INR",
+   "face_value": "200.0000",
+   "kind": "note",
+   "sort_order": 12407,
+   "year_from": 2017
+  },
+  {
+   "code": "inr_note_500",
+   "label": "500 Rupees",
+   "currency": "INR",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 12408
+  },
+  {
+   "code": "inr_note_1000",
+   "label": "1000 Rupees",
+   "currency": "INR",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 12409
+  },
+  {
+   "code": "inr_note_2000",
+   "label": "2000 Rupees",
+   "currency": "INR",
+   "face_value": "2000.0000",
+   "kind": "note",
+   "sort_order": 12410,
+   "year_from": 2016
+  },
+  {
+   "code": "idr_coin_25_00",
+   "label": "25 Rupiah",
+   "currency": "IDR",
+   "face_value": "25.0000",
+   "kind": "coin",
+   "sort_order": 3500
+  },
+  {
+   "code": "idr_coin_50_00",
+   "label": "50 Rupiah",
+   "currency": "IDR",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 3501
+  },
+  {
+   "code": "idr_coin_100_00",
+   "label": "100 Rupiah",
+   "currency": "IDR",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 3502
+  },
+  {
+   "code": "idr_coin_200_00",
+   "label": "200 Rupiah",
+   "currency": "IDR",
+   "face_value": "200.0000",
+   "kind": "coin",
+   "sort_order": 3503
+  },
+  {
+   "code": "idr_coin_500_00",
+   "label": "500 Rupiah",
+   "currency": "IDR",
+   "face_value": "500.0000",
+   "kind": "coin",
+   "sort_order": 3504
+  },
+  {
+   "code": "idr_coin_1000_00",
+   "label": "1000 Rupiah",
+   "currency": "IDR",
+   "face_value": "1000.0000",
+   "kind": "coin",
+   "sort_order": 3505
+  },
+  {
+   "code": "idr_note_1000",
+   "label": "1000 Rupiah",
+   "currency": "IDR",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 12500
+  },
+  {
+   "code": "idr_note_2000",
+   "label": "2000 Rupiah",
+   "currency": "IDR",
+   "face_value": "2000.0000",
+   "kind": "note",
+   "sort_order": 12501
+  },
+  {
+   "code": "idr_note_5000",
+   "label": "5000 Rupiah",
+   "currency": "IDR",
+   "face_value": "5000.0000",
+   "kind": "note",
+   "sort_order": 12502
+  },
+  {
+   "code": "idr_note_10000",
+   "label": "10000 Rupiah",
+   "currency": "IDR",
+   "face_value": "10000.0000",
+   "kind": "note",
+   "sort_order": 12503
+  },
+  {
+   "code": "idr_note_20000",
+   "label": "20000 Rupiah",
+   "currency": "IDR",
+   "face_value": "20000.0000",
+   "kind": "note",
+   "sort_order": 12504
+  },
+  {
+   "code": "idr_note_50000",
+   "label": "50000 Rupiah",
+   "currency": "IDR",
+   "face_value": "50000.0000",
+   "kind": "note",
+   "sort_order": 12505
+  },
+  {
+   "code": "idr_note_100000",
+   "label": "100000 Rupiah",
+   "currency": "IDR",
+   "face_value": "100000.0000",
+   "kind": "note",
+   "sort_order": 12506
+  },
+  {
+   "code": "lbp_coin_0_01",
+   "label": "1 Piastre",
+   "currency": "LBP",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 3600
+  },
+  {
+   "code": "lbp_coin_0_025",
+   "label": "2½ Piastres",
+   "currency": "LBP",
+   "face_value": "0.0250",
+   "kind": "coin",
+   "sort_order": 3601
+  },
+  {
+   "code": "lbp_coin_0_05",
+   "label": "5 Piastres",
+   "currency": "LBP",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 3602
+  },
+  {
+   "code": "lbp_coin_0_10",
+   "label": "10 Piastres",
+   "currency": "LBP",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 3603
+  },
+  {
+   "code": "lbp_coin_0_25",
+   "label": "25 Piastres",
+   "currency": "LBP",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 3604
+  },
+  {
+   "code": "lbp_coin_0_50",
+   "label": "50 Piastres",
+   "currency": "LBP",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 3605
+  },
+  {
+   "code": "lbp_coin_1_00",
+   "label": "1 Livre",
+   "currency": "LBP",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 3606
+  },
+  {
+   "code": "lbp_coin_25_00",
+   "label": "25 Livres",
+   "currency": "LBP",
+   "face_value": "25.0000",
+   "kind": "coin",
+   "sort_order": 3607
+  },
+  {
+   "code": "lbp_coin_50_00",
+   "label": "50 Livres",
+   "currency": "LBP",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 3608
+  },
+  {
+   "code": "lbp_coin_100_00",
+   "label": "100 Livres",
+   "currency": "LBP",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 3609
+  },
+  {
+   "code": "lbp_coin_250_00",
+   "label": "250 Livres",
+   "currency": "LBP",
+   "face_value": "250.0000",
+   "kind": "coin",
+   "sort_order": 3610
+  },
+  {
+   "code": "lbp_coin_500_00",
+   "label": "500 Livres",
+   "currency": "LBP",
+   "face_value": "500.0000",
+   "kind": "coin",
+   "sort_order": 3611
+  },
+  {
+   "code": "lbp_note_1",
+   "label": "1 Livre",
+   "currency": "LBP",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 12600
+  },
+  {
+   "code": "lbp_note_5",
+   "label": "5 Livres",
+   "currency": "LBP",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 12601
+  },
+  {
+   "code": "lbp_note_10",
+   "label": "10 Livres",
+   "currency": "LBP",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 12602
+  },
+  {
+   "code": "lbp_note_25",
+   "label": "25 Livres",
+   "currency": "LBP",
+   "face_value": "25.0000",
+   "kind": "note",
+   "sort_order": 12603
+  },
+  {
+   "code": "lbp_note_50",
+   "label": "50 Livres",
+   "currency": "LBP",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 12604
+  },
+  {
+   "code": "lbp_note_100",
+   "label": "100 Livres",
+   "currency": "LBP",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 12605
+  },
+  {
+   "code": "lbp_note_250",
+   "label": "250 Livres",
+   "currency": "LBP",
+   "face_value": "250.0000",
+   "kind": "note",
+   "sort_order": 12606
+  },
+  {
+   "code": "lbp_note_500",
+   "label": "500 Livres",
+   "currency": "LBP",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 12607
+  },
+  {
+   "code": "lbp_note_1000",
+   "label": "1000 Livres",
+   "currency": "LBP",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 12608
+  },
+  {
+   "code": "lbp_note_5000",
+   "label": "5000 Livres",
+   "currency": "LBP",
+   "face_value": "5000.0000",
+   "kind": "note",
+   "sort_order": 12609
+  },
+  {
+   "code": "lbp_note_10000",
+   "label": "10000 Livres",
+   "currency": "LBP",
+   "face_value": "10000.0000",
+   "kind": "note",
+   "sort_order": 12610
+  },
+  {
+   "code": "lbp_note_20000",
+   "label": "20000 Livres",
+   "currency": "LBP",
+   "face_value": "20000.0000",
+   "kind": "note",
+   "sort_order": 12611
+  },
+  {
+   "code": "lbp_note_50000",
+   "label": "50000 Livres",
+   "currency": "LBP",
+   "face_value": "50000.0000",
+   "kind": "note",
+   "sort_order": 12612
+  },
+  {
+   "code": "lbp_note_100000",
+   "label": "100000 Livres",
+   "currency": "LBP",
+   "face_value": "100000.0000",
+   "kind": "note",
+   "sort_order": 12613
+  },
+  {
+   "code": "mnt_coin_20_00",
+   "label": "20 Tögrög",
+   "currency": "MNT",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 3700,
+   "year_from": 1994
+  },
+  {
+   "code": "mnt_coin_50_00",
+   "label": "50 Tögrög",
+   "currency": "MNT",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 3701,
+   "year_from": 1994
+  },
+  {
+   "code": "mnt_coin_100_00",
+   "label": "100 Tögrög",
+   "currency": "MNT",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 3702,
+   "year_from": 1994
+  },
+  {
+   "code": "mnt_coin_200_00",
+   "label": "200 Tögrög",
+   "currency": "MNT",
+   "face_value": "200.0000",
+   "kind": "coin",
+   "sort_order": 3703,
+   "year_from": 1994
+  },
+  {
+   "code": "mnt_coin_500_00",
+   "label": "500 Tögrög",
+   "currency": "MNT",
+   "face_value": "500.0000",
+   "kind": "coin",
+   "sort_order": 3704,
+   "year_from": 1994
+  },
+  {
+   "code": "mnt_note_1",
+   "label": "1 Tögrög",
+   "currency": "MNT",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 12700
+  },
+  {
+   "code": "mnt_note_3",
+   "label": "3 Tögrög",
+   "currency": "MNT",
+   "face_value": "3.0000",
+   "kind": "note",
+   "sort_order": 12701
+  },
+  {
+   "code": "mnt_note_5",
+   "label": "5 Tögrög",
+   "currency": "MNT",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 12702
+  },
+  {
+   "code": "mnt_note_10",
+   "label": "10 Tögrög",
+   "currency": "MNT",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 12703
+  },
+  {
+   "code": "mnt_note_20",
+   "label": "20 Tögrög",
+   "currency": "MNT",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 12704
+  },
+  {
+   "code": "mnt_note_50",
+   "label": "50 Tögrög",
+   "currency": "MNT",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 12705
+  },
+  {
+   "code": "mnt_note_100",
+   "label": "100 Tögrög",
+   "currency": "MNT",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 12706
+  },
+  {
+   "code": "mnt_note_500",
+   "label": "500 Tögrög",
+   "currency": "MNT",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 12707
+  },
+  {
+   "code": "mnt_note_1000",
+   "label": "1000 Tögrög",
+   "currency": "MNT",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 12708
+  },
+  {
+   "code": "mnt_note_5000",
+   "label": "5000 Tögrög",
+   "currency": "MNT",
+   "face_value": "5000.0000",
+   "kind": "note",
+   "sort_order": 12709
+  },
+  {
+   "code": "mnt_note_10000",
+   "label": "10000 Tögrög",
+   "currency": "MNT",
+   "face_value": "10000.0000",
+   "kind": "note",
+   "sort_order": 12710
+  },
+  {
+   "code": "mnt_note_20000",
+   "label": "20000 Tögrög",
+   "currency": "MNT",
+   "face_value": "20000.0000",
+   "kind": "note",
+   "sort_order": 12711
+  },
+  {
+   "code": "nlg_coin_0_01",
+   "label": "1 Cent",
+   "currency": "NLG",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 3800,
+   "year_to": 1980
+  },
+  {
+   "code": "nlg_coin_0_05",
+   "label": "5 Cents",
+   "currency": "NLG",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 3801
+  },
+  {
+   "code": "nlg_coin_0_10",
+   "label": "10 Cents",
+   "currency": "NLG",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 3802
+  },
+  {
+   "code": "nlg_coin_0_25",
+   "label": "25 Cents",
+   "currency": "NLG",
+   "face_value": "0.2500",
+   "kind": "coin",
+   "sort_order": 3803
+  },
+  {
+   "code": "nlg_coin_1_00",
+   "label": "1 Gulden",
+   "currency": "NLG",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 3804
+  },
+  {
+   "code": "nlg_coin_2_50",
+   "label": "2½ Gulden",
+   "currency": "NLG",
+   "face_value": "2.5000",
+   "kind": "coin",
+   "sort_order": 3805
+  },
+  {
+   "code": "nlg_coin_5_00",
+   "label": "5 Gulden",
+   "currency": "NLG",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 3806,
+   "year_from": 1988
+  },
+  {
+   "code": "nlg_coin_10_00",
+   "label": "10 Gulden",
+   "currency": "NLG",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 3807
+  },
+  {
+   "code": "nlg_coin_50_00",
+   "label": "50 Gulden",
+   "currency": "NLG",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 3808
+  },
+  {
+   "code": "nlg_note_5",
+   "label": "5 Gulden",
+   "currency": "NLG",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 12800
+  },
+  {
+   "code": "nlg_note_10",
+   "label": "10 Gulden",
+   "currency": "NLG",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 12801
+  },
+  {
+   "code": "nlg_note_25",
+   "label": "25 Gulden",
+   "currency": "NLG",
+   "face_value": "25.0000",
+   "kind": "note",
+   "sort_order": 12802
+  },
+  {
+   "code": "nlg_note_50",
+   "label": "50 Gulden",
+   "currency": "NLG",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 12803
+  },
+  {
+   "code": "nlg_note_100",
+   "label": "100 Gulden",
+   "currency": "NLG",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 12804
+  },
+  {
+   "code": "nlg_note_250",
+   "label": "250 Gulden",
+   "currency": "NLG",
+   "face_value": "250.0000",
+   "kind": "note",
+   "sort_order": 12805
+  },
+  {
+   "code": "nlg_note_1000",
+   "label": "1000 Gulden",
+   "currency": "NLG",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 12806
+  },
+  {
+   "code": "spanish_peseta_coin_0_01",
+   "label": "1 Céntimo",
+   "currency": "spanish_peseta",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 3900
+  },
+  {
+   "code": "spanish_peseta_coin_0_05",
+   "label": "5 Céntimos",
+   "currency": "spanish_peseta",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 3901
+  },
+  {
+   "code": "spanish_peseta_coin_0_10",
+   "label": "10 Céntimos",
+   "currency": "spanish_peseta",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 3902
+  },
+  {
+   "code": "spanish_peseta_coin_0_50",
+   "label": "50 Céntimos",
+   "currency": "spanish_peseta",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 3903
+  },
+  {
+   "code": "spanish_peseta_coin_1_00",
+   "label": "1 Peseta",
+   "currency": "spanish_peseta",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 3904
+  },
+  {
+   "code": "spanish_peseta_coin_2_00",
+   "label": "2 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 3905
+  },
+  {
+   "code": "spanish_peseta_coin_2_50",
+   "label": "2½ Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "2.5000",
+   "kind": "coin",
+   "sort_order": 3906
+  },
+  {
+   "code": "spanish_peseta_coin_5_00",
+   "label": "5 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 3907
+  },
+  {
+   "code": "spanish_peseta_coin_10_00",
+   "label": "10 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 3908
+  },
+  {
+   "code": "spanish_peseta_coin_25_00",
+   "label": "25 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "25.0000",
+   "kind": "coin",
+   "sort_order": 3909
+  },
+  {
+   "code": "spanish_peseta_coin_50_00",
+   "label": "50 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "50.0000",
+   "kind": "coin",
+   "sort_order": 3910
+  },
+  {
+   "code": "spanish_peseta_coin_100_00",
+   "label": "100 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 3911
+  },
+  {
+   "code": "spanish_peseta_coin_200_00",
+   "label": "200 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "200.0000",
+   "kind": "coin",
+   "sort_order": 3912
+  },
+  {
+   "code": "spanish_peseta_coin_500_00",
+   "label": "500 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "500.0000",
+   "kind": "coin",
+   "sort_order": 3913
+  },
+  {
+   "code": "spanish_peseta_note_1",
+   "label": "1 Peseta",
+   "currency": "spanish_peseta",
+   "face_value": "1.0000",
+   "kind": "note",
+   "sort_order": 12900
+  },
+  {
+   "code": "spanish_peseta_note_5",
+   "label": "5 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "5.0000",
+   "kind": "note",
+   "sort_order": 12901
+  },
+  {
+   "code": "spanish_peseta_note_25",
+   "label": "25 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "25.0000",
+   "kind": "note",
+   "sort_order": 12902
+  },
+  {
+   "code": "spanish_peseta_note_50",
+   "label": "50 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 12903
+  },
+  {
+   "code": "spanish_peseta_note_100",
+   "label": "100 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 12904
+  },
+  {
+   "code": "spanish_peseta_note_500",
+   "label": "500 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "500.0000",
+   "kind": "note",
+   "sort_order": 12905
+  },
+  {
+   "code": "spanish_peseta_note_1000",
+   "label": "1000 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 12906
+  },
+  {
+   "code": "spanish_peseta_note_2000",
+   "label": "2000 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "2000.0000",
+   "kind": "note",
+   "sort_order": 12907
+  },
+  {
+   "code": "spanish_peseta_note_5000",
+   "label": "5000 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "5000.0000",
+   "kind": "note",
+   "sort_order": 12908
+  },
+  {
+   "code": "spanish_peseta_note_10000",
+   "label": "10000 Pesetas",
+   "currency": "spanish_peseta",
+   "face_value": "10000.0000",
+   "kind": "note",
+   "sort_order": 12909
+  },
+  {
+   "code": "chf_coin_0_01",
+   "label": "1 Rappen",
+   "currency": "CHF",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 4000,
+   "year_to": 2006
+  },
+  {
+   "code": "chf_coin_0_02",
+   "label": "2 Rappen",
+   "currency": "CHF",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 4001,
+   "year_to": 1974
+  },
+  {
+   "code": "chf_coin_0_05",
+   "label": "5 Rappen",
+   "currency": "CHF",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 4002
+  },
+  {
+   "code": "chf_coin_0_10",
+   "label": "10 Rappen",
+   "currency": "CHF",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 4003
+  },
+  {
+   "code": "chf_coin_0_20",
+   "label": "20 Rappen",
+   "currency": "CHF",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 4004
+  },
+  {
+   "code": "chf_coin_0_50",
+   "label": "50 Rappen",
+   "currency": "CHF",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 4005
+  },
+  {
+   "code": "chf_coin_1_00",
+   "label": "1 Franc",
+   "currency": "CHF",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 4006
+  },
+  {
+   "code": "chf_coin_2_00",
+   "label": "2 Francs",
+   "currency": "CHF",
+   "face_value": "2.0000",
+   "kind": "coin",
+   "sort_order": 4007
+  },
+  {
+   "code": "chf_coin_5_00",
+   "label": "5 Francs",
+   "currency": "CHF",
+   "face_value": "5.0000",
+   "kind": "coin",
+   "sort_order": 4008
+  },
+  {
+   "code": "chf_coin_10_00",
+   "label": "10 Francs",
+   "currency": "CHF",
+   "face_value": "10.0000",
+   "kind": "coin",
+   "sort_order": 4009,
+   "year_from": 1911,
+   "year_to": 1922
+  },
+  {
+   "code": "chf_coin_20_00",
+   "label": "20 Francs",
+   "currency": "CHF",
+   "face_value": "20.0000",
+   "kind": "coin",
+   "sort_order": 4010,
+   "year_from": 1897,
+   "year_to": 1949
+  },
+  {
+   "code": "chf_coin_100_00",
+   "label": "100 Francs",
+   "currency": "CHF",
+   "face_value": "100.0000",
+   "kind": "coin",
+   "sort_order": 4011,
+   "year_from": 1925,
+   "year_to": 1925
+  },
+  {
+   "code": "chf_note_10",
+   "label": "10 Francs",
+   "currency": "CHF",
+   "face_value": "10.0000",
+   "kind": "note",
+   "sort_order": 13000
+  },
+  {
+   "code": "chf_note_20",
+   "label": "20 Francs",
+   "currency": "CHF",
+   "face_value": "20.0000",
+   "kind": "note",
+   "sort_order": 13001
+  },
+  {
+   "code": "chf_note_50",
+   "label": "50 Francs",
+   "currency": "CHF",
+   "face_value": "50.0000",
+   "kind": "note",
+   "sort_order": 13002
+  },
+  {
+   "code": "chf_note_100",
+   "label": "100 Francs",
+   "currency": "CHF",
+   "face_value": "100.0000",
+   "kind": "note",
+   "sort_order": 13003
+  },
+  {
+   "code": "chf_note_200",
+   "label": "200 Francs",
+   "currency": "CHF",
+   "face_value": "200.0000",
+   "kind": "note",
+   "sort_order": 13004
+  },
+  {
+   "code": "chf_note_1000",
+   "label": "1000 Francs",
+   "currency": "CHF",
+   "face_value": "1000.0000",
+   "kind": "note",
+   "sort_order": 13005
+  },
+  {
+   "code": "tvd_coin_0_01",
+   "label": "1 Cent",
+   "currency": "TVD",
+   "face_value": "0.0100",
+   "kind": "coin",
+   "sort_order": 4100,
+   "year_from": 1976
+  },
+  {
+   "code": "tvd_coin_0_02",
+   "label": "2 Cents",
+   "currency": "TVD",
+   "face_value": "0.0200",
+   "kind": "coin",
+   "sort_order": 4101,
+   "year_from": 1976
+  },
+  {
+   "code": "tvd_coin_0_05",
+   "label": "5 Cents",
+   "currency": "TVD",
+   "face_value": "0.0500",
+   "kind": "coin",
+   "sort_order": 4102,
+   "year_from": 1976
+  },
+  {
+   "code": "tvd_coin_0_10",
+   "label": "10 Cents",
+   "currency": "TVD",
+   "face_value": "0.1000",
+   "kind": "coin",
+   "sort_order": 4103,
+   "year_from": 1976
+  },
+  {
+   "code": "tvd_coin_0_20",
+   "label": "20 Cents",
+   "currency": "TVD",
+   "face_value": "0.2000",
+   "kind": "coin",
+   "sort_order": 4104,
+   "year_from": 1976
+  },
+  {
+   "code": "tvd_coin_0_50",
+   "label": "50 Cents",
+   "currency": "TVD",
+   "face_value": "0.5000",
+   "kind": "coin",
+   "sort_order": 4105,
+   "year_from": 1976
+  },
+  {
+   "code": "tvd_coin_1_00",
+   "label": "1 Dollar",
+   "currency": "TVD",
+   "face_value": "1.0000",
+   "kind": "coin",
+   "sort_order": 4106,
+   "year_from": 1976
+  }
+ ],
+ "country_currency": [
+  {
+   "code": "us_usd",
+   "label": "United States: US Dollar",
+   "country": "US",
+   "currency": "USD",
+   "sort_order": 10,
+   "year_from": 1792
+  },
+  {
+   "code": "us_goldback",
+   "label": "United States: Goldback",
+   "country": "US",
+   "currency": "goldback",
+   "sort_order": 20,
+   "year_from": 2019
+  },
+  {
+   "code": "us_new_york_penny",
+   "label": "United States: New York Penny",
+   "country": "US",
+   "currency": "new_york_penny",
+   "sort_order": 30
+  },
+  {
+   "code": "ca_cad",
+   "label": "Canada: Canadian Dollar",
+   "country": "CA",
+   "currency": "CAD",
+   "sort_order": 40,
+   "year_from": 1858
+  },
+  {
+   "code": "mx_mxp",
+   "label": "Mexico: Mexican Peso (1863-1992)",
+   "country": "MX",
+   "currency": "MXP",
+   "sort_order": 50,
+   "year_from": 1863,
+   "year_to": 1992
+  },
+  {
+   "code": "mx_mxn",
+   "label": "Mexico: Mexican Peso",
+   "country": "MX",
+   "currency": "MXN",
+   "sort_order": 60,
+   "year_from": 1993
+  },
+  {
+   "code": "gb_gbp",
+   "label": "United Kingdom: Pound Sterling",
+   "country": "GB",
+   "currency": "GBP",
+   "sort_order": 70
+  },
+  {
+   "code": "za_zar",
+   "label": "South Africa: South African Rand",
+   "country": "ZA",
+   "currency": "ZAR",
+   "sort_order": 80,
+   "year_from": 1961
+  },
+  {
+   "code": "at_austro_hungarian_krone",
+   "label": "Austria: Austro-Hungarian Krone",
+   "country": "AT",
+   "currency": "austro_hungarian_krone",
+   "sort_order": 90,
+   "year_from": 1892,
+   "year_to": 1918
+  },
+  {
+   "code": "at_ats",
+   "label": "Austria: Austrian Schilling",
+   "country": "AT",
+   "currency": "ATS",
+   "sort_order": 100,
+   "year_from": 1925,
+   "year_to": 2001
+  },
+  {
+   "code": "at_reichsmark",
+   "label": "Austria: Reichsmark",
+   "country": "AT",
+   "currency": "reichsmark",
+   "sort_order": 110,
+   "year_from": 1938,
+   "year_to": 1945
+  },
+  {
+   "code": "at_eur",
+   "label": "Austria: Euro",
+   "country": "AT",
+   "currency": "EUR",
+   "sort_order": 120,
+   "year_from": 2002
+  },
+  {
+   "code": "au_aud",
+   "label": "Australia: Australian Dollar",
+   "country": "AU",
+   "currency": "AUD",
+   "sort_order": 130,
+   "year_from": 1966
+  },
+  {
+   "code": "cn_cny",
+   "label": "China: Chinese Yuan",
+   "country": "CN",
+   "currency": "CNY",
+   "sort_order": 140,
+   "year_from": 1948
+  },
+  {
+   "code": "afghanistan_afa",
+   "label": "Afghanistan: Afghan Afghani (1925-2002)",
+   "country": "afghanistan",
+   "currency": "AFA",
+   "sort_order": 150,
+   "year_from": 1925,
+   "year_to": 2002
+  },
+  {
+   "code": "afghanistan_afn",
+   "label": "Afghanistan: Afghan Afghani",
+   "country": "afghanistan",
+   "currency": "AFN",
+   "sort_order": 160,
+   "year_from": 2002
+  },
+  {
+   "code": "ar_arm",
+   "label": "Argentina: Argentine Peso Moneda Nacional",
+   "country": "AR",
+   "currency": "ARM",
+   "sort_order": 170,
+   "year_from": 1881,
+   "year_to": 1969
+  },
+  {
+   "code": "ar_ars",
+   "label": "Argentina: Argentine Peso",
+   "country": "AR",
+   "currency": "ARS",
+   "sort_order": 180,
+   "year_from": 1992
+  },
+  {
+   "code": "bs_bsd",
+   "label": "Bahamas: Bahamian Dollar",
+   "country": "BS",
+   "currency": "BSD",
+   "sort_order": 190,
+   "year_from": 1966
+  },
+  {
+   "code": "bm_bmd",
+   "label": "Bermuda: Bermudian Dollar",
+   "country": "BM",
+   "currency": "BMD",
+   "sort_order": 200,
+   "year_from": 1970
+  },
+  {
+   "code": "ck_ckd",
+   "label": "Cook Islands: Cook Islands Dollar",
+   "country": "CK",
+   "currency": "CKD",
+   "sort_order": 210,
+   "year_from": 1972
+  },
+  {
+   "code": "ck_nzd",
+   "label": "Cook Islands: New Zealand Dollar",
+   "country": "CK",
+   "currency": "NZD",
+   "sort_order": 220,
+   "year_from": 1967
+  },
+  {
+   "code": "dk_dkk",
+   "label": "Denmark: Danish Krone",
+   "country": "DK",
+   "currency": "DKK",
+   "sort_order": 230,
+   "year_from": 1875
+  },
+  {
+   "code": "fj_fjd",
+   "label": "Fiji: Fijian Dollar",
+   "country": "FJ",
+   "currency": "FJD",
+   "sort_order": 240,
+   "year_from": 1969
+  },
+  {
+   "code": "germany_german_mark",
+   "label": "Germany: German Mark (1873-1923)",
+   "country": "germany",
+   "currency": "german_mark",
+   "sort_order": 250,
+   "year_from": 1873,
+   "year_to": 1923
+  },
+  {
+   "code": "germany_reichsmark",
+   "label": "Germany: Reichsmark",
+   "country": "germany",
+   "currency": "reichsmark",
+   "sort_order": 260,
+   "year_from": 1924,
+   "year_to": 1948
+  },
+  {
+   "code": "germany_dem",
+   "label": "Germany: Deutsche Mark",
+   "country": "germany",
+   "currency": "DEM",
+   "sort_order": 270,
+   "year_from": 1948,
+   "year_to": 2001
+  },
+  {
+   "code": "germany_eur",
+   "label": "Germany: Euro",
+   "country": "germany",
+   "currency": "EUR",
+   "sort_order": 280,
+   "year_from": 2002
+  },
+  {
+   "code": "india_inr",
+   "label": "India: Indian Rupee",
+   "country": "india",
+   "currency": "INR",
+   "sort_order": 290
+  },
+  {
+   "code": "india_indian_gold_bele",
+   "label": "India: Indian Gold Bele",
+   "country": "india",
+   "currency": "indian_gold_bele",
+   "sort_order": 300
+  },
+  {
+   "code": "indonesia_idr",
+   "label": "Indonesia: Indonesian Rupiah",
+   "country": "indonesia",
+   "currency": "IDR",
+   "sort_order": 310,
+   "year_from": 1949
+  },
+  {
+   "code": "jp_jpy",
+   "label": "Japan: Japanese Yen",
+   "country": "JP",
+   "currency": "JPY",
+   "sort_order": 320,
+   "year_from": 1871
+  },
+  {
+   "code": "lebanon_lbp",
+   "label": "Lebanon: Lebanese Pound",
+   "country": "lebanon",
+   "currency": "LBP",
+   "sort_order": 330,
+   "year_from": 1939
+  },
+  {
+   "code": "mh_usd",
+   "label": "Marshall Islands: US Dollar",
+   "country": "MH",
+   "currency": "USD",
+   "sort_order": 340
+  },
+  {
+   "code": "mongolia_mnt",
+   "label": "Mongolia: Mongolian Tögrög",
+   "country": "mongolia",
+   "currency": "MNT",
+   "sort_order": 350,
+   "year_from": 1925
+  },
+  {
+   "code": "nl_nlg",
+   "label": "Netherlands: Dutch Guilder",
+   "country": "NL",
+   "currency": "NLG",
+   "sort_order": 360,
+   "year_from": 1817,
+   "year_to": 2001
+  },
+  {
+   "code": "nl_eur",
+   "label": "Netherlands: Euro",
+   "country": "NL",
+   "currency": "EUR",
+   "sort_order": 370,
+   "year_from": 2002
+  },
+  {
+   "code": "new_zealand_nzd",
+   "label": "New Zealand: New Zealand Dollar",
+   "country": "new_zealand",
+   "currency": "NZD",
+   "sort_order": 380,
+   "year_from": 1967
+  },
+  {
+   "code": "nu_nzd",
+   "label": "Niue: New Zealand Dollar",
+   "country": "NU",
+   "currency": "NZD",
+   "sort_order": 390,
+   "year_from": 1967
+  },
+  {
+   "code": "es_spanish_peseta",
+   "label": "Spain: Spanish Peseta",
+   "country": "ES",
+   "currency": "spanish_peseta",
+   "sort_order": 400,
+   "year_from": 1869,
+   "year_to": 2001
+  },
+  {
+   "code": "es_eur",
+   "label": "Spain: Euro",
+   "country": "ES",
+   "currency": "EUR",
+   "sort_order": 410,
+   "year_from": 2002
+  },
+  {
+   "code": "switzerland_chf",
+   "label": "Switzerland: Swiss Franc",
+   "country": "switzerland",
+   "currency": "CHF",
+   "sort_order": 420,
+   "year_from": 1850
+  },
+  {
+   "code": "tv_aud",
+   "label": "Tuvalu: Australian Dollar",
+   "country": "TV",
+   "currency": "AUD",
+   "sort_order": 430
+  },
+  {
+   "code": "tv_tvd",
+   "label": "Tuvalu: Tuvaluan Dollar",
+   "country": "TV",
+   "currency": "TVD",
+   "sort_order": 440,
+   "year_from": 1976
+  }
+ ]
+}

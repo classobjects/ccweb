@@ -42,6 +42,10 @@ export function ReferenceSelect({
   //: Optional `(entry) => boolean` narrowing what is offered -- a note's grade
   //: picker offers only the paper-money scale.
   filter,
+  //: Optional `(entry) => string` said after a value's label, in brackets,
+  //: where the label alone does not tell values apart: a denomination's
+  //: currency and the years it was issued. Shown only; never stored.
+  describe,
   //: Keyboard accelerator attributes (`accessKey`, `aria-keyshortcuts`),
   //: passed straight to the `<select>` or box -- this module stays outside
   //: `management/`, so it takes the attributes rather than importing `shortcuts`.
@@ -250,9 +254,14 @@ export function ReferenceSelect({
   // Only active values that pass the filter are offered. The one already
   // chosen is always shown, even retired or filtered out, so the form never
   // pretends a record holds nothing.
-  const choosable = values.filter(
-    (e) => (e.is_active !== false && (!filter || filter(e))) || e.code === value,
-  )
+  const choosable = values
+    .filter(
+      (e) => (e.is_active !== false && (!filter || filter(e))) || e.code === value,
+    )
+    .map((e) => {
+      const said = describe?.(e)
+      return said ? { ...e, label: `${e.label} (${said})` } : e
+    })
   const active = values.filter((e) => e.is_active !== false)
 
   if (active.length > FIND_FROM) {

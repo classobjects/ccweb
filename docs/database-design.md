@@ -334,7 +334,8 @@ in use cannot vanish.
 | `storage_form` | single, roll, tube, strap, brick, box, bag, album, … | `default_quantity` (a data-entry default only: choosing the form in the item editor fills Pieces with it while Pieces is 1 or the previous form's count) |
 | `currency` | USD, … | `symbol`, `minor_units` |
 | `country` | issuer | `iso_alpha2` |
-| `denomination` | a face value | `currency_id`, `face_value` numeric(12,4), `kind` (`coin` \| `note`); unique `(currency_id, face_value, kind)` |
+| `denomination` | a face value | `currency_id`, `face_value` numeric(12,4), `kind` (`coin` \| `note`); unique `(currency_id, face_value, kind)`; `year_from`, `year_to` (the years issued, where known) |
+| `country_currency` | a currency a country issued or used | `country_id`, `currency_id`, unique together; `year_from`, `year_to` (its years there, where known). The item editor offers the denominations of the chosen country's currencies |
 | `series` | design series | `year_start`, `year_end`, `applies_to` (`coin` \| `currency`, text with a check constraint, default `coin`), `denomination_id`, `needs_evidence`, `seal_color_id`, `note_type_id` |
 | `mint` | coin mint | `mark` (may be blank), `country_id` |
 | `grade_scale` | Sheldon, adjectival, note scale | |

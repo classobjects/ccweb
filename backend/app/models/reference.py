@@ -208,6 +208,11 @@ class Denomination(ReferenceMixin, Base):
     kind: Mapped[DenominationKind] = mapped_column(
         enum_column(DenominationKind, "denomination_kind"), nullable=False
     )
+    #: The years it was issued, where known: the first, and the last for one
+    #: no longer made. Empty is not known, or still made -- the picker then
+    #: shows its currency's years in the country (`CountryCurrency`).
+    year_from: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    year_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     currency: Mapped[Currency] = relationship()
 
@@ -215,6 +220,35 @@ class Denomination(ReferenceMixin, Base):
         UniqueConstraint(
             "currency_id", "face_value", "kind", name="uq_denomination_value"
         ),
+    )
+
+
+class CountryCurrency(ReferenceMixin, Base):
+    """A currency a country issued or used, and in which years.
+
+    What the item editor offers as an item's denomination once its country
+    is chosen: the denominations of that country's currencies. A country may
+    have several -- Spain the peseta and then the euro -- and a currency
+    several countries: the euro, or the US dollar in the Marshall Islands.
+    Empty years are not known, or still in use.
+    """
+
+    __tablename__ = "country_currency"
+
+    country_id: Mapped[int] = mapped_column(
+        ForeignKey("country.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    currency_id: Mapped[int] = mapped_column(
+        ForeignKey("currency.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    year_from: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    year_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    country: Mapped[Country] = relationship()
+    currency: Mapped[Currency] = relationship()
+
+    extra_table_args = (
+        UniqueConstraint("country_id", "currency_id", name="uq_country_currency_pair"),
     )
 
 
