@@ -2,7 +2,15 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import userEvent from '@testing-library/user-event'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api', () => ({
@@ -665,6 +673,48 @@ describe('Grading: designation, service and certificate', () => {
     Array.from(screen.getByRole('combobox', { name }).querySelectorAll('option')).map(
       (o) => o.textContent,
     )
+
+  it("links a PMG note's certificate to PMG's page, with its grade", async () => {
+    await open({
+      item_kind: 'currency',
+      grading_service: 'PMG',
+      grade: '66',
+      cert_numbers: ['2609646-023'],
+    })
+    expect(screen.getByRole('link', { name: 'Look up' })).toHaveAttribute(
+      'href',
+      'https://www.pmgnotes.com/certlookup/2609646-023/66/',
+    )
+  })
+
+  it("links a PCGS note's certificate to PCGS's banknote page", async () => {
+    await open({
+      item_kind: 'currency',
+      grading_service: 'PCGS',
+      cert_numbers: ['12345678'],
+    })
+    expect(screen.getByRole('link', { name: 'Look up' })).toHaveAttribute(
+      'href',
+      'https://www.pcgs.com/banknotes/cert/12345678',
+    )
+  })
+
+  it('offers no lookup for a coin, or a PMG note with no grade', async () => {
+    await open({
+      item_kind: 'coin',
+      grading_service: 'PCGS',
+      cert_numbers: ['12345678'],
+    })
+    expect(screen.queryByRole('link', { name: 'Look up' })).toBeNull()
+    cleanup()
+    await open({
+      item_kind: 'currency',
+      grading_service: 'PMG',
+      grade: null,
+      cert_numbers: ['2609646-023'],
+    })
+    expect(screen.queryByRole('link', { name: 'Look up' })).toBeNull()
+  })
 
   it('offers a note only paper designations', async () => {
     await open({ item_kind: 'currency' })

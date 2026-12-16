@@ -264,6 +264,13 @@ export const FIELD_HELP = {
       'Printing or minting errors recorded on the item, each with a note of ' +
       "where and how -- an offset's direction, a miscut's size.",
   },
+  cert_lookup: {
+    title: 'Look up',
+    text:
+      "Opens the grader's own page for the note's certificate in a new tab: " +
+      "PMG's, which needs the note's grade, or PCGS's banknote page. Shown for a " +
+      'note graded by PMG or PCGS once its certificate number is in the box.',
+  },
   cert_numbers: {
     title: 'Certificate no.',
     text:

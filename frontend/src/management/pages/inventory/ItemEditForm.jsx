@@ -55,6 +55,7 @@ import TakeOutDialog from './TakeOutDialog'
 import { SaveButton } from '../../SaveButton'
 import WeightFields from '../../WeightFields'
 import { isWebAddress } from '../../web-address'
+import { pcgsCertUrl, pmgCertUrl } from '../receiving/pmgCert'
 
 /**
  * One item, every field, with what the lot claimed beside each.
@@ -465,6 +466,31 @@ const factsDecidedFor = (kind, askedFacts) =>
  * told through `onSaved`, since either way the form is done with.
  * `onClose`, when given, adds a button that leaves without saving.
  */
+/**
+ * A link to the grader's own page for a note's certificate -- PMG's, which
+ * needs the note's grade in its address, or PCGS's banknote page -- opened
+ * in the browser; nothing is fetched from either here. An empty cell where
+ * there is none to open: a coin, another grader, no certificate number, or
+ * a PMG note with no grade yet.
+ */
+function CertLookup({ item }) {
+  const url = isCurrencyKind(item.item_kind)
+    ? (pmgCertUrl(item) ?? pcgsCertUrl(item))
+    : null
+  if (!url) return <span />
+  return (
+    <a
+      className="button"
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-help="cert_lookup"
+    >
+      Look up
+    </a>
+  )
+}
+
 export default function ItemEditForm({
   itemId,
   onSaved,
@@ -1854,7 +1880,14 @@ export default function ItemEditForm({
             }
           />
           {side('cert_numbers', 'cert_numbers')}
-          <span />
+          <CertLookup
+            item={{
+              item_kind: value('item_kind'),
+              grading_service: value('grading_service'),
+              cert_numbers: value('cert_numbers') || [],
+              grade: value('grade'),
+            }}
+          />
         </label>
         {/* Each certificate's population: one typed in the box above shows
             at once, and a new one's counts are recorded with Save. */}
