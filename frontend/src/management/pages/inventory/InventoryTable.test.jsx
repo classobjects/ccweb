@@ -221,6 +221,15 @@ describe('the order column', () => {
     ],
   }
 
+  const certConfig = {
+    columns: [
+      [
+        ['Code', 'item_code'],
+        ['Certificate', 'certificates', 'mono'],
+      ],
+    ],
+  }
+
   it('links a numbered order to its purchase, named by its number', () => {
     setup({
       config: orderConfig,
@@ -257,12 +266,76 @@ describe('the order column', () => {
       expect(pair.map(([label]) => label)).toEqual(['Order', 'Certificate'])
       setup({
         config: view,
-        rows: [{ id: 1, item_code: 'C-001', certificates: '2609646-023' }],
+        rows: [{ id: 1, item_code: 'C-001', certificates: 'PMG:2609646-023' }],
       })
       const second = screen.getAllByRole('row')[3]
-      expect(within(second).getByText('2609646-023')).toBeInTheDocument()
+      expect(within(second).getByText('PMG:2609646-023')).toBeInTheDocument()
     },
   )
+
+  it.each([
+    [
+      'an NGC coin, by its grade',
+      { item_kind: 'coin', grade_code: '69+', certificates: 'NGC:8878051-054' },
+      'https://www.ngccoin.com/certlookup/8878051-054/69/',
+    ],
+    [
+      "an older NGC holder's nine digits",
+      { item_kind: 'coin', grade_code: '65', certificates: 'NGC:165223-064' },
+      'https://www.ngccoin.com/certlookup/165223-064/65/',
+    ],
+    [
+      'a PCGS coin',
+      { item_kind: 'bullion', grade_code: null, certificates: 'PCGS:63584302' },
+      'https://www.pcgs.com/cert/63584302',
+    ],
+    [
+      'a PCGS note',
+      { item_kind: 'currency', grade_code: 'N30', certificates: 'PCGS:65835332' },
+      'https://www.pcgs.com/banknotes/cert/65835332',
+    ],
+    [
+      'a PMG note, by its grade',
+      { item_kind: 'currency', grade_code: 'N30', certificates: 'PMG:2609646-023' },
+      'https://www.pmgnotes.com/certlookup/2609646-023/30/',
+    ],
+  ])("links a certificate to its grader's page in a new tab: %s", (_what, row, url) => {
+    setup({ config: certConfig, rows: [{ id: 1, item_code: 'C-001', ...row }] })
+    const link = screen.getByRole('link', { name: row.certificates })
+    expect(link).toHaveAttribute('href', url)
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+
+  it('links each of several certificates to its own page', () => {
+    setup({
+      config: certConfig,
+      rows: [
+        {
+          id: 1,
+          item_code: 'C-001',
+          item_kind: 'set',
+          certificates: 'PCGS:11111111, PCGS:22222222',
+        },
+      ],
+    })
+    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      'https://www.pcgs.com/cert/11111111',
+      'https://www.pcgs.com/cert/22222222',
+    ])
+  })
+
+  it.each([
+    ['a grader whose page is not known here', { certificates: 'ANACS:7654321' }],
+    ['no grader recorded', { certificates: '63584302' }],
+    ['an NGC coin with no grade', { certificates: 'NGC:8878051-054' }],
+  ])('shows the certificate as text: %s', (_what, row) => {
+    setup({
+      config: certConfig,
+      rows: [{ id: 1, item_code: 'C-001', item_kind: 'coin', ...row }],
+    })
+    expect(screen.getByText(row.certificates)).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
 
   it('links an unnumbered order by its vendor and date', () => {
     setup({

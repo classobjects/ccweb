@@ -327,10 +327,16 @@ _C_CERTS = (
     "(SELECT string_agg(ic_q.cert_number, ' ') FROM item_certification ic_q"
     " WHERE ic_q.inventory_item_id = i.id)"
 )
-#: The same certificates as the list shows them, in the order recorded.
+#: The same certificates as the list shows them, in the order recorded, each
+#: after its grader: NGC:8878051-054. The grader is the item's, as the
+#: editor shows it, or the certificate's own where the item has none; with
+#: neither, the number stands alone.
 _C_CERTS_SHOWN = (
-    "(SELECT string_agg(ic_s.cert_number, ', ' ORDER BY ic_s.id)"
-    " FROM item_certification ic_s WHERE ic_s.inventory_item_id = i.id)"
+    "(SELECT string_agg(concat_ws(':', igs_s.code, ic_s.cert_number), ', '"
+    " ORDER BY ic_s.id)"
+    " FROM item_certification ic_s LEFT JOIN grading_service igs_s"
+    " ON igs_s.id = COALESCE(i.grading_service_id, ic_s.grading_service_id)"
+    " WHERE ic_s.inventory_item_id = i.id)"
 )
 _C_YEAR_START = "i.year_start"
 _C_SERIES_YEAR = "cud.series_year"

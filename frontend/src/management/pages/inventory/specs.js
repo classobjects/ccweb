@@ -115,8 +115,10 @@ export const COIN_VIEW = {
       ['Kind', 'item_kind'],
     ],
     [
-      ['Metal', 'metal'],
-      ['Fine ozt', 'fine_weight_ozt'],
+      // Kept narrow (owner): a long metal scrolls, so the order and
+      // certificate have the room.
+      ['Metal', 'metal', 'narrow'],
+      ['Fine ozt', 'fine_weight_ozt', 'narrow'],
     ],
     [
       ['Cost', 'total_cost', 'money'],

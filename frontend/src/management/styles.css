@@ -166,6 +166,13 @@ td.item-code {
 .inventory-table td.select-cell {
   vertical-align: top;
 }
+/* A column that gives its room to its neighbors; on a phone, a card's own
+   line, it keeps the usual width. */
+@media (min-width: 40.0625rem) {
+  .inventory-table td.narrow .cell-scroll {
+    max-width: 4.5rem;
+  }
+}
 @media (max-width: 40rem) {
   /* A card per item: no rule between its lines. */
   .inventory-table tr.item-line {

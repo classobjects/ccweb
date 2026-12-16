@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Its own module, apart from FriedbergLookup.jsx: a component module that
 // also exports a plain function defeats Fast Refresh.
+import { isCurrencyKind } from '../../../shared/kinds'
 
 //: PMG's page for one certificate, which the owner reads in the browser.
 //: Nothing is fetched from it here (`docs/reference-data.md`).
@@ -60,6 +61,10 @@ const PCGS_COIN_CERT = 'https://www.pcgs.com/cert/'
 //: NGC's page for one coin certificate, which needs the grade as PMG's does.
 const NGC_CERT_LOOKUP = 'https://www.ngccoin.com/certlookup/'
 
+//: An NGC certificate: seven digits and three, or six and three on an older
+//: holder, with or without the dash (app.ngc_cert).
+const NGC_CERT = /^(\d{6,7})-?(\d{3})$/
+
 /**
  * The address of PCGS's page for a coin's certificate, or null when the
  * coin is not in a PCGS holder with a certificate of digits.
@@ -71,13 +76,26 @@ export function pcgsCoinCertUrl(item) {
 
 /**
  * The address of NGC's page for a coin's certificate, or null when there is
- * no NGC certificate or no grade. NGC writes its certificates as PMG does
- * (1234567-001), and some are stored without the dash, so it is put back;
- * the grade's number (`69+` -> 69) is part of the address.
+ * no NGC certificate or no grade. The grade's number (`69+` -> 69) is part
+ * of the address.
  */
 export function ngcCertUrl(item) {
   if (item?.grading_service !== 'NGC') return null
-  const cert = pmgCertNumber({ ...item, grading_service: 'PMG' })
-  const grade = /\d+/.exec(item?.grade ?? '')?.[0]
-  return cert && grade ? `${NGC_CERT_LOOKUP}${cert}/${grade}/` : null
+  const numbers = Array.isArray(item.cert_numbers) ? item.cert_numbers : []
+  const cert = numbers
+    .map((number) => NGC_CERT.exec(number.replace(/\s/g, '')))
+    .find(Boolean)
+  const grade = /\d+/.exec(item.grade ?? '')?.[0]
+  return cert && grade ? `${NGC_CERT_LOOKUP}${cert[1]}-${cert[2]}/${grade}/` : null
+}
+
+/**
+ * The address of the grader's own page for the item's certificate, or null
+ * when its grader has none known here: PMG's or PCGS's for a note, PCGS's
+ * or NGC's for anything else.
+ */
+export function graderCertUrl(item) {
+  return isCurrencyKind(item.item_kind)
+    ? (pmgCertUrl(item) ?? pcgsCertUrl(item))
+    : (pcgsCoinCertUrl(item) ?? ngcCertUrl(item))
 }

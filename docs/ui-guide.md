@@ -87,7 +87,9 @@ Most work starts on these two pages, which find items. **Coins** lists
 everything that is not a banknote: coins, bullion, sets, medals and tokens.
 **Currency** lists notes, with the columns that matter for them, such as
 serial, seal and district. On both, an item's order links to its purchase,
-with the item's grading certificates on the line under it.
+with the item's grading certificates on the line under it, each after its
+grader's initials: NGC:8878051-054. A PCGS, NGC or PMG certificate opens the
+grader's own page for it in a new tab; NGC's and PMG's need the item's grade.
 
 ![The Coins page: search, filters, checks and the item table, first rows](images/ui-guide/coins_1.png)
 

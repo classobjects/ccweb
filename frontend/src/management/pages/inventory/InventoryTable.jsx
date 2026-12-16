@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import HelpScope from '../../HelpScope'
 
 import { date, money } from '../../../shared/format'
+import { graderCertUrl } from '../receiving/pmgCert'
 
 /**
  * What one field shows for a row: a muted dash for a value that is missing
@@ -39,6 +40,40 @@ function orderCell(row) {
     <Link className="mono" to={`/purchases?order=${row.purchase_order_id}`}>
       {label}
     </Link>
+  )
+}
+
+/**
+ * The item's certificates, each linked to its grader's own page in a new
+ * tab where the grader has one known here, or as text. The list gives them
+ * as `NGC:8878051-054, NGC:8878051-055` (`app.inventory_search`).
+ */
+function certificatesCell(row) {
+  if (!row.certificates) return <span className="muted">-</span>
+  return (
+    <span className="mono">
+      {row.certificates.split(', ').map((text, at) => {
+        const colon = text.indexOf(':')
+        const url = graderCertUrl({
+          item_kind: row.item_kind,
+          grading_service: text.slice(0, Math.max(colon, 0)),
+          cert_numbers: [text.slice(colon + 1)],
+          grade: row.grade_code,
+        })
+        return (
+          <Fragment key={text}>
+            {at > 0 && ', '}
+            {url ? (
+              <a href={url} target="_blank" rel="noopener noreferrer">
+                {text}
+              </a>
+            ) : (
+              text
+            )}
+          </Fragment>
+        )
+      })}
+    </span>
   )
 }
 
@@ -127,8 +162,8 @@ export default function InventoryTable({
   function field(row, spec, line) {
     if (!spec) return <td key={`blank-${line}`} />
     const [label, key, kind] = spec
-    // The code opens the item; the order links to its purchase; every other
-    // field is its value.
+    // The code opens the item; the order links to its purchase, and a
+    // certificate to its grader's page; every other field is its value.
     let shown
     if (key === 'item_code') {
       shown = (
@@ -138,6 +173,8 @@ export default function InventoryTable({
       )
     } else if (key === 'order_number') {
       shown = orderCell(row)
+    } else if (key === 'certificates') {
+      shown = certificatesCell(row)
     } else {
       shown = cell(row, key, kind)
     }

@@ -17,6 +17,7 @@ from app.models import (
     ErrorType,
     FriedbergNumber,
     Grade,
+    GradingService,
     Image,
     InventoryItem,
     ItemAttribute,
@@ -630,24 +631,41 @@ def test_the_certificate_box_finds_a_note_by_its_cert(
 def test_a_listing_shows_each_items_certificates_and_sorts_by_them(
     client: TestClient, admin_headers: dict[str, str], db: Session, view: str
 ) -> None:
-    """Every certificate, in the order recorded; none reads as null."""
+    """Every certificate after its grader, in the order recorded; none is null.
+
+    The item's grader, as the editor shows it, whatever the certificate was
+    recorded with; the certificate's own where the item has none; and a
+    number nobody is recorded as having graded stands alone.
+    """
     make = coin if view == "coins" else note
-    two, one, none = make(db), make(db), make(db)
-    for item, number in (
-        (two, "8123456-002"),
-        (two, "8123456-001"),
-        (one, "7000000-001"),
+    ngc, pcgs = (code_id(db, GradingService, code) for code in ("NGC", "PCGS"))
+    two = make(db, grading_service_id=ngc)
+    own, bare, none = make(db), make(db), make(db)
+    for item, number, grader in (
+        (two, "8123456-002", None),
+        (two, "8123456-001", pcgs),
+        (own, "63584302", pcgs),
+        (bare, "7000000-001", None),
     ):
-        db.add(ItemCertification(inventory_item_id=item.id, cert_number=number))
+        db.add(
+            ItemCertification(
+                inventory_item_id=item.id,
+                cert_number=number,
+                grading_service_id=grader,
+            )
+        )
         db.flush()
     db.commit()
 
     found = search(client, view, admin_headers, sort="certificates").json()
 
     assert "certificates" in found["sortable"]
+    # What the list links each one to its grader's page with.
+    assert {"item_kind", "grade_code"} <= found["rows"][0].keys()
     assert [(r["id"], r["certificates"]) for r in found["rows"]] == [
-        (one.id, "7000000-001"),
-        (two.id, "8123456-002, 8123456-001"),
+        (bare.id, "7000000-001"),
+        (two.id, "NGC:8123456-002, NGC:8123456-001"),
+        (own.id, "PCGS:63584302"),
         (none.id, None),
     ]
 

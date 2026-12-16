@@ -60,12 +60,7 @@ import {
   denominationFilter,
   describeDenomination,
 } from '../../denominations'
-import {
-  ngcCertUrl,
-  pcgsCertUrl,
-  pcgsCoinCertUrl,
-  pmgCertUrl,
-} from '../receiving/pmgCert'
+import { graderCertUrl } from '../receiving/pmgCert'
 
 /**
  * One item, every field, with what the lot claimed beside each.
@@ -446,9 +441,7 @@ const factsDecidedFor = (kind, askedFacts) =>
  * piece with no grade yet.
  */
 function CertLookup({ item }) {
-  const url = isCurrencyKind(item.item_kind)
-    ? (pmgCertUrl(item) ?? pcgsCertUrl(item))
-    : (pcgsCoinCertUrl(item) ?? ngcCertUrl(item))
+  const url = graderCertUrl(item)
   if (!url) return null
   return (
     <a
