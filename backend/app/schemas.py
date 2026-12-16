@@ -1444,6 +1444,9 @@ class CertificationOut(BaseModel):
     #: only: shown as links, never fetched.
     image_front_url: str | None = None
     image_back_url: str | None = None
+    #: The grading service's guide value, and the day it was read.
+    price_guide: Decimal | None = None
+    price_guide_as_of: date | None = None
 
 
 class CertPopulationIn(BaseModel):
@@ -1458,6 +1461,21 @@ class CertPopulationIn(BaseModel):
     pop_at_grade: int | None = Field(default=None, ge=0, le=2**31 - 1)
     pop_higher: int | None = Field(default=None, ge=0, le=2**31 - 1)
     pop_as_of: date | None = None
+
+
+class CertPriceGuideIn(BaseModel):
+    """A certificate's price guide: the value and the day it was read, together.
+
+    One reading, as a population is: a value kept beside the date of another
+    reading would say something nobody read. Null clears a field.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    price_guide: Decimal | None = Field(
+        default=None, ge=0, max_digits=12, decimal_places=2
+    )
+    price_guide_as_of: date | None = None
 
 
 class ItemDetailOut(InventoryItemOut):

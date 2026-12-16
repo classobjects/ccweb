@@ -21,6 +21,7 @@ against them is a **proposal**, never a derivation -- see
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
@@ -31,6 +32,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -123,6 +125,13 @@ class ItemCertification(TimestampMixin, Base):
     #: front is its `_REV.jpg` (`app.pmg_cert.PMG_FILE`).
     image_front_url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     image_back_url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    #: The grading service's guide value for the piece, in dollars, and the
+    #: day it was read: typed by the owner, or filled by an import of the
+    #: cert pages the owner's own browser saved (docs/reference-data.md).
+    #: Recorded on the owner's piece only; never shipped, never shown to
+    #: buyers.
+    price_guide: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    price_guide_as_of: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     __table_args__ = (
         UniqueConstraint(
@@ -135,6 +144,10 @@ class ItemCertification(TimestampMixin, Base):
         CheckConstraint(
             "pop_higher IS NULL OR pop_higher >= 0",
             name="ck_item_certification_pop_higher_non_negative",
+        ),
+        CheckConstraint(
+            "price_guide IS NULL OR price_guide >= 0",
+            name="ck_item_certification_price_guide_non_negative",
         ),
     )
 

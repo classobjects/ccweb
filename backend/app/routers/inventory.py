@@ -136,6 +136,7 @@ from ..schemas import (
     CatalogNumber,
     CertificationOut,
     CertPopulationIn,
+    CertPriceGuideIn,
     FieldChangeOut,
     ForSaleRefusedOut,
     HeldFriedbergIn,
@@ -1666,6 +1667,8 @@ def _certification_out(db: Session, row: ItemCertification) -> CertificationOut:
         pop_as_of=row.pop_as_of,
         image_front_url=row.image_front_url,
         image_back_url=row.image_back_url,
+        price_guide=row.price_guide,
+        price_guide_as_of=row.price_guide_as_of,
     )
 
 
@@ -1707,6 +1710,45 @@ def set_cert_population(
     record_population(row, payload)
     db.commit()
     return _certification_out(db, row)
+
+
+@router.put("/{item_id}/certifications/{cert_number}/price-guide")
+def set_cert_price_guide(
+    item_id: int,
+    cert_number: str,
+    payload: CertPriceGuideIn,
+    db: DbSession,
+    _admin: AdminUser,
+) -> CertificationOut:
+    """Record a certificate's price guide: the grading service's value, and when.
+
+    Apart from the population: the two are read at different times. As
+    with the population, the item's own version is left alone.
+    """
+    _get_item(db, item_id)
+    row = found_or_404(
+        db.scalar(
+            select(ItemCertification).where(
+                ItemCertification.inventory_item_id == item_id,
+                ItemCertification.cert_number == cert_number,
+            )
+        ),
+        "No such certificate on this item",
+    )
+    record_price_guide(row, payload)
+    db.commit()
+    return _certification_out(db, row)
+
+
+def record_price_guide(row: ItemCertification, reading: CertPriceGuideIn) -> None:
+    """Replace a certificate's price guide with one reading; the caller commits.
+
+    The single writer of the two, shared by the PUT above and the imports of
+    saved cert pages. Not a field the item editor saves, so neither the
+    item's version nor its change log moves.
+    """
+    row.price_guide = reading.price_guide
+    row.price_guide_as_of = reading.price_guide_as_of
 
 
 def record_population(row: ItemCertification, reading: CertPopulationIn) -> None:
