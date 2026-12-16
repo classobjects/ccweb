@@ -278,8 +278,8 @@ export const FIELD_HELP = {
       "The certification number printed on the holder's label, used to look it up " +
       "on the grader's site. Separate several with commas. A number added here is " +
       'recorded as graded by the grading service above. A PMG number typed as ten ' +
-      'digits is saved with its hyphen, as PMG prints it: 2609646011 becomes ' +
-      '2609646-011.',
+      'digits, or an NGC number as nine or ten, is saved with its hyphen, as the ' +
+      'grader prints it: 2609646011 becomes 2609646-011.',
   },
   catalog_numbers: {
     title: 'Catalog numbers',

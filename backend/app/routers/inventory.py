@@ -127,6 +127,7 @@ from ..models import (
 )
 from ..models.base import ReferenceMixin
 from ..mule_rules import mule_verdict
+from ..ngc_cert import as_ngc_prints
 from ..pmg_cert import as_pmg_prints
 from ..references import code_of, code_to_id, require_code
 from ..schemas import (
@@ -1763,7 +1764,7 @@ def _set_certifications(db: Session, item: InventoryItem, numbers: list[str]) ->
     is recorded as graded by the item's own grading service -- the grader
     lives on the item, and a certificate added in the editor belongs to it.
 
-    A PMG note's numbers are first put as PMG prints them
+    A PMG or NGC number is first put as its grader prints it
     (`_as_recorded`), and one held without its hyphen is renamed in place,
     keeping its population, when the same number comes back with it.
     """
@@ -1807,17 +1808,20 @@ def _set_certifications(db: Session, item: InventoryItem, numbers: list[str]) ->
 
 
 def _as_recorded(db: Session, grading_service_id: int | None, number: str) -> str:
-    """A cert number as it is stored: a PMG one as PMG prints it.
+    """A cert number as it is stored: PMG's and NGC's as they print them.
 
-    The owner types PMG's numbers without the hyphen; PMG's own pages, its
-    population and the cert import all write `2609646-011`.
+    The owner types these numbers without the hyphen; the graders' own
+    pages, and the PMG cert import, write it. Another grader's number is
+    stored as typed.
     """
     if grading_service_id is None:
         return number
     service = db.get(GradingService, grading_service_id)
-    if service is None or service.code != "PMG":
-        return number
-    return as_pmg_prints(number)
+    if service is not None and service.code == "PMG":
+        return as_pmg_prints(number)
+    if service is not None and service.code == "NGC":
+        return as_ngc_prints(number)
+    return number
 
 
 def _share_of(item_id: int) -> ScalarSelect[Decimal]:

@@ -230,10 +230,29 @@ def test_a_held_pmg_number_without_its_hyphen_is_renamed_keeping_its_population(
     assert (row.id, row.cert_number, row.pop_at_grade) == (kept_id, "2609646-011", 3)
 
 
-def test_another_services_ten_digits_are_left_as_typed(
+def test_an_ngc_certificate_typed_without_its_hyphen_is_stored_with_it(
     client: TestClient, admin_headers: dict[str, str], db: Session
 ) -> None:
     item = build_bare_item(db, grading_service_id=code_id(db, GradingService, "NGC"))
+    response = _patch(
+        client,
+        admin_headers,
+        item.id,
+        {"cert_numbers": ["6586399049", "165223064", "58675550"]},
+    )
+    assert response.status_code == 200, response.text
+    # Nine or ten digits get NGC's hyphen; any other shape is kept as typed.
+    assert [r.cert_number for r in _certs(db, item.id)] == [
+        "6586399-049",
+        "165223-064",
+        "58675550",
+    ]
+
+
+def test_another_services_ten_digits_are_left_as_typed(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = build_bare_item(db, grading_service_id=code_id(db, GradingService, "ICG"))
     response = _patch(client, admin_headers, item.id, {"cert_numbers": ["2609646011"]})
     assert response.status_code == 200, response.text
     assert [r.cert_number for r in _certs(db, item.id)] == ["2609646011"]

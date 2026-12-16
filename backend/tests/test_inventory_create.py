@@ -812,13 +812,14 @@ def test_a_new_item_without_a_description_gets_one(
     assert body["description"] == suggested_description(db, item)
 
 
-def test_a_pmg_certificate_number_is_created_with_pmgs_hyphen(
-    client: TestClient, admin_headers: dict[str, str], db: Session
+@pytest.mark.parametrize("service", ["PMG", "NGC"])
+def test_a_certificate_number_is_created_with_its_graders_hyphen(
+    client: TestClient, admin_headers: dict[str, str], db: Session, service: str
 ) -> None:
     order = _purchase_order(db)
     res = client.post(
         "/api/inventory",
-        json=_coin_payload(order.id, grading_service="PMG", cert_number="2609646011"),
+        json=_coin_payload(order.id, grading_service=service, cert_number="2609646011"),
         headers=admin_headers,
     )
     assert res.status_code == 201, res.text
