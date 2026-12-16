@@ -7,7 +7,7 @@ import { AccessLabel } from '../../AccessLabel'
 import HelpScope from '../../HelpScope'
 import { accel } from '../../shortcuts'
 import { missingLabel } from './missingFields'
-import { SHARED_KEYS } from './specs'
+import { PRESENCE_WORDS, SHARED_KEYS } from './specs'
 
 //: For a view that names no placeholder of its own.
 const DEFAULT_PLACEHOLDER = 'Search title, description, item code or order number'
@@ -60,6 +60,11 @@ function fieldsInOrder(config) {
   const first = (config.fieldOrder ?? []).filter((param) => all.includes(param))
   return [...first, ...all.filter((param) => !first.includes(param))]
 }
+
+const PRESENCE_LIST = 'filter-presence-words'
+//: Typed boxes that are not offered them: every item has a code, a grade
+//: box takes a grade, and the item range takes numbers.
+const NO_PRESENCE = new Set(['item_code', 'item_from', 'item_to', 'grade'])
 
 /** An `item_codes=` filter in words: "Only these 3 items". */
 function chosenItems(codes) {
@@ -169,8 +174,11 @@ export default function FilterPanel({
   // Text filters other than Grade match anywhere in the value and
   // ignore case, so a partial serial finds the note. `%` and `_` reach
   // the SQL pattern unescaped and work as wildcards -- `_` for one
-  // character, which is what finds a run of consecutive notes.
+  // character, which is what finds a run of consecutive notes. Most
+  // boxes also offer "has a value" and "is empty" from a pick-list; a
+  // word picked there applies at once, as a dropdown's choice does.
   for (const [label, param, placeholder, letter] of config.textFilters ?? []) {
+    const offered = !NO_PRESENCE.has(param)
     controls[param] = (
       <label key={param} data-help={helpFor(param)}>
         <Label text={label} letter={letter} />
@@ -178,7 +186,14 @@ export default function FilterPanel({
           type="text"
           placeholder={placeholder}
           data-param={param}
+          list={offered ? PRESENCE_LIST : undefined}
           defaultValue={current[param] ?? ''}
+          onChange={(e) => {
+            const typed = e.target.value
+            if (offered && PRESENCE_WORDS.some(([word]) => word === typed)) {
+              apply({ [param]: typed })
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') apply({ [param]: e.target.value })
           }}
@@ -233,6 +248,13 @@ export default function FilterPanel({
 
   return (
     <HelpScope>
+      <datalist id={PRESENCE_LIST}>
+        {PRESENCE_WORDS.map(([word, meaning]) => (
+          <option key={word} value={word}>
+            {meaning}
+          </option>
+        ))}
+      </datalist>
       <div className="search-panel" ref={panel}>
         <label className="search-row" data-help="search_text">
           <span className="search-label">

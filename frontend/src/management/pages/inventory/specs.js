@@ -34,6 +34,13 @@
  * browsers keep for the address bar and menus. Year from and Year to match
  * the item editor's Y and O, so a key means the same thing in both places.
  */
+//: What a typed box takes to ask whether its field has a value at all
+//: rather than to find text in it; the API reads the same two words.
+export const PRESENCE_WORDS = [
+  ['(any)', 'has a value'],
+  ['(empty)', 'is empty'],
+]
+
 export const SHARED_KEYS = {
   search: 's',
   tips: 'h',

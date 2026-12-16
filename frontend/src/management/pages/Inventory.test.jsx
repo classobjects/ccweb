@@ -550,7 +550,7 @@ describe('Inventory search in progress', () => {
     await screen.findByRole('button', { name: 'CC-000007' })
     api.searchInventory.mockReturnValueOnce(new Promise(() => {}))
 
-    const box = screen.getByRole('textbox', { name: /Serial number/ })
+    const box = screen.getByRole('combobox', { name: /Serial number/ })
     fireEvent.change(box, { target: { value: 'K32223333C' } })
     fireEvent.keyDown(box, { key: 'Enter' })
 

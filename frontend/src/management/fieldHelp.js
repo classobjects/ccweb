@@ -560,7 +560,8 @@ export const FIELD_HELP = {
       "The seller's order or invoice number, from the receipt, email or packing " +
       'slip. When searching, part of it is enough: "4452" finds order ' +
       '114-4452-X, upper or lower case alike, and the dashes may be left out: ' +
-      '"1144452X" finds it too.',
+      '"1144452X" finds it too. ' +
+      '(any) in the box finds an item that has one; (empty), an item that has none.',
   },
   status: {
     title: 'Status',
@@ -594,7 +595,8 @@ export const FIELD_HELP = {
     text:
       "Only items from this seller -- the account or shop on the vendor's " +
       'marketplace, such as an eBay seller. Part of the name is enough, upper or ' +
-      'lower case alike.',
+      'lower case alike. ' +
+      '(any) in the box finds an item that has one; (empty), an item that has none.',
   },
   arrived_on: {
     title: 'Arrived',
@@ -897,21 +899,24 @@ export const FIELD_HELP = {
     text:
       'All or part of a serial, anywhere in it. _ stands for exactly one ' +
       'character, so B1234567_ finds a run of consecutive notes; % for any run. ' +
-      "On coins it is a bar's, round's or Goldback's own serial.",
+      "On coins it is a bar's, round's or Goldback's own serial. " +
+      '(any) in the box finds an item that has one; (empty), an item that has none.',
   },
   catalog_filter: {
     title: 'Catalog number',
     text:
       'All or part of any catalog number an item carries, with the catalog or ' +
       'without: Criswell NC-125, NC125 and KM 112 all work. Dashes and spaces ' +
-      "are ignored. A note's Friedberg number is not searched here.",
+      "are ignored. A note's Friedberg number is not searched here. " +
+      '(any) in the box finds an item that has one; (empty), an item that has none.',
   },
   cert_filter: {
     title: 'Certificate',
     text:
       "All or part of a grading service's certificate number, on any of a " +
       "note's certificates. Dashes and spaces are ignored, so 2609646023 " +
-      'finds PMG 2609646-023.',
+      'finds PMG 2609646-023. ' +
+      '(any) in the box finds a note that has one; (empty), a note that has none.',
   },
   ordered_since: {
     title: 'Ordered since',
@@ -956,7 +961,8 @@ export const FIELD_HELP = {
     text:
       "All or part of the seller's id for the listing an item was bought from -- " +
       "eBay's item number. Every piece split from one listing keeps it, so one " +
-      'number can find several items.',
+      'number can find several items. ' +
+      '(any) in the box finds an item that has one; (empty), an item that has none.',
   },
   year_from: {
     title: 'Year from',

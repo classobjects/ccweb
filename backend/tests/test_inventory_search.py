@@ -625,6 +625,44 @@ def test_the_certificate_box_finds_a_note_by_its_cert(
     assert {r["id"] for r in both["rows"]} == {wanted.id, other.id}
 
 
+def test_any_and_empty_find_what_has_a_value_and_what_has_none(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """`(any)` finds a field with a value; `(empty)` one with none, or blank.
+
+    Case and spaces around the word do not matter. A seller's name is reached
+    through the item's order, so an item on no order has no seller either.
+    """
+    graded = note(db, serial="B175109")
+    blank = note(db, serial="B175110")
+    bare = note(db, serial="B175111")
+    db.add_all(
+        [
+            ItemCertification(inventory_item_id=graded.id, cert_number="2609646-050"),
+            ItemCertification(inventory_item_id=blank.id, cert_number="  "),
+        ]
+    )
+    db.commit()
+
+    for typed in ("(any)", " (ANY) "):
+        found = search(client, "currency", admin_headers, cert_number=typed).json()
+        assert {r["id"] for r in found["rows"]} == {graded.id}, typed
+    for typed in ("(empty)", "(Empty)"):
+        found = search(client, "currency", admin_headers, cert_number=typed).json()
+        assert {r["id"] for r in found["rows"]} == {blank.id, bare.id}, typed
+
+    order = _order(
+        db, number="S-1", vendor_name="ebay.com", ordered_on=date(2025, 1, 1)
+    )
+    sold_by = coin(db, purchase_order_id=order.id)
+    no_order = coin(db)
+    assert order.seller_id is None
+    empty = search(client, "coins", admin_headers, seller="(empty)").json()
+    assert {r["id"] for r in empty["rows"]} >= {sold_by.id, no_order.id}
+    on_order = search(client, "coins", admin_headers, order_number="(any)").json()
+    assert {r["id"] for r in on_order["rows"]} == {sold_by.id}
+
+
 def test_an_order_number_search_still_honors_the_other_filters(
     client: TestClient, admin_headers: dict[str, str], db: Session
 ) -> None:

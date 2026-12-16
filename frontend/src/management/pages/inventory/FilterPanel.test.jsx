@@ -6,7 +6,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import FilterPanel from './FilterPanel'
-import { COIN_VIEW, CURRENCY_VIEW, SHARED_KEYS } from './specs'
+import { COIN_VIEW, CURRENCY_VIEW, PRESENCE_WORDS, SHARED_KEYS } from './specs'
 
 const config = {
   facetFilters: [['Kind', 'kind', 'item_kind']],
@@ -342,7 +342,7 @@ describe('FilterPanel keyboard accelerators', () => {
 
   it("searches by the seller's item id typed into its box", async () => {
     const { props } = setup({ config: { ...config, ...COIN_VIEW }, facets: {} })
-    const box = screen.getByRole('textbox', { name: NO_LETTER })
+    const box = screen.getByRole('combobox', { name: NO_LETTER })
     expect(box).not.toHaveAttribute('accesskey')
     await userEvent.type(box, '434343434343{Enter}')
     expect(props.apply).toHaveBeenCalledWith({ sellers_item_id: '434343434343' })
@@ -362,7 +362,7 @@ describe('FilterPanel keyboard accelerators', () => {
   it('searches by a catalog number on both views, with no letter', async () => {
     for (const view of [COIN_VIEW, CURRENCY_VIEW]) {
       const { props, unmount } = setup({ config: { ...config, ...view }, facets: {} })
-      const box = screen.getByRole('textbox', { name: 'Catalog number' })
+      const box = screen.getByRole('combobox', { name: 'Catalog number' })
       expect(box).not.toHaveAttribute('accesskey')
       expect(box.closest('label')).toHaveAttribute('data-help', 'catalog_filter')
       await userEvent.type(box, 'NC-125{Enter}')
@@ -374,7 +374,7 @@ describe('FilterPanel keyboard accelerators', () => {
   it('searches by part of a seller name on both views, with no letter', async () => {
     for (const view of [COIN_VIEW, CURRENCY_VIEW]) {
       const { props, unmount } = setup({ config: { ...config, ...view }, facets: {} })
-      const box = screen.getByRole('textbox', { name: 'Seller' })
+      const box = screen.getByRole('combobox', { name: 'Seller' })
       expect(box).not.toHaveAttribute('accesskey')
       expect(box.closest('label')).toHaveAttribute('data-help', 'seller_filter')
       await userEvent.type(box, 'coinshop{Enter}')
@@ -386,7 +386,7 @@ describe('FilterPanel keyboard accelerators', () => {
   it('searches by part of an order number typed into its box', async () => {
     for (const view of [COIN_VIEW, CURRENCY_VIEW]) {
       const { props, unmount } = setup({ config: { ...config, ...view }, facets: {} })
-      const box = screen.getByRole('textbox', { name: 'Order number' })
+      const box = screen.getByRole('combobox', { name: 'Order number' })
       expect(box.closest('label')).toHaveAttribute('data-help', 'order_number')
       await userEvent.type(box, '4452{Enter}')
       expect(props.apply, view.view).toHaveBeenCalledWith({ order_number: '4452' })
@@ -444,12 +444,12 @@ describe('FilterPanel keyboard accelerators', () => {
 
   it('offers a Certificate box on the currency view only', () => {
     setup({ config: { ...config, ...CURRENCY_VIEW }, facets: {} })
-    const box = screen.getByRole('textbox', { name: 'Certificate' })
+    const box = screen.getByRole('combobox', { name: 'Certificate' })
     expect(box).toHaveAttribute('accesskey', 't')
     expect(box.closest('label')).toHaveAttribute('data-help', 'cert_filter')
     cleanup()
     setup({ config: { ...config, ...COIN_VIEW }, facets: {} })
-    expect(screen.queryByRole('textbox', { name: 'Certificate' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Certificate' })).toBeNull()
   })
 
   it('underlines the letter in the label', () => {
@@ -517,5 +517,37 @@ describe('FilterPanel field order', () => {
       />,
     )
     expect(captions()).toEqual(before)
+  })
+})
+
+describe('FilterPanel has a value / is empty', () => {
+  const box = (param) => document.querySelector(`input[data-param="${param}"]`)
+
+  it('offers the two words on the certificate box, and applies a pick at once', async () => {
+    const user = userEvent.setup()
+    const { props } = setup({ config: CURRENCY_VIEW, facets: {} })
+    const options = [
+      ...document.querySelectorAll(
+        `#${box('cert_number').getAttribute('list')} option`,
+      ),
+    ]
+    expect(options.map((o) => [o.value, o.textContent])).toEqual(PRESENCE_WORDS)
+    await user.type(box('cert_number'), '(any)')
+    expect(props.apply).toHaveBeenCalledWith({ cert_number: '(any)' })
+  })
+
+  it('does not offer them where every item has a value or the box takes a number', () => {
+    setup({ config: CURRENCY_VIEW, facets: {} })
+    for (const param of ['item_code', 'item_from', 'item_to', 'grade']) {
+      expect(box(param).getAttribute('list'), param).toBeNull()
+    }
+    expect(box('serial_number').getAttribute('list')).not.toBeNull()
+  })
+
+  it('does not apply ordinary typing before Enter', async () => {
+    const user = userEvent.setup()
+    const { props } = setup({ config: CURRENCY_VIEW, facets: {} })
+    await user.type(box('serial_number'), '(an')
+    expect(props.apply).not.toHaveBeenCalled()
   })
 })

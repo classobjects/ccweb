@@ -1095,12 +1095,25 @@ def _contains(value: object) -> str:
     return "%" + str(value).replace("\\", "\\\\") + "%"
 
 
+#: What a typed box takes, in place of text to find, to ask whether the field
+#: has a value at all: `(any)` finds one that has, `(empty)` one that has
+#: none or only spaces. Words in brackets, since no serial, code or
+#: certificate holds one; a bare `*` would collide with a star serial.
+PRESENCE = {"(any)": "IS NOT NULL", "(empty)": "IS NULL"}
+
+
 def _value_clause(key: str, value: object, f: Filt, bound: dict[str, Any]) -> str:
     """One column-to-value comparison from the view's filter table.
+
+    A typed box given one of the `PRESENCE` words compares nothing: it
+    asks only whether the field holds anything but spaces.
 
     Raises ValueError, naming the parameter, for text sent to an integer or
     a date filter that is not one.
     """
+    presence = PRESENCE.get(str(value).strip().lower())
+    if presence is not None and f.op in ("ilike", "bare"):
+        return f"NULLIF(btrim({f.sql}), '') {presence}"
     placeholder = f"p_{key}"
     template = _FILTER_TEMPLATES.get(f.op, _FILTER_DEFAULT)
     if f.integer:
