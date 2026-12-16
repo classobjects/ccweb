@@ -125,8 +125,8 @@ function KindTable({ config, purchase, onOpen, headed }) {
 /**
  * A purchase's items, listed as Coins and Currency list them: year, mint,
  * denomination, series, grade and metal for a coin; serial, Fr#, series,
- * grade and seal for a note; status and cost for both; and the description
- * under each. A purchase holding both kinds shows a table for each, headed.
+ * grade and seal for a note; status, cost and certificates for both; and the
+ * description under each. A purchase holding both kinds shows a table for each, headed.
  *
  * Read from the inventory search (`purchase_order_id`), which counts the
  * same live items the purchase lists: deleted rows and a split lot's

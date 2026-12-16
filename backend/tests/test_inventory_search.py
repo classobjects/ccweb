@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
+import pytest
 from app.models import (
     CoinDetail,
     CurrencyDetail,
@@ -623,6 +624,32 @@ def test_the_certificate_box_finds_a_note_by_its_cert(
         assert {r["id"] for r in found["rows"]} == {wanted.id}, typed
     both = search(client, "currency", admin_headers, cert_number="2609646").json()
     assert {r["id"] for r in both["rows"]} == {wanted.id, other.id}
+
+
+@pytest.mark.parametrize("view", ["coins", "currency"])
+def test_a_listing_shows_each_items_certificates_and_sorts_by_them(
+    client: TestClient, admin_headers: dict[str, str], db: Session, view: str
+) -> None:
+    """Every certificate, in the order recorded; none reads as null."""
+    make = coin if view == "coins" else note
+    two, one, none = make(db), make(db), make(db)
+    for item, number in (
+        (two, "8123456-002"),
+        (two, "8123456-001"),
+        (one, "7000000-001"),
+    ):
+        db.add(ItemCertification(inventory_item_id=item.id, cert_number=number))
+        db.flush()
+    db.commit()
+
+    found = search(client, view, admin_headers, sort="certificates").json()
+
+    assert "certificates" in found["sortable"]
+    assert [(r["id"], r["certificates"]) for r in found["rows"]] == [
+        (one.id, "7000000-001"),
+        (two.id, "8123456-002, 8123456-001"),
+        (none.id, None),
+    ]
 
 
 def test_any_and_empty_find_what_has_a_value_and_what_has_none(

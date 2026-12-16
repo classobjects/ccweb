@@ -86,7 +86,8 @@ Enter never saves the form. A shorter list stays a plain dropdown.
 Most work starts on these two pages, which find items. **Coins** lists
 everything that is not a banknote: coins, bullion, sets, medals and tokens.
 **Currency** lists notes, with the columns that matter for them, such as
-serial, seal and district.
+serial, seal and district. On both, an item's order links to its purchase,
+with the item's grading certificates on the line under it.
 
 ![The Coins page: search, filters, checks and the item table, first rows](images/ui-guide/coins_1.png)
 
@@ -646,10 +647,10 @@ and pick it from the list:
 
 An open purchase lists its items as Coins and Currency do, a table for each
 kind it holds: year, mint, denomination, series, grade and metal for a coin;
-serial, Fr#, series, grade and seal for a note; and for both, status and
-cost, with the description under each -- the seller's title where there is
-none yet. They are in item-code order until a column heading is clicked to
-sort by it, and an item's code opens it in the editor.
+serial, Fr#, series, grade and seal for a note; and for both, status, cost
+and grading certificates, with the description under each -- the seller's
+title where there is none yet. They are in item-code order until a column
+heading is clicked to sort by it, and an item's code opens it in the editor.
 
 Under the items is their total: item cost, shipping, tax and what was paid in
 all. What was paid in all is the figure Order lookup shows as its Cost.

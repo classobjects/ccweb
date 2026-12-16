@@ -122,7 +122,10 @@ export const COIN_VIEW = {
       ['Cost', 'total_cost', 'money'],
       ['Qty', 'piece_count'],
     ],
-    [['Order', 'order_number', 'order']],
+    [
+      ['Order', 'order_number', 'order'],
+      ['Certificate', 'certificates', 'mono'],
+    ],
   ],
   detail: 'description',
   searchPlaceholder:
@@ -252,9 +255,10 @@ export const CURRENCY_VIEW = {
       ['Seal color', 'seal_color_label'],
       ['Reserve Bank', 'fed_district_letter'],
     ],
+    [['Cost', 'total_cost', 'money']],
     [
-      ['Cost', 'total_cost', 'money'],
       ['Order', 'order_number', 'order'],
+      ['Certificate', 'certificates', 'mono'],
     ],
   ],
   detail: 'description',

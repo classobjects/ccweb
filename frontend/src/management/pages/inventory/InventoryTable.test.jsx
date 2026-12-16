@@ -250,6 +250,20 @@ describe('the order column', () => {
     expect(cell.querySelector('.cell-scroll')).toBeNull()
   })
 
+  it.each([COIN_VIEW, CURRENCY_VIEW])(
+    'puts the certificate on the line under the order: $title',
+    (view) => {
+      const pair = view.columns.find(([first]) => first[1] === 'order_number')
+      expect(pair.map(([label]) => label)).toEqual(['Order', 'Certificate'])
+      setup({
+        config: view,
+        rows: [{ id: 1, item_code: 'C-001', certificates: '2609646-023' }],
+      })
+      const second = screen.getAllByRole('row')[3]
+      expect(within(second).getByText('2609646-023')).toBeInTheDocument()
+    },
+  )
+
   it('links an unnumbered order by its vendor and date', () => {
     setup({
       config: orderConfig,

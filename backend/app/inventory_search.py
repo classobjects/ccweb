@@ -327,6 +327,11 @@ _C_CERTS = (
     "(SELECT string_agg(ic_q.cert_number, ' ') FROM item_certification ic_q"
     " WHERE ic_q.inventory_item_id = i.id)"
 )
+#: The same certificates as the list shows them, in the order recorded.
+_C_CERTS_SHOWN = (
+    "(SELECT string_agg(ic_s.cert_number, ', ' ORDER BY ic_s.id)"
+    " FROM item_certification ic_s WHERE ic_s.inventory_item_id = i.id)"
+)
 _C_YEAR_START = "i.year_start"
 _C_SERIES_YEAR = "cud.series_year"
 _C_GRADE_VALUE = "g.numeric_value"
@@ -406,6 +411,7 @@ _SHARED_COLUMNS: dict[str, Col] = {
     "order_number": Col("po.order_number", (_J_PURCHASE_ORDER,)),
     "vendor": Col("v.name", (_J_PURCHASE_ORDER, _J_VENDOR)),
     "ordered_on": Col("po.ordered_on", (_J_PURCHASE_ORDER,)),
+    "certificates": Col(_C_CERTS_SHOWN),
 }
 
 _SHARED_FILTERS: dict[str, Filt] = {
@@ -459,6 +465,7 @@ _SHARED_SORT = (
     "grade",
     "grade_label",
     "order_number",
+    "certificates",
     "status",
 )
 
