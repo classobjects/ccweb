@@ -1020,8 +1020,9 @@ in `item_field_change`.
 
 #### Suggest description
 
-**Suggest description**, under the Description box, fills the draft with a
-description written from what the editor shows, unsaved changes included.
+**Suggest description** (Alt+C), under the Description box, fills the draft
+with a description written from what the editor shows, unsaved changes
+included.
 The button writes nothing; Save keeps it.
 (`POST /api/inventory/{id}/suggested-description`, `app.item_descriptions`.)
 

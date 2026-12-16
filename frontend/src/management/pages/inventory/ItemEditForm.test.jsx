@@ -1744,7 +1744,7 @@ describe('ItemEditForm keyboard accelerators', () => {
     await screen.findByDisplayValue('Mercury Dime')
     const expected = [
       [screen.getByRole('textbox', { name: /Seller's title/ }), 't'],
-      [screen.getByRole('textbox', { name: /Description/ }), 'c'],
+      [screen.getByRole('button', { name: 'Suggest description' }), 'c'],
       [screen.getByRole('spinbutton', { name: 'Year' }), 'y'],
       [screen.getByRole('checkbox', { name: 'Range of years' }), 'r'],
     ]
@@ -1752,6 +1752,10 @@ describe('ItemEditForm keyboard accelerators', () => {
       expect(element).toHaveAttribute('accesskey', key)
       expect(element).toHaveAttribute('aria-keyshortcuts', `Alt+${key.toUpperCase()}`)
     }
+    // Alt+C writes the description; the box itself has no letter (owner).
+    expect(screen.getByRole('textbox', { name: /Description/ })).not.toHaveAttribute(
+      'accesskey',
+    )
   })
 
   it.each([
@@ -1792,7 +1796,7 @@ describe('ItemEditForm keyboard accelerators', () => {
       expect(letters.filter((letter) => 'def'.includes(letter))).toEqual([])
       // The underlined letter in a control's own row is its access key.
       for (const control of keyed) {
-        const row = control.closest('.field, label')
+        const row = control.closest('.field, label, button')
         const underlined = [...row.querySelectorAll('u')].map((u) =>
           u.textContent.toLowerCase(),
         )

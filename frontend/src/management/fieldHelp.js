@@ -526,8 +526,8 @@ export const FIELD_HELP = {
   description: {
     title: 'Description',
     text:
-      'What this item is, as you would name it. Suggest description writes it ' +
-      "from the facts above. The store heads the item's page with it, unless " +
+      'What this item is, as you would name it. Suggest description (Alt+C) ' +
+      "writes it from the facts above. The store heads the item's page with it, unless " +
       'a Store title is set, and a new listing starts titled with it.',
   },
   store_title: {

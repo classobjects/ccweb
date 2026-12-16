@@ -208,8 +208,8 @@ Everything recorded about one item is here. Changes are held until **Save**.
 - A long list, such as grade, series or signatures, is one box to type in
   ([Getting around](#getting-around)). Signatures are listed by the
   signers' names, alphabetically.
-- **Suggest description** writes a description from what the form shows,
-  unsaved changes included: a Fr. number chosen but not yet saved, catalog
+- **Suggest description** (Alt+C) writes a description from what the form
+  shows, unsaved changes included: a Fr. number chosen but not yet saved, catalog
   numbers ("Criswell NC-125") and certificate numbers. The fields it reads
   are all above it. If you save with the Description left empty, the
   suggested one is written for you.

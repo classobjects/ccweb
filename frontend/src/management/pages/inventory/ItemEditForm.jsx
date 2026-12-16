@@ -135,7 +135,8 @@ const PREVIEW_DELAY_MS = 400
 
 const TEXT_FIELDS = [
   ["Seller's title", 'source_title', 't'],
-  ['Description', 'description', 'c'],
+  // No letter of its own: Alt+C is Suggest description's, under it (owner).
+  ['Description', 'description'],
 ]
 
 const NUMBER_FIELDS = [['Pieces', 'piece_count', 'p']]
@@ -1961,8 +1962,13 @@ export default function ItemEditForm({
         {/* Outside the label: a button inside a label with no `for`
             takes the label from its input. */}
         <div className="row">
-          <button type="button" className="link" onClick={suggestDescription}>
-            Suggest description
+          <button
+            type="button"
+            className="link"
+            onClick={suggestDescription}
+            {...accel('c')}
+          >
+            <AccessLabel text="Suggest description" accessKey="c" />
           </button>
           <span className="muted">{suggestNote}</span>
         </div>
