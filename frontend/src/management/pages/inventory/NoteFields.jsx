@@ -5,8 +5,10 @@ import { Fragment } from 'react'
 
 import {
   BANK_FIELDS,
+  BEARER_BOND,
   PRINTING_FACILITIES,
   bankFieldsOfType,
+  noteFieldAsked,
 } from '../../../shared/kinds'
 import { ReferenceSelect } from '../../../shared/reference'
 import { AccessLabel } from '../../AccessLabel'
@@ -129,6 +131,14 @@ function SerialLookups({ serial, denomination, seriesYear, recorded }) {
  * filled the value in.
  */
 export default function NoteFields({ value, set, setNumber, setField, side }) {
+  // A field the note's type is not asked for -- a bond's seal -- is shown
+  // only while it holds a value, so one recorded before can be cleared.
+  const shown = (key) => noteFieldAsked(value('note_type'), key) || isSet(value(key))
+  // A bond's number is not a federal serial: no lookup reads it.
+  const lookups =
+    value('note_type') !== BEARER_BOND ||
+    isSet(value('coolness_index')) ||
+    isSet(value('star_run_size'))
   // Typed from mycurrencycollection.com's lookups; never filled in.
   const recorded = (key) => {
     const [label, props] = NOTE_RECORDED_FIELDS[key]
@@ -142,7 +152,7 @@ export default function NoteFields({ value, set, setNumber, setField, side }) {
   }
   return (
     <>
-      {NOTE_TEXT_FIELDS.map(([label, key, type]) => (
+      {NOTE_TEXT_FIELDS.filter(([, key]) => shown(key)).map(([label, key, type]) => (
         <Fragment key={key}>
           <label className="field" data-help={key}>
             <span>{label}</span>
@@ -155,7 +165,7 @@ export default function NoteFields({ value, set, setNumber, setField, side }) {
             <span />
           </label>
           {/* Outside the label: a link inside it would join the box's name. */}
-          {key === 'serial_number' && (
+          {key === 'serial_number' && lookups && (
             <SerialLookups
               serial={value('serial_number')}
               denomination={value('denomination')}
@@ -167,36 +177,40 @@ export default function NoteFields({ value, set, setNumber, setField, side }) {
       ))}
       {/* Read from the face plate when there is one -- FW before it is
           Fort Worth -- so set here only for a note with none. */}
-      <label className="field" data-help="printing_facility">
-        <span>Printed at</span>
-        <select
-          value={value('printing_facility') || ''}
-          onChange={(e) => setField('printing_facility', e.target.value || null)}
-        >
-          <option value="">--</option>
-          {PRINTING_FACILITIES.map(([code, label]) => (
-            <option key={code} value={code}>
-              {label}
-            </option>
-          ))}
-        </select>
-        {side('printing_facility', 'printing_facility')}
-        <span />
-      </label>
-      {NOTE_CLASSIFIERS.map(([label, key, table, letter]) => (
-        <label key={key} className="field" data-help={key}>
-          <AccessLabel text={label} accessKey={letter} />
-          <ReferenceSelect
-            table={table}
-            value={value(key)}
-            onChange={set(key)}
-            allowAdd={false}
-            {...accel(letter)}
-          />
-          {side(key, `${key}_id`)}
+      {shown('printing_facility') && (
+        <label className="field" data-help="printing_facility">
+          <span>Printed at</span>
+          <select
+            value={value('printing_facility') || ''}
+            onChange={(e) => setField('printing_facility', e.target.value || null)}
+          >
+            <option value="">--</option>
+            {PRINTING_FACILITIES.map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+          {side('printing_facility', 'printing_facility')}
           <span />
         </label>
-      ))}
+      )}
+      {NOTE_CLASSIFIERS.filter(([, key]) => shown(key)).map(
+        ([label, key, table, letter]) => (
+          <label key={key} className="field" data-help={key}>
+            <AccessLabel text={label} accessKey={letter} />
+            <ReferenceSelect
+              table={table}
+              value={value(key)}
+              onChange={set(key)}
+              allowAdd={false}
+              {...accel(letter)}
+            />
+            {side(key, `${key}_id`)}
+            <span />
+          </label>
+        ),
+      )}
       {/* After the classifiers: the note type among them is what asks. */}
       {bankFieldsFor(value).map((key) => {
         const [label, props] = BANK_BOXES[key]

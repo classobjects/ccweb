@@ -122,6 +122,41 @@ describe("a National Bank Note's bank", () => {
   })
 })
 
+describe('a bearer bond', () => {
+  //: What a federal note has and a bond does not.
+  const FEDERAL = [
+    'Series letter',
+    'Face plate',
+    'Back plate',
+    'Printed at',
+    'Seal color',
+    'Signatures',
+    'Reserve Bank',
+  ]
+
+  it("is asked its year and number, not a federal note's seal or plates", () => {
+    show({ note_type: 'bearer_bond', series_year: '1863', serial_number: '59' })
+    expect(screen.getByLabelText('Series year')).toHaveValue(1863)
+    expect(screen.getByLabelText('Serial number')).toHaveValue('59')
+    expect(screen.getByLabelText('Note type')).toBeInTheDocument()
+    for (const label of FEDERAL)
+      expect(screen.queryByLabelText(label), label).toBeNull()
+    expect(screen.queryByLabelText('Coolness index')).toBeNull()
+  })
+
+  it('still shows a field it holds, to be cleared', () => {
+    show({ note_type: 'bearer_bond', seal_color: 'red' })
+    expect(screen.getByLabelText('Seal color')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Reserve Bank')).toBeNull()
+  })
+
+  it('leaves every field on any other note', () => {
+    show({ note_type: 'frn' })
+    for (const label of FEDERAL)
+      expect(screen.getByLabelText(label), label).toBeInTheDocument()
+  })
+})
+
 describe('the Coolness index and the star run size', () => {
   it('puts the Coolness index in the row with Check serial', () => {
     show({ serial_number: 'F 0000 3333 A', coolness_index: '96.9' })

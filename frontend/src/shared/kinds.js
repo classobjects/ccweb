@@ -43,6 +43,27 @@ export const NATIONAL_BANK_NOTE = 'national_bank_note'
 //: charter.
 export const FEDERAL_RESERVE_BANK_NOTE = 'frbn'
 
+//: A bearer bond: an interest-bearing obligation rather than a note, with a
+//: number of its own but none of a federal note's seal, signature pair,
+//: Reserve Bank, series letter, plates or printing place.
+export const BEARER_BOND = 'bearer_bond'
+
+//: The note fields a bearer bond is not asked for.
+const NOT_ON_A_BOND = new Set([
+  'series_letter',
+  'face_plate_number',
+  'back_plate_number',
+  'printing_facility',
+  'seal_color',
+  'signature_combination',
+  'fed_district',
+])
+
+//: Whether a note of this type is asked for the field `key`.
+export function noteFieldAsked(noteType, key) {
+  return noteType !== BEARER_BOND || !NOT_ON_A_BOND.has(key)
+}
+
 //: The bank fields each note type is asked for.
 export function bankFieldsOfType(noteType) {
   if (noteType === NATIONAL_BANK_NOTE) return BANK_FIELDS
