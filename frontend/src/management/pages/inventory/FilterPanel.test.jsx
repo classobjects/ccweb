@@ -287,12 +287,13 @@ describe('FilterPanel keyboard accelerators', () => {
   //: Its label holds no letter the browser leaves free that another field on
   //: one view or the other does not already use.
   const NO_LETTER = "Seller's item id"
-  //: Nor do these: every free letter of "Order number", "Catalog number",
-  //: "Error", "Attribute", "From item" and "To item" is another field's on
+  //: Nor do these: every free letter of "Order number", "Seller", "Catalog
+  //: number", "Error", "Attribute", "From item" and "To item" is another field's on
   //: one view or the other.
   const LETTERLESS = [
     NO_LETTER,
     'Order number',
+    'Seller',
     'Catalog number',
     'Error',
     'Attribute',
@@ -366,6 +367,18 @@ describe('FilterPanel keyboard accelerators', () => {
       expect(box.closest('label')).toHaveAttribute('data-help', 'catalog_filter')
       await userEvent.type(box, 'NC-125{Enter}')
       expect(props.apply, view.view).toHaveBeenCalledWith({ catalog_number: 'NC-125' })
+      unmount()
+    }
+  })
+
+  it('searches by part of a seller name on both views, with no letter', async () => {
+    for (const view of [COIN_VIEW, CURRENCY_VIEW]) {
+      const { props, unmount } = setup({ config: { ...config, ...view }, facets: {} })
+      const box = screen.getByRole('textbox', { name: 'Seller' })
+      expect(box).not.toHaveAttribute('accesskey')
+      expect(box.closest('label')).toHaveAttribute('data-help', 'seller_filter')
+      await userEvent.type(box, 'coinshop{Enter}')
+      expect(props.apply, view.view).toHaveBeenCalledWith({ seller: 'coinshop' })
       unmount()
     }
   })

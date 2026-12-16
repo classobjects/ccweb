@@ -57,6 +57,10 @@ const SELLERS_ITEM_ID = [
 //: or packing slip, matched in part, on both views. No letter, for the
 //: reason the seller's item id has none.
 const ORDER_NUMBER = ['Order number', 'order_number', '114-4452-X, or 4452', null]
+//: The seller an item was bought from -- the account or shop on the
+//: vendor's marketplace, such as an eBay seller -- matched in part, on both
+//: views. No letter, for the reason the seller's item id has none.
+const SELLER = ['Seller', 'seller', 'all or part of the name', null]
 //: Any catalog number an item carries (Criswell NC-125, KM 112), with its
 //: catalog or not. No accelerator: every letter of the label is taken.
 const CATALOG_NUMBER = [
@@ -166,6 +170,7 @@ export const COIN_VIEW = {
     'label',
     'sellers_item_id',
     'order_number',
+    'seller',
     'item_from',
     'item_to',
   ],
@@ -175,6 +180,7 @@ export const COIN_VIEW = {
     ITEM_TO,
     SELLERS_ITEM_ID,
     ORDER_NUMBER,
+    SELLER,
     CATALOG_NUMBER,
     ['Grade', 'grade', 'a grade, or a range like BU%', 'g'],
     // A bar's, round's or Goldback's own; no coin holds one.
@@ -288,6 +294,7 @@ export const CURRENCY_VIEW = {
     'label',
     'sellers_item_id',
     'order_number',
+    'seller',
     'item_from',
     'item_to',
     'year_min',
@@ -301,6 +308,7 @@ export const CURRENCY_VIEW = {
     ITEM_TO,
     SELLERS_ITEM_ID,
     ORDER_NUMBER,
+    SELLER,
     CATALOG_NUMBER,
     // Typed, as on the coin view: 64, 64%, UNC, UNC%.
     ['Grade', 'grade', 'a grade, or a range like UNC%', 'g'],

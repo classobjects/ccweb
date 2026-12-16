@@ -38,6 +38,7 @@ const HELP_FOR = {
   catalog_number: 'catalog_filter',
   item_code: 'item_code_filter',
   sellers_item_id: 'sellers_item_id_filter',
+  seller: 'seller_filter',
   error_type: 'error_filter',
   attribute: 'attribute_filter',
 }
