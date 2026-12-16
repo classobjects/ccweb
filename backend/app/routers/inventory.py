@@ -3238,13 +3238,14 @@ def _set_years_and_status(
 def _arrival_on_receipt(
     db: Session, item: InventoryItem, to_status_id: int
 ) -> date | None:
-    """Today, when an edit moves an item from Ordered to Received; else None.
+    """Today, when an edit moves an item from Ordered or Missing to Received.
 
     The Receive screen asks for the date a parcel arrived. An edit that
     marks an ordered item received says it is in hand now, so its received
     date is today, in the local zone (`app.clock`): left empty, the item
-    would show no received date at all. Any other move -- to Missing, or
-    Received from some other status -- records no arrival.
+    would show no received date at all. An item marked Missing that turns
+    up has arrived the same way. Any other move -- to Missing, or Received
+    from some other status, such as Returned -- records no arrival.
     """
     if item.status_id is None or item.status_id == to_status_id:
         return None
@@ -3252,7 +3253,7 @@ def _arrival_on_receipt(
     after = db.get(ItemStatus, to_status_id)
     if before is None or after is None:
         return None
-    if (before.code, after.code) != ("ordered", "received"):
+    if before.code not in ("ordered", "missing") or after.code != "received":
         return None
     return local_today()
 

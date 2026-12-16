@@ -187,13 +187,12 @@ def test_a_status_changed_in_the_editor_is_shown_once(
     assert "status" in last["last_changes"]
 
 
-def test_an_edit_from_ordered_to_received_dates_the_arrival_today(
+def test_an_edit_to_received_from_ordered_or_missing_dates_the_arrival_today(
     client: TestClient, admin_headers: dict[str, str], admin_user: User, db: Session
 ) -> None:
-    """Ordered to Received in the editor or a bulk edit: received today.
+    """Ordered or Missing to Received, in the editor or a bulk edit: today.
 
-    Any other move records no arrival date: an item marked missing has not
-    arrived, and one received from missing is not this rule's case.
+    Marking an item missing records no arrival date: it has not arrived.
     """
     ordered = code_id(db, ItemStatus, "ordered")
     edited, bulk, lost = (build_bare_item(db, status_id=ordered) for _ in range(3))
@@ -237,7 +236,7 @@ def test_an_edit_from_ordered_to_received_dates_the_arrival_today(
         (e["new_value"], e["arrived_on"])
         for e in _history(client, admin_headers, lost.id)
         if e["kind"] == "status"
-    ] == [("Received", None), ("Missing", None), ("Ordered", None)]
+    ] == [("Received", today), ("Missing", None), ("Ordered", None)]
 
 
 def test_attributes_are_shown_by_label_and_a_vanished_code_as_logged(
