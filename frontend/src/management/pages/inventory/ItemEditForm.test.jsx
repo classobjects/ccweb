@@ -681,7 +681,7 @@ describe('Grading: designation, service and certificate', () => {
       grade: '66',
       cert_numbers: ['2609646-023'],
     })
-    expect(screen.getByRole('link', { name: 'Look up' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
       'href',
       'https://www.pmgnotes.com/certlookup/2609646-023/66/',
     )
@@ -693,7 +693,7 @@ describe('Grading: designation, service and certificate', () => {
       grading_service: 'PCGS',
       cert_numbers: ['12345678'],
     })
-    expect(screen.getByRole('link', { name: 'Look up' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
       'href',
       'https://www.pcgs.com/banknotes/cert/12345678',
     )
@@ -705,7 +705,7 @@ describe('Grading: designation, service and certificate', () => {
       grading_service: 'PCGS',
       cert_numbers: ['12345678'],
     })
-    expect(screen.queryByRole('link', { name: 'Look up' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Review' })).toBeNull()
     cleanup()
     await open({
       item_kind: 'currency',
@@ -713,7 +713,7 @@ describe('Grading: designation, service and certificate', () => {
       grade: null,
       cert_numbers: ['2609646-023'],
     })
-    expect(screen.queryByRole('link', { name: 'Look up' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Review' })).toBeNull()
   })
 
   it('offers a note only paper designations', async () => {

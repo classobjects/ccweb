@@ -552,6 +552,17 @@ fieldset.identify {
   grid-template-columns: 9rem minmax(12rem, 24rem) auto;
   margin-bottom: 0.4rem;
 }
+/* The certificate row: a narrower box, so Review fits beside it. */
+.edit-form .field.cert-field {
+  grid-template-columns: 9rem minmax(10rem, 18rem) auto;
+}
+/* The certificate's suggested column: any suggestion, then Review. */
+.edit-form .cert-side {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 /* The item editor's Store group: the theme's border, as Identify has. */
 fieldset.store-fields {
   border: 1px solid var(--border);
@@ -617,6 +628,7 @@ fieldset.store-fields {
    value or a wide control cannot hold the column open. */
 @media (max-width: 40rem) {
   .edit-form .field,
+  .edit-form .field.cert-field,
   .edit-form .field.sales-field {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;

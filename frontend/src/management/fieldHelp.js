@@ -265,7 +265,7 @@ export const FIELD_HELP = {
       "where and how -- an offset's direction, a miscut's size.",
   },
   cert_lookup: {
-    title: 'Look up',
+    title: 'Review',
     text:
       "Opens the grader's own page for the note's certificate in a new tab: " +
       "PMG's, which needs the note's grade, or PCGS's banknote page. Shown for a " +

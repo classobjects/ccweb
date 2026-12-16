@@ -469,7 +469,7 @@ const factsDecidedFor = (kind, askedFacts) =>
 /**
  * A link to the grader's own page for a note's certificate -- PMG's, which
  * needs the note's grade in its address, or PCGS's banknote page -- opened
- * in the browser; nothing is fetched from either here. An empty cell where
+ * in the browser; nothing is fetched from either here. Nothing where
  * there is none to open: a coin, another grader, no certificate number, or
  * a PMG note with no grade yet.
  */
@@ -477,7 +477,7 @@ function CertLookup({ item }) {
   const url = isCurrencyKind(item.item_kind)
     ? (pmgCertUrl(item) ?? pcgsCertUrl(item))
     : null
-  if (!url) return <span />
+  if (!url) return null
   return (
     <a
       className="button"
@@ -486,7 +486,7 @@ function CertLookup({ item }) {
       rel="noopener noreferrer"
       data-help="cert_lookup"
     >
-      Look up
+      Review
     </a>
   )
 }
@@ -1871,7 +1871,7 @@ export default function ItemEditForm({
           </label>
         )}
 
-        <label className="field" data-help="cert_numbers">
+        <label className="field cert-field" data-help="cert_numbers">
           <span>Certificate no.</span>
           <input
             value={(value('cert_numbers') || []).join(', ')}
@@ -1879,15 +1879,20 @@ export default function ItemEditForm({
               setDraft({ ...draft, cert_numbers: certsFrom(e.target.value) })
             }
           />
-          {side('cert_numbers', 'cert_numbers')}
-          <CertLookup
-            item={{
-              item_kind: value('item_kind'),
-              grading_service: value('grading_service'),
-              cert_numbers: value('cert_numbers') || [],
-              grade: value('grade'),
-            }}
-          />
+          {/* In the suggested column, beside the box: a fourth cell would
+              wrap onto a line of its own below it. */}
+          <span className="cert-side">
+            {side('cert_numbers', 'cert_numbers')}
+            <CertLookup
+              item={{
+                item_kind: value('item_kind'),
+                grading_service: value('grading_service'),
+                cert_numbers: value('cert_numbers') || [],
+                grade: value('grade'),
+              }}
+            />
+          </span>
+          <span />
         </label>
         {/* Each certificate's population: one typed in the box above shows
             at once, and a new one's counts are recorded with Save. */}
