@@ -26,7 +26,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, Text, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import buyer_offers, grades, offering_writes
@@ -330,6 +330,35 @@ def to_catalog_item(listing: Listing) -> CatalogItemOut:
 #: any real use; without them a search the length of a request line is run
 #: four times over as a pattern, a deep offset makes the database walk every
 #: row before it, and a year beyond a database integer is a 500.
+#: The character references the editor's cleaned HTML can hold, each with
+#: what a buyer reads; `&amp;` last, so `&amp;lt;` stays the text `&lt;`.
+_ENTITIES = (
+    ("&nbsp;", " "),
+    ("&lt;", "<"),
+    ("&gt;", ">"),
+    ("&quot;", '"'),
+    ("&#39;", "'"),
+    ("&#x27;", "'"),
+    ("&amp;", "&"),
+)
+
+
+def _read_as_text(html: ColumnElement[str]) -> ColumnElement[str]:
+    """A sales description as the words a buyer reads, for searching.
+
+    Every tag becomes a space, so a word is never joined to the next
+    paragraph's; runs of space become one, so "Toned &amp; lustrous" is
+    found by typing it; and character references become their characters.
+    A tag's name and attributes (`strong`, a link's address) are then not
+    there to be matched.
+    """
+    text: ColumnElement[str] = func.regexp_replace(html, "<[^>]*>", " ", "g", type_=Text)
+    text = func.regexp_replace(text, r"\s+", " ", "g", type_=Text)
+    for entity, character in _ENTITIES:
+        text = func.replace(text, entity, character, type_=Text)
+    return text
+
+
 _MAX_SEARCH_LENGTH = 200
 _MAX_CODE_LENGTH = 64
 _MAX_YEAR = 10_000
@@ -398,7 +427,9 @@ def list_catalog(
                 InventoryItem.source_title.icontains(q, autoescape=True),
                 InventoryItem.description.icontains(q, autoescape=True),
                 InventoryItem.store_title.icontains(q, autoescape=True),
-                InventoryItem.sales_description.icontains(q, autoescape=True),
+                _read_as_text(InventoryItem.sales_description).icontains(
+                    q, autoescape=True
+                ),
             )
         )
     if kind:

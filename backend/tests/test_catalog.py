@@ -1166,6 +1166,31 @@ def test_search_finds_the_store_title_and_sales_description(
     ] == [described.id]
 
 
+def test_search_reads_a_sales_description_as_its_words_not_its_markup(
+    client: TestClient, db: Session, make_listing: Callable[..., Listing]
+) -> None:
+    """The words a buyer reads are found; the tags and entities around them are not."""
+    described = make_listing()
+    make_listing()
+    item_of(described).sales_description = (
+        '<p class="lead"><strong>Toned</strong> &amp; lustrous</p>'
+        '<a href="https://example.com/span">see more</a>'
+    )
+    db.commit()
+
+    def found(q: str) -> list[int]:
+        """The listings a shop search for `q` returns."""
+        return [
+            row["id"]
+            for row in client.get("/api/catalog", params={"q": q}).json()["items"]
+        ]
+
+    assert found("toned") == [described.id]
+    assert found("toned & lustrous") == [described.id]
+    for markup in ("strong", "lead", "amp", "href", "span", "<p"):
+        assert found(markup) == [], markup
+
+
 def test_a_lots_members_carry_their_heading_and_sales_description(
     client: TestClient, db: Session, store_lot_listing: Listing
 ) -> None:
