@@ -27,7 +27,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import ColumnElement, Select, Text, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import QueryableAttribute, Session, selectinload
 
 from .. import buyer_offers, grades, offering_writes
 from ..clock import local_today
@@ -343,7 +343,9 @@ _ENTITIES = (
 )
 
 
-def _read_as_text(html: ColumnElement[str]) -> ColumnElement[str]:
+def _read_as_text(
+    html: ColumnElement[str] | QueryableAttribute[str],
+) -> ColumnElement[str]:
     """A sales description as the words a buyer reads, for searching.
 
     Every tag becomes a space, so a word is never joined to the next
@@ -352,7 +354,9 @@ def _read_as_text(html: ColumnElement[str]) -> ColumnElement[str]:
     A tag's name and attributes (`strong`, a link's address) are then not
     there to be matched.
     """
-    text: ColumnElement[str] = func.regexp_replace(html, "<[^>]*>", " ", "g", type_=Text)
+    text: ColumnElement[str] = func.regexp_replace(
+        html, "<[^>]*>", " ", "g", type_=Text
+    )
     text = func.regexp_replace(text, r"\s+", " ", "g", type_=Text)
     for entity, character in _ENTITIES:
         text = func.replace(text, entity, character, type_=Text)
