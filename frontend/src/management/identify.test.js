@@ -27,6 +27,14 @@ describe('isYearRange', () => {
 })
 
 describe('identifyKeys', () => {
+  it('asks a bearer bond its year, face value and number only', () => {
+    expect(identifyKeys('currency', 'bearer_bond')).toEqual([
+      'series_year',
+      'denomination',
+      'serial_number',
+    ])
+  })
+
   it('asks a note for its series, face value and serial, then its plates', () => {
     expect(identifyKeys('currency')).toEqual([
       'series_year',

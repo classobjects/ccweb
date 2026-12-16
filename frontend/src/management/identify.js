@@ -1,7 +1,12 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
-import { bankFieldsOfType, fieldFitsKind, isCurrencyKind } from '../shared/kinds'
+import {
+  bankFieldsOfType,
+  fieldFitsKind,
+  isCurrencyKind,
+  noteFieldAsked,
+} from '../shared/kinds'
 
 /**
  * The fields that identify a piece of this kind, in the order they are
@@ -12,7 +17,8 @@ import { bankFieldsOfType, fieldFitsKind, isCurrencyKind } from '../shared/kinds
  * Whether the kind has a mint is asked of `fieldFitsKind`, the one list of
  * which fields are a coin's. A National Bank Note (`noteType`) is asked its
  * charter, bank and town too, a Federal Reserve Bank Note its bank and town:
- * they identify one as much as its serial does.
+ * they identify one as much as its serial does. A bearer bond has a year,
+ * a face value and a number, but no series letter or plates.
  */
 export function identifyKeys(kind, noteType = null) {
   return isCurrencyKind(kind)
@@ -24,7 +30,7 @@ export function identifyKeys(kind, noteType = null) {
         'face_plate_number',
         'back_plate_number',
         ...bankFieldsOfType(noteType),
-      ]
+      ].filter((key) => noteFieldAsked(noteType, key))
     : ['year_start', ...(fieldFitsKind('mint', kind) ? ['mint'] : []), 'denomination']
 }
 
