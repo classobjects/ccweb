@@ -122,7 +122,9 @@ def environment(guide: Guide) -> dict[str, str]:
     """The variables the API, the seeder and Vite run with.
 
     They take precedence over .env, so a checkout's own collection, shop
-    name or closed shop never reaches the pictures. CCWEB_TEST_DB_PORT is
+    name or closed shop never reaches the pictures, and its mail server and
+    PayPal account are never used: with both blank the demo queues mail it
+    does not send and takes no payment. CCWEB_TEST_DB_PORT is
     moved off the test cluster's port because the API refuses a
     DATABASE_URL on it -- here, deliberately, the demo database is there.
     """
@@ -135,6 +137,25 @@ def environment(guide: Guide) -> dict[str, str]:
         "MEDIA_ROOT": str(guide.media),
         "PHOTO_LIBRARY_ROOT": str(guide.folder / "photos"),
         "SHOP_OPEN": "true",
+        "SHOP_SHIPPING_FLAT": "0",
+        "SHOP_SHIPPING_INSURED": "0",
+        "SHOP_INSURED_ABOVE": "0",
+        "SHOP_TAX_STATE": "CT",
+        "SHOP_TAX_RATE": "0",
+        "SHOP_TAX_SHIPPING": "true",
+        "SHOP_TAX_EXEMPT_KINDS": "",
+        "SHOP_OWNER_EMAIL": "",
+        "SHOP_PAYMENT_TIMEOUT": "30",
+        "SHOP_MESSAGES_PER_DAY": "20",
+        "SMTP_HOST": "",
+        "SMTP_PORT": "587",
+        "SMTP_USERNAME": "",
+        "SMTP_PASSWORD": "",
+        "MAIL_FROM": "",
+        "PAYPAL_ENV": "sandbox",
+        "PAYPAL_CLIENT_ID": "",
+        "PAYPAL_CLIENT_SECRET": "",
+        "PAYPAL_WEBHOOK_ID": "",
         "SALES_TAX_RATE": "0.0635",
         "SALES_TAX_INCLUDES_SHIPPING": "true",
         "DEFAULT_ITEM_KIND": "coin",
@@ -143,6 +164,8 @@ def environment(guide: Guide) -> dict[str, str]:
         "FIRST_ADMIN_PASSWORD": "",
         "VITE_SHOP_NAME": SHOP_NAME,
         "VITE_SHOP_OWNER": SHOP_NAME,
+        "VITE_SHOP_EMAIL": "shop@example.com",
+        "VITE_SHOP_PHONE": "",
         "VITE_DIGICERT_SEAL_ID": "",
         "CCWEB_API_HOST": guide.api_host,
         "CCWEB_API_PORT": str(guide.api_port),

@@ -27,7 +27,7 @@ from app import throttle
 from app.database import SessionLocal
 from app.main import app
 from app.models import User, UserRole
-from app.security import hash_password
+from app.security import create_verification_token, hash_password
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
@@ -110,6 +110,12 @@ def set_password(email: str, password: str, role: UserRole | None = None) -> Non
             session.add(user)
         user.hashed_password = hash_password(password)
         session.commit()
+
+
+def _verification_token(user_id: int) -> str:
+    """The token of the link the shop mails a new account."""
+    with SessionLocal() as session:
+        return create_verification_token(session.get_one(User, user_id))
 
 
 @dataclass
@@ -1407,6 +1413,7 @@ def _people(demo: Demo) -> dict[str, str]:
         user = api.post(
             "/auth/register", {"email": email, "password": password, "full_name": name}
         )
+        api.post("/auth/verify-email", {"token": _verification_token(user["id"])})
         api.headers = admin_headers
         customer = api.post(f"/users/{user['id']}/customer")
         customer_ids[email] = customer["id"]

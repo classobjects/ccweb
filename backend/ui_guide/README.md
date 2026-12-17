@@ -60,7 +60,10 @@ committing it.
   run stops all three and fails if any port is still held.
 - **Every value the API runs with** is set for it: the demo database, a
   signing key made for the run, the shop open, the shop named "Demo Coin
-  Shop", no site seal. A checkout's own `.env` reaches none of the pictures.
+  Shop", no site seal, no mail server and no PayPal account: mail is queued
+  and never sent, and no payment is taken. A checkout's own `.env` reaches
+  none of the pictures. A test fails when a mail, payment or shop setting is
+  added without a value here.
 
 ## The demo collection
 

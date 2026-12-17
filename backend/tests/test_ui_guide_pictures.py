@@ -14,8 +14,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from app.config import Settings
+from sqlalchemy.engine import make_url
 from ui_guide.pictures import PICTURES
-from ui_guide.stack import DEMO_DATABASE
+from ui_guide.stack import DEMO_DATABASE, Guide, environment
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GUIDE = REPO_ROOT / "docs" / "ui-guide.md"
@@ -43,6 +45,26 @@ def test_each_picture_is_named_once() -> None:
 def test_every_picture_the_guide_shows_is_in_the_repository() -> None:
     folder = REPO_ROOT / "docs" / "images" / "ui-guide"
     assert sorted(n for n in _shown() if not (folder / f"{n}.png").exists()) == []
+
+
+def test_the_demo_never_inherits_mail_payment_or_shop_settings() -> None:
+    """What the demo does not set it reads from .env: a real mail server."""
+    demo = environment(
+        Guide(
+            api_host="127.0.0.1",
+            api_port=1,
+            frontend_host="127.0.0.1",
+            frontend_port=2,
+            browser_port=3,
+            folder=Path("demo"),
+            demo_url=make_url("postgresql://example@localhost/demo"),
+        )
+    )
+    outside = ("smtp_", "mail_", "paypal_", "shop_", "vite_")
+    names = [n.upper() for n in Settings.model_fields if n.startswith(outside)]
+    assert {"SMTP_HOST", "PAYPAL_CLIENT_ID"} <= set(names)
+    assert [n for n in names if n not in demo] == [], "left to .env"
+    assert demo["SMTP_HOST"] == demo["PAYPAL_CLIENT_ID"] == ""
 
 
 def test_the_demo_database_is_one_nothing_else_drops() -> None:
