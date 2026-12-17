@@ -50,8 +50,10 @@ vi.mock('../../api', () => ({
     addToLabelBatch: vi.fn(),
     // The storage location picker's list.
     listStorageLocations: vi.fn(),
-    // CertPopulation's, and Save's for a certificate typed new.
+    // CertPopulation's and CertPriceGuide's, and Save's for a certificate
+    // typed new.
     setCertPopulation: vi.fn(),
+    setCertPriceGuide: vi.fn(),
   },
 }))
 
@@ -839,6 +841,29 @@ describe('Grading: designation, service and certificate', () => {
     expect(api.updateInventoryItem.mock.invocationCallOrder[0]).toBeLessThan(
       api.setCertPopulation.mock.invocationCallOrder[0],
     )
+  })
+
+  it("records a new certificate's price guide with Save, and no empty population", async () => {
+    const user = userEvent.setup()
+    api.setCertPriceGuide.mockResolvedValue({})
+    await open({ item_kind: 'currency', cert_numbers: [] })
+
+    const certs = screen.getByRole('textbox', { name: /certificate no/i })
+    await user.type(certs, '1234567-005')
+    await user.type(screen.getByLabelText('Price guide for 1234567-005'), '95')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+
+    await waitFor(() =>
+      expect(api.setCertPriceGuide).toHaveBeenCalledWith(
+        12,
+        '1234567-005',
+        expect.objectContaining({ price_guide: '95' }),
+      ),
+    )
+    expect(api.updateInventoryItem.mock.invocationCallOrder[0]).toBeLessThan(
+      api.setCertPriceGuide.mock.invocationCallOrder[0],
+    )
+    expect(api.setCertPopulation).not.toHaveBeenCalled()
   })
 
   it('clears a coin designation when the item becomes a note', async () => {

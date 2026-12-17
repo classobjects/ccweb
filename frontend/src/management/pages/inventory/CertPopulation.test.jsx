@@ -10,7 +10,7 @@ vi.mock('../../api', () => ({ api: { setCertPopulation: vi.fn() } }))
 import { api } from '../../api'
 import { todayLocal } from '../../../shared/format'
 import CertPopulation from './CertPopulation'
-import { populationsToSave } from './populationCounts'
+import { POPULATION, readingsToSave } from './readingKinds'
 
 const CERTS = [
   {
@@ -150,24 +150,30 @@ describe('CertPopulation', () => {
   })
 })
 
-describe('populationsToSave', () => {
+describe('readingsToSave, for populations', () => {
   it('sends the counts typed for certificates the item now has, and keeps the rest', () => {
     const pending = {
       '8123456-003': { pop_at_grade: '12', pop_higher: '', pop_as_of: '2026-12-10' },
       '8123456-004': { pop_at_grade: '', pop_higher: '', pop_as_of: '' },
       '9999999-001': { pop_at_grade: '1', pop_higher: '2', pop_as_of: '2026-12-10' },
     }
-    expect(populationsToSave(pending, ['8123456-003', '8123456-004'])).toEqual([
-      ['8123456-003', { pop_at_grade: 12, pop_higher: null, pop_as_of: '2026-12-10' }],
-    ])
+    expect(readingsToSave(POPULATION, pending, ['8123456-003', '8123456-004'])).toEqual(
+      [
+        [
+          '8123456-003',
+          { pop_at_grade: 12, pop_higher: null, pop_as_of: '2026-12-10' },
+        ],
+      ],
+    )
   })
 
   it('refuses a count that is not a whole number', () => {
     expect(() =>
-      populationsToSave(
+      readingsToSave(
+        POPULATION,
         { '8123456-003': { pop_at_grade: 'x', pop_higher: '', pop_as_of: '' } },
         ['8123456-003'],
       ),
-    ).toThrow('8123456-003: counts are whole numbers, 0 or more.')
+    ).toThrow('8123456-003: Counts are whole numbers, 0 or more.')
   })
 })

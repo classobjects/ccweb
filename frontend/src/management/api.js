@@ -119,6 +119,13 @@ export const api = {
       `/api/inventory/${id}/certifications/${encodeURIComponent(certNumber)}/population`,
       { method: 'PUT', body: population },
     ),
+  // A certificate's price guide -- the grading service's value, and when it
+  // was read -- both replaced together, apart from the population.
+  setCertPriceGuide: (id, certNumber, guide) =>
+    send(
+      `/api/inventory/${id}/certifications/${encodeURIComponent(certNumber)}/price-guide`,
+      { method: 'PUT', body: guide },
+    ),
   // PMG certs: the cert pages the owner's browser saved, uploaded whole.
   // The preview writes nothing; apply writes the chosen changes together,
   // leaving out a note matched by serial that moved since (its `refused`).

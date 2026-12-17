@@ -49,6 +49,12 @@ scheme.
   onto the owner's notes as typed facts would: no PMG page is requested,
   stored whole or shipped. The list of US states it matches a bank's town
   against is a fact.
+- **A grading service's guide value is recorded on the owner's own piece,
+  never shipped.** The value a service's cert page gives for the owner's
+  own certificate may be typed onto that certificate with the day it was
+  read (`item_certification.price_guide`), or taken from pages the owner's
+  own browser saved. It is never fetched, never seeded, and never shown to
+  buyers; no price list is copied.
 - **The format of a number is not the catalog.** Normalizing how a typed
   number is written (`app/fr_format.py`,
   `frontend/src/management/friedberg-format.js`) restates no mapping.

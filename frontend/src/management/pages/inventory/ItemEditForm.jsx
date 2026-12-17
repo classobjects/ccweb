@@ -24,9 +24,10 @@ import ErrorsPanel from './ErrorsPanel'
 import LocationSelect from '../../LocationSelect'
 import AttributesField from './AttributesField'
 import CertPopulation from './CertPopulation'
+import CertPriceGuide from './CertPriceGuide'
 import CatalogNumbers from './CatalogNumbers'
 import { catalogNumbersCleaned } from './catalogNumberRows'
-import { populationsToSave } from './populationCounts'
+import { POPULATION, PRICE_GUIDE, readingsToSave } from './readingKinds'
 import SerialZipCodes from './SerialZipCodes'
 import ConflictList from './ConflictList'
 import {
@@ -485,9 +486,10 @@ export default function ItemEditForm({
   // When the form last took in changes made elsewhere, to say so.
   const [refreshedAt, setRefreshedAt] = useState(null)
   const draftRef = useRef(draft)
-  // Population typed for a certificate not yet saved, by number: recorded
-  // once Save has made the certificate (`CertPopulation`).
+  // Population and price guide typed for a certificate not yet saved, by
+  // number: recorded once Save has made the certificate (`CertReadings`).
   const pendingPopulation = useRef({})
+  const pendingPriceGuide = useRef({})
   const versionRef = useRef(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -1258,7 +1260,11 @@ export default function ItemEditForm({
    */
   async function restSaved(heldFriedberg, certNumbers) {
     const problems = []
-    await populationsSaved(certNumbers, problems)
+    const readings = [
+      ['population', POPULATION, pendingPopulation, api.setCertPopulation],
+      ['price guide', PRICE_GUIDE, pendingPriceGuide, api.setCertPriceGuide],
+    ]
+    for (const each of readings) await readingsSaved(each, certNumbers, problems)
     if (heldFriedberg?.action === 'attach') {
       const failed = await applyFriedberg(heldFriedberg)
       if (failed) problems.push(`the Friedberg number was not attached: ${failed}`)
@@ -1288,26 +1294,27 @@ export default function ItemEditForm({
   }
 
   /**
-   * Record the population typed for certificates that were new: Save has
-   * just made them. Each recorded is dropped from what is held; a failure is
-   * added to `problems` and stays held for the next Save.
+   * Record one kind of reading -- the population, or the price guide --
+   * typed for certificates that were new: Save has just made them. Each
+   * recorded is dropped from what is held; a failure is added to `problems`
+   * and stays held for the next Save.
    */
-  async function populationsSaved(certNumbers, problems) {
+  async function readingsSaved([what, reading, held, record], certNumbers, problems) {
     let rows
     try {
-      rows = populationsToSave(pendingPopulation.current, certNumbers)
+      rows = readingsToSave(reading, held.current, certNumbers)
     } catch (err) {
-      problems.push(`the population was not recorded: ${err.message}`)
+      problems.push(`the ${what} was not recorded: ${err.message}`)
       return
     }
     for (const [number, body] of rows) {
       try {
-        await api.setCertPopulation(itemId, number, body)
-        const rest = { ...pendingPopulation.current }
+        await record(itemId, number, body)
+        const rest = { ...held.current }
         delete rest[number]
-        pendingPopulation.current = rest
+        held.current = rest
       } catch (err) {
-        problems.push(`the population of ${number} was not recorded: ${err.message}`)
+        problems.push(`the ${what} of ${number} was not recorded: ${err.message}`)
       }
     }
   }
@@ -1862,14 +1869,20 @@ export default function ItemEditForm({
           </span>
           <span />
         </label>
-        {/* Each certificate's population: one typed in the box above shows
-            at once, and a new one's counts are recorded with Save. */}
+        {/* Each certificate's population and price guide: one typed in the box
+            above shows at once, and a new one's are recorded with Save. */}
         <CertPopulation
           itemId={item.id}
           certifications={item.certifications ?? []}
           certNumbers={(value('cert_numbers') || []).filter(Boolean)}
           gradingService={value('grading_service') || ''}
           pendingRef={pendingPopulation}
+        />
+        <CertPriceGuide
+          itemId={item.id}
+          certifications={item.certifications ?? []}
+          certNumbers={(value('cert_numbers') || []).filter(Boolean)}
+          pendingRef={pendingPriceGuide}
         />
         {/* Other catalogs' numbers, any kind of item: Criswell NC-125. A
             note's Friedberg number has its own Fr# box, next. */}

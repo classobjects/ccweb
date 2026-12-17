@@ -300,6 +300,16 @@ export const FIELD_HELP = {
       "recorded with the item's Save. With a grading service and no certificate " +
       'number, it asks for the number first.',
   },
+  cert_price_guide: {
+    title: 'Price guide',
+    text:
+      "For each certificate, the grading service's own guide value for the " +
+      'piece, in dollars, as its cert page shows it, and the day you read it. ' +
+      "Typing a value dates it today. A saved certificate's row saves on its " +
+      'own, with Save price guide; a certificate just typed is recorded with ' +
+      "the item's Save. It is for your reference: it does not change the " +
+      'target price or any listing, and buyers never see it.',
+  },
   cert_images: {
     title: 'Front and Back',
     text:

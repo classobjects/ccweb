@@ -144,6 +144,20 @@ while, without changing its price.
   endpoint, so the `cert_numbers` list that editing, bulk edit and sets
   share is unchanged.
 
+### Price guide
+
+- **Two more columns on `item_certification`:** `price_guide`
+  (`numeric(12,2)`, can be null, never negative) and `price_guide_as_of` (a
+  date, can be null): the grading service's own guide value for the piece,
+  and the day it was read. On the cert for the same reason as the
+  population: it describes one service's grade.
+- It is the owner's reference only. It does not set the target price, a
+  listing price or a reported value, and no public endpoint returns it.
+  `docs/reference-data.md` says what may be recorded.
+- It has its own endpoint and its own panel, under the population's, with
+  the same rows and the same way of saving (`CertReadings`). The two are
+  read at different times, so saving one leaves the other's date alone.
+
 ## Approaches considered
 
 - **Target price as a new column beside `numismatic_value`.** Rejected: the
@@ -162,5 +176,5 @@ while, without changing its price.
 
 - The store's Make an Offer, and its email (next design).
 - A reserve for platform (non-auction-house) auctions.
-- Fetching population figures from PMG's site.
+- Fetching population figures or guide values from a grading service's site.
 - Changing how the reports value an item.
