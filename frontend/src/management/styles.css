@@ -462,6 +462,14 @@ td.item-code {
     width: 14%;
   }
 }
+/* A certificate's population or price guide: its date box holds the whole
+   date, year and calendar button included, where a table's boxes are as
+   narrow as their column. Stacked on a phone, it takes the card's width. */
+@media (min-width: 40.0625rem) {
+  .cert-readings td > input[type='date'] {
+    min-width: 9rem;
+  }
+}
 /* The Split dialog's table: as wide as the dialog, the Description box
    taking the room left over. Only where the table is a table: stacked on a
    phone, each cell is a row as wide as the screen. */
@@ -688,11 +696,14 @@ fieldset.store-fields {
   gap: 0.5rem;
 }
 /* The box must read as a place to type: in a table of figures, the usual
-   faint border on the table's own color looks like one more cell. */
+   faint border on the table's own color looks like one more cell. No
+   minimum width: a table's boxes have their cell's, which would push the
+   button off the table. */
 .spot-price-entry input {
   background: var(--bg);
   border: 2px solid var(--accent);
   margin-top: 0;
+  min-width: 0;
   width: 9rem;
 }
 .spot-price-entry input::placeholder {

@@ -197,7 +197,11 @@ def _split(s: Shooter) -> None:
     inner = "dialog[open] dialog[open]"
     for index, year in enumerate(("1964", "1965", "1966", "1967")):
         s.page.type(f"{inner} input[aria-label^='Year'] >> {index}", year)
-        s.page.choose(f"{inner} tbody select >> {index}", "Washington Quarter")
+        s.page.type(
+            f"{inner} input[aria-label^='Series of piece'] >> {index}",
+            "Washington Quarter",
+        )
+        s.page.click(f"{inner} [role=option]")
     s.calm()
 
 

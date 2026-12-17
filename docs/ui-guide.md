@@ -1365,7 +1365,7 @@ window, or a failed payment, cancels the unpaid order and returns its stock.
 Where the shop takes no payments, **Place order** records the order and payment
 is arranged outside the system.
 
-![The shop's cart](images/ui-guide/shop_cart.png)
+![The shop's cart, where the shop takes no payments](images/ui-guide/shop_cart.png)
 
 **Account**, where the shop takes payments, lists the customer's saved payment
 methods with **Default**, **Make default** and **Remove** (which asks first),

@@ -81,7 +81,7 @@ export default function CertReadings({
   return (
     <fieldset data-help={help}>
       <legend>{legend}</legend>
-      <table className="stacks">
+      <table className="stacks cert-readings">
         <thead>
           <tr>
             <th>Certificate</th>

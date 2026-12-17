@@ -72,7 +72,8 @@ meets the rules a person entering it would. Everything in it is invented
 ([reference-data.md](../../docs/reference-data.md)): businesses and people
 are "Example" and "Demo" names at `example.com` addresses, telephone numbers
 are in the 555-01xx range kept for fiction, listing numbers start `DEMO-`,
-the one grading certificate is a run of zeros, and the photographs are
+the grading certificates are runs of zeros with invented populations and
+price guides, and the photographs are
 drawings marked "DEMO IMAGE" made by `art.py`. Item codes follow the order
 the items are entered, so `pictures.py` names some by code; adding an item
 anywhere but at the end of `PURCHASES` moves them.

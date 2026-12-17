@@ -199,9 +199,21 @@ def recreate_database(guide: Guide) -> None:
         admin.dispose()
 
 
+def _handed_on() -> dict[str, str]:
+    """This process's environment, to pass to one it starts.
+
+    Passed, never left to be inherited: on Windows a variable set blank is
+    not inherited at all, so the process would read .env's value for it --
+    the real mail server and PayPal account `environment` blanks.
+    """
+    return dict(os.environ)
+
+
 def run_python(*args: str) -> None:
     """Run `python args` in backend/ with this process's environment, or raise."""
-    done = subprocess.run([sys.executable, *args], cwd=BACKEND, check=False)
+    done = subprocess.run(
+        [sys.executable, *args], cwd=BACKEND, env=_handed_on(), check=False
+    )
     if done.returncode != 0:
         raise StackError(f"python {' '.join(args)} exited {done.returncode}")
 
@@ -235,6 +247,7 @@ def _start(name: str, args: list[str], cwd: Path, logs: Path) -> Process:
         popen = subprocess.Popen(
             args,
             cwd=cwd,
+            env=_handed_on(),
             stdout=log,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
@@ -244,6 +257,7 @@ def _start(name: str, args: list[str], cwd: Path, logs: Path) -> Process:
         popen = subprocess.Popen(
             args,
             cwd=cwd,
+            env=_handed_on(),
             stdout=log,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,

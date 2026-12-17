@@ -266,6 +266,7 @@ PURCHASES: tuple[tuple[Any, ...], ...] = (
                     mint="S",
                     grade="MS64",
                     grading_service="PCGS",
+                    cert_number="00000018",
                     series="morgan_dollar",
                     metal="silver",
                     item_cost="142.00",
@@ -1000,6 +1001,31 @@ def _photograph(demo: Demo, key: str, drawing: tuple[str, ...]) -> None:
         )
 
 
+#: What each certificate's page was read for: (item, number, at grade,
+#: higher, price guide). Invented, as the numbers are.
+CERT_READINGS = (
+    ("m1881s", "00000018", 1200, 345, "200.00"),
+    ("sc1957", "0000017-001", 12, 34, "25.00"),
+)
+
+
+def _certificates(demo: Demo) -> None:
+    """The population and price guide read for each certificate."""
+    read = demo.ago(9)
+    for key, number, at_grade, higher, guide in CERT_READINGS:
+        path = f"/inventory/{demo.id(key)}/certifications/{number}"
+        demo.api.call(
+            "PUT",
+            f"{path}/population",
+            {"pop_at_grade": at_grade, "pop_higher": higher, "pop_as_of": read},
+        )
+        demo.api.call(
+            "PUT",
+            f"{path}/price-guide",
+            {"price_guide": guide, "price_guide_as_of": read},
+        )
+
+
 def _purchases(demo: Demo) -> None:
     """Every purchase, its items, what arrived, and the photographs."""
     api = demo.api
@@ -1573,6 +1599,7 @@ def build(admin_password: str) -> dict[str, str]:
         demo = Demo(api)
         _vendors_and_places(demo)
         _purchases(demo)
+        _certificates(demo)
         _selling(demo)
         passwords = _people(demo)
         _labels(demo)

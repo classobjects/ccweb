@@ -12,12 +12,20 @@ show is taken for nobody. Neither runs the tool: these read its table.
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
+import pytest
 from app.config import Settings
 from sqlalchemy.engine import make_url
 from ui_guide.pictures import PICTURES
-from ui_guide.stack import DEMO_DATABASE, Guide, environment
+from ui_guide.stack import (
+    DEMO_DATABASE,
+    Guide,
+    _start,
+    environment,
+    run_python,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GUIDE = REPO_ROOT / "docs" / "ui-guide.md"
@@ -65,6 +73,20 @@ def test_the_demo_never_inherits_mail_payment_or_shop_settings() -> None:
     assert {"SMTP_HOST", "PAYPAL_CLIENT_ID"} <= set(names)
     assert [n for n in names if n not in demo] == [], "left to .env"
     assert demo["SMTP_HOST"] == demo["PAYPAL_CLIENT_ID"] == ""
+
+
+def test_a_blank_setting_reaches_the_processes_the_demo_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Inherited, a blank one is dropped on Windows, and .env's is used."""
+    monkeypatch.setenv("SMTP_HOST", "")
+    check = "import os, sys; sys.exit(os.environ.get('SMTP_HOST') != '')"
+    run_python("-c", check)
+    started = _start("child", [sys.executable, "-c", check], tmp_path, tmp_path)
+    try:
+        assert started.popen.wait(timeout=60) == 0
+    finally:
+        started.log.close()
 
 
 def test_the_demo_database_is_one_nothing_else_drops() -> None:
