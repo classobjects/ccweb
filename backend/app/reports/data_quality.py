@@ -1097,7 +1097,7 @@ def _items_holding(db: Session, model: type[ReferenceMixin]) -> dict[int, set[in
 def _other_uses(db: Session, model: type[ReferenceMixin]) -> dict[int, str]:
     """What else names each value -- another list or a facts table -- by value id.
 
-    Each use reads `table (rows)`, as a refused merge names it. A value's own
+    Each use reads `table.column (rows)`, as a refused merge names it. A value's own
     alias table is not a use.
     """
     uses: dict[int, list[str]] = defaultdict(list)
@@ -1107,7 +1107,7 @@ def _other_uses(db: Session, model: type[ReferenceMixin]) -> dict[int, str]:
             continue
         stmt = select(column, func.count()).where(column.is_not(None)).group_by(column)
         for value_id, count in db.execute(stmt).tuples():
-            uses[value_id].append(f"{owner.name} ({count})")
+            uses[value_id].append(f"{owner.name}.{column.name} ({count})")
     return {value_id: ", ".join(names) for value_id, names in uses.items()}
 
 

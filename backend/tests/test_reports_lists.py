@@ -120,7 +120,9 @@ def test_used_by_names_the_other_lists_that_point_at_a_value(db: Session) -> Non
         select(model.code).where(model.id == series.denomination_id)
     ).one()
     result = _run(db, list_name="denomination", show="in_use")
-    assert "series (" in str(_row(result, "denomination", code)["elsewhere"])
+    assert "series.denomination_id (" in str(
+        _row(result, "denomination", code)["elsewhere"]
+    )
     assert all(r["items"] or r["elsewhere"] for r in result.rows)
 
 
