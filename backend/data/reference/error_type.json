@@ -41,6 +41,12 @@
     {"code": "mismatched_serial", "label": "Mismatched Serial Numbers", "applies_to": "currency", "sort_order": 310},
 
     {"code": "other", "label": "Other", "applies_to": "any", "sort_order": 900,
-     "_note": "item_error.details carries the specifics; the interesting part rarely fits a vocabulary."}
+     "_note": "item_error.details carries the specifics; the interesting part rarely fits a vocabulary."},
+    {"code": "machine_doubling", "label": "Machine Doubling", "applies_to": "coin", "sort_order": 500},
+    {"code": "overprint", "label": "Overprint", "applies_to": "currency", "sort_order": 500},
+    {"code": "wet_ink_transfer", "label": "Wet Ink Transfer", "applies_to": "currency", "sort_order": 500},
+    {"code": "second_print_misaligned", "label": "Second Print Misaligned", "applies_to": "currency", "sort_order": 500},
+    {"code": "printed_fold", "label": "Printed Fold", "applies_to": "currency", "sort_order": 500},
+    {"code": "cutting_error", "label": "Cutting Error", "applies_to": "currency", "sort_order": 500}
   ]
 }

@@ -65,7 +65,7 @@ def before_url() -> Iterator[str]:
                 text(
                     "insert into seal_color (code, label, sort_order, is_active,"
                     " source) values ('light_green', 'Light Green Seal', 500,"
-                    " true, 'manual')"
+                    " true, 'manual') on conflict (code) do nothing"
                 )
             )
         engine.dispose()

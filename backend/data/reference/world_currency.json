@@ -585,7 +585,7 @@
   },
   {
    "code": "mxp_coin_2_50",
-   "label": "2½ Pesos",
+   "label": "2 1/2 Pesos",
    "currency": "MXP",
    "face_value": "2.5000",
    "kind": "coin",
@@ -907,7 +907,7 @@
   },
   {
    "code": "gbp_coin_0_005",
-   "label": "½ Penny",
+   "label": "1/2 Penny",
    "currency": "GBP",
    "face_value": "0.0050",
    "kind": "coin",
@@ -937,7 +937,7 @@
    "currency": "GBP",
    "face_value": "0.0500",
    "kind": "coin",
-   "sort_order": 1303
+   "sort_order": 1304
   },
   {
    "code": "gbp_coin_0_10",
@@ -945,7 +945,7 @@
    "currency": "GBP",
    "face_value": "0.1000",
    "kind": "coin",
-   "sort_order": 1304
+   "sort_order": 1306
   },
   {
    "code": "gbp_coin_0_20",
@@ -953,7 +953,7 @@
    "currency": "GBP",
    "face_value": "0.2000",
    "kind": "coin",
-   "sort_order": 1305,
+   "sort_order": 1307,
    "year_from": 1982
   },
   {
@@ -962,7 +962,7 @@
    "currency": "GBP",
    "face_value": "0.5000",
    "kind": "coin",
-   "sort_order": 1306
+   "sort_order": 1309
   },
   {
    "code": "gbp_coin_1_00",
@@ -970,7 +970,7 @@
    "currency": "GBP",
    "face_value": "1.0000",
    "kind": "coin",
-   "sort_order": 1307,
+   "sort_order": 1310,
    "year_from": 1983
   },
   {
@@ -979,7 +979,7 @@
    "currency": "GBP",
    "face_value": "2.0000",
    "kind": "coin",
-   "sort_order": 1308,
+   "sort_order": 1311,
    "year_from": 1997
   },
   {
@@ -988,7 +988,7 @@
    "currency": "GBP",
    "face_value": "5.0000",
    "kind": "coin",
-   "sort_order": 1309
+   "sort_order": 1312
   },
   {
    "code": "gbp_coin_10_00",
@@ -996,7 +996,7 @@
    "currency": "GBP",
    "face_value": "10.0000",
    "kind": "coin",
-   "sort_order": 1310
+   "sort_order": 1313
   },
   {
    "code": "gbp_coin_25_00",
@@ -1004,7 +1004,7 @@
    "currency": "GBP",
    "face_value": "25.0000",
    "kind": "coin",
-   "sort_order": 1311
+   "sort_order": 1314
   },
   {
    "code": "gbp_coin_50_00",
@@ -1012,7 +1012,7 @@
    "currency": "GBP",
    "face_value": "50.0000",
    "kind": "coin",
-   "sort_order": 1312
+   "sort_order": 1315
   },
   {
    "code": "gbp_coin_100_00",
@@ -1020,7 +1020,7 @@
    "currency": "GBP",
    "face_value": "100.0000",
    "kind": "coin",
-   "sort_order": 1313
+   "sort_order": 1316
   },
   {
    "code": "gbp_note_1",
@@ -1128,7 +1128,7 @@
   },
   {
    "code": "eur_coin_1_50",
-   "label": "1½ Euros",
+   "label": "1 1/2 Euros",
    "currency": "EUR",
    "face_value": "1.5000",
    "kind": "coin",
@@ -3904,7 +3904,7 @@
   },
   {
    "code": "lbp_coin_0_025",
-   "label": "2½ Piastres",
+   "label": "2 1/2 Piastres",
    "currency": "LBP",
    "face_value": "0.0250",
    "kind": "coin",
@@ -4286,7 +4286,7 @@
   },
   {
    "code": "nlg_coin_2_50",
-   "label": "2½ Gulden",
+   "label": "2 1/2 Gulden",
    "currency": "NLG",
    "face_value": "2.5000",
    "kind": "coin",
@@ -4423,7 +4423,7 @@
   },
   {
    "code": "spanish_peseta_coin_2_50",
-   "label": "2½ Pesetas",
+   "label": "2 1/2 Pesetas",
    "currency": "spanish_peseta",
    "face_value": "2.5000",
    "kind": "coin",
@@ -4950,7 +4950,19 @@
    "sort_order": 13203,
    "year_from": 1964,
    "year_to": 1970
-  }
+  },
+  {"code": "gbp_coin_0_25", "label": "Crown", "currency": "GBP", "face_value": "0.2500", "kind": "coin", "sort_order": 1308},
+  {"code": "indian_gold_bele_1", "label": "Gold Bele", "currency": "indian_gold_bele", "face_value": "1.0000", "kind": "coin", "sort_order": 4400},
+  {"code": "new_york_penny_coin_0_01", "label": "Duit", "currency": "new_york_penny", "face_value": "0.0100", "kind": "coin", "sort_order": 4500},
+  {"code": "goldback_coin_1_00", "label": "1 Goldback", "currency": "goldback", "face_value": "1.0000", "kind": "coin", "sort_order": 4302},
+  {"code": "goldback_note_1", "label": "1 Goldback", "currency": "goldback", "face_value": "1.0000", "kind": "note", "sort_order": 13302, "is_active": false},
+  {"code": "goldback_note_100", "label": "$100 Bill", "currency": "goldback", "face_value": "100.0000", "kind": "note", "sort_order": 13303, "is_active": false},
+  {"code": "gbp_coin_0_03", "label": "3 Pence", "currency": "GBP", "face_value": "0.0300", "kind": "coin", "sort_order": 1303, "is_active": false},
+  {"code": "gbp_coin_0_06", "label": "6 Pence", "currency": "GBP", "face_value": "0.0600", "kind": "coin", "sort_order": 1305, "is_active": false},
+  {"code": "goldback_coin_0_25", "label": "1/4 Goldback", "currency": "goldback", "face_value": "0.2500", "kind": "coin", "sort_order": 4300},
+  {"code": "goldback_coin_0_50", "label": "1/2 Goldback", "currency": "goldback", "face_value": "0.5000", "kind": "coin", "sort_order": 4301},
+  {"code": "goldback_note_0_25", "label": "1/4 Goldback", "currency": "goldback", "face_value": "0.2500", "kind": "note", "sort_order": 13300, "is_active": false},
+  {"code": "goldback_note_0_5", "label": "1/2 Goldback", "currency": "goldback", "face_value": "0.5000", "kind": "note", "sort_order": 13301, "is_active": false}
  ],
  "country_currency": [
   {

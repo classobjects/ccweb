@@ -626,7 +626,10 @@
       "grade_scale": "note",
       "numeric_value": 1,
       "sort_order": 569
-    }
+    },
+    {"code": "8+", "label": "8+", "grade_scale": "sheldon", "numeric_value": 8, "is_plus": true, "sort_order": 223},
+    {"code": "20+", "label": "20+", "grade_scale": "sheldon", "numeric_value": 20, "is_plus": true, "sort_order": 199},
+    {"code": "genuine", "label": "Genuine", "is_plus": false, "sort_order": 500}
   ],
   "grade_designation": [
     {
@@ -730,7 +733,10 @@
       "label": "PPQ (Premium Paper Quality)",
       "applies_to": "currency",
       "sort_order": 130
-    }
+    },
+    {"code": "reverse_proof", "label": "RP (Reverse Proof)", "applies_to": "coin", "sort_order": 500},
+    {"code": "pf_proof", "label": "PF (Proof)", "applies_to": "coin", "sort_order": 500},
+    {"code": "ms_mint_state", "label": "MS (Mint State)", "applies_to": "coin", "sort_order": 500}
   ],
   "grading_service": [
     {
@@ -772,7 +778,9 @@
       "code": "SELF",
       "label": "Self-graded",
       "sort_order": 900
-    }
+    },
+    {"code": "ngcx", "label": "NGCX", "sort_order": 500},
+    {"code": "legacy", "label": "Legacy", "sort_order": 500}
   ],
   "authenticity": [
     {

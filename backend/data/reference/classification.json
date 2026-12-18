@@ -45,7 +45,21 @@
      "metal": "copper", "typical_fineness": "0.9990"},
     {"code": "round", "label": "Round", "sort_order": 130},
     {"code": "bar", "label": "Bar", "sort_order": 140},
-    {"code": "bullion", "label": "Bullion", "sort_order": 150}
+    {"code": "bullion", "label": "Bullion", "sort_order": 150},
+    {"code": "limited_edition_silver", "label": "Limited Edition Silver", "sort_order": 0},
+    {"code": "premier_silver", "label": "Premier Silver", "sort_order": 0},
+    {"code": "silver", "label": "Silver", "sort_order": 0},
+    {"code": "silver_onza", "label": "Silver Onza", "sort_order": 0},
+    {"code": "gold_foil", "label": "Gold Foil", "sort_order": 0},
+    {"code": "silver_square", "label": "Silver Square", "sort_order": 0},
+    {"code": "gold_nugget", "label": "Gold Nugget", "sort_order": 0},
+    {"code": "titanium", "label": "Titanium", "sort_order": 0},
+    {"code": "copper", "label": "Copper", "sort_order": 0},
+    {"code": "silver_foil", "label": "Silver Foil", "sort_order": 0},
+    {"code": "gold", "label": "Gold", "sort_order": 0},
+    {"code": "bill", "label": "Bill", "sort_order": 500},
+    {"code": "gold_round", "label": "Gold Round", "sort_order": 500},
+    {"code": "el_yunque", "label": "El Yunque", "sort_order": 500}
   ],
   "set_form": [
     {"code": "mint_set", "label": "Mint Set", "sort_order": 10, "for_kind": "coin"},
@@ -55,7 +69,19 @@
     {"code": "coin_set", "label": "Coin Set", "sort_order": 50, "for_kind": "coin"},
     {"code": "matched_serial_set", "label": "Matched Serial Set", "sort_order": 60, "for_kind": "currency"},
     {"code": "consecutive_run", "label": "Sequential Currency", "sort_order": 70, "for_kind": "currency"},
-    {"code": "currency_set", "label": "Currency Set", "sort_order": 80, "for_kind": "currency"}
+    {"code": "currency_set", "label": "Currency Set", "sort_order": 80, "for_kind": "currency"},
+    {"code": "nickel_series", "label": "Nickel Series", "for_kind": "coin", "sort_order": 0},
+    {"code": "silver_mint_set", "label": "Silver Mint Set", "for_kind": "coin", "sort_order": 0},
+    {"code": "mint_proof_set", "label": "Mint Proof Set", "for_kind": "coin", "sort_order": 0},
+    {"code": "mixed_sets", "label": "Mixed Sets", "for_kind": "coin", "sort_order": 0},
+    {"code": "reverse_proof_set", "label": "Reverse Proof Set", "for_kind": "coin", "sort_order": 0},
+    {"code": "collection", "label": "Collection", "for_kind": "coin", "sort_order": 0},
+    {"code": "colorized_state_quarters", "label": "Colorized State Quarters", "for_kind": "coin", "sort_order": 0},
+    {"code": "tribute_proof_set", "label": "Tribute Proof Set", "for_kind": "coin", "sort_order": 0},
+    {"code": "mixed_currency", "label": "Mixed Currency", "for_kind": "coin", "sort_order": 500},
+    {"code": "commemorative_set", "label": "Commemorative Set", "for_kind": "coin", "sort_order": 500},
+    {"code": "silver_premier_proof_set", "label": "Silver Premier Proof Set", "for_kind": "coin", "sort_order": 500},
+    {"code": "silver_limited_edition_proof", "label": "Silver Limited Edition Proof", "for_kind": "coin", "sort_order": 500}
   ],
   "catalog": [
     {"code": "criswell", "label": "Criswell", "sort_order": 10},

@@ -157,6 +157,32 @@ def test_an_unknown_reference_is_refused_not_guessed(
     db.rollback()
 
 
+def test_a_row_may_name_one_listed_above_it_in_its_own_table(
+    db: Session, tmp_path: Path
+) -> None:
+    """A plated metal names its base metal from the same file, in one load."""
+    (tmp_path / "metals.json").write_text(
+        json.dumps(
+            {
+                "metal": [
+                    {"code": "t_base", "label": "Test Base"},
+                    {
+                        "code": "t_plated",
+                        "label": "Test Plated",
+                        "base_metal": "t_base",
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    seed_all(db, tmp_path)
+    base = db.execute(select(Metal).where(Metal.code == "t_base")).scalar_one()
+    plated = db.execute(select(Metal).where(Metal.code == "t_plated")).scalar_one()
+    assert plated.base_metal_id == base.id
+    db.rollback()
+
+
 def test_export_writes_codes_not_ids(db: Session, tmp_path: Path) -> None:
     """Ids are per-installation; codes are portable.
 

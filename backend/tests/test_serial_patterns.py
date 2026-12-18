@@ -230,6 +230,14 @@ RAREST_FIRST = [
     "zip_code",
     "star",
     "consecutive",
+    # Added by the owner, after every shipped one.
+    "centennial",
+    "doubles_all_pairs",
+    "gas_pump",
+    "matched_pair",
+    "over_inked_digit",
+    "pairs",
+    "rollover",
 ]
 
 

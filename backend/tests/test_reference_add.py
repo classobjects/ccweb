@@ -418,7 +418,7 @@ def test_a_descriptive_vocabulary_can_be_added_to(
 def _added_series(client: TestClient, headers: dict[str, str]) -> None:
     """Add a series by label alone, and check it is taken to be a coin's."""
     made = client.post(
-        "/api/reference/series", json={"label": "Horseblanket"}, headers=headers
+        "/api/reference/series", json={"label": "Test Horseblanket"}, headers=headers
     )
     assert made.status_code == 201, made.text
     # Left out, a series is a coin's: the column's own default.
@@ -430,12 +430,12 @@ def test_a_values_own_columns_can_be_changed(
 ) -> None:
     """A series added as a coin's can be made a note's without leaving the page."""
     _added_series(client, admin_headers)
-    path = "/api/reference/series/horseblanket"
+    path = "/api/reference/series/test_horseblanket"
 
     changed = client.patch(
         path,
         json={
-            "label": "Horseblanket",
+            "label": "Test Horseblanket",
             "extra": {
                 "applies_to": "currency",
                 "year_start": "1861",
@@ -454,7 +454,7 @@ def test_a_values_own_columns_can_be_changed(
     cleared = client.patch(
         path,
         json={
-            "label": "Horseblanket",
+            "label": "Test Horseblanket",
             "extra": {"denomination": "", "year_start": None},
         },
         headers=admin_headers,
@@ -471,7 +471,7 @@ def test_a_rename_alone_leaves_the_columns_as_they_are(
 ) -> None:
     _added_series(client, admin_headers)
     renamed = client.patch(
-        "/api/reference/series/horseblanket",
+        "/api/reference/series/test_horseblanket",
         json={"label": "Horse Blanket"},
         headers=admin_headers,
     )
@@ -523,14 +523,14 @@ def test_a_change_a_column_cannot_hold_is_a_422_naming_it(
 ) -> None:
     _added_series(client, admin_headers)
     res = client.patch(
-        "/api/reference/series/horseblanket",
-        json={"label": "Horseblanket", "extra": extra},
+        "/api/reference/series/test_horseblanket",
+        json={"label": "Test Horseblanket", "extra": extra},
         headers=admin_headers,
     )
     assert res.status_code == 422, res.text
     assert said in res.json()["detail"]
     kept = _read(client, admin_headers, "series")["values"]
-    assert next(v for v in kept if v["code"] == "horseblanket")["extra"] == {
+    assert next(v for v in kept if v["code"] == "test_horseblanket")["extra"] == {
         "applies_to": "coin",
         "needs_evidence": False,
     }

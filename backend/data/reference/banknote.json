@@ -57,7 +57,10 @@
       "code": "treasury_note",
       "label": "Treasury Note",
       "sort_order": 100
-    }
+    },
+    {"code": "military_payment_certificate", "label": "Military Payment Certificate", "sort_order": 500},
+    {"code": "bearer_bond", "label": "Bearer Bond", "sort_order": 500},
+    {"code": "obsolete_bank_note", "label": "Obsolete Bank Note", "sort_order": 500}
   ],
   "seal_color": [
     {
@@ -89,7 +92,8 @@
       "code": "yellow",
       "label": "Yellow Seal",
       "sort_order": 60
-    }
+    },
+    {"code": "light_green", "label": "Light Green", "base_seal_color": "green", "sort_order": 500}
   ],
   "fed_district": [
     {

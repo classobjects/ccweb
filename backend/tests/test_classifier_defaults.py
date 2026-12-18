@@ -243,8 +243,8 @@ def test_a_seal_shade_is_matched_as_its_color_and_kept(
     add_note_issue(db, "usd_note_10", 1934, "frn", "green", letter="C")
     add_note_issue(db, "usd_note_10", 1934, "silver_certificate", "blue", letter="C")
     light = SealColor(
-        code="light_green",
-        label="Light Green Seal",
+        code="test_pale_green",
+        label="Pale Green Seal",
         base_seal_color_id=code_id(db, SealColor, "green"),
     )
     db.add(light)
@@ -1136,8 +1136,8 @@ def test_a_plated_metal_is_read_as_its_base(
 ) -> None:
     """Gold-plated silver is a silver coin: its weights, and no disagreement."""
     plated = Metal(
-        code="gold_plated_silver",
-        label="Gold Plated Silver",
+        code="test_gilt_silver",
+        label="Gilt Silver",
         base_metal_id=code_id(db, Metal, "silver"),
     )
     db.add(plated)

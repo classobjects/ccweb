@@ -15,7 +15,16 @@
     {"code": "nickel", "label": "Nickel", "symbol": "Ni", "label_color": "#ffffff", "is_precious": false, "sort_order": 60},
     {"code": "zinc", "label": "Zinc", "symbol": "Zn", "is_precious": false, "sort_order": 70},
     {"code": "clad", "label": "Copper-Nickel Clad", "symbol": "", "label_name": "Clad", "label_color": "#ffffff", "is_precious": false, "sort_order": 80},
-    {"code": "manganese_brass", "label": "Manganese Brass", "symbol": "", "label_name": "Clad", "label_color": "#ffffff", "is_precious": false, "sort_order": 90}
+    {"code": "manganese_brass", "label": "Manganese Brass", "symbol": "", "label_name": "Clad", "label_color": "#ffffff", "is_precious": false, "sort_order": 90},
+    {"code": "steel", "label": "Steel", "is_precious": true, "sort_order": 500},
+    {"code": "titanium", "label": "Titanium", "is_precious": true, "sort_order": 500},
+    {"code": "silver_copper_clad", "label": "Silver Copper Clad", "label_name": "40% Silver", "label_color": "#8c8c8c", "is_precious": true, "base_metal": "silver", "sort_order": 500},
+    {"code": "gold_plated_silver", "label": "Gold Plated Silver", "label_name": "Au/Ag", "label_color": "#8c8c8c", "is_precious": true, "base_metal": "silver", "sort_order": 500},
+    {"code": "bronze", "label": "Bronze", "label_color": "#e8741e", "is_precious": true, "sort_order": 500},
+    {"code": "colorized_silver", "label": "Colorized Silver", "label_name": "Color Ag", "label_color": "#8c8c8c", "label_pattern": "striped", "is_precious": true, "base_metal": "silver", "sort_order": 500},
+    {"code": "colorized_copper", "label": "Colorized Copper", "label_name": "Color Cu", "label_color": "#e8741e", "label_pattern": "striped", "is_precious": false, "base_metal": "copper", "sort_order": 501},
+    {"code": "24k_gold_plated_plastic", "label": "24K Gold Plated Plastic", "is_precious": true, "sort_order": 500},
+    {"code": "24k_gold_plated_clad", "label": "24K Gold Plated Clad", "label_name": "24K Plate", "label_color": "#ffffff", "is_precious": false, "base_metal": "clad", "sort_order": 500}
   ],
   "label_cost_band": [
     {"code": "under_10", "label": "Under $10", "lower_bound": "0.00", "color": "#000000", "sort_order": 10},
@@ -69,7 +78,10 @@
     {"code": "group", "label": "Group", "sort_order": 70},
     {"code": "packaging", "label": "Packaging", "sort_order": 80},
     {"code": "unassigned", "label": "Unassigned", "sort_order": 999,
-     "_note": "Photographs exist before anyone decides what they depict."}
+     "_note": "Photographs exist before anyone decides what they depict."},
+    {"code": "error", "label": "Error", "sort_order": 500},
+    {"code": "coolness", "label": "Coolness", "sort_order": 500},
+    {"code": "serial_number", "label": "Serial Number", "sort_order": 500}
   ],
   "vendor_kind": [
     {"code": "marketplace", "label": "Marketplace", "sort_order": 10},

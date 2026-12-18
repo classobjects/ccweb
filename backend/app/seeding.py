@@ -294,6 +294,11 @@ def _seed_table(
     if code_index is None:
         code_index = _build_code_index(session, merged_codes)
     merged = merged_codes.get(table, {})
+    # A table that points at itself -- a plated metal names its base metal --
+    # has its codes refreshed after each row, so a row may name one above it.
+    names_itself = any(
+        target == table for _column, target in _foreign_key_targets(model).values()
+    )
 
     for position, row in enumerate(rows, start=1):
         where = f"{table}[{position}]"
@@ -310,6 +315,11 @@ def _seed_table(
         if missing:
             raise SeedError(f"{where}: missing natural key {missing}")
         _upsert(session, model, values, keys, counter)
+        if names_itself:
+            session.flush()
+            refreshed = _table_codes(session, model, merged_codes)
+            if refreshed is not None:
+                code_index[table] = refreshed
 
     session.flush()
     codes = _table_codes(session, model, merged_codes)

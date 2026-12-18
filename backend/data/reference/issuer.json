@@ -76,7 +76,8 @@
     {"code": "usd_note_5000", "label": "$5000 Bill", "currency": "USD", "face_value": "5000.0000", "kind": "note", "sort_order": 9300},
     {"code": "usd_note_10000", "label": "$10000 Bill", "currency": "USD", "face_value": "10000.0000", "kind": "note", "sort_order": 9310},
 
-    {"code": "mxn_note_5", "label": "5 Peso Note", "currency": "MXN", "face_value": "5.0000", "kind": "note", "sort_order": 9400}
+    {"code": "mxn_note_5", "label": "5 Peso Note", "currency": "MXN", "face_value": "5.0000", "kind": "note", "sort_order": 9400},
+    {"code": "usd_note_3", "label": "$3 Bill", "currency": "USD", "face_value": "3.0000", "kind": "note", "sort_order": 9225}
   ],
   "mint": [
     {"code": "P", "label": "Philadelphia", "mark": "P", "country": "US", "sort_order": 10,
@@ -88,6 +89,20 @@
     {"code": "CC", "label": "Carson City", "mark": "CC", "country": "US", "sort_order": 60},
     {"code": "C", "label": "Charlotte", "mark": "C", "country": "US", "sort_order": 70},
     {"code": "PD", "label": "Philadelphia and Denver", "mark": "P/D", "country": "US", "sort_order": 80,
-     "_note": "A mint set containing both mints, not broken out into separate items."}
+     "_note": "A mint set containing both mints, not broken out into separate items."},
+    {"code": "royal_mint", "label": "Royal Mint", "country": "GB", "sort_order": 500},
+    {"code": "madrid", "label": "Madrid", "country": "ES", "sort_order": 500},
+    {"code": "franklin", "label": "Franklin", "country": "US", "sort_order": 500},
+    {"code": "marshall_islands", "label": "Marshall Islands", "sort_order": 500},
+    {"code": "royal_dutch_mint", "label": "Royal Dutch Mint", "country": "NL", "sort_order": 500},
+    {"code": "perth", "label": "Perth", "mark": "P", "country": "AU", "sort_order": 500},
+    {"code": "royal_canadian_mint", "label": "Royal Canadian Mint", "country": "CA", "sort_order": 500},
+    {"code": "valcambi", "label": "Valcambi", "country": "switzerland", "sort_order": 500},
+    {"code": "agoro", "label": "Agoro", "country": "new_zealand", "sort_order": 500},
+    {"code": "argentia", "label": "Argentia", "country": "CA", "sort_order": 500},
+    {"code": "monarch_precious_metals", "label": "Monarch Precious Metals", "country": "US", "sort_order": 500},
+    {"code": "geiger_edelmetalle", "label": "Geiger Edelmetalle", "country": "germany", "sort_order": 500},
+    {"code": "new_zealand", "label": "New Zealand", "country": "new_zealand", "sort_order": 500},
+    {"code": "private", "label": "Private", "country": "US", "sort_order": 500}
   ]
 }
