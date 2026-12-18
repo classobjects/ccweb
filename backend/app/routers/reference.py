@@ -35,7 +35,6 @@ from .. import aliases, reference_merge
 from ..deps import AdminUser, DbSession, OptionalUser, is_admin
 from ..inventory_search import plain
 from ..models import (
-    REFERENCE_MODELS,
     ProvenanceSource,
     ReferenceMerge,
     ReferenceMixin,
@@ -48,7 +47,7 @@ from ..reference_fields import (
     table_of,
     target_of,
 )
-from ..references import extendable, retirable
+from ..references import SEQUENCED_TABLES, TABLES, extendable, retirable
 from ..schemas import (
     ReferenceAliasIn,
     ReferenceMergeIn,
@@ -75,42 +74,6 @@ _MANAGERS_ONLY = "Manager privileges required"
 #: Columns every reference table shares. Anything else a table carries is
 #: specific to it and goes into `extra`.
 _COMMON = frozenset({"id", "code", "label", "sort_order", "is_active", "source"})
-
-TABLES: dict[str, type[ReferenceMixin]] = {
-    model.__tablename__: model for model in REFERENCE_MODELS
-}
-
-#: Vocabularies whose order is their meaning, so they keep `sort_order`.
-#: Three reasons an entry belongs here: a scale (grade runs 70, 69+, 69, ...;
-#: denomination runs face value ascending, coins then notes -- once a picker
-#: filters by kind, a note's denominations read 3 cents -> $10000 in order),
-#: a lifecycle (item_status, disposition, sales_order_status, shipment_status
-#: each run ordered -> received -> ... or an equivalent progression), or a
-#: curated sequence (item_kind is ranked by how often a kind occurs -- coin
-#: and currency cover the whole collection, so they lead;
-#: `sales_fee_kind` is curated too: the migration orders it commission,
-#: processing, listing, shipping label, promotion, other, which is the order
-#: a person reads a platform's statement in and puts the catch-all last,
-#: where alphabetical by label puts "Other" third; `label_cost_band` is a
-#: scale, cheapest bracket first). Everything else is a
-#: descriptive list that is scanned by name, and alphabetical is the only
-#: order a reader can predict -- signature_combination among them, by the
-#: owner's choice: a pair is looked for by its signers' names, not by when
-#: they held office (its `sort_order` still runs oldest first, and `?year=`
-#: narrows it to the pairs in office that year, `_limit_to_year`).
-_SEQUENCED_TABLES = frozenset(
-    {
-        "grade",
-        "denomination",
-        "item_status",
-        "disposition",
-        "sales_order_status",
-        "shipment_status",
-        "item_kind",
-        "sales_fee_kind",
-        "label_cost_band",
-    }
-)
 
 
 def _to_value(
@@ -246,7 +209,7 @@ def get_table(
         stmt = _limit_to_year(model, stmt, year)
     order = (
         (model.sort_order, model.code)
-        if table in _SEQUENCED_TABLES
+        if table in SEQUENCED_TABLES
         else (func.lower(model.label), model.code)
     )
     rows = db.scalars(stmt.order_by(*order)).all()
@@ -265,7 +228,7 @@ def get_table(
             _to_value(row, model, active.get(row.id), retired.get(row.id))
             for row in rows
         ],
-        sequenced=table in _SEQUENCED_TABLES,
+        sequenced=table in SEQUENCED_TABLES,
         fields=fields_of(model),
         addable=extendable(table),
     )

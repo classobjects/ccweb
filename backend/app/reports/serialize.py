@@ -50,7 +50,11 @@ def _param_type(field: FieldInfo) -> tuple[str, list[object] | None]:
     """A parameter's catalog `type`, and its `choices` when it is a `Literal`.
 
     A `Literal` annotation (every status/disposition parameter today) is
-    `"choice"`, with `choices` the literal's own values; a plain `int` is
+    `"choice"`, with `choices` the literal's own values; so is a string whose
+    choices are only known at import, which a `Literal` cannot spell
+    (`dq_lists`' list names): its field lists them in
+    `json_schema_extra={"choices": [...]}` and its model's validator refuses
+    any other. A plain `int` is
     `"integer"`; `date` or `date | None` (a `DateRange` field) is `"date"`;
     anything else is `"text"`. Read from the annotation, never guessed from
     the default, so a `Literal[int, ...]` parameter (none exists today)
@@ -61,6 +65,10 @@ def _param_type(field: FieldInfo) -> tuple[str, list[object] | None]:
     origin = get_origin(field.annotation)
     if origin is Literal:
         return "choice", list(get_args(field.annotation))
+    extra = field.json_schema_extra
+    choices = extra.get("choices") if isinstance(extra, dict) else None
+    if isinstance(choices, list):
+        return "choice", list(choices)
     if field.annotation is int:
         return "integer", None
     if is_date_field(field):

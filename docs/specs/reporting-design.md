@@ -238,6 +238,23 @@ are not part of a serial.
   - `show` narrows to one kind. Notes count each kind. Nothing is written.
   - Drill: `/inventory/coins?item_code=<code>`, or `/inventory/currency` for
     a note.
+- **`dq_lists` -- Selection lists.**
+  - Rows: one per value of every selection list (the vocabularies the
+    Vocabularies page edits), retired values included. Lists go by name;
+    within a list, values go in the order a picker offers them.
+  - Columns: list, name, code, other names (the value's aliases in force),
+    items, used by, retired, and source (*Shipped*, *Added by hand* or
+    *Made by a rule*).
+  - Items counts live items that record the value in the tables a merge
+    moves (`reference_merge.RECORD_TABLES`): a field, an attribute in
+    force, an error, a certificate or a photograph's role. Used by names
+    every other table that points at the value, with its rows, as a
+    refused merge names it.
+  - `list_name` narrows to one list; its choices are the list names, so
+    the field carries them in `json_schema_extra` rather than a
+    `Literal`. `show` is all, in use, unused or retired. Notes count the
+    lists, the values and those nothing uses. No drill; nothing is
+    written.
 
 ### Purchasing and receiving -- what has been bought and has not yet arrived
 

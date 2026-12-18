@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Data quality: what is missing or wrong in the record.
 
-Eight reports. `dq_issues` counts every named check from `app.issues` across
+Nine reports. `dq_issues` counts every named check from `app.issues` across
 both inventory views, reusing `inventory_search.count_issues` so a row's
 count can never disagree with its own drill-down's search. `dq_completeness`
 reports, per item kind, the percent of live items with each of ten fields
@@ -19,20 +19,23 @@ item, or no items at all. `dq_locations` totals live items by where they
 physically are. `dq_series_years` lists coins dated outside their design
 series' years, with the same predicate as `issue=year_outside_series`.
 `dq_series_review` lists the items `app.series_classify` leaves for a
-person, by running that pass's own decision.
+person, by running that pass's own decision. `dq_lists` lists every
+value of every selection list, with how many live items record it.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, cast
 from urllib.parse import urlencode
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import RowMapping, and_, case, func, select, text
 from sqlalchemy.orm import Session, selectinload
 
+from .. import aliases
 from ..field_sources import (
     BULLION_FORM_DEFAULT,
     COMPOSITION,
@@ -64,12 +67,16 @@ from ..models import (
     ItemFieldSource,
     ItemImage,
     ItemStatus,
+    ProvenanceSource,
     PurchaseOrder,
+    ReferenceMixin,
     Series,
     StorageLocation,
     Vendor,
 )
 from ..purchases import GENERATED, WEB_ADDRESS
+from ..reference_merge import RECORD_TABLES, references_to
+from ..references import SEQUENCED_TABLES, TABLES
 from ..series_classify import classify
 from .base import (
     ZERO_MONEY,
@@ -91,6 +98,7 @@ __all__ = [
     "DQ_COMPLETENESS",
     "DQ_DERIVED",
     "DQ_ISSUES",
+    "DQ_LISTS",
     "DQ_LOCATIONS",
     "DQ_PHOTOS",
     "DQ_PURCHASES",
@@ -1020,5 +1028,176 @@ DQ_SERIES_REVIEW = register(
         "several designs.",
         params=DqSeriesReviewParams,
         run=_dq_series_review,
+    )
+)
+
+
+# ---------------------------------------------------------------------------
+# dq_lists
+# ---------------------------------------------------------------------------
+
+#: How each value came to be, as a reader is told it.
+_SOURCE_TEXT: dict[ProvenanceSource, str] = {
+    ProvenanceSource.seeded: "Shipped",
+    ProvenanceSource.manual: "Added by hand",
+    ProvenanceSource.derived: "Made by a rule",
+}
+
+#: Every list name the `list_name` parameter accepts, `all` first, then as
+#: the Vocabularies page's picker orders them.
+_LIST_CHOICES: tuple[str, ...] = ("all", *sorted(TABLES))
+
+
+class DqListsParams(BaseModel):
+    """Which list to show, and which of its values."""
+
+    list_name: str = Field(
+        default="all",
+        title="List",
+        json_schema_extra={"choices": list(_LIST_CHOICES)},
+    )
+    show: Literal["all", "in_use", "unused", "retired"] = Field(
+        default="all", title="Show"
+    )
+
+    @field_validator("list_name")
+    @classmethod
+    def _known_list(cls, value: str) -> str:
+        """Refuse a name that is not one of the lists."""
+        if value not in _LIST_CHOICES:
+            raise ValueError(f"{value!r} is not one of the selection lists")
+        return value
+
+
+def _items_holding(db: Session, model: type[ReferenceMixin]) -> dict[int, set[int]]:
+    """The live items each of `model`'s values is recorded on, by value id.
+
+    The same record tables a merge moves (`reference_merge.RECORD_TABLES`):
+    the item, its coin or note detail, attributes in force, errors,
+    certificates and photograph roles.
+    """
+    held: dict[int, set[int]] = defaultdict(set)
+    for column in references_to(model.__table__):
+        owner = column.table
+        if owner.name not in RECORD_TABLES:
+            continue
+        item_column = owner.c[RECORD_TABLES[owner.name]]
+        stmt = (
+            select(column, item_column)
+            .select_from(owner.join(_I, _I.c.id == item_column))
+            .where(_LIVE, column.is_not(None))
+        )
+        if "removed_at" in owner.c:
+            stmt = stmt.where(owner.c.removed_at.is_(None))
+        for value_id, item_id in db.execute(stmt).tuples():
+            held[value_id].add(item_id)
+    return held
+
+
+def _other_uses(db: Session, model: type[ReferenceMixin]) -> dict[int, str]:
+    """What else names each value -- another list or a facts table -- by value id.
+
+    Each use reads `table (rows)`, as a refused merge names it. A value's own
+    alias table is not a use.
+    """
+    uses: dict[int, list[str]] = defaultdict(list)
+    for column in references_to(model.__table__):
+        owner = column.table
+        if owner.name in RECORD_TABLES or owner.name.endswith("_alias"):
+            continue
+        stmt = select(column, func.count()).where(column.is_not(None)).group_by(column)
+        for value_id, count in db.execute(stmt).tuples():
+            uses[value_id].append(f"{owner.name} ({count})")
+    return {value_id: ", ".join(names) for value_id, names in uses.items()}
+
+
+def _shown(params: DqListsParams, active: bool, items: int, others: str) -> bool:
+    """Whether a value passes the `show` parameter."""
+    if params.show == "retired":
+        return not active
+    if params.show == "in_use":
+        return bool(items or others)
+    if params.show == "unused":
+        return not (items or others)
+    return True
+
+
+def _dq_lists(db: Session, params: DqListsParams) -> ReportResult:
+    """One row per value of every selection list, or of the one asked for.
+
+    Lists by name as the Vocabularies page's picker orders them; within a
+    list, values in the order a picker offers them (`references.SEQUENCED_TABLES`
+    by position, any other by name). Retired values are listed too, marked.
+    Nothing is written.
+    """
+    names = sorted(TABLES) if params.list_name == "all" else [params.list_name]
+    rows: list[dict[str, object]] = []
+    values = 0
+    unused = 0
+    for name in names:
+        model = TABLES[name]
+        order = (
+            (model.sort_order, model.code)
+            if name in SEQUENCED_TABLES
+            else (func.lower(model.label), model.code)
+        )
+        held = _items_holding(db, model)
+        others = _other_uses(db, model)
+        names_of = aliases.aliases_by_row(db, model)
+        for row in db.scalars(select(model).order_by(*order)):
+            items = len(held.get(row.id, ()))
+            elsewhere = others.get(row.id, "")
+            values += 1
+            if not (items or elsewhere):
+                unused += 1
+            if not _shown(params, row.is_active, items, elsewhere):
+                continue
+            rows.append(
+                {
+                    "list": name,
+                    "name": row.label,
+                    "code": row.code,
+                    "aliases": ", ".join(names_of.get(row.id, [])),
+                    "items": items,
+                    "elsewhere": elsewhere,
+                    "retired": "" if row.is_active else "Retired",
+                    "source": _SOURCE_TEXT[row.source],
+                }
+            )
+    lists = "list" if len(names) == 1 else "lists"
+    return ReportResult(
+        columns=[
+            Column("list", "List", "text"),
+            Column("name", "Name", "text"),
+            Column("code", "Code", "text"),
+            Column("aliases", "Other names", "text"),
+            Column("items", "Items", "count"),
+            Column("elsewhere", "Used by", "text"),
+            Column("retired", "Retired", "text"),
+            Column("source", "Source", "text"),
+        ],
+        rows=rows,
+        drills=[None] * len(rows),
+        notes=[
+            f"{len(names)} {lists}, {values} values; {unused} used by no live "
+            "item and no other list.",
+            "Items counts live items that record the value -- as a field, an "
+            "attribute in force, an error, a certificate or a photograph's "
+            "role. Used by names the other lists and facts that point at it; "
+            "a value they use cannot be merged away. Rename, retire or merge "
+            "a value on the Vocabularies page.",
+        ],
+    )
+
+
+DQ_LISTS = register(
+    Report(
+        id="dq_lists",
+        group=_GROUP,
+        title="Selection lists",
+        purpose="Every value of every selection list -- its name, code, "
+        "other names, how many items use it, and where it came from.",
+        params=DqListsParams,
+        run=_dq_lists,
     )
 )

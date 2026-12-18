@@ -306,7 +306,7 @@ def _classifier_tables() -> dict[str, type[ReferenceMixin]]:
 def test_every_reference_table_is_registered() -> None:
     """A classifier table missing from `REFERENCE_MODELS` has no endpoint.
 
-    `routers.reference.TABLES` is built from that tuple alone, so a
+    `references.TABLES` is built from that tuple alone, so a
     `ReferenceMixin` subclass left out of it answers 404 at
     `/api/reference/<table>` -- and the console's `useReference` swallows the
     failure and caches an empty vocabulary, so the form renders with the
@@ -334,7 +334,7 @@ def test_the_fee_vocabulary_reaches_a_picker(
     gross, with nothing on screen saying so.
 
     The order asserted is the migration's `sort_order`, not alphabetical:
-    `sales_fee_kind` is in `_SEQUENCED_TABLES` because the sequence is the
+    `sales_fee_kind` is in `references.SEQUENCED_TABLES` because the sequence is the
     order a platform's statement reads in and it puts the catch-all "other"
     last -- alphabetical puts "Other" third, and
     `docs/system-administration.md` prints the curated order in writing.
@@ -362,7 +362,7 @@ def test_the_catch_all_fee_kind_comes_last(
 
     The test above pins the whole sequence; this one names the property the
     curated order rests on, and fails on its own if `sales_fee_kind` ever drops out of
-    `_SEQUENCED_TABLES` (alphabetical puts "Other" third).
+    `references.SEQUENCED_TABLES` (alphabetical puts "Other" third).
     """
     values = _values(client, admin_headers, "sales_fee_kind")
     assert values[-1]["code"] == "other"

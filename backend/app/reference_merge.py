@@ -56,7 +56,16 @@ from .models import (
 )
 from .references import retirable
 
-__all__ = ["MergeError", "MergePlan", "NoSuchTarget", "NoSuchValue", "merge", "plan"]
+__all__ = [
+    "RECORD_TABLES",
+    "MergeError",
+    "MergePlan",
+    "NoSuchTarget",
+    "NoSuchValue",
+    "merge",
+    "plan",
+    "references_to",
+]
 
 #: Tables that describe an item, and so move with a merge. Each maps to the
 #: column naming the item, so the item's version can be moved too.
@@ -118,7 +127,7 @@ class MergePlan:
     for_sale_count: int = 0
 
 
-def _references(table: FromClause) -> list[Column]:
+def references_to(table: FromClause) -> list[Column]:
     """Every column, anywhere, holding a key of this table."""
     return [
         fk.parent
@@ -216,7 +225,7 @@ def plan(
     result = MergePlan(table, code, into)
     others: list[str] = []
     items: set[int] = set()
-    for column in _references(model.__table__):
+    for column in references_to(model.__table__):
         owner = column.table.name
         if owner in _OWNED:
             continue
@@ -300,7 +309,7 @@ def _names_kept(
 def _items_holding(db: Session, model: type[ReferenceMixin], value_id: int) -> set[int]:
     """The items whose records hold this value, across every record table."""
     items: set[int] = set()
-    for column in _references(model.__table__):
+    for column in references_to(model.__table__):
         owner = column.table.name
         if owner in RECORD_TABLES:
             item_column = column.table.c[RECORD_TABLES[owner]]
@@ -346,7 +355,7 @@ def _history_before(
     editor logs it.
     """
     before: dict[int, dict[str, Any]] = {}
-    for column in _references(model.__table__):
+    for column in references_to(model.__table__):
         if column.table.name in RECORD_TABLES:
             _note_fields_of_column(db, before, column, source)
     return before
@@ -449,7 +458,7 @@ def _move_records(
     target: ReferenceMixin,
 ) -> None:
     """Point every record table's rows at the kept value instead of the merged one."""
-    for column in _references(model.__table__):
+    for column in references_to(model.__table__):
         owner = column.table.name
         if owner not in RECORD_TABLES:
             continue

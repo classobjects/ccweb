@@ -1871,6 +1871,12 @@ export const FIELD_HELP = {
     title: 'Show',
     text: 'Which rows to list: all of them, or one kind of case only.',
   },
+  report_list_name: {
+    title: 'List',
+    text:
+      'Which selection list to show: all of them, or one by the name the ' +
+      'Vocabularies page gives it.',
+  },
 
   // -- the Vocabularies page -------------------------------------------------
   vocabulary_table: {
