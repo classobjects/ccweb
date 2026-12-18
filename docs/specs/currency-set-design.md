@@ -1,6 +1,6 @@
 # Currency sets
 
-Last revised: 2026-12-06.
+Last revised: 2026-12-18.
 
 ## Why
 
@@ -22,7 +22,7 @@ kind `currency`.
 - Notes can be grouped into a **currency set**. The set only groups: every
   note stays a held `currency` item with its own price, label, photographs
   and note facts, and is counted, valued and reported exactly as before.
-- A set has a form (Matched Serial Set, Consecutive Run, Currency Set) and an
+- A set has a form (Matched Serial Set, Sequential Currency, Currency Set) and an
   optional name and notes.
 - Its notes may come from different purchases.
 - The set can **share a price** across its notes: the notes' combined cost is
@@ -61,7 +61,7 @@ proof set, prestige set, coin set) are `coin`; three are `currency`
 | Code | Label | Meaning |
 |---|---|---|
 | `matched_serial_set` | Matched Serial Set | the same serial on notes from different districts or facilities |
-| `consecutive_run` | Consecutive Run | serials that follow one another |
+| `consecutive_run` | Sequential Currency | serials that follow one another |
 | `currency_set` | Currency Set | any other group of notes |
 
 An item of kind Set is offered only the `coin` forms; a currency set only the
@@ -101,7 +101,9 @@ reconciles to the cent. Each changed cost is logged as an ordinary edit.
 ### The editor
 
 A saved note's editor shows a **Set** panel (`ItemSetPanel.jsx`). Its changes
-save at once through the set API, not with the editor's Save.
+save at once through the set API, not with the editor's Save. It offers the
+currency forms from the server's `set_form` list, so a form renamed or added
+in the console appears there by its current name.
 
 - Not in a set: **Start a** *form* **with notes** *item codes* (**Start
   set**), or **join the set of** another note by its item code (**Join**).

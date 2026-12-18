@@ -244,7 +244,7 @@ class PurchaseOrder(TimestampMixin, Base):
 
 
 class ItemSet(TimestampMixin, Base):
-    """A group of notes kept together: a matched serial set, a consecutive run...
+    """A group of notes kept together: a matched serial set, a sequential run...
 
     It only groups. Each note in it stays an `InventoryItem` with its own
     cost, label and note facts, and is counted and valued as before; the set

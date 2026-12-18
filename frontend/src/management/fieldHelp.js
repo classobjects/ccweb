@@ -407,7 +407,7 @@ export const FIELD_HELP = {
     title: 'Set',
     text:
       'A currency set groups notes kept together -- a matched serial set, a ' +
-      'consecutive run. Each note stays its own item with its own price and label. ' +
+      'sequential run. Each note stays its own item with its own price and label. ' +
       'Start a set with other notes by their item codes, or join the set of another ' +
       'note. Share price divides what notes from one purchase cost together evenly; ' +
       'change a share for a note of better or worse quality. Changes here save at ' +

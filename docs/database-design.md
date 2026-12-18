@@ -260,7 +260,7 @@ different things. They are therefore separate columns on separate tables.
 
 ### `item_set`
 
-A group of notes kept together: a matched serial set, a consecutive run
+A group of notes kept together: a matched serial set, a sequential run
 ([specs/currency-set-design.md](specs/currency-set-design.md)). Columns:
 `set_form_id` (fk, not null: a `currency` form, `set_form.for_kind`; a coin
 form is refused on write), `name`, `notes`, and the timestamps. Members

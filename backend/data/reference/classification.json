@@ -54,7 +54,7 @@
     {"code": "prestige_set", "label": "Prestige Set", "sort_order": 40, "for_kind": "coin"},
     {"code": "coin_set", "label": "Coin Set", "sort_order": 50, "for_kind": "coin"},
     {"code": "matched_serial_set", "label": "Matched Serial Set", "sort_order": 60, "for_kind": "currency"},
-    {"code": "consecutive_run", "label": "Consecutive Run", "sort_order": 70, "for_kind": "currency"},
+    {"code": "consecutive_run", "label": "Sequential Currency", "sort_order": 70, "for_kind": "currency"},
     {"code": "currency_set", "label": "Currency Set", "sort_order": 80, "for_kind": "currency"}
   ],
   "catalog": [

@@ -1,7 +1,7 @@
 # (c) Copyright 2026 Nathaniel Mills
 # Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 # SPDX-License-Identifier: Apache-2.0
-"""Currency sets: notes grouped as a matched serial set, a consecutive run...
+"""Currency sets: notes grouped as a matched serial set, a sequential run...
 
 Admin only. A set only groups (docs/specs/currency-set-design.md): every note
 in it stays a held `currency` item with its own cost, label and note facts, so

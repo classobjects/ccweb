@@ -5,13 +5,24 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import { useRequest } from '../../../shared/useRequest'
+import { useReference } from '../../../shared/reference-context'
 
-//: The currency set forms, as `set_form` codes and their labels.
+//: The currency set forms the application ships, as `set_form` codes and
+//: their labels: shown only until the server's list arrives, which carries
+//: any form added or renamed since.
 const FORMS = [
   ['matched_serial_set', 'Matched Serial Set'],
-  ['consecutive_run', 'Consecutive Run'],
+  ['consecutive_run', 'Sequential Currency'],
   ['currency_set', 'Currency Set'],
 ]
+
+/** The currency set forms as [code, label], from the server's list when loaded. */
+function currencyForms(setForms) {
+  const loaded = (setForms ?? [])
+    .filter((entry) => entry.extra?.for_kind === 'currency')
+    .map((entry) => [entry.code, entry.label])
+  return loaded.length > 0 ? loaded : FORMS
+}
 
 /** Item codes as a person types them: split on commas and spaces. */
 function codesOf(text) {
@@ -125,7 +136,7 @@ function SharePrice({ setId, members, onDone, onCancel }) {
 }
 
 /**
- * A note's currency set: the matched serial set or consecutive run it is kept
+ * A note's currency set: the matched serial set or sequential run it is kept
  * in, and every note in it (docs/specs/currency-set-design.md).
  *
  * A set only groups, so each note keeps its own price, label and facts. Here a
@@ -137,6 +148,7 @@ function SharePrice({ setId, members, onDone, onCancel }) {
  */
 export default function ItemSetPanel({ item, onChanged }) {
   const found = useRequest(`item-set:${item.id}`, () => api.getItemSetOf(item.id))
+  const forms = currencyForms(useReference('set_form'))
   const [form, setForm] = useState(FORMS[0][0])
   const [codes, setCodes] = useState('')
   const [joinCode, setJoinCode] = useState('')
@@ -180,7 +192,7 @@ export default function ItemSetPanel({ item, onChanged }) {
               <label>
                 Start a{' '}
                 <select value={form} onChange={(e) => setForm(e.target.value)}>
-                  {FORMS.map(([code, label]) => (
+                  {forms.map(([code, label]) => (
                     <option key={code} value={code}>
                       {label}
                     </option>

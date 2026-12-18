@@ -18,7 +18,7 @@ vi.mock('../../api', () => ({
 
 import { api } from '../../api'
 import ItemSetPanel from './ItemSetPanel'
-import { renderWithProviders } from '../../../test/helpers'
+import { emptyReference, renderWithProviders } from '../../../test/helpers'
 
 const NOTE = { id: 7, item_code: 'CC-000007', item_kind: 'currency' }
 
@@ -51,6 +51,29 @@ beforeEach(() => {
 })
 
 describe('ItemSetPanel', () => {
+  it("offers the server's currency forms by their current names, and no coin form", async () => {
+    api.getItemSetOf.mockResolvedValue(null)
+    const setForms = [
+      { code: 'mint_set', label: 'Mint Set', extra: { for_kind: 'coin' } },
+      {
+        code: 'matched_serial_set',
+        label: 'Matched Serial Set',
+        extra: { for_kind: 'currency' },
+      },
+      {
+        code: 'consecutive_run',
+        label: 'Sequential Run',
+        extra: { for_kind: 'currency' },
+      },
+    ]
+    renderWithProviders(<ItemSetPanel item={NOTE} />, {
+      reference: emptyReference({ tables: { set_form: setForms } }),
+    })
+    await screen.findByText('Not in a set.')
+    const offered = screen.getAllByRole('option').map((option) => option.textContent)
+    expect(offered).toEqual(['Matched Serial Set', 'Sequential Run'])
+  })
+
   it('starts a set with this note and the notes typed by code', async () => {
     api.getItemSetOf.mockResolvedValueOnce(null).mockResolvedValue(SET)
     api.createItemSet.mockResolvedValue(SET)
