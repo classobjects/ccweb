@@ -705,7 +705,10 @@ def test_a_missing_piece_ends_the_lot_listing_that_held_it(
     # The lot's listing also holds the piece.
     db.add(
         OfferClaim(
-            inventory_item_id=piece.id, listing_id=made.id, state=ClaimState.active
+            inventory_item_id=piece.id,
+            listing_id=made.id,
+            sales_venue_id=made.sales_venue_id,
+            state=ClaimState.active,
         )
     )
     db.commit()

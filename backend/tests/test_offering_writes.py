@@ -55,7 +55,12 @@ def _claim(
     """
     if state in offering_writes.HELD_BY:
         set_disposition(db, item, "listed")
-    claim = OfferClaim(inventory_item_id=item.id, listing_id=listing.id, state=state)
+    claim = OfferClaim(
+        inventory_item_id=item.id,
+        listing_id=listing.id,
+        sales_venue_id=listing.sales_venue_id,
+        state=state,
+    )
     db.add(claim)
     db.flush()
     return claim
@@ -69,14 +74,20 @@ def test_one_item_can_have_only_one_active_claim(
     second = make_listing(inventory_item_id=item_id)
     db.add(
         OfferClaim(
-            inventory_item_id=item_id, listing_id=listing.id, state=ClaimState.active
+            inventory_item_id=item_id,
+            listing_id=listing.id,
+            sales_venue_id=listing.sales_venue_id,
+            state=ClaimState.active,
         )
     )
     db.flush()
 
     db.add(
         OfferClaim(
-            inventory_item_id=item_id, listing_id=second.id, state=ClaimState.active
+            inventory_item_id=item_id,
+            listing_id=second.id,
+            sales_venue_id=second.sales_venue_id,
+            state=ClaimState.active,
         )
     )
     with pytest.raises(IntegrityError):
@@ -93,12 +104,18 @@ def test_a_paused_claim_does_not_block_an_active_one(
     listing.status = ListingStatus.paused
     db.add(
         OfferClaim(
-            inventory_item_id=item_id, listing_id=listing.id, state=ClaimState.paused
+            inventory_item_id=item_id,
+            listing_id=listing.id,
+            sales_venue_id=listing.sales_venue_id,
+            state=ClaimState.paused,
         )
     )
     db.add(
         OfferClaim(
-            inventory_item_id=item_id, listing_id=second.id, state=ClaimState.active
+            inventory_item_id=item_id,
+            listing_id=second.id,
+            sales_venue_id=second.sales_venue_id,
+            state=ClaimState.active,
         )
     )
 
@@ -117,12 +134,18 @@ def test_a_released_claim_does_not_block_an_active_one(
     listing.status = ListingStatus.ended
     db.add(
         OfferClaim(
-            inventory_item_id=item_id, listing_id=listing.id, state=ClaimState.released
+            inventory_item_id=item_id,
+            listing_id=listing.id,
+            sales_venue_id=listing.sales_venue_id,
+            state=ClaimState.released,
         )
     )
     db.add(
         OfferClaim(
-            inventory_item_id=item_id, listing_id=second.id, state=ClaimState.active
+            inventory_item_id=item_id,
+            listing_id=second.id,
+            sales_venue_id=second.sales_venue_id,
+            state=ClaimState.active,
         )
     )
 

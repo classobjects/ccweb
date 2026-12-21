@@ -876,14 +876,15 @@ lot listing one per member.
 | Column | Notes |
 |---|---|
 | `inventory_item_id`, `listing_id` | unique pair |
+| `sales_venue_id` | the listing's platform, copied when the claim is written |
 | `state` | `active` \| `paused` \| `released`, following the listing's status one for one |
 
-**`uq_offer_claim_active`** is a partial unique index on `inventory_item_id
-WHERE state = 'active'`.
+**`uq_offer_claim_active_venue`** is a partial unique index on
+`(inventory_item_id, sales_venue_id) WHERE state = 'active'`.
 
 - Released claims accumulate as history.
-- Two active claims on one item are impossible. The index is the backstop
-  if two requests race.
+- Two active claims on one item on one platform are impossible. The index is
+  the backstop if two requests race.
 - A paused claim is a store listing set aside while the item is offered
   elsewhere. It keeps its listing and price, and resumes if that offer ends
   unsold.
@@ -1129,7 +1130,7 @@ Seven short vocabularies are text columns with a check constraint instead:
 
 | Index | Guarantees |
 |---|---|
-| `uq_offer_claim_active` | one active claim per item |
+| `uq_offer_claim_active_venue` | one active claim per item per platform |
 | `uq_sales_lot_item_open` | one open lot per item |
 | `uq_item_image_primary` | one primary photograph per item |
 | `uq_sales_venue_own_store` | one own store |

@@ -456,6 +456,7 @@ def test_a_lot_shaped_claim_does_not_survive_cleanup_or_block_it(
                 OfferClaim(
                     inventory_item_id=member_id,
                     listing_id=listing_id,
+                    sales_venue_id=venue_id,
                     state=ClaimState.released,  # the listing is still active
                 )
             )

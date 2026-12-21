@@ -65,9 +65,11 @@ __all__ = [
     "Conversation",
     "Customer",
     "Listing",
+    "ListingEndReason",
     "ListingFormat",
     "ListingStatus",
     "ListingStatusHistory",
+    "ListingSyncState",
     "Message",
     "OfferClaim",
     "Payment",
@@ -177,6 +179,26 @@ class ListingStatus(enum.StrEnum):
     active = "active"
     paused = "paused"
     ended = "ended"
+
+
+class ListingEndReason(enum.StrEnum):
+    """Why an ended listing ended: it sold, or it was taken down unsold."""
+
+    sold = "sold"
+    withdrawn = "withdrawn"
+
+
+class ListingSyncState(enum.StrEnum):
+    """Where a listing ccweb sends to a marketplace stands with that platform.
+
+    Null on a listing ccweb does not send (the store, a hand-entered eBay
+    listing); `ok` once the platform has what ccweb holds, `pending` while a
+    change waits to be sent, `failed` when the last send was refused.
+    """
+
+    ok = "ok"
+    pending = "pending"
+    failed = "failed"
 
 
 class ClaimState(enum.StrEnum):
@@ -401,6 +423,21 @@ class Listing(VersionedMixin, TimestampMixin, Base):
     ended_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    #: Why it ended; null while it is on offer or paused.
+    end_reason: Mapped[ListingEndReason | None] = mapped_column(
+        enum_column(ListingEndReason, "listing_end_reason"), nullable=True
+    )
+    #: Whether the platform has what ccweb holds; null on a listing ccweb
+    #: does not send to a marketplace.
+    sync_state: Mapped[ListingSyncState | None] = mapped_column(
+        enum_column(ListingSyncState, "listing_sync_state"), nullable=True
+    )
+    #: What the platform refused, when `sync_state` is `failed`.
+    sync_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: When the platform last accepted a send.
+    synced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     inventory_item: Mapped[InventoryItem | None] = relationship(
         back_populates="listings"
@@ -548,17 +585,25 @@ class OfferClaim(TimestampMixin, Base):
         default=ClaimState.active,
         nullable=False,
     )
+    #: The platform of the claim's listing, copied on insert
+    #: (`offering_writes`) so the index below can say "per platform".
+    sales_venue_id: Mapped[int] = mapped_column(
+        ForeignKey(_FK_SALES_VENUE, ondelete="RESTRICT"), nullable=False
+    )
 
     listing: Mapped[Listing] = relationship()
     item: Mapped[InventoryItem] = relationship()
 
     __table_args__ = (
         UniqueConstraint("listing_id", "inventory_item_id", name="uq_offer_claim_pair"),
-        # The guarantee: at most one active claim per item. A paused or
-        # released claim does not reserve anything, so it is excluded.
+        # The guarantee: at most one active claim per item on a platform. A
+        # paused or released claim does not reserve anything, so it is
+        # excluded. Two platforms may both hold an item (one stock sold on
+        # Etsy and the store); the first sale ends the other.
         Index(
-            "uq_offer_claim_active",
+            "uq_offer_claim_active_venue",
             "inventory_item_id",
+            "sales_venue_id",
             unique=True,
             postgresql_where=text("state = 'active'"),
         ),

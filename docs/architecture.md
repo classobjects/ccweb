@@ -224,7 +224,7 @@ application reads the base tables.
 The schema keeps the guarantees, not the callers:
 
 - **No item is offered twice** -- a partial unique index on active offer
-  claims (`uq_offer_claim_active`).
+  claims (`uq_offer_claim_active_venue`).
 - **Concurrent edits are detected** -- a version column, and a stale write
   refused with 409.
 - **Selling writes lock in one order**, so they cannot deadlock

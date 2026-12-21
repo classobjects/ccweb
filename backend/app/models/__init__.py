@@ -73,6 +73,7 @@ from .lifecycle import (
     StorageLocation,
 )
 from .mail import OutboundMail
+from .marketplaces import MarketplaceConnection, MarketplaceOrder
 from .reference import (
     AppliesTo,
     AttributeGroup,
@@ -128,9 +129,11 @@ from .sales import (
     Conversation,
     Customer,
     Listing,
+    ListingEndReason,
     ListingFormat,
     ListingStatus,
     ListingStatusHistory,
+    ListingSyncState,
     Message,
     OfferClaim,
     Payment,
@@ -266,11 +269,15 @@ __all__ = [
     "LabelCostBand",
     "LabelPrinterCorrection",
     "Listing",
+    "ListingEndReason",
     "ListingFormat",
     "ListingImage",
     "ListingStatus",
     "ListingStatusHistory",
+    "ListingSyncState",
     "LocationHistory",
+    "MarketplaceConnection",
+    "MarketplaceOrder",
     "Message",
     "Metal",
     "MetalPrice",

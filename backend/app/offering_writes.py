@@ -331,6 +331,7 @@ def _move_claims(db: Session, listing: Listing, state: ClaimState) -> None:
                 OfferClaim(
                     inventory_item_id=listing.inventory_item_id,
                     listing_id=listing.id,
+                    sales_venue_id=listing.sales_venue_id,
                     state=state,
                 )
             )
@@ -1261,6 +1262,7 @@ def offer(
             OfferClaim(
                 inventory_item_id=member.id,
                 listing_id=listing.id,
+                sales_venue_id=listing.sales_venue_id,
                 state=ClaimState.active,
             )
         )

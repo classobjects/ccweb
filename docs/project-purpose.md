@@ -49,7 +49,7 @@ winner. It runs the bidding, which this system does not
 ### The rule that connects the channels
 
 **An item has at most one active offer.** The database enforces it (the
-partial unique index `uq_offer_claim_active` on `offer_claim`), so it holds
+partial unique index `uq_offer_claim_active_venue` on `offer_claim`), so it holds
 however the item is offered: alone or in a lot, in the store, on a platform
 or in an auction. Every selling write locks its rows in one fixed order, so
 concurrent buyers neither oversell nor deadlock
