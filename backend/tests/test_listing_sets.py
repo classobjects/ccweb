@@ -439,6 +439,81 @@ def test_end_everywhere_ends_set_withdrawn(
     assert received_item.disposition.code == "held"
 
 
+def test_end_everywhere_on_an_ended_listing_leaves_the_new_set(
+    db: Session,
+    received_item: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    admin_user: User,
+) -> None:
+    """An old, ended listing is no door onto the item's current set."""
+    old = _offer(db, received_item, store)
+    offering_writes.end_offer(db, old)
+    in_store = _offer(db, received_item, store, "200.00")
+    on_etsy = _offer(db, received_item, etsy)
+
+    assert listing_sets.set_of(db, old) == [old]
+    assert listing_sets.end_everywhere(db, old, by=admin_user) == []
+    assert in_store.status is ListingStatus.active
+    assert on_etsy.status is ListingStatus.active
+
+
+def test_patch_price_of_a_paused_store_listing_leaves_the_other_offer(
+    db: Session,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    received_item: InventoryItem,
+    store: SalesVenue,
+    ebay_venue: SalesVenue,
+) -> None:
+    """A store listing paused for eBay is in no set: its price is its own."""
+    in_store = _offer(db, received_item, store)
+    on_ebay = _offer(db, received_item, ebay_venue, "130.00")
+    db.commit()
+    db.refresh(in_store)
+    assert in_store.status is ListingStatus.paused
+
+    response = client.patch(
+        f"/api/listings/{in_store.id}",
+        headers=admin_headers,
+        json={"price": "90.00", "version": in_store.version},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["price"] == "90.00"
+    db.refresh(on_ebay)
+    assert on_ebay.price == Decimal("130.00")
+
+
+def test_patch_of_an_ended_listing_leaves_the_new_set(
+    db: Session,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    received_item: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+) -> None:
+    """Resending an ended listing's price with a new number changes nothing else."""
+    old = _offer(db, received_item, store)
+    offering_writes.end_offer(db, old)
+    in_store = _offer(db, received_item, store, "200.00")
+    on_etsy = _offer(db, received_item, etsy)
+    db.commit()
+    db.refresh(old)
+
+    response = client.patch(
+        f"/api/listings/{old.id}",
+        headers=admin_headers,
+        json={"price": "100.00", "external_id": "X1", "version": old.version},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["external_id"] == "X1"
+    db.refresh(in_store)
+    db.refresh(on_etsy)
+    assert in_store.price == on_etsy.price == Decimal("200.00")
+
+
 def test_end_everywhere_route(
     db: Session,
     client: TestClient,

@@ -93,13 +93,15 @@ def set_of(db: Session, listing: Listing) -> list[Listing]:
     """The item's active listings, this one included, in id order.
 
     A lot listing's set is itself: a lot is offered on one platform. So is a
-    listing whose item has no other active listing. The listing itself is
-    included whatever its status, so a caller always gets back at least the
-    row it asked about.
+    listing that is not active -- paused for a hand-managed offer, or ended
+    -- because it belongs to no set: the item's active listings are some
+    other offer's, and a price edit or an End everywhere on this row must
+    never reach them. (`lock_for_sale` derives no items from such a row, so
+    it would not even hold them.)
     """
-    if listing.inventory_item_id is None:
+    if listing.inventory_item_id is None or listing.status is not ListingStatus.active:
         return [listing]
-    rows = list(
+    return list(
         db.scalars(
             select(Listing)
             .where(
@@ -109,10 +111,6 @@ def set_of(db: Session, listing: Listing) -> list[Listing]:
             .order_by(Listing.id)
         ).all()
     )
-    if listing not in rows:
-        rows.append(listing)
-        rows.sort(key=lambda row: row.id)
-    return rows
 
 
 def _refuse_price_on(listing: Listing, price: Decimal) -> None:
