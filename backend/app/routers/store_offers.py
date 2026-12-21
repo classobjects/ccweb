@@ -34,6 +34,7 @@ from .. import buyer_offers
 from ..buyer_offers import OfferRefused
 from ..config import settings
 from ..deps import DbSession
+from ..marketplaces import sync
 from ..messaging import public_listing_title
 from ..models import (
     BuyerOffer,
@@ -57,6 +58,7 @@ from ..schemas import (
 from ..store_checkout import CheckoutIncomplete, incomplete_response
 from .account import Buyer
 from .catalog import photograph
+from .marketplaces import MarketClients
 
 router = APIRouter(prefix="/my-offers", tags=["offers"])
 
@@ -275,9 +277,14 @@ def counter_offer(
 
 @router.post("/{offer_id}/accept", response_model=BuyerOfferOut)
 def accept_offer(
-    offer_id: int, db: DbSession, user: Buyer
+    offer_id: int, db: DbSession, user: Buyer, clients: MarketClients
 ) -> BuyerOfferOut | JSONResponse:
-    """Accept the seller's counter: the order is placed and the buyer charged."""
+    """Accept the seller's counter: the order is placed and the buyer charged.
+
+    The item's other listings drop to quantity 0 with the store's and are
+    sent to their marketplaces after the commit (`sync.push_for_orders`),
+    which never fails the acceptance.
+    """
     refuse_payments_off()
     try:
         offer = buyer_offers.accept(
@@ -286,6 +293,8 @@ def accept_offer(
     except OfferRefused as exc:
         return refusal(db, exc)
     db.commit()
+    if offer.sales_order_id is not None:
+        sync.push_for_orders(db, [offer.sales_order_id], client_for=clients)
     return one_out(db, offer)
 
 

@@ -55,6 +55,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from tests.builders import code_id
+from tests.etsy_fake import no_marketplace
 
 RACE_TITLE = "RACE Contested Item"
 
@@ -146,7 +147,7 @@ def _race(
         try:
             user = session.get_one(User, user_id)
             barrier.wait(timeout=10)
-            create_order(payload, session, user)
+            create_order(payload, session, user, no_marketplace)
             return "ok"
         except HTTPException as exc:
             session.rollback()

@@ -288,10 +288,25 @@ Only an administrator sees the page or starts any of this.
   one ccweb transaction with `sync_state = pending`; the calls follow. If
   Etsy refuses, the store listing stands and the Etsy listing row is ended
   `withdrawn` with the refusal shown to the owner in the dialog's result.
+  A draft a failed create could not delete is named in `sync_error`; the
+  next create makes a new one.
+- What is sent is the listing as it stands when it is sent, not the change
+  that marked it: a price whose send failed and was then changed again goes
+  out at the newer price. A listing that changes while its send is under
+  way stays `pending` for the next send. A withdrawn or paused listing is
+  only ever made inactive, never sent a price or quantity.
+- The Offer, price edit, End, End everywhere and Record sale routes send
+  after their commit and report each listing in the answer's `sync`. The
+  store's order routes (checkout, an order placed in the console, an
+  accepted offer, cancel, refund, revision, abandoning a checkout) send the
+  item's other listings after their commit without reporting them: an
+  unreachable marketplace never fails or reverses an order. Changes made by
+  the background sweeps wait for the order check's pass.
 
 The provider code lives in `app/marketplaces/`: a `MarketplaceClient`
 protocol (`create`, `set_price`, `set_quantity`, `withdraw`,
-`orders_since`, `shop_choices`) and `etsy.py`.
+`orders_since`, `shop_choices`), `etsy.py`, and `sync.py`, which sends
+pending and failed listings (`push`).
 
 A platform is connected only when it holds no active listing: one with
 listings recorded by hand must end them first, so every active listing on a

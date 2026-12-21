@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from tests.builders import ItemFactory, patch_current
+from tests.etsy_fake import no_marketplace
 
 EBAY_TEMPLATE = "https://www.ebay.com/itm/{external_id}"
 
@@ -947,7 +948,7 @@ def test_a_batch_offer_never_takes_a_lot_row_after_its_items(
         items=[OfferItemIn(item_id=member_id, price=Decimal("10.00"))],
     )
     with pytest.raises(offering_writes.LockSetChanged):
-        create_offers(payload, db, admin_user)
+        create_offers(payload, db, admin_user, no_marketplace)
     db.rollback()
 
 

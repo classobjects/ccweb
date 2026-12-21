@@ -44,6 +44,7 @@ from ..listing_prices import (
     price_in_effect,
     refuse_bad_prices,
 )
+from ..marketplaces import sync
 from ..models import (
     InventoryItem,
     Listing,
@@ -61,6 +62,8 @@ from ..offering_writes import OfferRefused
 from ..schemas import (
     AuctionRefusedOut,
     ListingOut,
+    ListingSentOut,
+    ListingSyncOut,
     ListingUpdate,
     OfferBatchOut,
     OfferIn,
@@ -84,6 +87,7 @@ from ._resolve import (
     venue_by_code,
 )
 from ._tx import commit, committing
+from .marketplaces import MarketClients
 
 router = APIRouter(tags=["selling"])
 
@@ -245,6 +249,22 @@ def _get_listing(db: Session, listing_id: int) -> Listing:
         db.scalar(_eager(select(Listing).where(Listing.id == listing_id))),
         "No such offer",
     )
+
+
+def _sync_out(results: list[sync.PushResult]) -> list[ListingSyncOut]:
+    """How each listing's marketplace took the change, for the answer."""
+    return [
+        ListingSyncOut(listing_id=row.listing_id, ok=row.ok, error=row.error)
+        for row in results
+    ]
+
+
+def _sent_out(
+    db: Session, listing_id: int, results: list[sync.PushResult]
+) -> ListingSentOut:
+    """One offer, re-read after its send, with how its marketplaces took it."""
+    out = listing_out(_get_listing(db, listing_id))
+    return ListingSentOut(**out.model_dump(), sync=_sync_out(results))
 
 
 # --------------------------------------------------------------------------
@@ -537,12 +557,15 @@ def offer_titles(
     responses={status.HTTP_409_CONFLICT: {"model": OfferRefusedOut}},
 )
 def create_offers(
-    payload: OfferIn, db: DbSession, _admin: AdminUser
+    payload: OfferIn, db: DbSession, _admin: AdminUser, clients: MarketClients
 ) -> OfferBatchOut | JSONResponse:
     """Offer items, or one lot, on its platforms. All of them or none of them.
 
     Several platforms (`venue_ids`) offer each item on every one, the store
     first, as one listing set at one price (`_venues_of`, `app.listing_sets`).
+    After the commit each connected listing is sent to its marketplace
+    (`app.marketplaces.sync.push`) and the answer says how each went in
+    `sync`; a refused one has ended, and the rest of the batch stands.
 
     The refusals are collected rather than stopping at the first, so a person
     offering twenty items is told about all four problems at once instead of
@@ -700,7 +723,8 @@ def create_offers(
         # still the shape every other refusal has.
         db.rollback()
         return _refused("One of those items was offered somewhere else just now", [])
-    return OfferBatchOut(listings=_reload(db, listing_ids))
+    results = sync.push(db, listing_ids, client_for=clients)
+    return OfferBatchOut(listings=_reload(db, listing_ids), sync=_sync_out(results))
 
 
 # --------------------------------------------------------------------------
@@ -855,8 +879,12 @@ def _refuse_bad_prices_after(listing: Listing, data: dict[str, Any]) -> None:
 
 @router.patch("/listings/{listing_id}")
 def update_listing(
-    listing_id: int, payload: ListingUpdate, db: DbSession, _admin: AdminUser
-) -> ListingOut:
+    listing_id: int,
+    payload: ListingUpdate,
+    db: DbSession,
+    _admin: AdminUser,
+    clients: MarketClients,
+) -> ListingSentOut:
     """Change an offer's price, wording or whether it accepts buyers' offers.
 
     Send `version` to catch conflicts. Turning `accepts_offers` off takes no
@@ -864,7 +892,8 @@ def update_listing(
 
     A new price goes on every listing in the item's listing set
     (`listing_sets.set_price`); the other fields change on this listing
-    only.
+    only. After the commit the set's connected listings are sent the new
+    price (`app.marketplaces.sync.push`), reported in `sync`.
 
     Nothing here touches `status` or the claims: ending an offer is its own
     endpoint, because ending one has consequences for other listings that a
@@ -887,6 +916,7 @@ def update_listing(
             listing.sales_venue, listing.format, is_lot=listing.sales_lot_id is not None
         )
 
+    repriced: list[int] = []
     if "price" in data:
         # One price across the item's listing set (spec, *One price*): set
         # on every listing of it, each connected one marked to be sent.
@@ -896,17 +926,18 @@ def update_listing(
         offering_writes.lock_for_sale(db, listing_ids=[listing.id])
         refuse_stale_version(expected, listing.version, _STALE)
         try:
-            listing_sets.set_price(db, listing, data.pop("price"))
+            changed = listing_sets.set_price(db, listing, data.pop("price"))
         except ListingPricesRefused as bad:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(bad)
             ) from bad
+        repriced = [row.id for row in changed]
 
     for field, value in data.items():
         setattr(listing, field, value)
 
     commit(db, _STALE)
-    return listing_out(_get_listing(db, listing_id))
+    return _sent_out(db, listing_id, sync.push(db, repriced, client_for=clients))
 
 
 def _refuse_auction_lot(db: Session, listing: Listing) -> None:
@@ -955,7 +986,9 @@ def _refuse_auction_lot(db: Session, listing: Listing) -> None:
 
 
 @router.post("/listings/{listing_id}/end")
-def end_listing(listing_id: int, db: DbSession, _admin: AdminUser) -> ListingOut:
+def end_listing(
+    listing_id: int, db: DbSession, _admin: AdminUser, clients: MarketClients
+) -> ListingSentOut:
     """End an offer, resuming any store listing it set aside.
 
     Withdrawal, not a sale: `sold=True` belongs to the record-a-sale path,
@@ -964,7 +997,9 @@ def end_listing(listing_id: int, db: DbSession, _admin: AdminUser) -> ListingOut
     Refuses a listing that is a lot of an auction -- see `_refuse_auction_lot`
     -- and one whose stock an open order holds (`_refuse_held_by_an_order`).
     Buyers' open offers on it are declined, both sides mailed, in the same
-    transaction (`offering_writes` does it for every ending).
+    transaction (`offering_writes` does it for every ending). A connected
+    listing is then taken off its marketplace (`app.marketplaces.sync.push`),
+    reported in `sync`.
     """
     listing = _get_listing(db, listing_id)
     _refuse_auction_lot(db, listing)
@@ -973,19 +1008,20 @@ def end_listing(listing_id: int, db: DbSession, _admin: AdminUser) -> ListingOut
         offering_writes.end_offer(db, listing, sold=False)
         if not already_ended:
             _refuse_held_by_an_order(db, listing_id)
-    return listing_out(_get_listing(db, listing_id))
+    return _sent_out(db, listing_id, sync.push(db, [listing_id], client_for=clients))
 
 
 @router.post("/listings/{listing_id}/end-everywhere")
 def end_listing_everywhere(
-    listing_id: int, db: DbSession, admin: AdminUser
-) -> ListingOut:
+    listing_id: int, db: DbSession, admin: AdminUser, clients: MarketClients
+) -> ListingSentOut:
     """End the listing's whole set: every active listing of its item, withdrawn.
 
     The owner's End everywhere (`listing_sets.end_everywhere`); for a lot
     listing, whose set is itself, the same as End. Refuses what End refuses,
     for each listing it ends: an auction's lot, and stock an open order
-    holds. Answers with the listing it was given, as End does.
+    holds. Answers with the listing it was given, as End does, and how each
+    connected marketplace took it in `sync` (Etsy: inactive).
     """
     listing = _get_listing(db, listing_id)
     _refuse_auction_lot(db, listing)
@@ -993,7 +1029,8 @@ def end_listing_everywhere(
         ended = listing_sets.end_everywhere(db, listing, by=admin)
         for row in ended:
             _refuse_held_by_an_order(db, row.id)
-    return listing_out(_get_listing(db, listing_id))
+        ended_ids = [row.id for row in ended]
+    return _sent_out(db, listing_id, sync.push(db, ended_ids, client_for=clients))
 
 
 def _refuse_held_by_an_order(db: Session, listing_id: int) -> None:
@@ -1099,7 +1136,11 @@ def sale_recorded(db: Session, order: SalesOrder) -> SaleRecordedOut:
     },
 )
 def record_listing_sale(
-    listing_id: int, body: RecordSaleIn, db: DbSession, user: AdminUser
+    listing_id: int,
+    body: RecordSaleIn,
+    db: DbSession,
+    user: AdminUser,
+    clients: MarketClients,
 ) -> SaleRecordedOut:
     """Record that a listing sold on its platform, with the platform's fees.
 
@@ -1122,12 +1163,18 @@ def record_listing_sale(
     ordering of `except` clauses decides the status.
     `test_sale_input_invalid_from_record_sale_is_a_422_not_a_409`
     (`tests/test_record_sale_api.py`) proves the dispatch.
+
+    The sale ends the rest of the item's listing set as sold; after the
+    commit each connected one is set to quantity 0 on its marketplace
+    (`app.marketplaces.sync.push`), reported in `sync`.
     """
     # `committing` rolls back every other exception, `HTTPException` and
     # `sales_writes.SaleRefused`/`SaleInputInvalid` included, and re-raises it
     # unchanged: it decides no status but the stale 409.
     with committing(db, _STALE):
         listing = get_or_404(db, Listing, listing_id, f"No listing {listing_id}")
+        # Read before the sale ends them: afterwards the set is empty.
+        set_ids = [row.id for row in listing_sets.set_of(db, listing)]
         order = sales_writes.record_sale(
             db,
             listing,
@@ -1141,4 +1188,7 @@ def record_listing_sale(
             recorded_by=user,
             equal_shares=body.equal_shares,
         )
-    return sale_recorded(db, order)
+    results = sync.push(db, set_ids, client_for=clients)
+    recorded = sale_recorded(db, order)
+    recorded.sync = _sync_out(results)
+    return recorded

@@ -9,12 +9,13 @@ everywhere, pages kept* (`docs/specs/marketplace-listings-design.md`).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 
 import pytest
 from app import listing_sets, offering_writes
 from app.listing_prices import ListingPricesRefused
+from app.main import app
 from app.models import (
     ClaimState,
     InventoryItem,
@@ -34,13 +35,28 @@ from app.models import (
 )
 from app.offering_writes import OfferRefused
 from app.references import require_code
+from app.routers import marketplaces as marketplaces_router
 from app.sales_venues import store_venue_id
 from app.sales_writes import record_sale
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from tests.etsy_fake import hold_sends
+
 VenueFactory = Callable[..., SalesVenue]
+
+
+@pytest.fixture(autouse=True)
+def _sends_wait() -> Iterator[None]:
+    """The routes here send nothing: what they mark pending stays pending.
+
+    Sending is `app.marketplaces.sync`'s, tested in `test_marketplace_sync`;
+    these tests are of what a route marks.
+    """
+    app.dependency_overrides[marketplaces_router.market_clients] = lambda: hold_sends
+    yield
+    app.dependency_overrides.pop(marketplaces_router.market_clients, None)
 
 
 @pytest.fixture

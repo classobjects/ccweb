@@ -25,6 +25,7 @@ __all__ = [
     "RemoteOrder",
     "ShopChoices",
     "SignedOut",
+    "Unreachable",
 ]
 
 
@@ -48,6 +49,10 @@ class MarketplaceError(Exception):
 
 class SignedOut(MarketplaceError):
     """The marketplace no longer accepts the stored authorization."""
+
+
+class Unreachable(MarketplaceError):
+    """No answer came from the marketplace: the call may be tried again."""
 
 
 class RateLimited(MarketplaceError):

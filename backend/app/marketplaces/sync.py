@@ -1,0 +1,564 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
+"""Sending listings to their marketplaces, after ccweb's own commit.
+
+ccweb never calls a marketplace inside the transaction that changes a
+listing: the change marks the listing `sync_state = pending`
+(`listing_sets.mark_pending`), the request commits, and then `push` sends it
+(spec, *Sending a listing (Etsy)*, `docs/specs/marketplace-listings-design.md`).
+The Listings page's Retry and the order check's pass call `push` too, for
+`pending` and `failed` listings alike.
+
+**What is sent is the listing as it stands when it is sent**, never the
+change that marked it: `push` reads each listing afresh and sends its whole
+current state, so a price whose send failed and was then changed again goes
+out at the newer price (the plan's Review Focus 2).
+
+- active, not yet on the marketplace: `create` (with stock; with none --
+  sold in the store before the first send -- nothing is sent until the
+  stock comes back);
+- active and on it: `set_price`, then `set_quantity` (0 or 1);
+- ended `sold`: `set_quantity(0)`, which keeps the marketplace's page;
+- ended `withdrawn`, or paused: `withdraw`. Never a price or quantity, either
+  of which could put it back on sale there.
+
+**Each listing has its own short transactions and no row lock is held
+during a call** (the `payment_sweep` rule). The listing is read and the
+transaction ended; the marketplace is asked; then the row is locked alone --
+one row, nothing else held, so it cannot take part in a deadlock -- and the
+result written only if its `version` has not moved meanwhile. If it has,
+whatever moved it marked it pending again, and the next send carries that.
+A create's new listing id is written either way, so no second create
+follows.
+
+Two senders never send one listing at once: each holds a PostgreSQL
+advisory lock on the listing id (`SEND_LOCK`) for the length of its send, on
+a connection of its own, which is not a row lock and is released when that
+connection closes. A listing another sender holds is skipped and stays as
+it is.
+
+A create the marketplace refuses -- an answer about the listing, not a
+failure to answer -- ends that listing `withdrawn` through
+`offering_writes.end_offer`, the refusal kept in `sync_error`; the rest of
+its set stands. A create that leaves an unpublished draft behind names the
+draft in `sync_error`: the client cannot continue a draft, so the next
+create would make a new one. A signed-out connection or a rate limit stops
+sending to that connection for this pass and leaves its listings as they
+are; a marketplace that does not answer marks the listing failed and stops
+the connection too, so a request waits on one timeout, not one per listing.
+
+Errors are a `MarketplaceError`'s safe text: never a token.
+"""
+
+from __future__ import annotations
+
+import enum
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+
+import httpx
+from sqlalchemy import Connection, Engine, func, select
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
+
+from .. import offering_writes
+from ..models import (
+    DerivativeKind,
+    ImageDerivative,
+    InventoryItem,
+    ItemImage,
+    Listing,
+    ListingEndReason,
+    ListingStatus,
+    ListingSyncState,
+    MarketplaceConnection,
+    SalesOrderItem,
+    utcnow,
+)
+from ..storage import get_storage
+from ..store_text import item_heading
+from .base import (
+    ListingPayload,
+    MarketplaceClient,
+    MarketplaceError,
+    RateLimited,
+    RemoteListing,
+    SignedOut,
+    Unreachable,
+)
+from .etsy import EtsyClient
+from .text import plain_text
+
+__all__ = [
+    "SEND_LOCK",
+    "ClientFor",
+    "PushResult",
+    "clients_over",
+    "order_listing_ids",
+    "pending_beside",
+    "push",
+    "push_for_orders",
+]
+
+_log = logging.getLogger(__name__)
+
+#: Builds the client that talks to one connection's marketplace.
+ClientFor = Callable[[MarketplaceConnection], MarketplaceClient]
+
+#: The advisory lock space for sending a listing, keyed by the listing id.
+SEND_LOCK = 2026122101
+
+#: The spec's limit on photographs sent with a listing.
+_PHOTOS = 10
+#: The listings `push` sends; `ok` ones have nothing waiting.
+_TO_SEND = (ListingSyncState.pending, ListingSyncState.failed)
+#: HTTP answers that are about ccweb's authorization, not the listing.
+_NOT_ABOUT_THE_LISTING = (401, 403)
+
+_BUSY = "being sent by another request; it is sent again on the next pass"
+_MOVED = "changed while it was being sent; the change is sent next"
+_FAILED_TO_RECORD = "the result could not be recorded; it is sent again"
+
+
+@dataclass(frozen=True)
+class PushResult:
+    """How sending one listing went: `error` is safe to show, None when sent."""
+
+    listing_id: int
+    ok: bool
+    error: str | None = None
+
+
+class _Send(enum.Enum):
+    """What a listing's current state asks of its marketplace."""
+
+    create = "create"
+    update = "update"
+    sold_out = "sold_out"
+    withdraw = "withdraw"
+    nothing = "nothing"
+
+
+def clients_over(transport: httpx.BaseTransport | None) -> ClientFor:
+    """Clients for each connection's provider, over `transport` (None: the network).
+
+    Only Etsy is written; another provider's listing fails with a safe
+    message rather than being sent anywhere.
+    """
+
+    def client_for(connection: MarketplaceConnection) -> MarketplaceClient:
+        """The client for this connection's provider."""
+        if connection.provider != "etsy":
+            raise MarketplaceError(
+                f"ccweb cannot send listings to {connection.provider} yet"
+            )
+        return EtsyClient(connection, transport=transport)
+
+    return client_for
+
+
+def push(
+    db: Session, listing_ids: Sequence[int], *, client_for: ClientFor
+) -> list[PushResult]:
+    """Send each pending or failed listing's current state to its marketplace.
+
+    Call after the commit that changed them. Listings not waiting to be sent
+    (null or `ok`) are passed over and have no result. Never raises for one
+    listing's failure: each is reported in its `PushResult`, and an
+    unexpected error is logged, rolled back and reported the same way.
+    """
+    waiting = (
+        set(
+            db.scalars(
+                select(Listing.id).where(
+                    Listing.id.in_(listing_ids), Listing.sync_state.in_(_TO_SEND)
+                )
+            ).all()
+        )
+        if listing_ids
+        else set()
+    )
+    if not waiting:
+        return []
+    sender = _Sender(db, client_for)
+    results: list[PushResult] = []
+    try:
+        for listing_id in [
+            each for each in dict.fromkeys(listing_ids) if each in waiting
+        ]:
+            result = sender.send(listing_id)
+            if result is not None:
+                results.append(result)
+    finally:
+        sender.close()
+    return results
+
+
+def order_listing_ids(db: Session, order_ids: Sequence[int]) -> list[int]:
+    """The listings these orders' lines are on."""
+    return list(
+        db.scalars(
+            select(SalesOrderItem.listing_id)
+            .where(SalesOrderItem.sales_order_id.in_(order_ids))
+            .distinct()
+        ).all()
+    )
+
+
+def pending_beside(db: Session, listing_ids: Sequence[int]) -> list[int]:
+    """The pending listings that share an item with these listings.
+
+    A store order or its cancellation moves the stock of the item's whole
+    set (`order_writes._carry_set_with_store`); these are the listings it
+    marked to be told.
+    """
+    items = select(Listing.inventory_item_id).where(
+        Listing.id.in_(listing_ids), Listing.inventory_item_id.is_not(None)
+    )
+    return list(
+        db.scalars(
+            select(Listing.id)
+            .where(
+                Listing.inventory_item_id.in_(items),
+                Listing.sync_state == ListingSyncState.pending,
+            )
+            .order_by(Listing.id)
+        ).all()
+    )
+
+
+def push_for_orders(
+    db: Session,
+    order_ids: Sequence[int],
+    *,
+    client_for: ClientFor,
+    also: Sequence[int] = (),
+) -> None:
+    """Send what these committed orders changed on the marketplaces.
+
+    The listings beside the orders' lines, and beside `also` -- the lines a
+    revision replaced. For the order routes, a buyer's among them: the
+    answer never carries the results, and nothing here fails the request --
+    an error is logged and the listings stay pending for the next pass.
+    """
+    try:
+        lines = [*order_listing_ids(db, order_ids), *also]
+        push(db, pending_beside(db, lines), client_for=client_for)
+    except Exception:
+        _log.exception("Sending orders %s to the marketplaces failed", order_ids)
+        db.rollback()
+
+
+def _what_to_send(listing: Listing) -> _Send:
+    """What the listing's current state asks of its marketplace."""
+    if listing.external_id is None:
+        on_sale = (
+            listing.status is ListingStatus.active and listing.quantity_available > 0
+        )
+        return _Send.create if on_sale else _Send.nothing
+    if listing.status is ListingStatus.active:
+        return _Send.update
+    if listing.end_reason is ListingEndReason.sold:
+        return _Send.sold_out
+    return _Send.withdraw
+
+
+def _refused(exc: MarketplaceError) -> bool:
+    """Whether a failed create was a refusal of the listing, not a failure to ask."""
+    if isinstance(exc, Unreachable):
+        return False
+    if exc.status is None:
+        return True
+    return exc.status < 500 and exc.status not in _NOT_ABOUT_THE_LISTING
+
+
+def _year(item: InventoryItem) -> int | None:
+    """The item's year: a note's series year, else its first year, else its last."""
+    detail = item.currency_detail
+    if detail is not None and detail.series_year is not None:
+        return detail.series_year
+    return item.year_start if item.year_start is not None else item.year_end
+
+
+def _photos(db: Session, item: InventoryItem) -> list[bytes]:
+    """The bytes of the item's web renditions, primary first, at most ten.
+
+    A rendition that cannot be read is left out and logged; the marketplace
+    refuses a listing with none.
+    """
+    keys = db.scalars(
+        select(ImageDerivative.storage_key)
+        .join(ItemImage, ItemImage.image_id == ImageDerivative.image_id)
+        .where(
+            ItemImage.inventory_item_id == item.id,
+            ImageDerivative.kind == DerivativeKind.web,
+        )
+        .order_by(ItemImage.is_primary.desc(), ItemImage.sort_order, ItemImage.id)
+        .limit(_PHOTOS)
+    ).all()
+    storage = get_storage()
+    photos: list[bytes] = []
+    for key in keys:
+        try:
+            photos.append(storage.get(key))
+        except (OSError, ValueError):
+            _log.warning("Photograph %s of item %s could not be read", key, item.id)
+    return photos
+
+
+def _payload(db: Session, listing: Listing) -> ListingPayload:
+    """What a create sends: the listing's wording, price, stock, year, photos.
+
+    The year and photographs are the item's. The title is the listing's
+    own, else the store's heading for the item. The description is the
+    item's sales description as plain text, else the listing's
+    description, else the item's.
+    """
+    item = listing.inventory_item
+    if item is None:
+        return ListingPayload(
+            title=listing.title,
+            description=listing.description,
+            price=listing.price,
+            quantity=listing.quantity_available,
+            year=None,
+            photos=[],
+        )
+    description = plain_text(item.sales_description) if item.sales_description else ""
+    return ListingPayload(
+        title=listing.title or item_heading(item),
+        description=description or listing.description or item.description,
+        price=listing.price,
+        quantity=listing.quantity_available,
+        year=_year(item),
+        photos=_photos(db, item),
+    )
+
+
+def _engine(db: Session) -> Engine:
+    """The engine behind the session, for a connection of the sender's own."""
+    bind = db.get_bind()
+    return bind.engine if isinstance(bind, Connection) else bind
+
+
+@dataclass(frozen=True)
+class _Snapshot:
+    """The listing as read before the call: what is sent, and its version."""
+
+    version: int
+    send: _Send
+    external_id: str | None
+    price: Decimal
+    quantity: int
+    payload: ListingPayload | None
+
+
+class _Sender:
+    """One `push`: its clients, the connections it stopped, its lock connection."""
+
+    def __init__(self, db: Session, client_for: ClientFor) -> None:
+        """Send through `db`, building clients with `client_for`."""
+        self._db = db
+        self._client_for = client_for
+        self._clients: dict[int, MarketplaceClient] = {}
+        self._stopped: dict[int, str] = {}
+        self._locks = _engine(db).connect()
+
+    def close(self) -> None:
+        """Close the clients and the lock connection."""
+        for client in self._clients.values():
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
+        self._locks.close()
+
+    def send(self, listing_id: int) -> PushResult | None:
+        """Send one listing while holding its send lock; None if not waiting."""
+        held = self._locks.scalar(
+            select(func.pg_try_advisory_lock(SEND_LOCK, listing_id))
+        )
+        self._locks.commit()
+        if not held:
+            return PushResult(listing_id, False, _BUSY)
+        try:
+            return self._send(listing_id)
+        except Exception:
+            _log.exception("Sending listing %s failed unexpectedly", listing_id)
+            self._db.rollback()
+            return PushResult(listing_id, False, _FAILED_TO_RECORD)
+        finally:
+            self._locks.execute(select(func.pg_advisory_unlock(SEND_LOCK, listing_id)))
+            self._locks.commit()
+
+    def _send(self, listing_id: int) -> PushResult | None:
+        """Read, call, record: the three steps of one listing's send."""
+        db = self._db
+        listing = db.scalar(
+            select(Listing)
+            .where(Listing.id == listing_id)
+            .execution_options(populate_existing=True)
+        )
+        if listing is None or listing.sync_state not in _TO_SEND:
+            db.commit()
+            return None
+        connection = db.scalar(
+            select(MarketplaceConnection).where(
+                MarketplaceConnection.sales_venue_id == listing.sales_venue_id
+            )
+        )
+        if connection is None or not connection.is_enabled or connection.signed_out:
+            name = listing.sales_venue.name
+            db.commit()
+            return PushResult(
+                listing_id, False, f"{name} is not connected; sent once it is"
+            )
+        stopped = self._stopped.get(connection.id)
+        if stopped is not None:
+            db.commit()
+            return PushResult(listing_id, False, stopped)
+        snapshot = self._snapshot(listing)
+        if snapshot.send is _Send.nothing:
+            if listing.sync_state is ListingSyncState.failed:
+                # A create refused and ended: nothing is on the marketplace,
+                # and the refusal stays for the owner to read.
+                error = listing.sync_error
+                db.commit()
+                return PushResult(listing_id, False, error)
+            db.commit()
+            return self._settle(listing_id, snapshot.version, sent=False)
+        db.commit()  # Ends the read: no lock, no transaction during the call.
+        try:
+            remote = self._call(self._client(connection), snapshot)
+        except (SignedOut, RateLimited) as exc:
+            self._stop(connection, exc)
+            return PushResult(listing_id, False, str(exc))
+        except MarketplaceError as exc:
+            if isinstance(exc, Unreachable):
+                self._stop(connection, exc)
+            else:
+                self._keep_tokens()
+            if snapshot.send is _Send.create and _refused(exc):
+                return self._end_refused(listing_id, exc)
+            return self._settle(listing_id, snapshot.version, error=str(exc))
+        self._keep_tokens()
+        return self._settle(listing_id, snapshot.version, remote=remote)
+
+    def _snapshot(self, listing: Listing) -> _Snapshot:
+        """What to send for the listing as it stands now."""
+        send = _what_to_send(listing)
+        return _Snapshot(
+            version=listing.version,
+            send=send,
+            external_id=listing.external_id,
+            price=listing.price,
+            quantity=listing.quantity_available,
+            payload=_payload(self._db, listing) if send is _Send.create else None,
+        )
+
+    def _client(self, connection: MarketplaceConnection) -> MarketplaceClient:
+        """This pass's client for the connection, built once."""
+        client = self._clients.get(connection.id)
+        if client is None:
+            client = self._client_for(connection)
+            self._clients[connection.id] = client
+        return client
+
+    @staticmethod
+    def _call(client: MarketplaceClient, snapshot: _Snapshot) -> RemoteListing | None:
+        """Make the calls the snapshot asks for; a create's new listing."""
+        if snapshot.send is _Send.create:
+            assert snapshot.payload is not None
+            return client.create(snapshot.payload)
+        external_id = snapshot.external_id
+        assert external_id is not None
+        if snapshot.send is _Send.update:
+            client.set_price(external_id, snapshot.price)
+            client.set_quantity(external_id, snapshot.quantity)
+        elif snapshot.send is _Send.sold_out:
+            client.set_quantity(external_id, 0)
+        else:
+            client.withdraw(external_id)
+        return None
+
+    def _stop(self, connection: MarketplaceConnection, exc: MarketplaceError) -> None:
+        """Send nothing more to this connection in this pass."""
+        self._stopped[connection.id] = str(exc)
+        if isinstance(exc, SignedOut):
+            connection.signed_out = True
+            connection.last_error = str(exc)
+        self._keep_tokens()
+
+    def _keep_tokens(self) -> None:
+        """Commit what the client changed on the connection: renewed tokens.
+
+        A connection another request renewed meanwhile keeps that request's
+        tokens; this one's are dropped.
+        """
+        try:
+            self._db.commit()
+        except StaleDataError:
+            self._db.rollback()
+            _log.warning("Marketplace tokens renewed twice at once; kept the other")
+
+    def _locked(self, listing_id: int) -> Listing | None:
+        """The listing's row, locked alone and re-read."""
+        return self._db.scalar(
+            select(Listing)
+            .where(Listing.id == listing_id)
+            .with_for_update(of=Listing)
+            .execution_options(populate_existing=True)
+        )
+
+    def _settle(
+        self,
+        listing_id: int,
+        version: int,
+        *,
+        remote: RemoteListing | None = None,
+        error: str | None = None,
+        sent: bool = True,
+    ) -> PushResult:
+        """Record the outcome, unless the listing moved since it was read."""
+        db = self._db
+        listing = self._locked(listing_id)
+        if listing is None:
+            db.commit()
+            return PushResult(listing_id, False, _MOVED)
+        moved = listing.version != version
+        if remote is not None:
+            # Kept even when the listing moved: the next send must update
+            # this marketplace listing, not create a second.
+            listing.external_id = remote.external_id
+            listing.external_url = remote.url or None
+        if moved:
+            db.commit()
+            return PushResult(listing_id, False, _MOVED)
+        if error is None:
+            listing.sync_state = ListingSyncState.ok
+            listing.sync_error = None
+            if sent:
+                listing.synced_at = utcnow()
+        else:
+            listing.sync_state = ListingSyncState.failed
+            listing.sync_error = error
+        db.commit()
+        return PushResult(listing_id, error is None, error)
+
+    def _end_refused(self, listing_id: int, exc: MarketplaceError) -> PushResult:
+        """End a listing whose create was refused, withdrawn, the refusal kept."""
+        db = self._db
+        listing = db.get_one(Listing, listing_id)
+        venue = listing.sales_venue.name
+        error = str(exc)
+        if exc.draft_id:
+            error += f" (an unpublished {venue} draft {exc.draft_id} was left)"
+        offering_writes.end_offer(
+            db, listing, note=f"withdrawn: {venue} refused the listing"
+        )
+        listing.sync_state = ListingSyncState.failed
+        listing.sync_error = error
+        db.commit()
+        return PushResult(listing_id, False, error)

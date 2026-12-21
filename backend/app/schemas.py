@@ -3183,10 +3183,29 @@ class ListingOut(BaseModel):
     version: int
 
 
+class ListingSyncOut(BaseModel):
+    """How sending one listing to its marketplace went, after the commit.
+
+    `app.marketplaces.sync.PushResult`. `error` is the marketplace's safe
+    text (never a token), None when the listing was sent.
+    """
+
+    listing_id: int
+    ok: bool
+    error: str | None = None
+
+
+class ListingSentOut(ListingOut):
+    """One offer after a change, with how its set's marketplaces took it."""
+
+    sync: list[ListingSyncOut] = Field(default_factory=list)
+
+
 class OfferBatchOut(BaseModel):
-    """What a successful offer batch wrote."""
+    """What a successful offer batch wrote, and how its marketplaces took it."""
 
     listings: list[ListingOut]
+    sync: list[ListingSyncOut] = Field(default_factory=list)
 
 
 class OfferTitlesOut(BaseModel):
@@ -3355,6 +3374,8 @@ class SaleRecordedOut(BaseModel):
     net_amount: Decimal
     buyer: str
     item_codes: list[str]
+    #: The other listings of the item's set, told it sold (Record sale only).
+    sync: list[ListingSyncOut] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------

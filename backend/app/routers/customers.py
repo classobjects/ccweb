@@ -23,6 +23,7 @@ from .. import messaging
 from ..account_state import add_address as record_address
 from ..account_state import us_ship_to
 from ..deps import AdminUser, DbSession
+from ..marketplaces import sync
 from ..messaging import MessageRefused
 from ..models import Customer
 from ..models.base import utcnow
@@ -37,6 +38,7 @@ from ..schemas import (
     OrderOut,
 )
 from ._resolve import get_or_404, refuse_null_required
+from .marketplaces import MarketClients
 from .messages import refusal
 from .orders import order_out
 
@@ -142,9 +144,17 @@ def set_blocked(
 
 @router.post("/{customer_id}/orders", status_code=status.HTTP_201_CREATED)
 def place_order_for_customer(
-    customer_id: int, body: AdminOrderCreate, db: DbSession, admin: AdminUser
+    customer_id: int,
+    body: AdminOrderCreate,
+    db: DbSession,
+    admin: AdminUser,
+    clients: MarketClients,
 ) -> OrderOut:
-    """Place an order for a customer: a phone, walk-in or account holder's order."""
+    """Place an order for a customer: a phone, walk-in or account holder's order.
+
+    The item's other listings drop to quantity 0 with the store's and are
+    sent to their marketplaces after the commit (`sync.push_for_orders`).
+    """
     customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
     order = place_order(
         db,
@@ -157,4 +167,5 @@ def place_order_for_customer(
         ship_to=us_ship_to(db, customer),
     )
     db.commit()
+    sync.push_for_orders(db, [order.id], client_for=clients)
     return order_out(db, order.id, for_admin=True)

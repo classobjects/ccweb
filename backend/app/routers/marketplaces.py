@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..deps import AdminUser, DbSession
-from ..marketplaces import oauth
+from ..marketplaces import oauth, sync
 from ..marketplaces.base import MarketplaceError, RateLimited, SignedOut
 from ..marketplaces.etsy import EtsyClient
 from ..models import (
@@ -58,7 +58,13 @@ from ..schemas import (
 from ._resolve import found_or_404, refuse_null_required, refuse_stale_version
 from ._tx import commit, commit_unique
 
-__all__ = ["etsy_transport", "orders_router", "router"]
+__all__ = [
+    "MarketClients",
+    "etsy_transport",
+    "market_clients",
+    "orders_router",
+    "router",
+]
 
 router = APIRouter(prefix="/marketplaces", tags=["selling"])
 orders_router = APIRouter(prefix="/marketplace-orders", tags=["selling"])
@@ -83,6 +89,15 @@ def etsy_transport() -> httpx.BaseTransport | None:
 
 
 EtsyTransport = Annotated[httpx.BaseTransport | None, Depends(etsy_transport)]
+
+
+def market_clients(transport: EtsyTransport) -> sync.ClientFor:
+    """How a route reaches each connected marketplace once it has committed."""
+    return sync.clients_over(transport)
+
+
+#: For a route that sends its listings after its commit (`sync.push`).
+MarketClients = Annotated[sync.ClientFor, Depends(market_clients)]
 
 
 # --- helpers -------------------------------------------------------------------

@@ -29,6 +29,7 @@ from ..clock import local_today
 from ..config import settings
 from ..deps import AdminUser, CurrentUser, DbSession
 from ..listing_prices import price_in_effect
+from ..marketplaces import sync
 from ..models import (
     Address,
     Customer,
@@ -89,6 +90,7 @@ from ..store_checkout import (
 from ._paging import DEFAULT_LIMIT, TOTAL_HEADER, Limit, Offset, page
 from ._resolve import found_or_404, get_or_404, get_or_422
 from ._tx import commit
+from .marketplaces import MarketClients
 
 _log = logging.getLogger(__name__)
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -390,7 +392,7 @@ def order_out(db: Session, order_id: int, *, for_admin: bool) -> OrderOut:
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=OrderOut)
 def create_order(
-    payload: OrderCreate, db: DbSession, user: CurrentUser
+    payload: OrderCreate, db: DbSession, user: CurrentUser, clients: MarketClients
 ) -> OrderOut | JSONResponse:
     """Place an order, decrementing availability atomically.
 
@@ -408,6 +410,10 @@ def create_order(
     A line's `expected_price`, when sent, is the price the buyer was shown;
     a listing repriced since is refused, 409, rather than charged unseen.
     The same holds for the order's `expected_total`.
+
+    The item's other listings drop to quantity 0 with the store's, and are
+    sent to their marketplaces after the commit
+    (`app.marketplaces.sync.push_for_orders`), which never fails the order.
     """
     # With payments on, a shopper pays through PayPal (`routers.payments`); an
     # unpaid order is only for a manager placing one in the console.
@@ -420,6 +426,7 @@ def create_order(
     except CheckoutIncomplete as incomplete:
         return incomplete_response(incomplete)
     db.commit()
+    sync.push_for_orders(db, [order.id], client_for=clients)
     return order_out(db, order.id, for_admin=user.role is UserRole.manager)
 
 
@@ -633,7 +640,11 @@ def list_order_changes(
 
 @router.patch("/{order_id}")
 def update_order_status(
-    order_id: int, payload: OrderStatusUpdate, db: DbSession, admin: AdminUser
+    order_id: int,
+    payload: OrderStatusUpdate,
+    db: DbSession,
+    admin: AdminUser,
+    clients: MarketClients,
 ) -> OrderOut:
     """Advance an order. Canceling or refunding an unshipped one returns its stock.
 
@@ -650,8 +661,12 @@ def update_order_status(
     (inside `return_stock`), the same sequence `revise_order` uses -- so the
     two routes can never deadlock waiting on each other's locks. The
     `version` sent must be the locked row's, or the change is a 409.
+
+    Stock returned brings the item's other listings back to 1, sent to
+    their marketplaces after the commit (`sync.push_for_orders`).
     """
     change_status(db, order_id, payload.status, admin, version=payload.version)
+    sync.push_for_orders(db, [order_id], client_for=clients)
     return order_out(db, order_id, for_admin=True)
 
 
@@ -695,12 +710,22 @@ def mark_attention_handled(
 
 @router.put("/{order_id}")
 def revise(
-    order_id: int, payload: OrderRevision, db: DbSession, admin: AdminUser
+    order_id: int,
+    payload: OrderRevision,
+    db: DbSession,
+    admin: AdminUser,
+    clients: MarketClients,
 ) -> OrderOut:
-    """Replace an order's lines, prices, customer and notes, all or nothing."""
+    """Replace an order's lines, prices, customer and notes, all or nothing.
+
+    Stock the revision takes or returns moves the item's other listings with
+    it; they are sent to their marketplaces after the commit, for the lines
+    before and after (`sync.push_for_orders`).
+    """
     order = _load(db, order_id)
     order = found_or_404(order, _ORDER_NOT_FOUND)
     customer = get_or_422(db, Customer, payload.customer_id, "No such customer")
+    earlier = sync.order_listing_ids(db, [order_id])
     revise_order(
         db,
         order,
@@ -711,6 +736,7 @@ def revise(
         by=admin,
     )
     commit(db, f"Order #{order_id} was changed while saving. Reload and retry.")
+    sync.push_for_orders(db, [order_id], client_for=clients, also=earlier)
     return order_out(db, order_id, for_admin=True)
 
 
@@ -772,7 +798,11 @@ def _refundable_payment(
 
 @router.post("/{order_id}/refund")
 def refund_order(
-    order_id: int, payload: RefundIn, db: DbSession, admin: AdminUser
+    order_id: int,
+    payload: RefundIn,
+    db: DbSession,
+    admin: AdminUser,
+    clients: MarketClients,
 ) -> RefundOut:
     """Give money back to the buyer through PayPal, against the order's capture.
 
@@ -862,6 +892,9 @@ def refund_order(
         asked=asked,
         attempt=attempt,
     )
+    # A refund that returned the stock brought the item back on sale
+    # elsewhere too.
+    sync.push_for_orders(db, [order_id], client_for=clients)
     if not recorded:
         note: str | None = _earlier_refund(refunded)
     elif refunded != asked:

@@ -157,6 +157,7 @@ The obligation is stated in `lock_for_sale`'s docstring, in
 | `auctions.add_lot` | `_lock_auction`, then `offer` |
 | `auctions.remove_lot` | `_lock_auction`, then `lock_for_sale(listing_ids=..., including_paused=True)` for the lot before its coins come back from the house, then `end_offer` |
 | `auctions.cancel` | `_lock_auction`, then one `lock_for_sale(listing_ids=..., including_paused=True)` over every lot in the auction, then `end_offer` per lot |
+| `marketplaces.sync.push` | after a marketplace call, the sent listing's row alone (`FOR UPDATE`, nothing else held) to record the result; a refused create is ended through `end_offer` instead |
 
 ### Auctions
 

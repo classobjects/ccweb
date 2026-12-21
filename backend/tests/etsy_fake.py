@@ -35,6 +35,8 @@ from typing import Any
 from urllib.parse import parse_qs
 
 import httpx
+from app.marketplaces.base import MarketplaceClient, RateLimited
+from app.models import MarketplaceConnection
 
 API_KEY = "fake-keystring"
 SHARED_SECRET = "fake-shared-secret-value"
@@ -65,6 +67,30 @@ _INVENTORY_KEYS = {
 def _snake(operation: str) -> str:
     """The method name part for an Etsy operationId."""
     return re.sub(r"(?<!^)(?=[A-Z])", "_", operation).lower()
+
+
+def no_marketplace(connection: MarketplaceConnection) -> MarketplaceClient:
+    """A `sync.ClientFor` for a test with no marketplace: any send fails it."""
+    raise AssertionError(f"no marketplace in this test ({connection.provider})")
+
+
+def hold_sends(connection: MarketplaceConnection) -> MarketplaceClient:
+    """A `sync.ClientFor` whose marketplace asks ccweb to wait.
+
+    Nothing is sent and every listing stays as its route left it: for a
+    test of what a route marks pending, not of the send that follows.
+    """
+    raise RateLimited(f"{connection.provider} held by the test", retry_after=60)
+
+
+def unreachable_transport() -> httpx.MockTransport:
+    """A transport that answers nothing, as a network with no Etsy on it."""
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        """Fail like a connection that cannot be made."""
+        raise httpx.ConnectError("no network in the tests", request=request)
+
+    return httpx.MockTransport(refuse)
 
 
 def money(value: Decimal | str) -> dict[str, Any]:

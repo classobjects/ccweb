@@ -75,6 +75,7 @@ from .base import (
     RemoteOrder,
     ShopChoices,
     SignedOut,
+    Unreachable,
 )
 
 __all__ = ["TITLE_MAX", "TOKEN_URL", "EtsyClient", "when_made"]
@@ -755,11 +756,11 @@ class EtsyClient:
         return self._json(response, operation)
 
     def _send(self, request: httpx.Request, operation: str) -> httpx.Response:
-        """Send one request, mapping transport failures to MarketplaceError."""
+        """Send one request, mapping transport failures to `Unreachable`."""
         try:
             return self._http.send(request)
         except httpx.HTTPError as exc:
-            raise MarketplaceError(
+            raise Unreachable(
                 f"Etsy {operation} unreachable: {type(exc).__name__}"
             ) from None
 

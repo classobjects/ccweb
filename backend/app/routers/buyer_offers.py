@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import buyer_offers
 from ..buyer_offers import OfferRefused
 from ..deps import AdminUser, DbSession
+from ..marketplaces import sync
 from ..models import (
     BuyerOffer,
     BuyerOfferStatus,
@@ -32,6 +33,7 @@ from ..models import (
 from ..models.base import utcnow
 from ..schemas import ConsoleBuyerOfferOut, OfferCustomerOut, OwnerCounterIn
 from ._paging import DEFAULT_LIMIT, Limit, Offset, page
+from .marketplaces import MarketClients
 from .store_offers import offers_out, refusal, refuse_payments_off
 
 router = APIRouter(prefix="/buyer-offers", tags=["offers"])
@@ -168,9 +170,13 @@ def counter_offer(
 
 @router.post("/{offer_id}/accept", response_model=ConsoleBuyerOfferOut)
 def accept_offer(
-    offer_id: int, db: DbSession, user: AdminUser
+    offer_id: int, db: DbSession, user: AdminUser, clients: MarketClients
 ) -> ConsoleBuyerOfferOut | JSONResponse:
-    """Accept the buyer's step: the order is placed and the buyer charged."""
+    """Accept the buyer's step: the order is placed and the buyer charged.
+
+    The item's other listings drop to quantity 0 with the store's and are
+    sent to their marketplaces after the commit (`sync.push_for_orders`).
+    """
     try:
         offer = buyer_offers.accept(
             db, offer_id, by_owner=True, user=user, now=utcnow()
@@ -178,6 +184,8 @@ def accept_offer(
     except OfferRefused as exc:
         return refusal(db, exc)
     db.commit()
+    if offer.sales_order_id is not None:
+        sync.push_for_orders(db, [offer.sales_order_id], client_for=clients)
     return _one(db, offer)
 
 
