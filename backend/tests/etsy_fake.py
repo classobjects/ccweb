@@ -465,7 +465,10 @@ class FakeEtsy:
                                 "is_enabled": True,
                                 "is_deleted": False,
                                 "price": money(listing.price),
-                                "readiness_state_id": listing.readiness_state_id,
+                                # Etsy returns it only for an active listing.
+                                "readiness_state_id": listing.readiness_state_id
+                                if listing.state == "active"
+                                else None,
                             }
                         ],
                         "property_values": [],
@@ -506,10 +509,13 @@ class FakeEtsy:
             offering.get("price"), int | float
         ):
             return httpx.Response(400, json={"error": "bad offering"})
+        if not isinstance(offering.get("readiness_state_id"), int):
+            return httpx.Response(400, json={"error": "readiness_state_id is required"})
         if self.refuse_zero_quantity and int(offering["quantity"]) == 0:
             return httpx.Response(
                 400, json={"error": "Offering quantity must be greater than 0"}
             )
+        listing.readiness_state_id = offering["readiness_state_id"]
         listing.price = Decimal(str(offering["price"]))
         listing.quantity = int(offering["quantity"])
         if listing.quantity == 0 and listing.state == "active":

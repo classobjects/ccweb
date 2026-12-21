@@ -434,6 +434,27 @@ class EtsyClient:
             )
         return {name: str(value) for name, value in values.items()}
 
+    def _readiness_state_id(self, offering: dict[str, Any]) -> int:
+        """The processing profile an inventory write must name.
+
+        `updateListingInventory` requires it on the offering, but Etsy returns
+        it only for active physical listings; a sold-out or inactive one falls
+        back to the profile chosen on the connection.
+        """
+        value = offering.get("readiness_state_id")
+        if value is None:
+            value = (self._connection.settings or {}).get("readiness_state_id")
+        try:
+            chosen = int(value) if isinstance(value, int | str) else 0
+        except ValueError:
+            chosen = 0
+        if chosen <= 0:
+            raise MarketplaceError(
+                "the Etsy connection needs a processing profile chosen "
+                "on the Marketplaces page"
+            )
+        return chosen
+
     def _set_state(self, listing_id: str, state: str) -> dict[str, Any]:
         """Set the listing's `state` (active or inactive) with updateListing."""
         return self._call(
@@ -479,9 +500,8 @@ class EtsyClient:
             if quantity is not None
             else int(offering.get("quantity", 0)),
             "is_enabled": bool(offering.get("is_enabled", True)),
+            "readiness_state_id": self._readiness_state_id(offering),
         }
-        if offering.get("readiness_state_id") is not None:
-            sent_offering["readiness_state_id"] = offering["readiness_state_id"]
         body = {
             "products": [
                 {

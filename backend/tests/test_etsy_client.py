@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -308,6 +309,57 @@ def test_withdraw_sets_inactive() -> None:
 
     assert fake.listings[int(listing_id)].state == "inactive"
     assert _form(fake.requests[-1][2]) == {"state": "inactive"}
+
+
+def _sent_offering(fake: FakeEtsy) -> dict[str, Any]:
+    (body,) = [
+        body
+        for operation, _path, body in fake.requests
+        if operation == "updateListingInventory"
+    ][-1:]
+    offering: dict[str, Any] = json.loads(body)["products"][0]["offerings"][0]
+    return offering
+
+
+def test_set_price_on_an_inactive_listing_names_the_chosen_profile() -> None:
+    rig = _setup()
+    fake = rig.fake
+    listing_id = rig.client.create(_PAYLOAD).external_id
+    rig.client.withdraw(listing_id)
+    fake.listings[int(listing_id)].readiness_state_id = None
+
+    rig.client.set_price(listing_id, Decimal("80.00"))
+
+    assert fake.listings[int(listing_id)].price == Decimal("80.00")
+    assert _sent_offering(fake)["readiness_state_id"] == 31
+
+
+def test_stock_back_names_the_chosen_profile() -> None:
+    rig = _setup()
+    fake = rig.fake
+    listing_id = rig.client.create(_PAYLOAD).external_id
+    rig.client.set_quantity(listing_id, 0)
+    assert fake.listings[int(listing_id)].state == "sold_out"
+
+    rig.client.set_quantity(listing_id, 1)
+
+    assert fake.listings[int(listing_id)].state == "active"
+    assert _sent_offering(fake)["readiness_state_id"] == 31
+
+
+def test_inventory_write_without_a_processing_profile_is_refused() -> None:
+    rig = _setup()
+    fake = rig.fake
+    listing_id = rig.client.create(_PAYLOAD).external_id
+    rig.client.withdraw(listing_id)
+    rig.connection.settings = {"taxonomy_id": 3}
+    fake.requests.clear()
+
+    with pytest.raises(MarketplaceError, match="processing profile") as caught:
+        rig.client.set_quantity(listing_id, 1)
+
+    assert caught.value.status is None
+    assert "updateListingInventory" not in fake.operations()
 
 
 def test_malformed_listing_id_refused_before_sending() -> None:
