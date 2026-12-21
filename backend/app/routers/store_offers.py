@@ -25,7 +25,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -277,13 +277,17 @@ def counter_offer(
 
 @router.post("/{offer_id}/accept", response_model=BuyerOfferOut)
 def accept_offer(
-    offer_id: int, db: DbSession, user: Buyer, clients: MarketClients
+    offer_id: int,
+    db: DbSession,
+    user: Buyer,
+    clients: MarketClients,
+    background: BackgroundTasks,
 ) -> BuyerOfferOut | JSONResponse:
     """Accept the seller's counter: the order is placed and the buyer charged.
 
     The item's other listings drop to quantity 0 with the store's and are
-    sent to their marketplaces after the commit (`sync.push_for_orders`),
-    which never fails the acceptance.
+    sent to their marketplaces once the answer has gone
+    (`sync.push_for_orders_later`): the buyer never waits on one.
     """
     refuse_payments_off()
     try:
@@ -294,7 +298,9 @@ def accept_offer(
         return refusal(db, exc)
     db.commit()
     if offer.sales_order_id is not None:
-        sync.push_for_orders(db, [offer.sales_order_id], client_for=clients)
+        sync.push_for_orders_later(
+            background, db, [offer.sales_order_id], client_for=clients
+        )
     return one_out(db, offer)
 
 

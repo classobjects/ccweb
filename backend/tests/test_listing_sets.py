@@ -13,12 +13,13 @@ from collections.abc import Callable, Iterator
 from decimal import Decimal
 
 import pytest
-from app import listing_sets, offering_writes
+from app import image_store, listing_sets, offering_writes
 from app.listing_prices import ListingPricesRefused
 from app.main import app
 from app.models import (
     ClaimState,
     InventoryItem,
+    ItemImage,
     Listing,
     ListingEndReason,
     ListingFormat,
@@ -42,6 +43,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from tests.builders import make_jpeg
 from tests.etsy_fake import hold_sends
 
 VenueFactory = Callable[..., SalesVenue]
@@ -86,6 +88,14 @@ def make_venue(db: Session) -> VenueFactory:
                     provider="etsy",
                     is_enabled=enabled,
                     signed_out=signed_out,
+                    # Ready to list: a shop and its four choices.
+                    shop_id="5550001",
+                    settings={
+                        "taxonomy_id": 3,
+                        "shipping_profile_id": 11,
+                        "return_policy_id": 21,
+                        "readiness_state_id": 31,
+                    },
                 )
             )
             db.flush()
@@ -581,6 +591,13 @@ def test_offers_endpoint_takes_several_venues(
     etsy: SalesVenue,
 ) -> None:
     """`venue_ids` offers one item on the store and Etsy in one request."""
+    # Etsy takes an item with a photograph (`sync.cannot_take`).
+    image = image_store.ingest(db, make_jpeg(color=(9, 9, 9)), "coin.jpg")
+    db.add(
+        ItemImage(
+            inventory_item_id=received_item.id, image_id=image.id, is_primary=True
+        )
+    )
     db.commit()
     response = client.post(
         "/api/offers",

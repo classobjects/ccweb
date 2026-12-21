@@ -40,14 +40,20 @@ from app.models import (
     ListingStatus,
     ListingSyncState,
     MarketplaceConnection,
+    SalesLot,
+    SalesLotStatus,
     SalesVenue,
     SalesVenueKind,
+    User,
 )
 from app.references import require_code
 from app.routers import marketplaces as marketplaces_router
+from app.routers.customers import place_order_for_customer
 from app.sales_venues import store_venue_id
+from app.schemas import AdminOrderCreate, AdminOrderLineIn
 from app.storage import get_storage
 from cryptography.fernet import Fernet
+from fastapi import BackgroundTasks
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session
@@ -610,3 +616,186 @@ def test_listing_being_sent_elsewhere_is_skipped(
 def _clients(fake: FakeEtsy) -> sync.ClientFor:
     """Etsy clients over the fake."""
     return sync.clients_over(fake.transport)
+
+
+def test_checkout_sends_after_the_answer(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    admin_user: User,
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """A store order answers without asking Etsy; the send runs afterwards."""
+    _body, store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+    [remote] = fake.listings.values()
+    buyer = Customer(display_name="Walk-in Buyer", email=None)
+    db.add(buyer)
+    db.commit()
+    asked: list[str] = []
+
+    def recording(connection: MarketplaceConnection) -> MarketplaceClient:
+        """The fake Etsy's client, noting that it was asked for."""
+        asked.append(connection.provider)
+        return EtsyClient(connection, transport=fake.transport)
+
+    background = BackgroundTasks()
+    body = AdminOrderCreate(items=[AdminOrderLineIn(listing_id=store_id, quantity=1)])
+
+    place_order_for_customer(buyer.id, body, db, admin_user, recording, background)
+
+    assert asked == []
+    assert remote.quantity == 1
+    assert _listing(db, etsy_id).sync_state is ListingSyncState.pending
+    assert len(background.tasks) == 1
+
+    for task in background.tasks:
+        task.func(*task.args, **task.kwargs)
+
+    assert asked == ["etsy"]
+    assert remote.quantity == 0
+    assert _listing(db, etsy_id).sync_state is ListingSyncState.ok
+
+
+def _choice_missing(db: Session, venue: SalesVenue, key: str) -> None:
+    """Take one shop choice off the venue's connection."""
+    connection = _connection(db, venue)
+    connection.settings = {
+        name: value for name, value in connection.settings.items() if name != key
+    }
+    db.commit()
+
+
+def _offer(
+    client: TestClient, headers: dict[str, str], body: dict[str, Any]
+) -> dict[str, Any]:
+    """Offer through the console; the 409's body."""
+    response = client.post("/api/offers", json=body, headers=headers)
+    assert response.status_code == 409, response.text
+    refused: dict[str, Any] = response.json()
+    return refused
+
+
+def _listings_of(db: Session, item: InventoryItem) -> int:
+    """How many listings the item has ever had."""
+    db.expire_all()
+    return int(
+        db.scalar(
+            select(func.count(Listing.id)).where(Listing.inventory_item_id == item.id)
+        )
+        or 0
+    )
+
+
+def test_offer_refused_until_shop_choices_made(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """A missing shop choice refuses the whole offer, the store's part too."""
+    _choice_missing(db, etsy, "shipping_profile_id")
+
+    refused = _offer(
+        client,
+        admin_headers,
+        {
+            "venue_ids": [store.id, etsy.id],
+            "items": [{"item_id": coin.id, "price": "125.00"}],
+        },
+    )
+
+    assert refused["detail"] == (
+        "Choose a shipping profile for Etsy on the Marketplaces page first"
+    )
+    assert _listings_of(db, coin) == 0
+    assert fake.requests == []
+
+
+def test_offer_refused_without_a_shop(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """A connection with no shop signed in refuses an offer on it."""
+    connection = _connection(db, etsy)
+    connection.shop_id = None
+    db.commit()
+
+    refused = _offer(
+        client,
+        admin_headers,
+        {"venue": "etsy", "items": [{"item_id": coin.id, "price": "125.00"}]},
+    )
+
+    assert "Marketplaces page" in refused["detail"]
+    assert _listings_of(db, coin) == 0
+    assert fake.requests == []
+
+
+def test_item_without_photo_refused_whole(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    received_item: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """An item Etsy cannot take refuses the batch; no store listing is made."""
+    refused = _offer(
+        client,
+        admin_headers,
+        {
+            "venue_ids": [store.id, etsy.id],
+            "items": [{"item_id": received_item.id, "price": "125.00"}],
+        },
+    )
+
+    [entry] = refused["refused"]
+    assert entry["item_code"] == received_item.item_code
+    assert "no photograph" in entry["reason"]
+    assert _listings_of(db, received_item) == 0
+    assert fake.requests == []
+
+
+def test_lot_refused_on_connected_platform(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot_of_three: SalesLot,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """A lot is never listed on Etsy, so never dissolved by a refusal there."""
+    lot = {"lot_id": lot_of_three.id, "price": "300.00", "title": "Lot"}
+    refused = _offer(client, admin_headers, {"venue": "etsy", **lot})
+    assert refused["detail"].startswith("A lot cannot be listed on Etsy")
+    # With the store beside it, the request's own shape refuses it first.
+    both = client.post(
+        "/api/offers",
+        json={"venue_ids": [store.id, etsy.id], **lot},
+        headers=admin_headers,
+    )
+    assert both.status_code == 422, both.text
+
+    db.expire_all()
+    assert lot_of_three.status is SalesLotStatus.assembling
+    assert (
+        db.scalar(
+            select(func.count(Listing.id)).where(
+                Listing.sales_lot_id == lot_of_three.id
+            )
+        )
+        == 0
+    )
+    assert fake.requests == []

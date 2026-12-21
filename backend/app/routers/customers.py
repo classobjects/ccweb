@@ -15,7 +15,7 @@ row in place would quietly rewrite history.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, BackgroundTasks, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -149,11 +149,13 @@ def place_order_for_customer(
     db: DbSession,
     admin: AdminUser,
     clients: MarketClients,
+    background: BackgroundTasks,
 ) -> OrderOut:
     """Place an order for a customer: a phone, walk-in or account holder's order.
 
     The item's other listings drop to quantity 0 with the store's and are
-    sent to their marketplaces after the commit (`sync.push_for_orders`).
+    sent to their marketplaces once the answer has gone
+    (`sync.push_for_orders_later`).
     """
     customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
     order = place_order(
@@ -167,5 +169,5 @@ def place_order_for_customer(
         ship_to=us_ship_to(db, customer),
     )
     db.commit()
-    sync.push_for_orders(db, [order.id], client_for=clients)
+    sync.push_for_orders_later(background, db, [order.id], client_for=clients)
     return order_out(db, order.id, for_admin=True)

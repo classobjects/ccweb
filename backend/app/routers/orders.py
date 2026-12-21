@@ -17,7 +17,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, cast
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -392,7 +392,11 @@ def order_out(db: Session, order_id: int, *, for_admin: bool) -> OrderOut:
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=OrderOut)
 def create_order(
-    payload: OrderCreate, db: DbSession, user: CurrentUser, clients: MarketClients
+    payload: OrderCreate,
+    db: DbSession,
+    user: CurrentUser,
+    clients: MarketClients,
+    background: BackgroundTasks,
 ) -> OrderOut | JSONResponse:
     """Place an order, decrementing availability atomically.
 
@@ -412,8 +416,9 @@ def create_order(
     The same holds for the order's `expected_total`.
 
     The item's other listings drop to quantity 0 with the store's, and are
-    sent to their marketplaces after the commit
-    (`app.marketplaces.sync.push_for_orders`), which never fails the order.
+    sent to their marketplaces once the answer has gone
+    (`app.marketplaces.sync.push_for_orders_later`): the buyer never waits
+    on one, and it never fails the order.
     """
     # With payments on, a shopper pays through PayPal (`routers.payments`); an
     # unpaid order is only for a manager placing one in the console.
@@ -426,7 +431,7 @@ def create_order(
     except CheckoutIncomplete as incomplete:
         return incomplete_response(incomplete)
     db.commit()
-    sync.push_for_orders(db, [order.id], client_for=clients)
+    sync.push_for_orders_later(background, db, [order.id], client_for=clients)
     return order_out(db, order.id, for_admin=user.role is UserRole.manager)
 
 
@@ -645,6 +650,7 @@ def update_order_status(
     db: DbSession,
     admin: AdminUser,
     clients: MarketClients,
+    background: BackgroundTasks,
 ) -> OrderOut:
     """Advance an order. Canceling or refunding an unshipped one returns its stock.
 
@@ -663,10 +669,11 @@ def update_order_status(
     `version` sent must be the locked row's, or the change is a 409.
 
     Stock returned brings the item's other listings back to 1, sent to
-    their marketplaces after the commit (`sync.push_for_orders`).
+    their marketplaces once the answer has gone
+    (`sync.push_for_orders_later`).
     """
     change_status(db, order_id, payload.status, admin, version=payload.version)
-    sync.push_for_orders(db, [order_id], client_for=clients)
+    sync.push_for_orders_later(background, db, [order_id], client_for=clients)
     return order_out(db, order_id, for_admin=True)
 
 
@@ -715,12 +722,13 @@ def revise(
     db: DbSession,
     admin: AdminUser,
     clients: MarketClients,
+    background: BackgroundTasks,
 ) -> OrderOut:
     """Replace an order's lines, prices, customer and notes, all or nothing.
 
     Stock the revision takes or returns moves the item's other listings with
-    it; they are sent to their marketplaces after the commit, for the lines
-    before and after (`sync.push_for_orders`).
+    it; they are sent to their marketplaces once the answer has gone, for
+    the lines before and after (`sync.push_for_orders_later`).
     """
     order = _load(db, order_id)
     order = found_or_404(order, _ORDER_NOT_FOUND)
@@ -736,7 +744,9 @@ def revise(
         by=admin,
     )
     commit(db, f"Order #{order_id} was changed while saving. Reload and retry.")
-    sync.push_for_orders(db, [order_id], client_for=clients, also=earlier)
+    sync.push_for_orders_later(
+        background, db, [order_id], client_for=clients, also=earlier
+    )
     return order_out(db, order_id, for_admin=True)
 
 
@@ -803,6 +813,7 @@ def refund_order(
     db: DbSession,
     admin: AdminUser,
     clients: MarketClients,
+    background: BackgroundTasks,
 ) -> RefundOut:
     """Give money back to the buyer through PayPal, against the order's capture.
 
@@ -894,7 +905,7 @@ def refund_order(
     )
     # A refund that returned the stock brought the item back on sale
     # elsewhere too.
-    sync.push_for_orders(db, [order_id], client_for=clients)
+    sync.push_for_orders_later(background, db, [order_id], client_for=clients)
     if not recorded:
         note: str | None = _earlier_refund(refunded)
     elif refunded != asked:

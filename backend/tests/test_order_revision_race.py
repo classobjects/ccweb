@@ -42,7 +42,7 @@ from app.order_writes import Line, customer_for_user, place_order, revise_order
 from app.routers.orders import _load, _status_code, update_order_status
 from app.sales_venues import store_venue_id
 from app.schemas import OrderStatusUpdate
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.orm.exc import StaleDataError
@@ -308,7 +308,9 @@ def test_a_cancel_and_an_edit_on_the_same_order_cannot_deadlock_or_corrupt_stock
             admin = _present(s.get(User, admin_id))
             payload = OrderStatusUpdate(status="canceled", version=version)
             barrier.wait(timeout=10)
-            update_order_status(order_id, payload, s, admin, no_marketplace)
+            update_order_status(
+                order_id, payload, s, admin, no_marketplace, BackgroundTasks()
+            )
             return "cancel"
         except HTTPException as exc:
             s.rollback()
@@ -511,7 +513,9 @@ def test_a_concurrently_edited_item_no_longer_refuses_a_cancellation(
 
         admin = _present(session_a.get(User, admin_id))
         payload = OrderStatusUpdate(status="canceled", version=version)
-        update_order_status(order_id, payload, session_a, admin, no_marketplace)
+        update_order_status(
+            order_id, payload, session_a, admin, no_marketplace, BackgroundTasks()
+        )
 
     with committed() as session_c:
         sold_out = _present(session_c.get(Listing, listing_id))
@@ -668,7 +672,9 @@ def test_a_stale_data_error_inside_a_cancellation_is_a_409_not_a_500(
         monkeypatch.setattr(session, "flush", _stale_on_first_real_flush(session))
         cancel = OrderStatusUpdate(status="canceled", version=version)
         with pytest.raises(HTTPException) as excinfo:
-            update_order_status(order_id, cancel, session, admin, no_marketplace)
+            update_order_status(
+                order_id, cancel, session, admin, no_marketplace, BackgroundTasks()
+            )
         monkeypatch.undo()
 
     assert excinfo.value.status_code == 409

@@ -50,7 +50,7 @@ from app.routers.orders import create_order
 from app.sales_venues import store_venue_id
 from app.schemas import OrderCreate, OrderLineIn, ShipToIn
 from app.security import hash_password
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -147,7 +147,7 @@ def _race(
         try:
             user = session.get_one(User, user_id)
             barrier.wait(timeout=10)
-            create_order(payload, session, user, no_marketplace)
+            create_order(payload, session, user, no_marketplace, BackgroundTasks())
             return "ok"
         except HTTPException as exc:
             session.rollback()

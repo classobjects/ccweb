@@ -15,7 +15,15 @@ import logging
 from collections.abc import Mapping
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -75,7 +83,11 @@ def _declined(issue: str) -> JSONResponse:
 
 @router.post("/checkout", response_model=CheckoutOut)
 def start_checkout(
-    payload: CheckoutPayIn, db: DbSession, user: CurrentUser, clients: MarketClients
+    payload: CheckoutPayIn,
+    db: DbSession,
+    user: CurrentUser,
+    clients: MarketClients,
+    background: BackgroundTasks,
 ) -> CheckoutOut | JSONResponse:
     """Place the order and open a PayPal order for it.
 
@@ -83,7 +95,8 @@ def start_checkout(
     the order and the PayPal order exist together or not at all, and a
     PayPal failure rolls the stock back with them. Once both are committed,
     the item's other listings, now at quantity 0, are sent to their
-    marketplaces (`sync.push_for_orders`), which never fails the checkout.
+    marketplaces once the answer has gone (`sync.push_for_orders_later`):
+    the buyer never waits on one.
     """
     _refuse_unpayable_choice(payload)
     try:
@@ -92,7 +105,7 @@ def start_checkout(
         return incomplete_response(incomplete)
     order_id = order.id
     opened = _open_paypal_order(db, order, save_method=payload.save_method)
-    sync.push_for_orders(db, [order_id], client_for=clients)
+    sync.push_for_orders_later(background, db, [order_id], client_for=clients)
     return opened
 
 
@@ -352,7 +365,11 @@ def _capture_or_read(paypal_order_id: str, request_id: str) -> dict[str, Any]:
     response_class=Response,
 )
 def abandon_checkout(
-    order_id: int, db: DbSession, user: CurrentUser, clients: MarketClients
+    order_id: int,
+    db: DbSession,
+    user: CurrentUser,
+    clients: MarketClients,
+    background: BackgroundTasks,
 ) -> None:
     """Cancel the buyer's own unpaid order now, returning its stock.
 
@@ -364,7 +381,7 @@ def abandon_checkout(
     it waits, within `buyer_offers.PAY_HOURS`, for the buyer to pay it from
     Orders. The shop's charge of the saved method is never voided here.
     A cancel brings the item's other listings back to 1 on their
-    marketplaces after the commit (`sync.push_for_orders`).
+    marketplaces once the answer has gone (`sync.push_for_orders_later`).
     """
     _own_order(db, order_id, user)
     # Locked, then judged: a capture that lands between the read and the
@@ -406,7 +423,7 @@ def abandon_checkout(
         _log.warning("Abandon of order %s refused: %s", order_id, refusal.detail)
         return
     db.commit()
-    sync.push_for_orders(db, [order_id], client_for=clients)
+    sync.push_for_orders_later(background, db, [order_id], client_for=clients)
 
 
 async def _webhook_body(request: Request) -> bytes | None:

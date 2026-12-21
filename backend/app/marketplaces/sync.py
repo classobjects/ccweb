@@ -60,6 +60,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 import httpx
+from fastapi import BackgroundTasks
 from sqlalchemy import Connection, Engine, func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
@@ -89,18 +90,21 @@ from .base import (
     SignedOut,
     Unreachable,
 )
-from .etsy import EtsyClient
+from .etsy import TITLE_MAX, EtsyClient
 from .text import plain_text
 
 __all__ = [
     "SEND_LOCK",
     "ClientFor",
     "PushResult",
+    "cannot_take",
     "clients_over",
+    "not_ready",
     "order_listing_ids",
     "pending_beside",
     "push",
     "push_for_orders",
+    "push_for_orders_later",
 ]
 
 _log = logging.getLogger(__name__)
@@ -117,6 +121,14 @@ _PHOTOS = 10
 _TO_SEND = (ListingSyncState.pending, ListingSyncState.failed)
 #: HTTP answers that are about ccweb's authorization, not the listing.
 _NOT_ABOUT_THE_LISTING = (401, 403)
+
+#: The shop choices a listing needs, as the Marketplaces page names them.
+_CHOICES = {
+    "shipping_profile_id": "a shipping profile",
+    "return_policy_id": "a return policy",
+    "readiness_state_id": "a processing profile",
+    "taxonomy_id": "a category",
+}
 
 _BUSY = "being sent by another request; it is sent again on the next pass"
 _MOVED = "changed while it was being sent; the change is sent next"
@@ -250,6 +262,102 @@ def push_for_orders(
     except Exception:
         _log.exception("Sending orders %s to the marketplaces failed", order_ids)
         db.rollback()
+
+
+def push_for_orders_later(
+    background: BackgroundTasks,
+    db: Session,
+    order_ids: Sequence[int],
+    *,
+    client_for: ClientFor,
+    also: Sequence[int] = (),
+) -> None:
+    """Send what these committed orders changed once the answer has gone.
+
+    The order routes' way: a buyer never waits on a marketplace. The send
+    runs as a background task in a session of its own on the request's
+    database (`push_for_orders`), with `push`'s short transactions and its
+    re-read before each result is written.
+    """
+    background.add_task(
+        _push_for_orders_detached,
+        db.get_bind(),
+        list(order_ids),
+        client_for,
+        list(also),
+    )
+
+
+def _push_for_orders_detached(
+    bind: Engine | Connection,
+    order_ids: list[int],
+    client_for: ClientFor,
+    also: list[int],
+) -> None:
+    """`push_for_orders` in a session of its own, after the response."""
+    with Session(
+        bind=bind,
+        join_transaction_mode="create_savepoint",
+        autoflush=False,
+        expire_on_commit=False,
+    ) as db:
+        push_for_orders(db, order_ids, client_for=client_for, also=also)
+
+
+def not_ready(db: Session, venue_id: int) -> str | None:
+    """Why a listing cannot be sent to this connected platform yet, or None.
+
+    Its connection needs a shop signed in and the four shop choices made on
+    the Marketplaces page. Asked before an offer writes anything, so an
+    offer is refused rather than made and then ended.
+    """
+    connection = db.scalar(
+        select(MarketplaceConnection).where(
+            MarketplaceConnection.sales_venue_id == venue_id
+        )
+    )
+    if connection is None:
+        return None
+    name = connection.sales_venue.name
+    if not connection.shop_id:
+        return f"Connect {name} to its shop on the Marketplaces page first"
+    chosen = connection.settings or {}
+    missing = [label for key, label in _CHOICES.items() if not chosen.get(key)]
+    if not missing:
+        return None
+    named = (
+        missing[0]
+        if len(missing) == 1
+        else f"{', '.join(missing[:-1])} and {missing[-1]}"
+    )
+    return f"Choose {named} for {name} on the Marketplaces page first"
+
+
+def cannot_take(
+    db: Session, venue_name: str, item: InventoryItem, title: str
+) -> str | None:
+    """Why the marketplace would refuse this item, or None; asked before an offer.
+
+    What `EtsyClient.create` refuses unsent: a title over its length, no
+    year, no photograph.
+    """
+    title = title or item_heading(item)
+    if len(title) > TITLE_MAX:
+        return f"its title has {len(title)} characters; {venue_name} allows {TITLE_MAX}"
+    if _year(item) is None:
+        return f"it has no year, which {venue_name} needs"
+    photographed = db.scalar(
+        select(ImageDerivative.id)
+        .join(ItemImage, ItemImage.image_id == ImageDerivative.image_id)
+        .where(
+            ItemImage.inventory_item_id == item.id,
+            ImageDerivative.kind == DerivativeKind.web,
+        )
+        .limit(1)
+    )
+    if photographed is None:
+        return f"it has no photograph, which {venue_name} needs"
+    return None
 
 
 def _what_to_send(listing: Listing) -> _Send:

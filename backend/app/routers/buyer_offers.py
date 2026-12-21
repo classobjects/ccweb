@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import ColumnElement, and_, case, func, not_, select
 from sqlalchemy.orm import Session, selectinload
@@ -170,12 +170,17 @@ def counter_offer(
 
 @router.post("/{offer_id}/accept", response_model=ConsoleBuyerOfferOut)
 def accept_offer(
-    offer_id: int, db: DbSession, user: AdminUser, clients: MarketClients
+    offer_id: int,
+    db: DbSession,
+    user: AdminUser,
+    clients: MarketClients,
+    background: BackgroundTasks,
 ) -> ConsoleBuyerOfferOut | JSONResponse:
     """Accept the buyer's step: the order is placed and the buyer charged.
 
     The item's other listings drop to quantity 0 with the store's and are
-    sent to their marketplaces after the commit (`sync.push_for_orders`).
+    sent to their marketplaces once the answer has gone
+    (`sync.push_for_orders_later`).
     """
     try:
         offer = buyer_offers.accept(
@@ -185,7 +190,9 @@ def accept_offer(
         return refusal(db, exc)
     db.commit()
     if offer.sales_order_id is not None:
-        sync.push_for_orders(db, [offer.sales_order_id], client_for=clients)
+        sync.push_for_orders_later(
+            background, db, [offer.sales_order_id], client_for=clients
+        )
     return _one(db, offer)
 
 

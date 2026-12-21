@@ -485,6 +485,52 @@ def _refuse_unlistable(
         )
 
 
+def _refuse_for_marketplaces(
+    db: Session, payload: OfferIn, venues: list[SalesVenue]
+) -> JSONResponse | None:
+    """The 409 for a batch a connected platform cannot take, before any write.
+
+    Each connected platform must be ready -- a shop signed in, its four shop
+    choices made (`sync.not_ready`) -- and able to take every entry: never a
+    lot, and only an item with a year, a photograph and a title it allows
+    (`sync.cannot_take`). Refused whole, the store's part with it, so
+    nothing is made on the marketplace only to be ended there, and a lot is
+    never dissolved by a refusal after the fact.
+    """
+    connected = [
+        each
+        for each in venues
+        if not each.is_own_store and listing_sets.is_connected(db, each.id)
+    ]
+    for each in connected:
+        not_ready = sync.not_ready(db, each.id)
+        if not_ready is not None:
+            return _refused(not_ready, [])
+        if payload.lot_id is not None:
+            return _refused(
+                f"A lot cannot be listed on {each.name}: offer its coins one at a time",
+                [],
+            )
+    refusals: list[OfferRefusalOut] = []
+    for each in connected:
+        for line in payload.items:
+            item = db.get(InventoryItem, line.item_id)
+            if item is None:
+                # Refused by the batch itself, naming the id, as before.
+                continue
+            reason = sync.cannot_take(db, each.name, item, line.title)
+            if reason is not None:
+                refusals.append(
+                    OfferRefusalOut(
+                        item_code=item.item_code,
+                        reason=f"cannot be listed on {each.name}: {reason}",
+                    )
+                )
+    if refusals:
+        return _refused(f"{len(refusals)} item(s) cannot be offered", refusals)
+    return None
+
+
 def refuse_accepting_offers(
     venue: SalesVenue, listing_format: ListingFormat, *, is_lot: bool
 ) -> None:
@@ -592,6 +638,9 @@ def create_offers(
         _refuse_unlistable(
             payload, each, listing_format, store_only=_takes_store_only(each, venues)
         )
+    marketplace_refusal = _refuse_for_marketplaces(db, payload, venues)
+    if marketplace_refusal is not None:
+        return marketplace_refusal
 
     listing_ids: list[int] = []
     refusals: list[OfferRefusalOut] = []

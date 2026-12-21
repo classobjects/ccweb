@@ -295,13 +295,21 @@ Only an administrator sees the page or starts any of this.
   out at the newer price. A listing that changes while its send is under
   way stays `pending` for the next send. A withdrawn or paused listing is
   only ever made inactive, never sent a price or quantity.
+- Offering on a connected platform is refused (409) before anything is
+  written, the store's part of the same request with it, while that
+  platform is not ready -- no shop signed in, or a shipping profile, return
+  policy, processing profile or category not chosen -- and for anything it
+  cannot take: a lot, or an item with no year, no photograph or a title
+  over its limit. So nothing is made on Etsy only to be ended, and a lot is
+  never dissolved by a refusal there.
 - The Offer, price edit, End, End everywhere and Record sale routes send
-  after their commit and report each listing in the answer's `sync`. The
-  store's order routes (checkout, an order placed in the console, an
-  accepted offer, cancel, refund, revision, abandoning a checkout) send the
-  item's other listings after their commit without reporting them: an
-  unreachable marketplace never fails or reverses an order. Changes made by
-  the background sweeps wait for the order check's pass.
+  during the request, after their commit, and report each listing in the
+  answer's `sync`. The store's order routes (checkout, an order placed in
+  the console, an accepted offer, cancel, refund, revision, abandoning a
+  checkout) send the item's other listings once their answer has gone, as
+  a background task with a session of its own: a buyer never waits on a
+  marketplace, and an unreachable one never fails or reverses an order.
+  Changes made by the background sweeps wait for the order check's pass.
 
 The provider code lives in `app/marketplaces/`: a `MarketplaceClient`
 protocol (`create`, `set_price`, `set_quantity`, `withdraw`,
