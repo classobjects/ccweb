@@ -20,6 +20,7 @@ from app.marketplaces.base import (
     ListingPayload,
     MarketplaceError,
     RateLimited,
+    Refused,
     SignedOut,
 )
 from app.marketplaces.text import plain_text
@@ -140,7 +141,7 @@ def test_title_over_140_refused_before_sending() -> None:
     fake = rig.fake
     client = rig.client
 
-    with pytest.raises(MarketplaceError, match="141"):
+    with pytest.raises(Refused, match="141"):
         client.create(replace(_PAYLOAD, title="x" * 141))
 
     assert fake.requests == []
@@ -153,7 +154,7 @@ def test_no_year_refused() -> None:
     fake = rig.fake
     client = rig.client
 
-    with pytest.raises(MarketplaceError, match="year"):
+    with pytest.raises(Refused, match="year"):
         client.create(replace(_PAYLOAD, year=None))
 
     assert fake.requests == []
@@ -162,7 +163,7 @@ def test_no_year_refused() -> None:
 def test_no_photograph_refused() -> None:
     rig = _setup()
 
-    with pytest.raises(MarketplaceError, match="photograph"):
+    with pytest.raises(Refused, match="photograph"):
         rig.client.create(replace(_PAYLOAD, photos=[]))
 
     assert rig.fake.requests == []
@@ -173,7 +174,7 @@ def test_failed_create_deletes_the_draft(failing: str) -> None:
     rig = _setup()
     rig.fake.fail_next(failing, 400, "refused")
 
-    with pytest.raises(MarketplaceError, match="refused") as caught:
+    with pytest.raises(Refused, match="refused") as caught:
         rig.client.create(_PAYLOAD)
 
     assert caught.value.draft_id is None
@@ -186,12 +187,65 @@ def test_failed_create_names_a_draft_it_could_not_delete() -> None:
     rig.fake.fail_next("updateListing", 400, "needs a tag")
     rig.fake.fail_next("deleteListing", 403, "insufficient scope")
 
-    with pytest.raises(MarketplaceError, match="needs a tag") as caught:
+    with pytest.raises(Refused, match="needs a tag") as caught:
         rig.client.create(_PAYLOAD)
 
     (draft_id,) = rig.fake.listings
     assert caught.value.draft_id == str(draft_id)
     assert caught.value.status == 400
+
+
+def test_year_past_the_newest_bucket_is_refused() -> None:
+    rig = _setup()
+
+    with pytest.raises(Refused, match="when_made"):
+        rig.client.create(replace(_PAYLOAD, year=2099))
+
+    assert rig.fake.requests == []
+
+
+@pytest.mark.parametrize(
+    ("operation", "status"),
+    [
+        ("createDraftListing", 503),
+        ("createDraftListing", 403),
+        ("uploadListingImage", 500),
+        ("token", 400),
+    ],
+)
+def test_create_failures_not_about_the_listing_are_not_refusals(
+    operation: str, status: int
+) -> None:
+    """Etsy's own failures, a 403 and a refused token renewal can be retried."""
+    rig = _setup(expires_in=timedelta(minutes=-5))
+    rig.fake.fail_next(operation, status, "invalid_client")
+
+    with pytest.raises(MarketplaceError) as caught:
+        rig.client.create(_PAYLOAD)
+
+    assert not isinstance(caught.value, Refused)
+    assert caught.value.status == status
+
+
+def test_ccweb_side_create_failures_are_not_refusals() -> None:
+    """No keys, unreadable tokens or a missing shop choice are ccweb's to fix."""
+    rig = _setup()
+    no_keys = _config()
+    no_keys.etsy_api_key = None
+    other_key = _config()
+    clients = [
+        _client(rig.fake, no_keys, rig.connection),
+        _client(rig.fake, other_key, rig.connection),
+    ]
+    for client in clients:
+        with pytest.raises(MarketplaceError) as caught:
+            client.create(_PAYLOAD)
+        assert not isinstance(caught.value, Refused)
+    rig.connection.settings = {"taxonomy_id": 3}
+    with pytest.raises(MarketplaceError) as missing:
+        rig.client.create(_PAYLOAD)
+    assert not isinstance(missing.value, Refused)
+    assert rig.fake.requests == []
 
 
 def test_create_refused_without_shop_choices() -> None:

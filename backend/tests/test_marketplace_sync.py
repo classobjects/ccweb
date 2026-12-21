@@ -10,7 +10,7 @@ behind the routers' transport seam; no request leaves the test.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -48,6 +48,7 @@ from app.models import (
 )
 from app.references import require_code
 from app.routers import marketplaces as marketplaces_router
+from app.routers import offers as offers_router
 from app.routers.customers import place_order_for_customer
 from app.sales_venues import store_venue_id
 from app.schemas import AdminOrderCreate, AdminOrderLineIn
@@ -55,7 +56,7 @@ from app.storage import get_storage
 from cryptography.fernet import Fernet
 from fastapi import BackgroundTasks
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, event, func, select, update
 from sqlalchemy.orm import Session
 
 from tests.builders import make_jpeg
@@ -799,3 +800,229 @@ def test_lot_refused_on_connected_platform(
         == 0
     )
     assert fake.requests == []
+
+
+def _left_for_retry(db: Session, body: dict[str, Any], etsy_id: int, says: str) -> None:
+    """A failure on ccweb's side: the Etsy listing stays active, failed, for a retry."""
+    [result] = body["sync"]
+    assert result["ok"] is False
+    assert says in result["error"]
+    on_etsy = _listing(db, etsy_id)
+    assert on_etsy.status is ListingStatus.active
+    assert on_etsy.end_reason is None
+    assert on_etsy.sync_state is ListingSyncState.failed
+    assert on_etsy.sync_error is not None
+    assert says in on_etsy.sync_error
+    assert on_etsy.external_id is None
+
+
+def test_missing_api_key_leaves_listing_for_retry(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No Etsy keys set is ccweb's to fix, not a refusal: the listing stays."""
+    monkeypatch.setattr(settings, "etsy_api_key", None)
+
+    body, _store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+
+    _left_for_retry(db, body, etsy_id, "ETSY_API_KEY")
+    assert fake.requests == []
+
+
+def test_unreadable_tokens_leave_listing_for_retry(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tokens sealed under another key (a SealError) leave the listing to retry."""
+    monkeypatch.setattr(settings, "market_token_key", Fernet.generate_key().decode())
+
+    body, _store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+
+    [result] = body["sync"]
+    _left_for_retry(db, body, etsy_id, result["error"])
+    assert fake.listings == {}
+    assert fake.access_token not in result["error"]
+
+
+def test_refused_token_renewal_leaves_listing_for_retry(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """A 400 from the token endpoint is about the sign-in, not the listing."""
+    connection = _connection(db, etsy)
+    connection.access_expires_at = datetime.now(UTC) - timedelta(minutes=5)
+    db.commit()
+    fake.fail_next("token", 400, "invalid_client")
+
+    body, _store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+
+    _left_for_retry(db, body, etsy_id, "invalid_client")
+    assert fake.operations() == ["token"]
+    assert fake.listings == {}
+
+    # The next send, with Etsy answering again, creates the listing.
+    sync.push(db, [etsy_id], client_for=_clients(fake))
+    [remote] = fake.listings.values()
+    assert remote.state == "active"
+    assert _listing(db, etsy_id).sync_state is ListingSyncState.ok
+
+
+def test_draft_left_by_failed_create_is_named(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """A 5xx after the draft was made, its removal failing: the draft is named."""
+    fake.fail_next("uploadListingImage", 503, "Service unavailable")
+    fake.fail_next("deleteListing", 503, "Service unavailable")
+
+    body, _store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+
+    [draft] = fake.listings.values()
+    named = f"Etsy draft {draft.listing_id} was left behind; delete it on Etsy"
+    _left_for_retry(db, body, etsy_id, named)
+    assert "Service unavailable" in body["sync"][0]["error"]
+
+
+def test_draft_left_when_signed_out_mid_create_is_named(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """Signed out after the draft was made: the listing waits, the draft named."""
+    fake.fail_next("uploadListingImage", 401, "invalid_token")
+    fake.refuse_refresh = True
+
+    body, _store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+
+    [draft] = fake.listings.values()
+    named = f"Etsy draft {draft.listing_id} was left behind; delete it on Etsy"
+    [result] = body["sync"]
+    assert result["ok"] is False
+    assert named in result["error"]
+    on_etsy = _listing(db, etsy_id)
+    assert on_etsy.status is ListingStatus.active
+    assert on_etsy.sync_state is ListingSyncState.pending
+    assert on_etsy.sync_error is not None
+    assert named in on_etsy.sync_error
+    assert _connection(db, etsy).signed_out is True
+
+
+def test_offer_and_status_change_commit_before_sending(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nothing is sent or queued before the route's writes are committed.
+
+    Every write is flushed by the commit that ends it, so a flush since the
+    last commit, or an unflushed change, is a write not yet committed.
+    """
+    real_push = sync.push
+    real_later = sync.push_for_orders_later
+    seen: list[str] = []
+    uncommitted = [False]
+
+    def flushed(_session: Session, _context: object) -> None:
+        """A write reached the database inside a transaction."""
+        uncommitted[0] = True
+
+    def committed(_session: Session) -> None:
+        """Everything written so far is committed."""
+        uncommitted[0] = False
+
+    def all_committed(session: Session) -> None:
+        """The route committed everything it wrote before asking for a send."""
+        assert session is db
+        assert not uncommitted[0]
+        assert not (session.new or session.dirty or session.deleted)
+
+    event.listen(db, "after_flush", flushed)
+    event.listen(db, "after_commit", committed)
+
+    def push(
+        session: Session, listing_ids: Sequence[int], *, client_for: sync.ClientFor
+    ) -> list[sync.PushResult]:
+        """The real push, once the offer is committed.
+
+        The order routes' background send pushes in a session of its own.
+        """
+        if session is db:
+            all_committed(session)
+            seen.append("push")
+        return real_push(session, listing_ids, client_for=client_for)
+
+    def later(
+        background: BackgroundTasks,
+        session: Session,
+        order_ids: Sequence[int],
+        *,
+        client_for: sync.ClientFor,
+        also: Sequence[int] = (),
+    ) -> None:
+        """The real queueing, once the status change is committed."""
+        all_committed(session)
+        seen.append("later")
+        real_later(background, session, order_ids, client_for=client_for, also=also)
+
+    monkeypatch.setattr(sync, "push", push)
+    monkeypatch.setattr(sync, "push_for_orders_later", later)
+    assert offers_router.sync.push is push
+
+    _body, store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+    assert seen == ["push"]
+    assert _listing(db, etsy_id).sync_state is ListingSyncState.ok
+
+    buyer = Customer(display_name="Walk-in Buyer", email=None)
+    db.add(buyer)
+    db.commit()
+    placed = client.post(
+        f"/api/customers/{buyer.id}/orders",
+        json={"items": [{"listing_id": store_id, "quantity": 1}]},
+        headers=admin_headers,
+    )
+    assert placed.status_code == 201, placed.text
+    order = placed.json()
+    assert seen == ["push", "later"]
+
+    canceled = client.patch(
+        f"/api/orders/{order['id']}",
+        json={"status": "canceled", "version": order["version"]},
+        headers=admin_headers,
+    )
+
+    assert canceled.status_code == 200, canceled.text
+    assert seen == ["push", "later", "later"]
+    [remote] = fake.listings.values()
+    assert remote.quantity == 1
+    assert _listing(db, etsy_id).sync_state is ListingSyncState.ok

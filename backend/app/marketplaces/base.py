@@ -21,6 +21,7 @@ __all__ = [
     "MarketplaceClient",
     "MarketplaceError",
     "RateLimited",
+    "Refused",
     "RemoteListing",
     "RemoteOrder",
     "ShopChoices",
@@ -53,6 +54,17 @@ class SignedOut(MarketplaceError):
 
 class Unreachable(MarketplaceError):
     """No answer came from the marketplace: the call may be tried again."""
+
+
+class Refused(MarketplaceError):
+    """The marketplace will not take the listing as it stands.
+
+    Raised for the listing's own content, checked before sending (title,
+    year, photographs), and for a 4xx answer to a listing call itself. Not
+    for anything on ccweb's side or the sign-in: missing keys, sealed
+    tokens, a refused token renewal, 401/403, 5xx or no answer at all are
+    plain `MarketplaceError`s, worth trying again.
+    """
 
 
 class RateLimited(MarketplaceError):

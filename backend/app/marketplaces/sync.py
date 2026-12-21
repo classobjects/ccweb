@@ -38,15 +38,19 @@ a connection of its own, which is not a row lock and is released when that
 connection closes. A listing another sender holds is skipped and stays as
 it is.
 
-A create the marketplace refuses -- an answer about the listing, not a
-failure to answer -- ends that listing `withdrawn` through
-`offering_writes.end_offer`, the refusal kept in `sync_error`; the rest of
-its set stands. A create that leaves an unpublished draft behind names the
-draft in `sync_error`: the client cannot continue a draft, so the next
-create would make a new one. A signed-out connection or a rate limit stops
-sending to that connection for this pass and leaves its listings as they
-are; a marketplace that does not answer marks the listing failed and stops
-the connection too, so a request waits on one timeout, not one per listing.
+A create the marketplace refuses (the client raises `Refused`: the
+listing's own content, or a 4xx answer to a listing call) ends that
+listing `withdrawn` through `offering_writes.end_offer`, the refusal kept
+in `sync_error`; the rest of its set stands. Any other failure -- keys,
+sealed tokens, a refused token renewal, 401/403, 5xx, no answer -- marks
+the listing failed and leaves it active for a retry. A create that leaves
+an unpublished draft behind names the draft in `sync_error` on every path:
+the client cannot continue a draft, so the next create would make a new
+one. A signed-out connection or a rate limit stops sending to that
+connection for this pass and leaves its listings as they are (a draft left
+behind is still named); a marketplace that does not answer marks the
+listing failed and stops the connection too, so a request waits on one
+timeout, not one per listing.
 
 Errors are a `MarketplaceError`'s safe text: never a token.
 """
@@ -86,6 +90,7 @@ from .base import (
     MarketplaceClient,
     MarketplaceError,
     RateLimited,
+    Refused,
     RemoteListing,
     SignedOut,
     Unreachable,
@@ -119,8 +124,6 @@ SEND_LOCK = 2026122101
 _PHOTOS = 10
 #: The listings `push` sends; `ok` ones have nothing waiting.
 _TO_SEND = (ListingSyncState.pending, ListingSyncState.failed)
-#: HTTP answers that are about ccweb's authorization, not the listing.
-_NOT_ABOUT_THE_LISTING = (401, 403)
 
 #: The shop choices a listing needs, as the Marketplaces page names them.
 _CHOICES = {
@@ -374,13 +377,12 @@ def _what_to_send(listing: Listing) -> _Send:
     return _Send.withdraw
 
 
-def _refused(exc: MarketplaceError) -> bool:
-    """Whether a failed create was a refusal of the listing, not a failure to ask."""
-    if isinstance(exc, Unreachable):
-        return False
-    if exc.status is None:
-        return True
-    return exc.status < 500 and exc.status not in _NOT_ABOUT_THE_LISTING
+def _failure_text(exc: MarketplaceError, venue: str) -> str:
+    """The error to keep, naming any draft a failed create left behind."""
+    error = str(exc)
+    if exc.draft_id:
+        error += f"; {venue} draft {exc.draft_id} was left behind; delete it on {venue}"
+    return error
 
 
 def _year(item: InventoryItem) -> int | None:
@@ -541,16 +543,22 @@ class _Sender:
         try:
             remote = self._call(self._client(connection), snapshot)
         except (SignedOut, RateLimited) as exc:
+            venue = connection.sales_venue.name
             self._stop(connection, exc)
+            if exc.draft_id:
+                return self._name_draft(listing_id, _failure_text(exc, venue))
             return PushResult(listing_id, False, str(exc))
         except MarketplaceError as exc:
             if isinstance(exc, Unreachable):
                 self._stop(connection, exc)
             else:
                 self._keep_tokens()
-            if snapshot.send is _Send.create and _refused(exc):
+            if snapshot.send is _Send.create and isinstance(exc, Refused):
                 return self._end_refused(listing_id, exc)
-            return self._settle(listing_id, snapshot.version, error=str(exc))
+            error = _failure_text(exc, connection.sales_venue.name)
+            return self._settle(
+                listing_id, snapshot.version, error=error, keep=exc.draft_id is not None
+            )
         self._keep_tokens()
         return self._settle(listing_id, snapshot.version, remote=remote)
 
@@ -628,8 +636,13 @@ class _Sender:
         remote: RemoteListing | None = None,
         error: str | None = None,
         sent: bool = True,
+        keep: bool = False,
     ) -> PushResult:
-        """Record the outcome, unless the listing moved since it was read."""
+        """Record the outcome, unless the listing moved since it was read.
+
+        With `keep`, the error is written even when the listing moved: it
+        names something left on the marketplace for the owner to remove.
+        """
         db = self._db
         listing = self._locked(listing_id)
         if listing is None:
@@ -642,6 +655,8 @@ class _Sender:
             listing.external_id = remote.external_id
             listing.external_url = remote.url or None
         if moved:
+            if keep:
+                listing.sync_error = error
             db.commit()
             return PushResult(listing_id, False, _MOVED)
         if error is None:
@@ -655,14 +670,21 @@ class _Sender:
         db.commit()
         return PushResult(listing_id, error is None, error)
 
+    def _name_draft(self, listing_id: int, error: str) -> PushResult:
+        """Name a draft a failed create left, leaving the listing's state as it is."""
+        db = self._db
+        listing = self._locked(listing_id)
+        if listing is not None:
+            listing.sync_error = error
+        db.commit()
+        return PushResult(listing_id, False, error)
+
     def _end_refused(self, listing_id: int, exc: MarketplaceError) -> PushResult:
         """End a listing whose create was refused, withdrawn, the refusal kept."""
         db = self._db
         listing = db.get_one(Listing, listing_id)
         venue = listing.sales_venue.name
-        error = str(exc)
-        if exc.draft_id:
-            error += f" (an unpublished {venue} draft {exc.draft_id} was left)"
+        error = _failure_text(exc, venue)
         offering_writes.end_offer(
             db, listing, note=f"withdrawn: {venue} refused the listing"
         )

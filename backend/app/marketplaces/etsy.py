@@ -71,6 +71,7 @@ from .base import (
     ListingPayload,
     MarketplaceError,
     RateLimited,
+    Refused,
     RemoteListing,
     RemoteOrder,
     ShopChoices,
@@ -208,6 +209,10 @@ def _taxonomy(
         yield from _taxonomy(node.get("children") or [], here)
 
 
+# 4xx answers about the sign-in, not the listing sent.
+_NOT_THE_LISTING = frozenset({401, 403})
+
+
 class EtsyClient:
     """Calls Etsy's Open API for one connected shop."""
 
@@ -250,19 +255,25 @@ class EtsyClient:
     def create(self, payload: ListingPayload) -> RemoteListing:
         """Create a draft listing, upload its photos, then make it active.
 
-        Refused before anything is sent when the title is too long, the item
-        has no year or photograph, or a shop choice is missing.
+        Raises `Refused`, before anything is sent, when the title is too
+        long or the item has no year Etsy takes or no photograph, and when
+        Etsy answers a listing call with a 4xx. A missing shop choice or
+        shop id, keys, tokens and Etsy's own failures are plain
+        `MarketplaceError`s.
         """
         if len(payload.title) > TITLE_MAX:
-            raise MarketplaceError(
+            raise Refused(
                 f"Etsy titles are at most {TITLE_MAX} characters; "
                 f"this one has {len(payload.title)}"
             )
         if payload.year is None:
-            raise MarketplaceError("Etsy needs the item's year (when it was made)")
+            raise Refused("Etsy needs the item's year (when it was made)")
         if not payload.photos:
-            raise MarketplaceError("Etsy needs at least one photograph")
-        period = when_made(payload.year)
+            raise Refused("Etsy needs at least one photograph")
+        try:
+            period = when_made(payload.year)
+        except MarketplaceError as exc:
+            raise Refused(str(exc)) from None
         choices = self._listing_settings()
         shop = self._shop_id()
         draft = self._call(
@@ -279,6 +290,7 @@ class EtsyClient:
                 **choices,
                 "type": "physical",
             },
+            refusable=True,
         )
         listing_id = self._listing_id(str(draft.get("listing_id", "")))
         try:
@@ -290,8 +302,9 @@ class EtsyClient:
                     f"/v3/application/shops/{shop}/listings/{listing_id}/images",
                     data={"rank": str(rank)},
                     files={"image": (f"photo-{rank}.{extension}", photo, media_type)},
+                    refusable=True,
                 )
-            active = self._set_state(listing_id, "active")
+            active = self._set_state(listing_id, "active", refusable=True)
         except MarketplaceError as exc:
             self._discard_draft(listing_id, exc)
             raise
@@ -505,13 +518,16 @@ class EtsyClient:
             )
         return chosen
 
-    def _set_state(self, listing_id: str, state: str) -> dict[str, Any]:
+    def _set_state(
+        self, listing_id: str, state: str, *, refusable: bool = False
+    ) -> dict[str, Any]:
         """Set the listing's `state` (active or inactive) with updateListing."""
         return self._call(
             "updateListing",
             "PATCH",
             f"/v3/application/shops/{self._shop_id()}/listings/{listing_id}",
             data={"state": state},
+            refusable=refusable,
         )
 
     def _update_inventory(
@@ -726,8 +742,13 @@ class EtsyClient:
         files: dict[str, tuple[str, bytes, str]] | None = None,
         json_body: dict[str, Any] | None = None,
         auth: bool = True,
+        refusable: bool = False,
     ) -> dict[str, Any]:
-        """Call one operation; refresh once on a 401; errors raise MarketplaceError."""
+        """Call one operation; refresh once on a 401; errors raise MarketplaceError.
+
+        With `refusable`, a 4xx answer to this call itself (not 401, 403 or
+        429, and not one from renewing the token) raises `Refused`.
+        """
 
         def attempt(force_refresh: bool) -> httpx.Response:
             headers = {"x-api-key": self._api_key()}
@@ -752,7 +773,7 @@ class EtsyClient:
         response = attempt(force_refresh=False)
         if response.status_code == 401 and auth:
             response = attempt(force_refresh=True)
-        self._check(response, operation)
+        self._check(response, operation, refusable=refusable)
         return self._json(response, operation)
 
     def _send(self, request: httpx.Request, operation: str) -> httpx.Response:
@@ -764,8 +785,13 @@ class EtsyClient:
                 f"Etsy {operation} unreachable: {type(exc).__name__}"
             ) from None
 
-    def _check(self, response: httpx.Response, operation: str) -> None:
-        """Raise for a refused call: RateLimited for 429, else MarketplaceError."""
+    def _check(
+        self, response: httpx.Response, operation: str, *, refusable: bool = False
+    ) -> None:
+        """Raise for a failed call: RateLimited for 429, else MarketplaceError.
+
+        With `refusable`, a 4xx other than 401, 403 and 429 raises `Refused`.
+        """
         if response.status_code == 429:
             try:
                 wait = float(response.headers.get("retry-after", ""))
@@ -780,7 +806,10 @@ class EtsyClient:
             error = self._error_field(response)
             if error:
                 text += f" {error}"
-            raise MarketplaceError(text, status=response.status_code)
+            status = response.status_code
+            if refusable and status < 500 and status not in _NOT_THE_LISTING:
+                raise Refused(text, status=status)
+            raise MarketplaceError(text, status=status)
 
     def _error_field(self, response: httpx.Response) -> str:
         """Etsy's short `error` text, one line, secrets removed, bounded."""

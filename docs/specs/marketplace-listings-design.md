@@ -286,10 +286,15 @@ Only an administrator sees the page or starts any of this.
   the order check's pass both retry `pending` and `failed` listings.
 - Creating: the store listing and the marketplace listings are created in
   one ccweb transaction with `sync_state = pending`; the calls follow. If
-  Etsy refuses, the store listing stands and the Etsy listing row is ended
+  Etsy refuses the listing -- its content, or a 4xx answer to a listing
+  call itself -- the store listing stands and the Etsy listing row is ended
   `withdrawn` with the refusal shown to the owner in the dialog's result.
-  A draft a failed create could not delete is named in `sync_error`; the
-  next create makes a new one.
+  Anything else -- Etsy keys not set, tokens ccweb cannot read, a refused
+  token renewal, a 401 or 403, a 5xx, no answer -- leaves the Etsy listing
+  active and `failed`, for a retry. A draft a failed create could not
+  delete is named in `sync_error` whichever way the create failed ("Etsy
+  draft N was left behind; delete it on Etsy"); the next create makes a
+  new one.
 - What is sent is the listing as it stands when it is sent, not the change
   that marked it: a price whose send failed and was then changed again goes
   out at the newer price. A listing that changes while its send is under
