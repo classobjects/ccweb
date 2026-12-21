@@ -175,6 +175,20 @@ class Settings(RuntimeFields):
     paypal_webhook_id: str | None = None
     shop_payment_timeout: int = Field(default=30, ge=5, le=1440)
 
+    # --- marketplaces ----------------------------------------------------------
+    # Unset MARKET_TOKEN_KEY: marketplaces are off (`marketplaces_on`). It is a
+    # Fernet key that seals the OAuth tokens stored in the database. The Etsy
+    # key and shared secret come as a pair (`app.shop_settings_check`).
+    # MARKET_PRICE_DIVISOR scales the shop price down to the marketplace price;
+    # MARKET_CHECK_MINUTES is how often marketplace orders are checked.
+    etsy_api_key: str | None = None
+    etsy_shared_secret: str | None = Field(default=None, repr=False)
+    market_token_key: str | None = Field(default=None, repr=False)
+    market_price_divisor: Decimal = Field(
+        default=Decimal("0.9"), ge=Decimal("0.5"), le=Decimal("1")
+    )
+    market_check_minutes: int = Field(default=15, ge=5, le=1440)
+
     # --- messages --------------------------------------------------------------
     # The most messages one buyer may send the shop in any rolling 24 hours.
     shop_messages_per_day: int = Field(default=20, ge=1, le=1000)
@@ -298,6 +312,11 @@ class Settings(RuntimeFields):
     def payments_on(self) -> bool:
         """Whether the shop takes payment: a PayPal client id is set."""
         return bool(self.paypal_client_id)
+
+    @property
+    def marketplaces_on(self) -> bool:
+        """Whether marketplaces are connected: a token sealing key is set."""
+        return bool(self.market_token_key)
 
     @model_validator(mode="after")
     def _mail_needs_a_sender(self) -> Self:

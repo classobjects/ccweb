@@ -49,13 +49,30 @@ def _check_paypal() -> None:
         )
 
 
-def check_at_startup(provide: Callable[[], object]) -> None:
-    """Check the PayPal and tax-exempt settings; raise `RuntimeError` on a bad one.
+def _check_etsy() -> None:
+    """Refuse half an Etsy login: the API key and shared secret come as a pair."""
+    has_key = bool(settings.etsy_api_key)
+    has_secret = bool(settings.etsy_shared_secret)
+    if has_key and not has_secret:
+        raise RuntimeError(
+            "ETSY_API_KEY is set but ETSY_SHARED_SECRET is not. Set both in "
+            ".env, or neither."
+        )
+    if has_secret and not has_key:
+        raise RuntimeError(
+            "ETSY_SHARED_SECRET is set but ETSY_API_KEY is not. Set both in "
+            ".env, or neither."
+        )
 
-    PayPal's id and secret come as a pair. An exempt kind code no `item_kind`
-    row has is named in the error.
+
+def check_at_startup(provide: Callable[[], object]) -> None:
+    """Check PayPal, Etsy and tax-exempt settings; raise `RuntimeError` on a bad one.
+
+    PayPal's id and secret come as a pair, as do Etsy's key and secret. An
+    exempt kind code no `item_kind` row has is named in the error.
     """
     _check_paypal()
+    _check_etsy()
     wanted = settings.shop_tax_exempt_kinds
     if not wanted:
         return
