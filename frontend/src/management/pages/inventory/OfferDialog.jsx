@@ -50,7 +50,9 @@ import { useSalesVenues } from '../../useSalesVenues'
  *
  * Each item's price shows the suggested price, its target / the divisor
  * the server sends (`market_price_divisor`), and the fees and what is kept
- * on each chosen platform. A marketplace that refused a listing after the
+ * on each chosen platform. An item already for sale in a set shows the
+ * set's price read-only instead (`set_prices` on the titles answer): one
+ * price everywhere, changed on the Listings page. A marketplace that refused a listing after the
  * batch was written is named before the dialog closes.
  *
  * Money is handled exactly as it arrives and exactly as it is typed: a
@@ -161,6 +163,10 @@ export default function OfferDialog({
   const [picked, setPicked] = useState([])
   // `MARKET_PRICE_DIVISOR`, from the titles answer; '' until it arrives.
   const [divisor, setDivisor] = useState('')
+  // Per item id, the set it is already for sale in: `{price, venue_names}`.
+  // One price everywhere: such an item is offered at that price, shown
+  // read-only, and changed only on the Listings page.
+  const [setPrices, setSetPrices] = useState({})
   // A written batch some marketplace did not take: `{listings, failed}`,
   // shown until Done, which hands the listings on as a clean batch would.
   const [sent, setSent] = useState(null)
@@ -204,9 +210,10 @@ export default function OfferDialog({
     let canceled = false
     api
       .getOfferTitles(itemIds.split(',').map(Number))
-      .then(({ titles, market_price_divisor: divisorSent }) => {
+      .then(({ titles, market_price_divisor: divisorSent, set_prices: sets }) => {
         if (canceled) return
         setDivisor(divisorSent ?? '')
+        setSetPrices(sets ?? {})
         setRows((current) => {
           const next = { ...current }
           Object.entries(titles).forEach(([id, title]) => {
@@ -277,6 +284,11 @@ export default function OfferDialog({
   // down; a blank draft instead has no price, so that item is named in the
   // refusal below rather than offered at some invented figure.
   const rowFor = (subject) => rows[subject.key] ?? draftFor(subject)
+  // The set an item is already for sale in, or null: its price is the one
+  // every listing of it carries (spec, *One price*), so it is not asked.
+  const forSale = (subject) => (lot ? null : (setPrices[subject.key] ?? null))
+  // What a subject is offered at: its set's price, else the price typed.
+  const priceOf = (subject) => forSale(subject)?.price ?? rowFor(subject).price
   const set = (subject, key) => (e) =>
     setRows((current) => ({
       ...current,
@@ -316,7 +328,7 @@ export default function OfferDialog({
     let uncosted = 0
     for (const subject of subjects) {
       const draft = rowFor(subject)
-      if (draft.price.trim() !== '') continue
+      if (draft.price.trim() !== '' || forSale(subject)) continue
       const price = priceForMarginOnAll(subject.cost, margin, chosenVenues)
       if (price === '') uncosted += 1
       else filled[subject.key] = { ...draft, price }
@@ -337,7 +349,7 @@ export default function OfferDialog({
     // Said here rather than left to the API, whose refusal for a blank price
     // is a schema complaint about a Decimal -- true, and no help to someone
     // who has not filled a row in yet.
-    const unpriced = subjects.filter((subject) => !isMoney(rowFor(subject).price))
+    const unpriced = subjects.filter((subject) => !isMoney(priceOf(subject)))
     if (unpriced.length > 0) {
       setOfferError(
         `${priceLabel(format)} must be an amount like 189.00: ${unpriced
@@ -458,7 +470,7 @@ export default function OfferDialog({
                   // A number, like `OfferItemIn.item_id`: Pydantic v2 does
                   // not coerce "7" and answers 422.
                   item_id: subject.itemId,
-                  price: draft.price.trim(),
+                  price: String(priceOf(subject)).trim(),
                   ...otherOf(draft),
                   ...discountOf(draft),
                   title: draft.title.trim(),
@@ -644,8 +656,9 @@ export default function OfferDialog({
         <tbody>
           {subjects.map((subject) => {
             const draft = rowFor(subject)
-            const price = draft.price
-            const suggested = suggestedPrice(subject.value, divisor)
+            const inSet = forSale(subject)
+            const price = priceOf(subject)
+            const suggested = inSet ? '' : suggestedPrice(subject.value, divisor)
             // One figure for one platform; a line per platform, named, for
             // several -- each keeps a different share of the one price.
             const each = (figure, shown = (value) => value) => {
@@ -679,14 +692,27 @@ export default function OfferDialog({
                   </td>
                 )}
                 <td data-help="offer_price" data-label={priceLabel(format)}>
-                  {/* Text, not number: money crosses the API as a decimal
-                      string and a number input hands back a float. */}
-                  <input
-                    inputMode="decimal"
-                    aria-label={`${priceLabel(format)} for ${subject.label}`}
-                    value={price}
-                    onChange={set(subject, 'price')}
-                  />
+                  {/* Already for sale: its set's price, shown and not asked --
+                      one price everywhere, changed on the Listings page.
+                      Otherwise text, not number: money crosses the API as a
+                      decimal string and a number input hands back a float. */}
+                  {inSet ? (
+                    <div className="cell-stack">
+                      <strong>{inSet.price}</strong>
+                      <div className="muted">
+                        Already for sale at {inSet.price} on{' '}
+                        {inSet.venue_names.join(', ')}; the new platform uses the same
+                        price. Change the price on the Listings page.
+                      </div>
+                    </div>
+                  ) : (
+                    <input
+                      inputMode="decimal"
+                      aria-label={`${priceLabel(format)} for ${subject.label}`}
+                      value={price}
+                      onChange={set(subject, 'price')}
+                    />
+                  )}
                   {/* The target / the divisor: one price that leaves about
                       the target once a marketplace's fees are taken. */}
                   {suggested !== '' && (

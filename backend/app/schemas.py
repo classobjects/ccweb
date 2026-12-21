@@ -3220,6 +3220,14 @@ class OfferBatchOut(BaseModel):
     sync: list[ListingSyncOut] = Field(default_factory=list)
 
 
+class OfferSetOut(BaseModel):
+    """An item already for sale: the price its listing set shares, and where."""
+
+    price: Decimal
+    #: The platforms of its active listings in the set, by name.
+    venue_names: list[str]
+
+
 class OfferTitlesOut(BaseModel):
     """A suggested public title per item id (`app.offer_titles`).
 
@@ -3231,6 +3239,11 @@ class OfferTitlesOut(BaseModel):
     #: `MARKET_PRICE_DIVISOR`: the dialog suggests an item's target price /
     #: this as its one price on every platform (spec, *One price*).
     market_price_divisor: Decimal
+    #: Per item id, the set the item is already for sale in -- the store and
+    #: connected platforms (`listing_sets.set_prices`). An offer there takes
+    #: that price, so the dialog shows it rather than asking one. An item in
+    #: no set is absent.
+    set_prices: dict[int, OfferSetOut] = Field(default_factory=dict)
 
 
 class OfferRefusedOut(BaseModel):

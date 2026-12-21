@@ -1093,7 +1093,7 @@ export const FIELD_HELP = {
   },
   offer_price: {
     title: 'Price',
-    text: "What it is offered for. On an auction, the starting bid. Under it, the suggested price: the item's target / the marketplace divisor, rounded to the cent, a price that leaves about the target once a marketplace's fees are taken. Beside it are each chosen platform's recorded fees on that price, what is kept after them, and the margin over cost. An item already for sale elsewhere keeps the price it has there.",
+    text: "What it is offered for. On an auction, the starting bid. Under it, the suggested price: the item's target / the marketplace divisor, rounded to the cent, a price that leaves about the target once a marketplace's fees are taken. Beside it are each chosen platform's recorded fees on that price, what is kept after them, and the margin over cost. An item already for sale in the web store or on a marketplace ccweb manages shows that price instead of a box: one price everywhere, so the new platform takes it, and it is changed on the Listings page.",
   },
   buy_now_price: {
     title: 'Buy It Now',

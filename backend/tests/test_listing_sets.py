@@ -44,7 +44,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tests.builders import make_jpeg
+from tests.builders import ItemFactory, make_jpeg
 from tests.etsy_fake import hold_sends
 
 VenueFactory = Callable[..., SalesVenue]
@@ -721,6 +721,38 @@ def test_offer_titles_carry_the_price_divisor(
     )
     assert response.status_code == 200, response.text
     assert response.json()["market_price_divisor"] == "0.85"
+
+
+def test_offer_titles_carry_the_set_price_of_an_item_for_sale(
+    db: Session,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    make_item: ItemFactory,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    ebay_venue: SalesVenue,
+) -> None:
+    """The price an offer joining the set takes; absent for an item in none."""
+    in_set = make_item()
+    _offer(db, in_set, store, "117.65")
+    _offer(db, in_set, etsy, "117.65")
+    alone = make_item()
+    # On a hand-managed platform only: no set to join, nothing shown.
+    _offer(db, alone, ebay_venue, "50.00")
+    ended = make_item()
+    offering_writes.end_offer(db, _offer(db, ended, store, "30.00"))
+    db.commit()
+
+    response = client.get(
+        "/api/offers/titles",
+        headers=admin_headers,
+        params={"item_ids": [in_set.id, alone.id, ended.id]},
+    )
+    assert response.status_code == 200, response.text
+    sets = response.json()["set_prices"]
+    assert sets == {
+        str(in_set.id): {"price": "117.65", "venue_names": ["Web store", "Etsy"]}
+    }
 
 
 def test_offers_endpoint_names_venues_by_id_only(

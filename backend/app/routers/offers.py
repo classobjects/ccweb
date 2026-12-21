@@ -72,6 +72,7 @@ from ..schemas import (
     OfferItemIn,
     OfferRefusalOut,
     OfferRefusedOut,
+    OfferSetOut,
     OfferTitlesOut,
     RecordSaleIn,
     SaleRecordedOut,
@@ -637,11 +638,17 @@ def offer_titles(
     What the offer dialog pre-fills each title with, instead of the seller's
     `source_title` -- see `app.offer_titles` for how one is composed. Read
     only; nothing about an item or a listing changes. With them, the
-    divisor the dialog suggests a price by (`market_price_divisor`).
+    divisor the dialog suggests a price by (`market_price_divisor`), and
+    the price of each item already for sale in a set (`set_prices`), which
+    an offer joining that set takes.
     """
     return OfferTitlesOut(
         titles=offer_titles_module.suggested_titles(db, item_ids),
         market_price_divisor=settings.market_price_divisor,
+        set_prices={
+            item_id: OfferSetOut(price=price, venue_names=names)
+            for item_id, (price, names) in listing_sets.set_prices(db, item_ids).items()
+        },
     )
 
 

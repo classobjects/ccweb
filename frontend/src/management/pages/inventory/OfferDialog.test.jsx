@@ -1044,6 +1044,65 @@ describe('OfferDialog: the store and connected platforms together', () => {
     expect(within(rowFor('CC-000009')).queryByText(/Suggested/)).toBeNull()
   })
 
+  it('shows an item already for sale at its set’s price, read-only', async () => {
+    const user = userEvent.setup()
+    api.getOfferTitles.mockResolvedValue({
+      titles: {},
+      market_price_divisor: '0.85',
+      set_prices: { 7: { price: '117.65', venue_names: ['Web store'] } },
+    })
+    renderWithProviders(
+      <OfferDialog
+        items={[{ ...ITEMS[0], numismatic_value: '100.00' }, ITEMS[1]]}
+        onOffered={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    const row = within(rowFor('CC-000007'))
+    expect(
+      await row.findByText(
+        'Already for sale at 117.65 on Web store; the new platform uses the same price. Change the price on the Listings page.',
+      ),
+    ).toBeInTheDocument()
+    // No box to type a different price into, and no suggestion either.
+    expect(screen.queryByLabelText('Price for CC-000007')).toBeNull()
+    expect(row.queryByText(/Suggested/)).toBeNull()
+    // The other item, in no set, is priced as before.
+    expect(screen.getByLabelText('Price for CC-000009')).toBeInTheDocument()
+
+    await screen.findByRole('checkbox', { name: /^Etsy/ })
+    await user.click(box('Etsy'))
+    await user.type(screen.getByLabelText('Price for CC-000009'), '99.00')
+    await user.click(offerButton())
+
+    const sent = api.createOffers.mock.calls[0][0]
+    expect(sent.venue_ids).toEqual([3])
+    expect(sent.items.map((line) => line.price)).toEqual(['117.65', '99.00'])
+    // What is kept is worked out on the set's price.
+    expect(row.getByText(netAfterFees('117.65', ETSY))).toBeInTheDocument()
+  })
+
+  it('fills no price for an item already for sale', async () => {
+    const user = userEvent.setup()
+    api.getOfferTitles.mockResolvedValue({
+      titles: {},
+      market_price_divisor: '0.85',
+      set_prices: { 7: { price: '117.65', venue_names: ['Web store', 'Etsy'] } },
+    })
+    renderDialog()
+    await screen.findByText(/Already for sale at 117.65 on Web store, Etsy/)
+    await screen.findByRole('checkbox', { name: /^Etsy/ })
+    await user.click(box('Etsy'))
+    await user.click(screen.getByRole('button', { name: 'Fill blank prices' }))
+    // CC-000007 has a cost but is in a set: skipped, not filled. CC-000009
+    // has no cost to work from.
+    expect(
+      screen.getByText(
+        '0 price(s) filled. 1 left blank: no cost to work a margin from.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('shows what is kept on each chosen platform', async () => {
     const user = userEvent.setup()
     renderDialog()

@@ -26,9 +26,10 @@ Functions never commit; the caller's request owns the transaction.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from . import offering_writes
@@ -38,6 +39,7 @@ from .models import (
     ListingStatus,
     ListingSyncState,
     MarketplaceConnection,
+    SalesVenue,
     User,
 )
 
@@ -48,6 +50,7 @@ __all__ = [
     "mark_pending",
     "set_of",
     "set_price",
+    "set_prices",
 ]
 
 #: What the status history records for a listing ended by End everywhere.
@@ -69,6 +72,49 @@ def is_connected(db: Session, venue_id: int) -> bool:
         )
     )
     return found is not None
+
+
+def set_prices(
+    db: Session, item_ids: Collection[int]
+) -> dict[int, tuple[Decimal, list[str]]]:
+    """Each item's active set: the price it shares, and its platforms by name.
+
+    The set an offer on the store or a connected platform joins, and whose
+    price it takes (`offering_writes._joining_set`, *One price*): the item's
+    active listings in the store and on connected platforms. An item in no
+    such set is absent. One query for every item, for the Offer dialog.
+    """
+    if not item_ids:
+        return {}
+    rows = db.execute(
+        select(Listing.inventory_item_id, Listing.price, SalesVenue.name)
+        .join(SalesVenue, SalesVenue.id == Listing.sales_venue_id)
+        .outerjoin(
+            MarketplaceConnection,
+            MarketplaceConnection.sales_venue_id == SalesVenue.id,
+        )
+        .where(
+            Listing.inventory_item_id.in_(item_ids),
+            Listing.status == ListingStatus.active,
+            or_(
+                SalesVenue.is_own_store.is_(True),
+                and_(
+                    MarketplaceConnection.is_enabled.is_(True),
+                    MarketplaceConnection.signed_out.is_(False),
+                ),
+            ),
+        )
+        .order_by(Listing.id)
+    ).all()
+    found: dict[int, tuple[Decimal, list[str]]] = {}
+    for item_id, price, name in rows:
+        if item_id is None:
+            continue
+        if item_id in found:
+            found[item_id][1].append(name)
+        else:
+            found[item_id] = (price, [name])
+    return found
 
 
 def mark_pending(db: Session, listing: Listing) -> None:
