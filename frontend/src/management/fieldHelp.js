@@ -1706,6 +1706,48 @@ export const FIELD_HELP = {
       "PMG's grade as the note grade it names, with EPQ or PPQ when PMG gives one. " +
       'Offered only to a note matched by serial that has no grade; tick to set it.',
   },
+  // -- the NGC certs page -----------------------------------------------------
+  ngc_certs_files: {
+    title: 'Saved cert pages',
+    text:
+      "One or more files of NGC's cert-lookup pages your own browser saved " +
+      '(NGC cert pages, in the documentation). Chosen together, the record of ' +
+      'each certificate read latest is the one used. Choosing them shows what ' +
+      'they would change; nothing is written until Apply. Nothing is fetched ' +
+      'from NGC.',
+  },
+  ngc_certs_undated: {
+    title: 'Undated pages read on',
+    text:
+      'The day for pages saved without one, as an earlier capture saved them: ' +
+      'the population and price guide they give are dated it. It starts on the ' +
+      'day the earliest file holding one was saved, in Eastern time.',
+  },
+  ngc_certs_population: {
+    title: 'Population',
+    text:
+      "NGC's Total Graded: how many coins it has graded in this grade, and how " +
+      'many higher when the page says. Ticked, it replaces the population ' +
+      'recorded on the certificate, dated the day the page was read. Unticked ' +
+      'when the one recorded was read after the page.',
+  },
+  ngc_certs_price_guide: {
+    title: 'Price guide',
+    text:
+      "NGC's guide value for the coin, as its page printed it (an asterisk is " +
+      "NGC's own mark). Ticked, it replaces the certificate's price guide, " +
+      'dated the day the page was read. Unticked when the one recorded was read ' +
+      'after the page. For your reference only: buyers never see it.',
+  },
+  ngc_certs_images: {
+    title: 'Image addresses',
+    text:
+      "The addresses of the coin's full-size obverse and reverse photographs on " +
+      "NGC's image host, as the cert page links them; Obverse and Reverse open " +
+      'them in a new tab. Ticked when the certificate holds none; unticked, with ' +
+      'the ones it holds shown under it, when the two differ. Only the addresses ' +
+      'are kept: the server never fetches the images.',
+  },
   photo_link_item: {
     title: 'Item code',
     text:

@@ -135,6 +135,15 @@ export const api = {
     return send('/api/pmg-certs/preview', { method: 'POST', body: form })
   },
   applyPmgCerts: (body) => send('/api/pmg-certs/apply', { method: 'POST', body }),
+  // NGC certs: the cert-lookup pages the owner's browser saved, one or more
+  // files uploaded together. The preview writes nothing; apply writes the
+  // chosen readings together, or nothing.
+  previewNgcCerts: (files) => {
+    const form = new FormData()
+    for (const file of files) form.append('files', file)
+    return send('/api/ngc-certs/preview', { method: 'POST', body: form })
+  },
+  applyNgcCerts: (body) => send('/api/ngc-certs/apply', { method: 'POST', body }),
   // The star note of a note's serial number already in the collection, or a
   // star note's plain twin. `serial` is the one typed, saved or not.
   getSerialPairs: (id, serial) =>

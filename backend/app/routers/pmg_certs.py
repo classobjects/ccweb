@@ -91,6 +91,7 @@ from ..schemas import (
     PmgCertRowOut,
     PmgRecordCertIn,
 )
+from ..upload_json import storable
 from ._tx import committing
 from .inventory import edit_for_import, record_population
 
@@ -115,33 +116,6 @@ def _unprocessable(detail: str) -> HTTPException:
     )
 
 
-def _storable(records: object) -> bool:
-    """Whether every string in the parsed file can be stored and sent back.
-
-    JSON can spell a NUL (the escape u0000), which PostgreSQL text refuses,
-    and a lone surrogate (u+D800 on its own), which no UTF-8 response can
-    carry. Walked
-    with a list, not by recursion: the parser already bounded the depth,
-    and this adds no frames of its own.
-    """
-    pending = [records]
-    while pending:
-        value = pending.pop()
-        if isinstance(value, dict):
-            pending.extend(value.keys())
-            pending.extend(value.values())
-        elif isinstance(value, list):
-            pending.extend(value)
-        elif isinstance(value, str):
-            if "\x00" in value:
-                return False
-            try:
-                value.encode("utf-8")
-            except UnicodeEncodeError:
-                return False
-    return True
-
-
 def _read_pages(file: UploadFile) -> dict[str, CertPage]:
     """The uploaded file's cert pages, by cert; a 422 for anything else.
 
@@ -161,7 +135,7 @@ def _read_pages(file: UploadFile) -> dict[str, CertPage]:
             "The file is not JSON: choose the pmg-INVOICE-certs.json the console "
             "script saved."
         ) from exc
-    if not _storable(records):
+    if not storable(records):
         raise _unprocessable(
             "The file holds a character no cert page has (a NUL, or half of a "
             "pair of UTF-16 code units): choose the pmg-INVOICE-certs.json the "

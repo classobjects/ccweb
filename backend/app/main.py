@@ -48,6 +48,7 @@ from .routers import (
     lots,
     messages,
     metal_prices,
+    ngc_certs,
     offers,
     orders,
     payments,
@@ -152,6 +153,7 @@ app.include_router(images.router, prefix=settings.api_prefix)
 app.include_router(image_links.router, prefix=settings.api_prefix)
 app.include_router(inventory.router, prefix=settings.api_prefix)
 app.include_router(item_sets.router, prefix=settings.api_prefix)
+app.include_router(ngc_certs.router, prefix=settings.api_prefix)
 app.include_router(pmg_certs.router, prefix=settings.api_prefix)
 app.include_router(reference.router, prefix=settings.api_prefix)
 app.include_router(defaults.router, prefix=settings.api_prefix)

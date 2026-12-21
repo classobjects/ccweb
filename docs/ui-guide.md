@@ -37,7 +37,7 @@ group opens a list of its pages:
 
 | Group | Pages |
 |---|---|
-| **Inventory** | Coins, Currency, Labels, Scan a label, Photos, PMG certs, Order lookup |
+| **Inventory** | Coins, Currency, Labels, Scan a label, Photos, PMG certs, NGC certs, Order lookup |
 | **Procurement** | Purchases, Receive |
 | **Selling** | Listings, Lots, Auctions, Sales, Messages, Offers, Platforms, Spot prices |
 | **Settings** | People, Vocabularies, Lists |
@@ -307,7 +307,7 @@ an order suited to each.
 | **Serial number** | bullion | The number stamped or printed on this bar, round or Goldback, exactly as it reads, letters and leading zeros included. It tells this piece from every other of its kind, so it is what to give the police or an insurer if the piece is stolen. |
 | **Certificate no.** |  | The certification number printed on the holder's label, used to look it up on the grader's site. Separate several with commas. A number added here is recorded as graded by the grading service above. A PMG number typed as ten digits, or an NGC number as nine or ten, is saved with its hyphen, as the grader prints it: 2609646011 becomes 2609646-011. |
 | **Review** | a note graded by PMG or PCGS, or a coin by PCGS or NGC | Opens the grader's own page for the certificate in a new tab. For a note, PMG's, which needs the note's grade, or PCGS's banknote page; for a coin, PCGS's coin page, or NGC's, which needs the coin's grade. Shown once the certificate number is in the box. |
-| **Population** | a certificate number, or a grading service | For each certificate number in the form, saved or just typed, the grading service's population as its cert page shows it: how many it has graded at this grade, how many higher, and the day you read them. Typing a count dates it today. A saved certificate's row saves on its own, with Save population. A certificate just typed says *Saved with the item*: its counts are recorded right after the item's Save makes the certificate. With a grading service chosen and no certificate number, it asks for the number first. A certificate whose image addresses the PMG certs import recorded shows **Front** and **Back** under its number: links to the holder's full-size images on the grading service's own image host, each opening in a new tab. |
+| **Population** | a certificate number, or a grading service | For each certificate number in the form, saved or just typed, the grading service's population as its cert page shows it: how many it has graded at this grade, how many higher, and the day you read them. Typing a count dates it today. A saved certificate's row saves on its own, with Save population. A certificate just typed says *Saved with the item*: its counts are recorded right after the item's Save makes the certificate. With a grading service chosen and no certificate number, it asks for the number first. A certificate whose image addresses the PMG or NGC certs import recorded shows **Front** and **Back** under its number: links to the holder's full-size images on the grading service's own image host, each opening in a new tab. |
 | **Price guide** | a certificate number | For each certificate number in the form, the grading service's own guide value for the piece, in dollars, as its cert page shows it, and the day you read it. Typing a value dates it today; an amount pasted with its dollar sign and commas is accepted. A saved certificate's row saves on its own, with Save price guide; one just typed is recorded with the item's Save, as its population is. It is for your reference: it does not change the target price or any listing, and buyers never see it. |
 | **Catalog numbers** |  | Numbers other catalogs give the item: pick the catalog and type the number as it prints it, such as Criswell NC-125 for a North Carolina bond, or KM 112. Add catalog number adds a row; Remove takes one away; a row left with no number is not saved. A note's Friedberg number is not entered here: it has its own Fr# box. A catalog missing from the list is added on the Lists page, under Catalog, or from the picker. |
 | **Fr. number** | a note | The Friedberg catalog number for this type of note, in the form 9901-B: a number for the type and, on a Federal Reserve Note, the Reserve Bank letter. Read it off the slab or holder or a reference, or copy it from a match in your own catalog. |
@@ -597,6 +597,57 @@ go on the certificate the same way; like the population, they are not in
 the item's history. Only the addresses are kept: the server never fetches
 the images. A line then says how many certificates, grades, populations,
 banks and image addresses were written, and on which items.
+
+#### NGC certs
+
+Fills the collection's NGC certificates from the cert-lookup pages your own
+browser saved ([NGC cert pages](ngc-cert-pages.md)). Nothing is fetched
+from NGC, nothing is written until **Apply**, and no grade is changed.
+
+Choose one or more saved files. Read together, the record of each
+certificate read latest is used; a record with no day counts as older
+than one with a day. A page matches a certificate an NGC-graded coin
+holds, typed with its hyphen (`3803081-010`) or without it. Listed above
+the table, each folded until opened: the certificates in the files no
+NGC-graded coin holds, the collection's NGC certificates the files do not
+name, and the records that held no certificate, with the reason.
+
+Each row shows:
+
+- **Item:** the item code and the certificate, the item's title, NGC's
+  description under it, and the file and day the page was read.
+- **Grade:** NGC's grade and the one recorded; **Grades differ** when the
+  number or the strike (MS, PF) is not the same. A word grade NGC prints
+  ("BRILLIANT UNC", "GEM PROOF", "FIRST DAY OF ISSUE") or a reverse
+  proof's "RP" is shown and not compared. **Not found at NGC** when NGC
+  does not know the certificate: the row offers nothing.
+- **Population:** NGC's Total Graded in the grade, and higher when the
+  page says, with what the certificate records now under it.
+- **Price guide:** NGC's value as printed, its asterisk included, with
+  the certificate's own under it.
+- **Images:** **Image addresses**, the full-size obverse and reverse on
+  NGC's image host, with **Obverse** and **Reverse** links that open them
+  in a new tab.
+
+A population or price guide is ticked when the certificate holds none or
+holds one read no later than the page; unticked, both shown, when the one
+recorded was read later; "Already recorded" when it is the page's. Image
+addresses are ticked when the certificate holds none and unticked when it
+holds others.
+
+| Field | What it is |
+|---|---|
+| **Saved cert pages** | One or more files of NGC cert pages your browser saved. Choosing them shows what they would change. |
+| **Undated pages read on** | Shown when a page has no day, as an earlier capture saved them: the day its population and price guide are dated. It starts on the day the earliest file holding one was saved, in Eastern time. |
+
+**Apply** writes the ticked readings together, each dated the day its page
+was read, onto the certificate; they are not in the item's history. A
+price guide or image addresses changed since the preview, a certificate
+no longer the coin's, or an address that is not NGC's full-size
+photograph of that side stops the whole Apply and writes nothing. A
+reading already recorded as sent is left alone, so applying the same
+files twice writes nothing new. A line then says how many populations,
+price guides and image addresses were written, and on which items.
 
 On a phone each row stacks into a card.
 

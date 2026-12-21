@@ -120,8 +120,9 @@ class ItemCertification(TimestampMixin, Base):
     pop_as_of: Mapped[date | None] = mapped_column(Date, nullable=True)
     #: The full-size image of the holder's front and of its back, on the
     #: grading service's own image host, as its cert page links them. Kept by
-    #: the PMG certs import (`routers.pmg_certs`) and shown as links; never
-    #: fetched by the server. PMG's files are named the other way round: the
+    #: the PMG and NGC certs imports (`routers.pmg_certs`,
+    #: `routers.ngc_certs`) and shown as links; never fetched by the server.
+    #: PMG's files are named the other way round: the
     #: front is its `_REV.jpg` (`app.pmg_cert.PMG_FILE`).
     image_front_url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     image_back_url: Mapped[str | None] = mapped_column(String(2000), nullable=True)

@@ -1440,7 +1440,7 @@ class CertificationOut(BaseModel):
     pop_higher: int | None = None
     pop_as_of: date | None = None
     #: The full-size image of the holder's front and back on the grading
-    #: service's image host, as the PMG certs import recorded them. Read
+    #: service's image host, as the PMG or NGC certs import recorded them. Read
     #: only: shown as links, never fetched.
     image_front_url: str | None = None
     image_back_url: str | None = None
@@ -1823,6 +1823,162 @@ class PmgCertApplyOut(BaseModel):
     items: list[str]
     #: Notes matched by serial that changed since the preview: not written.
     refused: list[PmgCertRefusedOut]
+
+
+# --------------------------------------------------------------------------
+# NGC certs import: saved cert-lookup pages -> population, price guide, images
+# --------------------------------------------------------------------------
+
+
+class NgcCertRowOut(BaseModel):
+    """One NGC certificate of the collection a saved page names, and what it says.
+
+    `new_*` is the page's reading; None where it says nothing -- a page
+    with no population ("View"), no price guide ("Not Available"), or no
+    full-size photograph of each side. A certificate NGC did not find
+    (`found` false) has no reading at all.
+    """
+
+    item_id: int
+    item_code: str
+    description: str
+    #: The certificate as the item holds it, with or without its hyphen.
+    cert_number: str
+    #: The certificate as NGC prints it.
+    cert: str
+    #: False when NGC's page said it does not know the certificate.
+    found: bool
+    #: The day the page was read; None for a capture that did not say.
+    read: date | None
+    #: The file the page came from, by name, as uploaded.
+    file: str
+    #: NGC's description and grade, as its page gives them.
+    ngc_description: str
+    grade: str
+    #: The item's grade as recorded ("MS69", "PF (Proof) 68"); None if none.
+    recorded_grade: str | None
+    #: Whether NGC's grade is the one recorded, number and strike; None when
+    #: either is missing or NGC's has no Sheldon number to compare by.
+    grade_agrees: bool | None
+    pop_at_grade: int | None
+    pop_higher: int | None
+    pop_as_of: date | None
+    new_pop_at_grade: int | None
+    new_pop_higher: int | None
+    price_guide: Decimal | None
+    price_guide_as_of: date | None
+    new_price_guide: Decimal | None
+    #: As NGC prints it: "$25.00*", "Not Available"; empty when it prints none.
+    new_price_guide_text: str
+    image_front_url: str | None
+    image_back_url: str | None
+    new_image_front_url: str | None
+    new_image_back_url: str | None
+
+
+class NgcCertMissOut(BaseModel):
+    """A certificate on one side only: a page's, or the collection's."""
+
+    cert: str
+    #: The item holding it, for one the files do not name; None for a page.
+    item_code: str | None = None
+
+
+class NgcSkippedOut(BaseModel):
+    """A saved record no certificate was read from, and why."""
+
+    file: str
+    #: Its place in the file, counted from 1.
+    record: int
+    reason: str
+
+
+class NgcCertPreviewOut(BaseModel):
+    """What the saved pages would change, before anything is written."""
+
+    #: Records in the files, and certificates read from them.
+    records: int
+    pages: int
+    rows: list[NgcCertRowOut]
+    #: Certificates the files name that no NGC-graded item holds.
+    not_in_collection: list[NgcCertMissOut]
+    #: The collection's NGC certificates the files do not name.
+    not_in_files: list[NgcCertMissOut]
+    skipped: list[NgcSkippedOut]
+
+
+class NgcPopulationIn(BaseModel):
+    """A page's population, as the preview read it; NGC may give no higher count."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pop_at_grade: int = Field(ge=0, le=2**31 - 1)
+    pop_higher: int | None = Field(default=None, ge=0, le=2**31 - 1)
+
+
+#: A guide value as a certificate holds it.
+PriceGuide = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+
+
+class NgcPriceGuideIn(BaseModel):
+    """A page's guide value to write, and what the preview showed it held.
+
+    `was_*` is the certificate's when the preview was read: a value changed
+    since is not overwritten unseen.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    price_guide: PriceGuide
+    was_price_guide: PriceGuide | None = None
+    was_price_guide_as_of: date | None = None
+
+
+class NgcImagesIn(BaseModel):
+    """A certificate's image addresses to write, and what the preview showed.
+
+    `routers.ngc_certs` accepts only NGC's own full-size photographs of the
+    certificate (`app.ngc_cert.image_cert`).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    front_url: ImageUrl
+    back_url: ImageUrl
+    was_front_url: ImageUrl | None = None
+    was_back_url: ImageUrl | None = None
+
+
+class NgcCertChangeIn(BaseModel):
+    """The changes chosen for one certificate, read on `read`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    cert_number: CertNumber
+    #: The day the page was read: the population's and price guide's date.
+    read: date
+    population: NgcPopulationIn | None = None
+    price_guide: NgcPriceGuideIn | None = None
+    images: NgcImagesIn | None = None
+
+
+class NgcCertApplyIn(BaseModel):
+    """The chosen changes, written together in one transaction."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    changes: list[NgcCertChangeIn] = Field(max_length=5000)
+
+
+class NgcCertApplyOut(BaseModel):
+    """What the import wrote: changes that moved a value, by kind."""
+
+    populations: int
+    price_guides: int
+    images: int
+    #: The items changed, by code, in the order sent.
+    items: list[str]
 
 
 class InventoryItemUpdate(BaseModel):

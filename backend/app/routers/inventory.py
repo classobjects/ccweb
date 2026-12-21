@@ -1743,9 +1743,9 @@ def set_cert_price_guide(
 def record_price_guide(row: ItemCertification, reading: CertPriceGuideIn) -> None:
     """Replace a certificate's price guide with one reading; the caller commits.
 
-    The single writer of the two, shared by the PUT above and the imports of
-    saved cert pages. Not a field the item editor saves, so neither the
-    item's version nor its change log moves.
+    The single writer of the two, shared by the PUT above and the NGC certs
+    import (`routers.ngc_certs`). Not a field the item editor saves, so
+    neither the item's version nor its change log moves.
     """
     row.price_guide = reading.price_guide
     row.price_guide_as_of = reading.price_guide_as_of
@@ -1754,10 +1754,10 @@ def record_price_guide(row: ItemCertification, reading: CertPriceGuideIn) -> Non
 def record_population(row: ItemCertification, reading: CertPopulationIn) -> None:
     """Replace a certificate's population with one reading; the caller commits.
 
-    The single writer of the three, shared by the PUT above and the PMG certs
-    import (`routers.pmg_certs`). The population is not one of the fields
-    the item editor saves, so neither the item's version nor its change log
-    moves.
+    The single writer of the three, shared by the PUT above and the PMG and
+    NGC certs imports (`routers.pmg_certs`, `routers.ngc_certs`). The
+    population is not one of the fields the item editor saves, so neither
+    the item's version nor its change log moves.
     """
     row.pop_at_grade = reading.pop_at_grade
     row.pop_higher = reading.pop_higher

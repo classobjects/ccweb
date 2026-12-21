@@ -39,22 +39,27 @@ scheme.
 - **The software never fetches, parses or stores search results.** The
   console can build the text of a web search for a note. What the owner
   reads there and types in is theirs to record.
-- **A grading service's page about the owner's own note is read, never
+- **A grading service's page about the owner's own piece is read, never
   fetched.** PMG's cert page for a note the owner submitted gives its
   population (how many PMG has graded in that grade, and higher) and, for a
-  National, its issuing bank and town. The owner's own browser saves those
-  pages ([pmg-submission-results.md](pmg-submission-results.md), step 3),
-  and the console's PMG certs import reads that uploaded file and nothing
-  else (`app/pmg_cert.py`, `app/routers/pmg_certs.py`). What it writes goes
-  onto the owner's notes as typed facts would: no PMG page is requested,
-  stored whole or shipped. The list of US states it matches a bank's town
-  against is a fact.
+  National, its issuing bank and town. NGC's cert-lookup page for a coin
+  the owner holds gives its population, NGC's price guide value and the
+  addresses of its photographs. The owner's own browser saves those pages
+  ([pmg-submission-results.md](pmg-submission-results.md), step 3;
+  [ngc-cert-pages.md](ngc-cert-pages.md)), and the console's PMG and NGC
+  certs imports read the uploaded files and nothing else
+  (`app/pmg_cert.py`, `app/routers/pmg_certs.py`, `app/ngc_cert.py`,
+  `app/routers/ngc_certs.py`). What they write goes onto the owner's own
+  certificates as typed facts would: no PMG or NGC page or image is
+  requested, stored whole or shipped. The list of US states the PMG import
+  matches a bank's town against is a fact.
 - **A grading service's guide value is recorded on the owner's own piece,
   never shipped.** The value a service's cert page gives for the owner's
   own certificate may be typed onto that certificate with the day it was
   read (`item_certification.price_guide`), or taken from pages the owner's
-  own browser saved. It is never fetched, never seeded, and never shown to
-  buyers; no price list is copied.
+  own browser saved, as the NGC certs import takes NGC's price guide value
+  with the day its page was read. It is never fetched, never seeded, and
+  never shown to buyers; no price list is copied.
 - **The format of a number is not the catalog.** Normalizing how a typed
   number is written (`app/fr_format.py`,
   `frontend/src/management/friedberg-format.js`) restates no mapping.
