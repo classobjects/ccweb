@@ -2000,8 +2000,9 @@ account on the **Marketplaces** page (`/management/marketplaces`, Selling
 menu; administrators only; the screen is in
 [ui-guide.md](ui-guide.md#marketplaces)). Etsy is the one built. ccweb then
 creates each listing there, keeps its price equal to the store's, and finds
-its sales by checking for orders every `MARKET_CHECK_MINUTES`
-([settings.md](settings.md)). The design is
+its sales within seconds from Etsy's events, and in any case by checking
+for orders every `MARKET_CHECK_MINUTES` ([settings.md](settings.md)). The
+design is
 [specs/marketplace-listings-design.md](specs/marketplace-listings-design.md).
 
 To connect Etsy:
@@ -2021,6 +2022,11 @@ To connect Etsy:
    Connecting works only over `https`.
 4. Choose the shop's shipping profile, return policy, processing profile
    and category, **Save choices**, and tick **Enabled**.
+5. In Etsy's developer portal, register the events address
+   `https://<site>/api/marketplaces/etsy/events` for every event type,
+   and put the signing secret Etsy shows for it (it starts `whsec_`) in
+   `.env` as `ETSY_WEBHOOK_SECRET`, then restart the API. Until then the
+   address answers 503 and sales are found by the periodic check alone.
 
 **What ccweb does with the connection.**
 
@@ -2038,8 +2044,13 @@ To connect Etsy:
 - A store sale -- an order placed at checkout, before payment -- sets the
   item's other listings to quantity 0 at once, and a cancelled order
   returns them to 1.
+- Etsy's `order.paid` and `order.canceled` events run that shop's check
+  at once. A listing ccweb made that is deleted on Etsy ends in ccweb as
+  withdrawn, noted "ended: deleted on Etsy"; the item's other listings
+  stay. Every other event is acknowledged and changes nothing.
 - A connection that is signed out, or off, stops listing and checking
-  for that platform. **Check now** runs one pass for one connection.
+  for that platform, and its events are ignored. **Check now** runs one
+  pass for one connection.
 
 ### Sales lots
 

@@ -6,7 +6,8 @@ The owner picks items in the console and offers each one, at one price, on
 the web store and on every **connected marketplace** at once: Etsy first,
 then eBay, then Whatnot. ccweb talks to each marketplace through its own
 API: it creates the listing, keeps its price equal to the store's, and
-learns of a sale by checking the marketplace for new orders. A sale
+learns of a sale from the marketplace's events and by checking it for new
+orders. A sale
 anywhere marks the item **Sold** everywhere. No page is taken down: a
 buyer can always find what they bought, and the shop's "Hide sold items"
 filter hides sold items for anyone who wants that.
@@ -221,8 +222,10 @@ Each listing ccweb sends gets sync columns on `listing`: `external_id` and
 - The app's own marketplace keys are settings in `.env`, following the
   PayPal pattern (`config.py`, `.env.example`, `docs/settings.md`,
   `shop_settings_check.py` pairing): `ETSY_API_KEY` (keystring),
-  `ETSY_SHARED_SECRET`, and `MARKET_TOKEN_KEY`, the key that encrypts
-  tokens in the database (Fernet, from `cryptography`). All `repr=False`.
+  `ETSY_SHARED_SECRET`, `ETSY_WEBHOOK_SECRET` (the signing secret of
+  Etsy's events, *Events (Etsy)*), and `MARKET_TOKEN_KEY`, the key that
+  encrypts tokens in the database (Fernet, from `cryptography`). The
+  secrets are `repr=False`.
 - Tokens are never logged, returned by the API, or put in an error.
   Without `MARKET_TOKEN_KEY` no connection can be signed in and the order
   check does not start.
@@ -384,8 +387,58 @@ What the check records:
   came first), cancelled after it was recorded, or naming more than one
   listing ccweb made (record it by hand).
 
-Etsy webhooks may replace polling later; they are not needed for
-correctness and their availability to a Seller App is unconfirmed.
+## Events (Etsy)
+
+Etsy's webhook events make ccweb react within seconds; the order check
+stays, as the safety net and the source of truth. The owner registers
+every event type in Etsy's developer portal for the address
+`https://<site domain>/api/marketplaces/etsy/events` and puts the signing
+secret Etsy shows for it (`whsec_...`) in `.env` as `ETSY_WEBHOOK_SECRET`.
+
+**Receiving** (`routers.marketplaces.etsy_events`, `marketplaces/events.py`).
+The address is public: Etsy's signature is the proof, as Standard
+Webhooks sign. The signed content is `webhook-id`, `.`,
+`webhook-timestamp`, `.`, and the raw body; the key is the secret's
+base64 after `whsec_`; the signature is the base64 HMAC-SHA256.
+`webhook-signature` may hold several space-separated entries, bare or
+`v1,`-prefixed: one that matches, compared in constant time, is enough.
+
+| Delivery | Answer |
+|---|---|
+| `ETSY_WEBHOOK_SECRET` unset, or not a `whsec_` secret | 503 "Etsy events are not set up"; Etsy sends it again |
+| Body over 64 KiB | 413, unread |
+| Signature headers missing, no entry matching, or the timestamp more than 300 s from the server's clock | 401, nothing done, a warning naming the reason |
+| Signed, but not a JSON object | 400 |
+| Anything else | 200 at once; the work runs after the answer, in sessions of its own |
+
+**Acting.** The event's `shop_id` (a quoted string or a number) names the
+connection: provider `etsy` with that `shop_id`. None, off, or signed out:
+ignored.
+
+- `order.paid`, `order.canceled`: that connection's order check runs now.
+  The event only points at a receipt (`resource_url`); the check reads the
+  receipts changed since `orders_checked_until`, which includes it. If a
+  pass of the connection is already running, the event marks the
+  connection first and the running pass's caller runs one more pass when
+  it releases the lock, so the event is never lost. The mark is held in
+  the API process's memory, which is why the API runs one process.
+- `listing.deleted` for an active listing ccweb made (its `listing_id` is
+  the listing's `external_id` on that platform): that listing ends
+  `withdrawn`, noted "ended: deleted on Etsy", with `sync_state` `ok`,
+  since there is nothing left on Etsy to tell. The item's other listings
+  stay for sale. Not active, or not ccweb's: ignored.
+- Everything else (`order.shipped`, `order.delivered`, `listing.created`,
+  `listing.updated`, `inventory.*`, and types Etsy adds later):
+  acknowledged and left. ccweb is the source of truth for price and
+  quantity, and its own sends cause `listing.updated` and
+  `inventory.updated`, so reacting to them would loop; shipping is done on
+  Etsy.
+
+Etsy retries a failed delivery (immediately, then after 5 s, 5 min, 30
+min, 2 h, 5 h, 10 h and 10 h) and may deliver twice or out of order. Both
+are harmless: the check is idempotent, and an ended listing is not ended
+again. An event's body, its header values and the secret are never
+logged or stored; a log line names at most the event's type.
 
 ## Console
 

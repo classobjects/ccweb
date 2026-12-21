@@ -4,13 +4,15 @@
 """Marketplace connections: linking a sales platform to its Etsy shop.
 
 Also Check now (`POST /marketplaces/{id}/check`), one pass of the order
-check (`app.marketplaces.order_check`), and dismissing an order the check
-sent to Needs attention.
+check (`app.marketplaces.order_check`), dismissing an order the check
+sent to Needs attention, and Etsy's events (`POST
+/marketplaces/etsy/events`, `app.marketplaces.events`).
 
 Administrator only, except Etsy's return to the callback, which is a plain
 browser navigation and names its administrator by the cookie `connect` set
-(`app.marketplaces.oauth`). The spec is *Connections*, *Secrets* and
-*Signing in (Etsy)* in `docs/specs/marketplace-listings-design.md`.
+(`app.marketplaces.oauth`), and Etsy's events, which carry Etsy's
+signature instead. The spec is *Connections*, *Secrets*, *Signing in
+(Etsy)* and *Events* in `docs/specs/marketplace-listings-design.md`.
 
 A platform is connected only while it holds no listing recorded by hand:
 creating a connection, starting a sign-in, finishing one and turning the
@@ -24,19 +26,30 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from collections.abc import Callable
 from contextlib import nullcontext
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..deps import AdminUser, DbSession
-from ..marketplaces import oauth, order_check, sync
+from ..marketplaces import events, oauth, order_check, sync
 from ..marketplaces.base import MarketplaceError, RateLimited, SignedOut
 from ..marketplaces.etsy import EtsyClient
 from ..models import (
@@ -458,6 +471,80 @@ def _sign_in(
     connection.last_error = None
     commit(db, _STALE)
     return None
+
+
+# --- Etsy's events -------------------------------------------------------------
+
+
+async def _event_body(request: Request) -> bytes | None:
+    """The raw body, or None past `events.MAX_BODY`, read no further."""
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > events.MAX_BODY:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.post("/etsy/events", include_in_schema=False, response_class=Response)
+def etsy_events(
+    background: BackgroundTasks,
+    db: DbSession,
+    clients: MarketClients,
+    body: Annotated[bytes | None, Depends(_event_body)],
+    webhook_id: Annotated[str | None, Header()] = None,
+    webhook_timestamp: Annotated[str | None, Header()] = None,
+    webhook_signature: Annotated[str | None, Header()] = None,
+) -> Response:
+    """Take one event from Etsy: checked now, acted on after the answer.
+
+    No ccweb sign-in: Etsy's signature is the proof (`events.refusal`).
+    503 while `ETSY_WEBHOOK_SECRET` is unset or not a `whsec_` secret, 413
+    for a body over 64 KiB, 401 for a signature missing, wrong or more than
+    five minutes old, 400 for a signed body that is not a JSON object.
+    Anything else is a 200 at once; `events.handle` does the work in
+    sessions of its own once the answer has gone. Neither the body nor a
+    header's value is ever logged.
+    """
+    key = (
+        events.signing_key(settings.etsy_webhook_secret)
+        if settings.etsy_webhook_secret
+        else None
+    )
+    if key is None:
+        if settings.etsy_webhook_secret:
+            _log.warning("ETSY_WEBHOOK_SECRET is not a whsec_ signing secret")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Etsy events are not set up",
+        )
+    if body is None:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="Event too large"
+        )
+    refused = events.refusal(
+        key,
+        webhook_id=webhook_id,
+        timestamp=webhook_timestamp,
+        signature=webhook_signature,
+        body=body,
+        now=time.time(),
+    )
+    if refused is not None:
+        _log.warning("Etsy event refused: %s", refused)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Event not verified"
+        )
+    event = events.parse(body)
+    if event is None:
+        _log.warning("Etsy event refused: its body is not a JSON object")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Event not readable"
+        )
+    background.add_task(events.handle, db.get_bind(), event, clients)
+    return Response(status_code=status.HTTP_200_OK)
 
 
 @router.get("/{connection_id}/choices")

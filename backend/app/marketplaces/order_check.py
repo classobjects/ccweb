@@ -40,6 +40,11 @@ pass for one connection never runs beside another: each holds a PostgreSQL
 advisory lock on the connection id (`CHECK_LOCK`) on a connection of its
 own; a pass that finds it held raises `CheckRunning`.
 
+A pass asked for while another runs is not lost: `check_soon` (Etsy's
+order events) marks the connection before it tries the lock, and whichever
+`check_once` holds the lock runs one more pass after releasing it. The mark
+lives in this process's memory: the API runs as one process.
+
 The marketplace's buyer -- name, address, email -- is never read into
 ccweb: `RemoteOrder` carries none of it, and notes, mails, `last_error` and
 log lines hold only order and listing numbers and a marketplace's safe
@@ -52,6 +57,7 @@ import asyncio
 import enum
 import logging
 import re
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
@@ -89,6 +95,7 @@ __all__ = [
     "CheckRunning",
     "DbFactory",
     "check_once",
+    "check_soon",
     "estimated_fees",
     "run_checker",
 ]
@@ -109,6 +116,10 @@ _CENT = Decimal("0.01")
 _THROUGH = re.compile(r"ended: sold through listing #(\d+)")
 _TO_SEND = (ListingSyncState.pending, ListingSyncState.failed)
 _UNEXPECTED = "the order check failed unexpectedly; see the server log"
+
+#: Connections a pass was asked for while another held the lock.
+_asked: set[int] = set()
+_asked_lock = threading.Lock()
 
 
 class CheckRunning(Exception):
@@ -148,7 +159,56 @@ def check_once(
     Raises `CheckRunning` when another pass holds this connection's lock.
     Anything else is contained: a marketplace's refusal, or an unexpected
     error (logged), is stored in `last_error` and returned in the result.
+
+    A pass `check_soon` asked for while this one ran follows it, at the
+    time it starts, before this returns; the result is the last pass's.
     """
+    result = _locked_pass(db_factory, connection_id, client_for=client_for, now=now)
+    while _was_asked(connection_id):
+        try:
+            result = _locked_pass(
+                db_factory, connection_id, client_for=client_for, now=utcnow()
+            )
+        except CheckRunning:
+            # Another pass took the lock after the ask; it ran for it.
+            break
+    return result
+
+
+def check_soon(
+    db_factory: DbFactory, connection_id: int, *, client_for: sync.ClientFor
+) -> CheckResult | None:
+    """Check this connection now, or, if a pass is running, right after it.
+
+    The connection is marked before the lock is tried, so the pass holding
+    it sees the mark when it releases the lock (`check_once`). None when
+    that pass will run it.
+    """
+    with _asked_lock:
+        _asked.add(connection_id)
+    try:
+        return check_once(
+            db_factory, connection_id, client_for=client_for, now=utcnow()
+        )
+    except CheckRunning:
+        _log.info("Order check of connection %s runs again when done", connection_id)
+        return None
+
+
+def _was_asked(connection_id: int) -> bool:
+    """Whether a pass of the connection was asked for and none has started."""
+    with _asked_lock:
+        return connection_id in _asked
+
+
+def _locked_pass(
+    db_factory: DbFactory,
+    connection_id: int,
+    *,
+    client_for: sync.ClientFor,
+    now: datetime,
+) -> CheckResult:
+    """One pass under the connection's lock; `CheckRunning` when it is held."""
     with db_factory() as db:
         locks = _engine(db).connect()
         try:
@@ -158,6 +218,9 @@ def check_once(
             locks.commit()
             if not held:
                 raise CheckRunning("A check is already running")
+            with _asked_lock:
+                # This pass starts after any ask so far: it answers them.
+                _asked.discard(connection_id)
             try:
                 return _Check(db, connection_id, client_for, now).run()
             except Exception:

@@ -194,11 +194,17 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 ```
 
 Add the keys only after the code that reads them is deployed: the `.env`
-rejects an unknown key. The API unit must run one `uvicorn` process (no
-`--workers`), since the Etsy sign-in keeps its state in memory and the
-order check runs inside it. Connecting works only over `https` (its
-cookie is `Secure`), with the callback address
+rejects an unknown key. `ETSY_WEBHOOK_SECRET` likewise goes in only once
+the code that receives Etsy's events is running. The API unit must run one
+`uvicorn` process (no `--workers`), since the Etsy sign-in keeps its state
+in memory, the order check runs inside it, and an event that arrives
+during a check is remembered there. Connecting works only over `https`
+(its cookie is `Secure`), with the callback address
 `https://YOUR_DOMAIN/api/marketplaces/etsy/callback` registered with Etsy.
+Etsy's events come to `https://YOUR_DOMAIN/api/marketplaces/etsy/events`:
+register it in Etsy's developer portal for every event type, copy the
+signing secret it shows (`whsec_...`) into `ETSY_WEBHOOK_SECRET`, and
+restart the API.
 
 Then change both database passwords, as
 [The database passwords](deployment-windows.md#the-database-passwords)

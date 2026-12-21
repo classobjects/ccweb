@@ -433,13 +433,14 @@ need nothing more.
 
 ### Marketplace settings
 
-Selling on Etsy adds five settings. They are optional: with `MARKET_TOKEN_KEY`
+Selling on Etsy adds six settings. They are optional: with `MARKET_TOKEN_KEY`
 unset, marketplaces are off.
 
 | Setting | On the server |
 |---|---|
 | `MARKET_TOKEN_KEY` | a key of your own that seals the stored sign-in tokens; make it below. Keep a copy: lose it and every marketplace must be connected again |
 | `ETSY_API_KEY`, `ETSY_SHARED_SECRET` | the Etsy app's keystring and shared secret, from etsy.com/developers under Your Apps; both or neither |
+| `ETSY_WEBHOOK_SECRET` | the signing secret, starting `whsec_`, that Etsy's developer portal shows once the events address below is registered. Unset, Etsy's events are refused and sales are found by the order check alone |
 | `MARKET_PRICE_DIVISOR`, `MARKET_CHECK_MINUTES` | optional: the price divisor (0.85) and the minutes between order checks (5) |
 
 To make `MARKET_TOKEN_KEY`:
@@ -449,18 +450,26 @@ conda activate ccwebdb
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Three things to know:
+Four things to know:
 
 - **Add these keys only after the code that reads them is deployed**
   (*An update*, under *Keeping it running*). The server's `.env` rejects a
-  key the running code does not know, and the API will not start.
+  key the running code does not know, and the API will not start. That
+  holds for `ETSY_WEBHOOK_SECRET` too: put it in only once the code that
+  receives Etsy's events is running on the server, then restart the API.
 - **Run one API process.** The service's `uvicorn` must not be given
-  `--workers`: the Etsy sign-in keeps its state in the process's memory, and
-  the periodic order check runs inside it.
+  `--workers`: the Etsy sign-in keeps its state in the process's memory,
+  the periodic order check runs inside it, and an event that arrives while
+  a check runs is remembered there.
 - **Connecting works only over `https`.** The sign-in's cookie is marked
   `Secure`, so a browser does not send it back over plain `http`. Register
   this callback address in the Etsy app:
   `https://YOUR_DOMAIN/api/marketplaces/etsy/callback`.
+- **Etsy's events come to** `https://YOUR_DOMAIN/api/marketplaces/etsy/events`.
+  Register that address in Etsy's developer portal for every event type,
+  copy the signing secret it shows into `ETSY_WEBHOOK_SECRET`, and restart
+  the API. Until the secret is set, the address answers 503 and Etsy keeps
+  retrying; the order check finds the sales meanwhile.
 
 ## 5. Build the frontend
 

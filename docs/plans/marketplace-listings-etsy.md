@@ -224,3 +224,32 @@
 - [ ] **Step 1:** Update the docs to describe the built state.
 - [ ] **Step 2:** Run the full check (`scripts\ccweb_check.cmd`): exit 0.
 - [ ] **Step 3: Commit** "Docs: selling on connected marketplaces".
+
+### Task 12: Etsy events (webhooks)
+
+The owner asked (2026-12-21) for ccweb to receive Etsy's webhook events, registering every event type on Etsy's Webhook portal. The 5-minute order check stays: events make ccweb react within seconds, the check remains the safety net and the source of truth.
+
+**Endpoint (fixed; the owner registers it on Etsy now):** `POST https://<CCWEB_SITE_DOMAIN>/api/marketplaces/etsy/events` — route path `{api_prefix}/marketplaces/etsy/events`. Owner's site: `https://classobjects.com/api/marketplaces/etsy/events`.
+
+**Etsy's documented behaviour** (https://developers.etsy.com/documentation/essentials/webhooks):
+- Events: `order.paid`, `order.canceled`, `order.shipped`, `order.delivered`, `listing.created`, `listing.updated`, `listing.deleted`, `inventory.created`, `inventory.updated`, `inventory.deleted`, `inventory.out_of_stock`; more may come.
+- Body: JSON with `event_type`, `resource_url`, `shop_id` (a quoted string in Etsy's examples; accept string or number); listing events add `listing_id`; inventory events add `listing_id` and `product_id`. Order events carry only a pointer: the receipt id is the last path segment of `resource_url` (`.../shops/{shop}/receipts/{receipt_id}`).
+- Headers `webhook-id`, `webhook-timestamp` (unix seconds), `webhook-signature`. Signed content = `webhook-id + "." + webhook-timestamp + "." + raw body bytes`. Key = base64-decode of the secret after removing its `whsec_` prefix. Expected = base64(HMAC-SHA256(key, signed content)). The header may hold several space-separated entries, each possibly prefixed `v1,` (Standard Webhooks format): accept the delivery if any entry's signature part matches, compared in constant time. Reject when |now − timestamp| > 300 s.
+- Retries on failure: immediately, 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 10 h. Duplicates and out-of-order delivery must be assumed.
+
+**Files:**
+- Create: `backend/app/marketplaces/events.py` (verification + dispatch), `backend/tests/test_etsy_events.py`.
+- Modify: `backend/app/config.py` (`ETSY_WEBHOOK_SECRET: str | None = Field(default=None, repr=False)`), `.env.example`, `docs/settings.md`, `backend/app/routers/marketplaces.py` (the route), the access-log filter if needed, `backend/app/marketplaces/order_check.py` (a way to run a pass for one connection soon, see below), `docs/specs/marketplace-listings-design.md` (replace the "Etsy webhooks may replace polling later" paragraph with an *Events* section), `docs/deployment-windows.md` / `docs/deployment-linux.md` (Marketplace settings: the events URL, where the signing secret comes from, `ETSY_WEBHOOK_SECRET` added only after deploy), `docs/system-administration.md` (Connecting a marketplace: registering the events URL and copying the signing secret).
+
+**Behaviour:**
+1. The route is public (no ccweb auth) and reads the raw body (cap 64 KiB; larger → 413). If `ETSY_WEBHOOK_SECRET` is unset → 503 "Etsy events are not set up" (Etsy will retry; nothing is processed). Bad, missing or stale signature → 401, nothing processed, a warning logged without the body or headers' values. Malformed JSON after a valid signature → 400.
+2. A verified event answers 200 quickly; the work runs after the response (FastAPI BackgroundTasks, own session), never inside the request.
+3. Find the connection by provider `etsy` and its stored shop id equal to `shop_id` (string compare). None, disabled, or signed out → 200 and ignore (logged at info).
+4. `order.paid`, `order.canceled`: run that connection's order check now (`check_once`, same advisory try-lock). If a pass is already running, it must not be lost: set a per-connection "check again" flag (in-process is fine — production is one process) that the running pass's caller honours by running one more pass when it releases the lock, or equivalent. Order events need no receipt fetch of their own: `check_once` already fetches receipts modified since `orders_checked_until` and is idempotent (Review Focus 4).
+5. `listing.deleted` for a listing ccweb made (match `listing_id` to the listing's stored external id on that venue) that is still active in ccweb: end that listing `withdrawn` with history note `ended: deleted on Etsy`, sync_state `ok`; do not touch the item's other listings. Not active, or not ccweb's → ignore.
+6. All other event types (`order.shipped`, `order.delivered`, `listing.created`, `listing.updated`, `inventory.*`, unknown types): acknowledge 200 and do nothing beyond an info log naming the type. Rationale for the spec: ccweb is the source of truth for price and quantity, and its own pushes cause `listing.updated`/`inventory.updated` events, so reacting to them would loop; shipping is handled on Etsy.
+7. Duplicates are harmless by construction (check is idempotent; ending an ended listing is a no-op). No event body, header value, secret or token is ever logged or stored.
+
+**Tests (`test_etsy_events.py`, Etsy faked, signatures computed in the test with a known `whsec_` secret):** valid signature accepted (single entry, `v1,`-prefixed entry, and several entries with one valid); wrong signature, missing headers and a timestamp 301 s old → 401 and nothing run; secret unset → 503; body over 64 KiB → 413; `order.paid` for the connected shop runs a check that records the sale (end to end with the fake receipt), after the response; `order.paid` while a pass holds the lock leads to one more pass; unknown shop → 200, nothing run; `listing.deleted` for an active ccweb listing ends it withdrawn with the note and leaves the store listing active; `listing.updated` → 200, nothing changed; the same delivery twice → one sale.
+
+**Commit:** "Marketplaces: receive Etsy events" (first paragraph ends `Refs #30`).

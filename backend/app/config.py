@@ -181,8 +181,11 @@ class Settings(RuntimeFields):
     # key and shared secret come as a pair (`app.shop_settings_check`).
     # MARKET_PRICE_DIVISOR scales the shop price down to the marketplace price;
     # MARKET_CHECK_MINUTES is how often marketplace orders are checked.
+    # ETSY_WEBHOOK_SECRET is the `whsec_` signing secret of Etsy's events;
+    # unset, they are refused (`app.marketplaces.events`).
     etsy_api_key: str | None = None
     etsy_shared_secret: str | None = Field(default=None, repr=False)
+    etsy_webhook_secret: str | None = Field(default=None, repr=False)
     market_token_key: str | None = Field(default=None, repr=False)
     market_price_divisor: Decimal = Field(
         default=Decimal("0.85"), ge=Decimal("0.5"), le=Decimal("1")
