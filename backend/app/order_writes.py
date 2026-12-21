@@ -44,6 +44,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session, aliased, selectinload
 from sqlalchemy.orm.exc import StaleDataError
 
+from . import listing_sets
 from .account_state import us_ship_to
 from .allocation import allocate
 from .clock import local_today
@@ -297,6 +298,9 @@ def _after_stock_change(db: Session, listing: Listing, before: int) -> None:
     NULL, so reading that column would leave every member of a sold lot at
     `listed`. A lot must be asked before `offering_writes.end_offer` releases
     its memberships, which is the order the sale path runs in.
+
+    A store item listing carries the rest of its listing set across zero
+    with it (`_carry_set_with_store`).
     """
     after = listing.quantity_available
     if before > 0 and after == 0:
@@ -308,6 +312,46 @@ def _after_stock_change(db: Session, listing: Listing, before: int) -> None:
     disposition_id = require_code(db, Disposition, code, "disposition")
     for item in offered_items(db, listing):
         item.disposition_id = disposition_id
+    _carry_set_with_store(db, listing, sold_out=code == "sold")
+
+
+def _carry_set_with_store(db: Session, listing: Listing, *, sold_out: bool) -> None:
+    """Hold or free the item on every platform as its store stock crosses zero.
+
+    The store half of the spec's *Sold everywhere, pages kept*
+    (`docs/specs/marketplace-listings-design.md`): a store checkout takes the
+    item's last unit before payment, and at that moment every other listing
+    in its set (`listing_sets.set_of`) drops to quantity 0, staying
+    `active` as the store listing does; when `return_stock` hands the unit
+    back, they return to 1 together. Each one ccweb sends to a marketplace
+    is marked pending (`listing_sets.mark_pending`), asked before the
+    quantity is written; the send runs after the commit. Nothing here calls
+    a marketplace.
+
+    Only a store **item** listing: a lot is offered on one platform, so its
+    set is itself, and a sale on a marketplace listing ends the rest of the
+    set through `offering_writes.end_offer(sold=True)` instead. A
+    hand-managed platform's listing is never in a set with an active store
+    listing -- offering there pauses the store listing -- so it is not
+    reached.
+
+    **No lock is taken here, because every row written is already held.**
+    Every caller took its rows through `_lock_listings`, and so through
+    `offering_writes.lock_for_sale`, entering from this listing: that pass
+    derives the listing's item, locks it, then locks every live offer
+    holding it -- which is the whole set -- in one ascending statement,
+    re-read. Nothing can join the set meanwhile: a listing comes to hold an
+    item only through a claim, written under that item's row lock, which
+    this transaction holds.
+    """
+    if listing.inventory_item_id is None or not listing.sales_venue.is_own_store:
+        return
+    quantity = 0 if sold_out else 1
+    for row in listing_sets.set_of(db, listing):
+        if row.id == listing.id or row.quantity_available == quantity:
+            continue
+        listing_sets.mark_pending(db, row)
+        row.quantity_available = quantity
 
 
 def _lot_sold_out(listing: Listing, before: int) -> bool:

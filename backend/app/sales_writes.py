@@ -43,7 +43,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from . import offering_writes, order_writes
+from . import listing_sets, offering_writes, order_writes
 from .allocation import allocate
 from .auction_holding import auction_ids_by_listing
 from .buyers import venue_buyer
@@ -117,6 +117,20 @@ class SaleInputInvalid(SaleRefused):
     from an `except` ordering or a message string.
     `test_sale_input_invalid_from_record_sale_is_a_422_not_a_409`
     (`tests/test_record_sale_api.py`) checks it at the API.
+    """
+
+
+class SaleHeldByStoreOrder(SaleRefused):
+    """The item's web-store listing is held by a store order: it sold there first.
+
+    The spec's *First sale wins* (`docs/specs/marketplace-listings-design.md`):
+    a store checkout takes the item's stock when the order is placed, before
+    payment, so a pending store order counts as sold for every other
+    platform, and a marketplace sale of the same item found afterwards is not
+    recorded. A subclass of `SaleRefused`, so the HTTP answer is the same 409
+    and every `except SaleRefused` still catches it; a class of its own so
+    the marketplace order check can tell this refusal from the rest and send
+    that order to Needs attention rather than recording it.
     """
 
 
@@ -366,6 +380,32 @@ def _listings_on_offer(
     return listings
 
 
+def _refuse_held_by_store_order(db: Session, listing: Listing) -> None:
+    """Raise `SaleHeldByStoreOrder` if a store order holds this item's stock.
+
+    First sale wins (spec, *Sold everywhere, pages kept*): a store checkout
+    takes the store listing's unit when the order is placed and drops the
+    rest of the set to 0 with it (`order_writes._carry_set_with_store`), so
+    a sale on another listing of the set, recorded while that order could
+    still hand its stock back (`order_writes.orders_holding_stock`), is a
+    second sale of one coin. The message names the order.
+
+    The set's store listing is already locked: `lock_for_sale`, entering
+    from this listing, took its item and every live offer holding it.
+    """
+    for row in listing_sets.set_of(db, listing):
+        if row.id == listing.id or not row.sales_venue.is_own_store:
+            continue
+        holding = order_writes.orders_holding_stock(db, row.id)
+        if holding:
+            orders = ", ".join(f"#{order_id}" for order_id in holding)
+            raise SaleHeldByStoreOrder(
+                f"listing #{listing.id} on {listing.sales_venue.name} cannot be "
+                f"sold: web store order {orders} holds the item, and the first "
+                "sale stands. Cancel this sale on the marketplace."
+            )
+
+
 def _order_status_code(venue: SalesVenue, status_code: str | None) -> str:
     """The status a sale's order starts at: the one given, or the venue kind's.
 
@@ -425,18 +465,20 @@ def record_sale_lines(
     less than the cent (see `money_problem` for why sub-cent cannot be
     rounded), or a listing with nothing left to divide money among
     (`_shared_items`). Plain `SaleRefused`, a genuine conflict rather than bad
-    input: a listing is not on offer, two listings are on different
-    platforms, or the venue's kind has no default order status and no
-    `status_code` was given explicitly. An unknown fee kind code, or an
-    explicit `status_code` that is not itself a real status, is resolved
-    before the order is created too, for the same reason -- each fails as
-    `HTTPException`, the way every other classifier lookup in this codebase
-    does, rather than reaching `place_order` after a write has already
-    happened.
+    input: a listing is not on offer, a web-store order holds a listing's
+    item (`SaleHeldByStoreOrder`, a subclass, so the order check can tell
+    it apart), two listings are on different platforms, or the venue's kind
+    has no default order status and no `status_code` was given explicitly.
+    An unknown fee kind code, or an explicit `status_code` that is not
+    itself a real status, is resolved before the order is created too, for
+    the same reason -- each fails as `HTTPException`, the way every other
+    classifier lookup in this codebase does, rather than reaching
+    `place_order` after a write has already happened.
 
-    The order of the checks below is locked status, then price, then fees,
-    then one platform, then the items, the fee kinds, the order status and
-    only then the buyer, which is the first thing that writes. Each check
+    The order of the checks below is locked status, then a store order
+    holding the item, then price, then fees, then one platform, then the
+    items, the fee kinds, the order status and only then the buyer, which
+    is the first thing that writes. Each check
     runs over every line before the next begins, so a two-line order
     refuses on the same grounds and in the same sequence a one-line order
     does.
@@ -478,6 +520,8 @@ def record_sale_lines(
     locked = offering_writes.lock_for_sale(db, listing_ids=listing_ids)
     ordered = sorted(lines, key=lambda line: line.listing_id)
     listings = _listings_on_offer(locked.listings, ordered)
+    for row in listings:
+        _refuse_held_by_store_order(db, row)
 
     for line in ordered:
         _refuse_money(line.price, "Price")
