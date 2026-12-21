@@ -27,7 +27,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tests.builders import ItemFactory, patch_current
+from tests.builders import ItemFactory, offer_venue_id, patch_current
 from tests.conftest import build_listing
 
 
@@ -58,7 +58,11 @@ def _offer(
     return client.post(
         "/api/offers",
         headers=headers,
-        json={"venue": venue, "format": listing_format, "items": [line]},
+        json={
+            "venue_ids": [offer_venue_id(client, headers, venue)],
+            "format": listing_format,
+            "items": [line],
+        },
     )
 
 
@@ -324,7 +328,7 @@ def test_a_store_listing_may_accept_offers(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": "store",
+            "venue_ids": [offer_venue_id(client, admin_headers, "store")],
             "format": "fixed_price",
             "accepts_offers": True,
             "items": [{"item_id": item.id, "price": "200.00"}],
@@ -348,7 +352,7 @@ def test_accepting_offers_elsewhere_is_refused_with_words(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": venue.code,
+            "venue_ids": [venue.id],
             "accepts_offers": True,
             "items": [{"item_id": item.id, "price": "200.00"}],
         },
@@ -376,7 +380,7 @@ def test_a_lot_listing_cannot_accept_offers(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": "store",
+            "venue_ids": [offer_venue_id(client, admin_headers, "store")],
             "lot_id": lot_of_three.id,
             "price": "500.00",
             "title": "Three coins",

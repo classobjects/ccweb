@@ -828,7 +828,12 @@ def test_a_lot_cannot_be_offered_in_the_store_with_no_title(
 
     refused = client.post(
         "/api/offers",
-        json={"venue": store.code, "lot_id": lot.id, "price": "75.00", "title": title},
+        json={
+            "venue_ids": [store.id],
+            "lot_id": lot.id,
+            "price": "75.00",
+            "title": title,
+        },
         headers=admin_headers,
     )
 
@@ -843,7 +848,7 @@ def test_a_lot_cannot_be_offered_in_the_store_with_no_title(
     accepted = client.post(
         "/api/offers",
         json={
-            "venue": store.code,
+            "venue_ids": [store.id],
             "lot_id": lot.id,
             "price": "75.00",
             "title": "Two Morgan Dollars",

@@ -12,6 +12,8 @@ vi.mock('../api', () => ({
     endListing: vi.fn(),
     listSalesVenues: vi.fn(),
     recordSale: vi.fn(),
+    endListingEverywhere: vi.fn(),
+    checkMarketplace: vi.fn(),
   },
 }))
 
@@ -1143,6 +1145,166 @@ describe('Every field on the Listings page has help', () => {
     expect(
       within(dialog).getByRole('checkbox', { name: 'Accepts offers' }).closest('label'),
     ).toHaveAttribute('data-help', 'accepts_offers')
+    expect(uncovered(document.body)).toEqual([])
+  })
+})
+
+describe('a listing set on the store and a connected marketplace', () => {
+  // The same coin in the web store and on Etsy, which ccweb manages: one set.
+  const IN_STORE = {
+    ...ACTIVE_STORE,
+    id: 50,
+    sync_state: null,
+    set_venue_names: ['Etsy'],
+  }
+  const ON_ETSY = {
+    ...EBAY,
+    id: 51,
+    venue: 'etsy',
+    venue_name: 'Etsy',
+    external_id: null,
+    external_url: null,
+    sync_state: 'failed',
+    sync_error: 'Etsy answered 503: try again later',
+    set_venue_names: ['Web store'],
+  }
+  const ETSY = {
+    code: 'etsy',
+    name: 'Etsy',
+    kind: 'marketplace',
+    is_own_store: false,
+    is_active: true,
+    connected: true,
+    connection_id: 5,
+  }
+
+  beforeEach(() => {
+    api.listListingsPage.mockResolvedValue(page([IN_STORE, ON_ETSY]))
+    api.listSalesVenues.mockResolvedValue([...VENUES, ETSY])
+  })
+
+  it('shows a failed send with its reason', async () => {
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Etsy/ })
+    const state = within(row).getByText('Failed')
+    expect(state).toHaveAttribute('title', ON_ETSY.sync_error)
+    expect(within(row).getByText(ON_ETSY.sync_error)).toBeInTheDocument()
+    // The store row is not sent anywhere: its Sync cell is blank.
+    expect(within(rowFor('Web store')).queryByText('Failed')).toBeNull()
+  })
+
+  it('names the rest of the set on each row', async () => {
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Etsy/ })
+    expect(within(row).getByText('also on Web store')).toBeInTheDocument()
+    expect(within(rowFor('Web store')).getByText('also on Etsy')).toBeInTheDocument()
+  })
+
+  it('offers no Record sale on a listing ccweb sends: it records those', async () => {
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Etsy/ })
+    expect(within(row).queryByRole('button', { name: /Record sale/ })).toBeNull()
+  })
+
+  it('ends the whole set, after asking', async () => {
+    const user = userEvent.setup()
+    api.endListingEverywhere.mockResolvedValue({
+      ...IN_STORE,
+      status: 'ended',
+      sync: [],
+    })
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Web store/ })
+    await user.click(within(row).getByRole('button', { name: 'End everywhere' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('from Web store and from Etsy')
+    expect(api.endListingEverywhere).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('button', { name: 'End everywhere' }))
+
+    expect(api.endListingEverywhere).toHaveBeenCalledWith(50)
+    await waitFor(() => expect(api.listListingsPage).toHaveBeenCalledTimes(2))
+  })
+
+  it('says which marketplace did not take an End everywhere', async () => {
+    const user = userEvent.setup()
+    api.endListingEverywhere.mockResolvedValue({
+      ...IN_STORE,
+      status: 'ended',
+      sync: [{ listing_id: 51, ok: false, error: 'Etsy answered 503' }],
+    })
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Web store/ })
+    await user.click(within(row).getByRole('button', { name: 'End everywhere' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'End everywhere',
+      }),
+    )
+    expect(
+      await screen.findByText(/listing #51: Etsy answered 503/),
+    ).toBeInTheDocument()
+  })
+
+  it('retries by checking the listing’s marketplace, and says how it went', async () => {
+    const user = userEvent.setup()
+    api.checkMarketplace.mockResolvedValue({
+      recorded: 0,
+      attention: 0,
+      retried: 1,
+      error: null,
+    })
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Etsy/ })
+    await user.click(within(row).getByRole('button', { name: 'Retry' }))
+
+    expect(api.checkMarketplace).toHaveBeenCalledWith(5)
+    expect(
+      await screen.findByText(/Checked Etsy: 1 listing\(s\) sent again/),
+    ).toBeInTheDocument()
+  })
+
+  it('shows a Retry refused while a check runs', async () => {
+    const user = userEvent.setup()
+    api.checkMarketplace.mockRejectedValue(new Error('A check is already running'))
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Etsy/ })
+    await user.click(within(row).getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('A check is already running')).toBeInTheDocument()
+  })
+
+  it('offers no Retry on a listing that was sent', async () => {
+    api.listListingsPage.mockResolvedValue(page([{ ...ON_ETSY, sync_state: 'ok' }]))
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Etsy/ })
+    expect(within(row).getByText('OK')).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('says why an ended listing ended', async () => {
+    api.listListingsPage.mockResolvedValue(
+      page([{ ...ON_ETSY, status: 'ended', end_reason: 'sold', set_venue_names: [] }]),
+    )
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Etsy/ })
+    expect(within(row).getByText('sold')).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: 'End everywhere' })).toBeNull()
+  })
+
+  it('explains the Sync column and the buttons it adds', async () => {
+    renderPage()
+    const row = await screen.findByRole('row', { name: /^Etsy/ })
+    expect(within(row).getByRole('button', { name: 'Retry' })).toHaveAttribute(
+      'data-help',
+      'listing_retry',
+    )
+    expect(within(row).getByRole('button', { name: 'End everywhere' })).toHaveAttribute(
+      'data-help',
+      'listing_end_everywhere',
+    )
+    expect(within(row).getByText('Failed').closest('[data-help]')).toHaveAttribute(
+      'data-help',
+      'listing_sync',
+    )
     expect(uncovered(document.body)).toEqual([])
   })
 })

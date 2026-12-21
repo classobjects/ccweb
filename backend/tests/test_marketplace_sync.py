@@ -734,7 +734,7 @@ def test_offer_refused_without_a_shop(
     refused = _offer(
         client,
         admin_headers,
-        {"venue": "etsy", "items": [{"item_id": coin.id, "price": "125.00"}]},
+        {"venue_ids": [etsy.id], "items": [{"item_id": coin.id, "price": "125.00"}]},
     )
 
     assert "Marketplaces page" in refused["detail"]
@@ -779,7 +779,7 @@ def test_lot_refused_on_connected_platform(
 ) -> None:
     """A lot is never listed on Etsy, so never dissolved by a refusal there."""
     lot = {"lot_id": lot_of_three.id, "price": "300.00", "title": "Lot"}
-    refused = _offer(client, admin_headers, {"venue": "etsy", **lot})
+    refused = _offer(client, admin_headers, {"venue_ids": [etsy.id], **lot})
     assert refused["detail"].startswith("A lot cannot be listed on Etsy")
     # With the store beside it, the request's own shape refuses it first.
     both = client.post(

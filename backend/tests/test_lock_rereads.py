@@ -36,7 +36,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, select, update
 from sqlalchemy.orm import Session
 
-from tests.builders import code_id, patch_current
+from tests.builders import code_id, offer_venue_id, patch_current
 from tests.conftest import build_item
 
 
@@ -413,7 +413,7 @@ def test_a_batch_offer_takes_every_item_in_one_statement_first(
     made = client.post(
         "/api/offers",
         json={
-            "venue": "store",
+            "venue_ids": [offer_venue_id(client, admin_headers, "store")],
             "format": "fixed_price",
             "items": [
                 {"item_id": second.id, "price": "10.00"},

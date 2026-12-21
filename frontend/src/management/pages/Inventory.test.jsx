@@ -163,7 +163,7 @@ describe('Inventory item editor', () => {
       }),
     )
     api.listSalesVenues.mockResolvedValue([
-      { code: 'store', name: 'Web store', is_own_store: true, is_active: true },
+      { id: 1, code: 'store', name: 'Web store', is_own_store: true, is_active: true },
     ])
     api.createOffers.mockResolvedValue({ listings: [{ id: 7 }] })
     renderWithProviders(<InventoryCurrency />, {
@@ -188,7 +188,7 @@ describe('Inventory item editor', () => {
     await user.click(screen.getByRole('button', { name: 'Offer 1 for sale' }))
 
     expect(api.createOffers).toHaveBeenCalledWith({
-      venue: 'store',
+      venue_ids: [1],
       format: 'fixed_price',
       items: [
         {

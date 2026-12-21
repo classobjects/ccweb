@@ -40,6 +40,7 @@ const GROUPS = [
       ['Sales', '/sales'],
       ['Messages', '/messages'],
       ['Offers', '/buyer-offers'],
+      ['Marketplaces', '/marketplaces'],
       ['Platforms', '/platforms'],
       ['Spot prices', '/spot-prices'],
     ],

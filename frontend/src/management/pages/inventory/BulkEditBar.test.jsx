@@ -48,6 +48,7 @@ const ROWS = [
 
 const VENUES = [
   {
+    id: 1,
     code: 'store',
     name: 'Web store',
     is_own_store: true,
@@ -249,7 +250,7 @@ describe('BulkEditBar', () => {
     await user.click(screen.getByRole('button', { name: 'Offer 2 for sale' }))
 
     expect(api.createOffers).toHaveBeenCalledWith({
-      venue: 'store',
+      venue_ids: [1],
       format: 'fixed_price',
       items: [
         {

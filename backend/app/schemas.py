@@ -2896,6 +2896,8 @@ def _template_has_placeholder(value: str | None) -> str | None:
 class SalesVenueOut(BaseModel):
     """A sales platform, for the Platforms page."""
 
+    #: What an offer names it by (`OfferIn.venue_ids`).
+    id: int
     code: str
     name: str
     #: A `sales_venue_kind` code.
@@ -2914,6 +2916,12 @@ class SalesVenueOut(BaseModel):
     is_active: bool
     #: Whether an auction here can carry a Buy It Now price.
     supports_buy_now: bool
+    #: Its marketplace connection (`routers.marketplaces`), if it has one.
+    connection_id: int | None = None
+    #: Whether ccweb manages it: a connection, enabled and signed in
+    #: (`listing_sets.is_connected`). Such a platform is offered on beside
+    #: the store; any other alone.
+    connected: bool = False
     version: int
 
 
@@ -3023,12 +3031,9 @@ class OfferIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    #: A `sales_venue` code: one platform. Exactly one of this and
-    #: `venue_ids`; kept until the console sends `venue_ids`.
-    venue: str | None = Field(default=None, min_length=1, max_length=64)
     #: The platforms, by `sales_venue` id: the store and connected platforms
     #: together (`app.listing_sets`), or any one platform alone.
-    venue_ids: list[int] = Field(default_factory=list, max_length=20)
+    venue_ids: list[int] = Field(min_length=1, max_length=20)
     #: `fixed_price` or `auction`.
     format: str = "fixed_price"
     #: Held to `listing.quantity_available`, an INTEGER.
@@ -3077,10 +3082,6 @@ class OfferIn(BaseModel):
         be accepted and quietly ignored -- the caller would believe two lots
         were on offer. So it is a 422 instead.
         """
-        if (self.venue is None) == (not self.venue_ids):
-            raise ValueError(
-                "Name the platforms with exactly one of venue and venue_ids"
-            )
         if len(set(self.venue_ids)) != len(self.venue_ids):
             raise ValueError("venue_ids names a platform more than once")
         if self.lot_id is not None and len(self.venue_ids) > 1:
@@ -3172,6 +3173,17 @@ class ListingOut(BaseModel):
     cost_basis: Decimal | None = None
     #: Whether the store takes buyers' offers on it.
     accepts_offers: bool = False
+    #: How its marketplace has taken it (`app.marketplaces.sync`): `ok`,
+    #: `pending` or `failed`; null on a listing ccweb does not send.
+    sync_state: str | None = None
+    #: Why the last send failed, or what it left behind; never a token.
+    sync_error: str | None = None
+    #: Why it ended, `sold` or `withdrawn`; null while it is on offer.
+    end_reason: str | None = None
+    #: The platforms of the item's other active listings, by name: the rest
+    #: of its listing set (`app.listing_sets`). Empty for a listing in no
+    #: set, and wherever the answer does not read sets (an auction's lots).
+    set_venue_names: list[str] = Field(default_factory=list)
     #: The auction this listing is a lot of, else null. Such a listing is
     #: ended and sold only through its auction, so the console offers
     #: neither End nor Record sale on it.
@@ -3216,6 +3228,9 @@ class OfferTitlesOut(BaseModel):
     """
 
     titles: dict[int, str]
+    #: `MARKET_PRICE_DIVISOR`: the dialog suggests an item's target price /
+    #: this as its one price on every platform (spec, *One price*).
+    market_price_divisor: Decimal
 
 
 class OfferRefusedOut(BaseModel):

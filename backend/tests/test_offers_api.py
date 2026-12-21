@@ -37,7 +37,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
-from tests.builders import ItemFactory, patch_current
+from tests.builders import ItemFactory, offer_venue_id, patch_current
 from tests.etsy_fake import no_marketplace
 
 EBAY_TEMPLATE = "https://www.ebay.com/itm/{external_id}"
@@ -69,11 +69,15 @@ def _offer(
     venue: str,
     items: list[dict[str, object]],
 ) -> httpx.Response:
-    """POST one batch of offers and hand back the response."""
+    """POST one batch of offers on the platform with code `venue`."""
     return client.post(
         "/api/offers",
         headers=headers,
-        json={"venue": venue, "format": "fixed_price", "items": items},
+        json={
+            "venue_ids": [offer_venue_id(client, headers, venue)],
+            "format": "fixed_price",
+            "items": items,
+        },
     )
 
 
@@ -87,7 +91,7 @@ def test_offering_is_admin_only(
 ) -> None:
     item = make_item()
     body = {
-        "venue": "store",
+        "venue_ids": [1],
         "format": "fixed_price",
         "items": [{"item_id": item.id, "price": "10.00"}],
     }
@@ -235,17 +239,33 @@ def test_an_unknown_item_id_is_unprocessable(
     assert response.status_code == 422, response.text
 
 
-def test_an_unknown_platform_code_is_unprocessable(
+def test_an_unknown_platform_id_is_unprocessable(
     client: TestClient, admin_headers: dict[str, str], make_item: ItemFactory
 ) -> None:
     item = make_item()
-    response = _offer(
-        client,
-        admin_headers,
-        "no-such-platform",
-        [{"item_id": item.id, "price": "1.00"}],
+    response = client.post(
+        "/api/offers",
+        headers=admin_headers,
+        json={"venue_ids": [999999], "items": [{"item_id": item.id, "price": "1.00"}]},
     )
     assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "Unknown venue_id: 999999"
+
+
+def test_an_offer_names_its_platforms_by_id_only(
+    client: TestClient, admin_headers: dict[str, str], make_item: ItemFactory
+) -> None:
+    """The old single platform code is gone: a body naming it is refused."""
+    item = make_item()
+    response = client.post(
+        "/api/offers",
+        headers=admin_headers,
+        json={"venue": "store", "items": [{"item_id": item.id, "price": "1.00"}]},
+    )
+    assert response.status_code == 422, response.text
+    assert {"venue", "venue_ids"} <= {
+        str(error["loc"][-1]) for error in response.json()["detail"]
+    }
 
 
 def test_an_unknown_lot_id_is_unprocessable(
@@ -258,7 +278,7 @@ def test_an_unknown_lot_id_is_unprocessable(
     response = client.post(
         "/api/offers",
         headers=admin_headers,
-        json={"venue": venue.code, "lot_id": 999999, "price": "1.00"},
+        json={"venue_ids": [venue.id], "lot_id": 999999, "price": "1.00"},
     )
     assert response.status_code == 422, response.text
     assert response.json()["detail"] == "Unknown lot_id: 999999"
@@ -281,7 +301,7 @@ def test_an_auction_in_the_web_store_is_unprocessable(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": "store",
+            "venue_ids": [offer_venue_id(client, admin_headers, "store")],
             "format": "auction",
             "items": [{"item_id": item.id, "price": "10.00"}],
         },
@@ -398,7 +418,7 @@ def test_a_quantity_below_one_is_refused(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": venue.code,
+            "venue_ids": [venue.id],
             "format": "fixed_price",
             "quantity": 0,
             "items": [{"item_id": item.id, "price": "1.00"}],
@@ -944,7 +964,7 @@ def test_a_batch_offer_never_takes_a_lot_row_after_its_items(
 
     monkeypatch.setattr(offering_writes, "offers_holding", first_read_misses_the_lot)
     payload = OfferIn(
-        venue=whatnot_venue.code,
+        venue_ids=[whatnot_venue.id],
         items=[OfferItemIn(item_id=member_id, price=Decimal("10.00"))],
     )
     with pytest.raises(offering_writes.LockSetChanged):

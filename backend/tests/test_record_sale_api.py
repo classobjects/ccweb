@@ -32,6 +32,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from tests.builders import offer_venue_id
 from tests.conftest import item_of
 
 #: The listing's own asking price (see `conftest.ebay_listing`) is 120.00.
@@ -156,7 +157,7 @@ def test_an_outside_offer_of_more_than_one_unit_is_refused(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": ebay_venue.code,
+            "venue_ids": [ebay_venue.id],
             "format": "fixed_price",
             "quantity": 3,
             "items": [{"item_id": item.id, "price": "10.00"}],
@@ -191,7 +192,7 @@ def test_a_store_offer_of_more_than_one_unit_is_refused_too(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": "store",
+            "venue_ids": [offer_venue_id(client, admin_headers, "store")],
             "format": "fixed_price",
             "quantity": 3,
             "items": [{"item_id": item.id, "price": "10.00"}],

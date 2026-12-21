@@ -23,6 +23,8 @@ import {
   netAfterFees,
   netMarginPercent,
   priceForMargin,
+  priceForMarginOnAll,
+  suggestedPrice,
 } from '../platform-rates'
 import { ApiError } from '../../../shared/api'
 import { renderWithProviders } from '../../../test/helpers'
@@ -51,6 +53,7 @@ const ITEMS = [
 // not the same fact as "nobody has recorded what this platform charges".
 const VENUES = [
   {
+    id: 1,
     code: 'store',
     name: 'Web store',
     is_own_store: true,
@@ -61,6 +64,7 @@ const VENUES = [
     listing_fee: null,
   },
   {
+    id: 2,
     code: 'ebay',
     name: 'eBay',
     is_own_store: false,
@@ -146,7 +150,7 @@ describe('OfferDialog', () => {
     // fields, `item_id` is an int and `price` a Decimal Pydantic reads from a
     // string -- a float here would lose cents and a stray key is a 422.
     expect(api.createOffers).toHaveBeenCalledWith({
-      venue: 'ebay',
+      venue_ids: [2],
       format: 'fixed_price',
       items: [
         {
@@ -248,7 +252,7 @@ describe('OfferDialog', () => {
     await user.click(offerButton())
 
     expect(api.createOffers.mock.calls[0][0]).toMatchObject({
-      venue: 'store',
+      venue_ids: [1],
       format: 'fixed_price',
       accepts_offers: true,
     })
@@ -345,7 +349,7 @@ describe('OfferDialog', () => {
     await user.click(offerButton())
 
     expect(api.createOffers).toHaveBeenCalledWith({
-      venue: 'ebay',
+      venue_ids: [2],
       format: 'fixed_price',
       items: [
         {
@@ -444,7 +448,7 @@ describe('OfferDialog', () => {
     await user.click(offerButton())
 
     expect(api.createOffers).toHaveBeenCalledWith({
-      venue: 'ebay',
+      venue_ids: [2],
       format: 'auction',
       items: [
         {
@@ -670,7 +674,7 @@ describe('OfferDialog', () => {
 
     await waitFor(() =>
       expect(api.createOffers).toHaveBeenCalledWith({
-        venue: 'ebay',
+        venue_ids: [2],
         format: 'fixed_price',
         items: [
           {
@@ -773,7 +777,7 @@ describe('OfferDialog: a lot offered with no title', () => {
     await user.click(offerLot())
     await waitFor(() =>
       expect(api.createOffers).toHaveBeenCalledWith(
-        expect.objectContaining({ venue: 'store', lot_id: 3, title: 'Three Morgans' }),
+        expect.objectContaining({ venue_ids: [1], lot_id: 3, title: 'Three Morgans' }),
       ),
     )
   })
@@ -784,7 +788,7 @@ describe('OfferDialog: a lot offered with no title', () => {
     await user.click(offerLot())
     await waitFor(() =>
       expect(api.createOffers).toHaveBeenCalledWith(
-        expect.objectContaining({ venue: 'ebay', lot_id: 3, title: '' }),
+        expect.objectContaining({ venue_ids: [2], lot_id: 3, title: '' }),
       ),
     )
   })
@@ -807,7 +811,7 @@ describe('OfferDialog: a lot offered with no title', () => {
     await user.click(offerLot())
     await waitFor(() =>
       expect(api.createOffers).toHaveBeenCalledWith(
-        expect.objectContaining({ venue: 'store', format: 'fixed_price', lot_id: 3 }),
+        expect.objectContaining({ venue_ids: [1], format: 'fixed_price', lot_id: 3 }),
       ),
     )
   })
@@ -931,5 +935,177 @@ describe('platform fees', () => {
     ['120.00', '20', { commission_rate: '0.9000' }],
   ])('there is no price for a cost of %s at %s%%', (cost, margin, venue) => {
     expect(priceForMargin(cost, margin, venue)).toBe('')
+  })
+
+  it.each([
+    ['100.00', '0.85', '117.65'],
+    ['85.00', '0.85', '100.00'],
+    // Half a cent rounds up: 0.01 / 0.4 is 0.025.
+    ['0.01', '0.4', '0.03'],
+    ['0.01', '0.8', '0.01'],
+    ['1.00', '1', '1.00'],
+    // Nothing to work from.
+    [null, '0.85', ''],
+    ['100.00', '', ''],
+    ['100.00', '0', ''],
+    ['100.00', 'most', ''],
+  ])('suggests %s / %s as %s', (target, divisor, expected) => {
+    expect(suggestedPrice(target, divisor)).toBe(expected)
+  })
+
+  it('works a margin to the platform that takes most, so every one leaves it', () => {
+    const one = priceForMargin('120.00', '20', ebay)
+    expect(priceForMarginOnAll('120.00', '20', [store, ebay])).toBe(one)
+    expect(priceForMarginOnAll('120.00', '20', [])).toBe('')
+    expect(
+      priceForMarginOnAll('120.00', '20', [ebay, { commission_rate: '0.9000' }]),
+    ).toBe('')
+  })
+})
+
+// Etsy, connected: ccweb lists there beside the web store.
+const ETSY = {
+  id: 3,
+  code: 'etsy',
+  name: 'Etsy',
+  is_own_store: false,
+  is_active: true,
+  connected: true,
+  connection_id: 5,
+  commission_rate: '0.0650',
+  processing_rate: '0.0300',
+  processing_fixed: '0.25',
+  listing_fee: '0.20',
+}
+
+//: The 409 a connected platform that is not ready answers with.
+const NOT_READY = 'Choose a shipping profile for Etsy on the Marketplaces page first'
+
+describe('OfferDialog: the store and connected platforms together', () => {
+  beforeEach(() => {
+    api.listSalesVenues.mockResolvedValue([...VENUES, ETSY])
+  })
+
+  const box = (name) => screen.getByRole('checkbox', { name: new RegExp(`^${name}`) })
+
+  async function pricedBoth(user) {
+    await screen.findByRole('checkbox', { name: /^Etsy/ })
+    await user.click(box('Web store'))
+    await user.click(box('Etsy'))
+    await user.type(screen.getByLabelText('Price for CC-000007'), '189.00')
+    await user.type(screen.getByLabelText('Price for CC-000009'), '99.00')
+  }
+
+  it('offers on the store and Etsy at once, by id', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await pricedBoth(user)
+    await user.click(offerButton())
+
+    expect(api.createOffers).toHaveBeenCalledWith(
+      expect.objectContaining({ venue_ids: [1, 3], format: 'fixed_price' }),
+    )
+    // A listing number is one platform's own: none asked, none sent.
+    expect(screen.queryByLabelText('Listing number for CC-000007')).toBeNull()
+    expect(api.createOffers.mock.calls[0][0].items[0].external_id).toBeNull()
+  })
+
+  it('offers a hand-managed platform alone: ticking it clears the others', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await screen.findByRole('checkbox', { name: /^Etsy/ })
+    await user.click(box('Web store'))
+    await user.click(box('Etsy'))
+    await user.click(box('eBay'))
+
+    expect(box('eBay')).toBeChecked()
+    expect(box('Web store')).not.toBeChecked()
+    expect(box('Etsy')).not.toBeChecked()
+
+    // And ticking the store again clears eBay.
+    await user.click(box('Web store'))
+    expect(box('eBay')).not.toBeChecked()
+    expect(box('Web store')).toBeChecked()
+  })
+
+  it('suggests the target / the divisor as the price', async () => {
+    api.getOfferTitles.mockResolvedValue({ titles: {}, market_price_divisor: '0.85' })
+    renderWithProviders(
+      <OfferDialog
+        items={[{ ...ITEMS[0], numismatic_value: '100.00' }, ITEMS[1]]}
+        onOffered={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(
+      await within(rowFor('CC-000007')).findByText('Suggested 117.65 (100.00 / 0.85)'),
+    ).toBeInTheDocument()
+    // No target, no suggestion.
+    expect(within(rowFor('CC-000009')).queryByText(/Suggested/)).toBeNull()
+  })
+
+  it('shows what is kept on each chosen platform', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await pricedBoth(user)
+
+    const row = within(rowFor('CC-000007'))
+    expect(row.getByText(`Etsy: ${netAfterFees('189.00', ETSY)}`)).toBeInTheDocument()
+    // The store has no recorded fees: blank-with-a-mark, named.
+    expect(row.getAllByText('Web store: --').length).toBeGreaterThan(0)
+  })
+
+  it('names a listing its marketplace did not take before it closes', async () => {
+    const user = userEvent.setup()
+    const onOffered = vi.fn()
+    const onEtsy = { ...LISTING, id: 15, venue: 'etsy', venue_name: 'Etsy' }
+    api.createOffers.mockResolvedValue({
+      listings: [LISTING, onEtsy],
+      sync: [{ listing_id: 15, ok: false, error: 'Etsy answered 503' }],
+    })
+    renderDialog({ onOffered })
+    await pricedBoth(user)
+    await user.click(offerButton())
+
+    expect(
+      await screen.findByText('Listing #15 on Etsy: Etsy answered 503'),
+    ).toBeInTheDocument()
+    expect(onOffered).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onOffered).toHaveBeenCalledWith([LISTING, onEtsy])
+  })
+
+  it('shows a connected platform’s refusal in the dialog', async () => {
+    const user = userEvent.setup()
+    api.createOffers.mockRejectedValue(
+      new ApiError(409, NOT_READY, { detail: NOT_READY, refused: [] }),
+    )
+    renderDialog()
+    await pricedBoth(user)
+    await user.click(offerButton())
+
+    expect(await screen.findByText(NOT_READY)).toBeInTheDocument()
+  })
+
+  it('explains the platform boxes', async () => {
+    renderDialog()
+    await screen.findByRole('checkbox', { name: /^Etsy/ })
+    expect(box('Etsy').closest('[data-help]')).toHaveAttribute(
+      'data-help',
+      'offer_platforms',
+    )
+    expect(uncovered(screen.getByRole('dialog'))).toEqual([])
+  })
+
+  it('keeps the single choice for a lot, which goes to one platform', async () => {
+    renderWithProviders(
+      <OfferDialog
+        lot={{ id: 3, title: 'Three Morgans', description: '', cost_basis: '600.00' }}
+        onOffered={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    await screen.findByRole('option', { name: 'Etsy' })
+    expect(screen.queryByRole('checkbox', { name: /^Etsy/ })).toBeNull()
   })
 })

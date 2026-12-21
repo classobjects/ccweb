@@ -30,6 +30,7 @@ import Orders from './pages/Orders'
 import Photos from './pages/Photos'
 import NgcCerts from './pages/NgcCerts'
 import PmgCerts from './pages/PmgCerts'
+import Marketplaces from './pages/Marketplaces'
 import Platforms from './pages/Platforms'
 import Receiving from './pages/Receiving'
 import Reports from './pages/Reports'
@@ -133,6 +134,7 @@ function Console() {
             <Route path="/listings" element={<Listings />} />
             <Route path="/lots" element={<Lots />} />
             <Route path="/auctions" element={<Auctions />} />
+            <Route path="/marketplaces" element={<Marketplaces />} />
             <Route path="/platforms" element={<Platforms />} />
             <Route path="/spot-prices" element={<SpotPrices />} />
             <Route path="/reports" element={<Reports />} />

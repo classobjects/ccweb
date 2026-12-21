@@ -14,6 +14,7 @@ from decimal import Decimal
 
 import pytest
 from app import image_store, listing_sets, offering_writes
+from app.config import settings
 from app.listing_prices import ListingPricesRefused
 from app.main import app
 from app.models import (
@@ -636,19 +637,109 @@ def test_offers_endpoint_refuses_several_venues_with_a_hand_managed_one(
     assert "eBay is not connected" in response.json()["detail"]
 
 
-def test_offers_endpoint_needs_exactly_one_way_to_name_venues(
+def test_listing_list_names_the_rest_of_the_set_and_its_sync(
+    db: Session,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    received_item: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+) -> None:
+    """Each row names the other platforms in its set, and how its send went."""
+    in_store = _offer(db, received_item, store)
+    on_etsy = _offer(db, received_item, etsy)
+    on_etsy.sync_state = ListingSyncState.failed
+    on_etsy.sync_error = "Etsy answered 503"
+    db.commit()
+
+    response = client.get(
+        "/api/listings", headers=admin_headers, params={"item_id": received_item.id}
+    )
+    assert response.status_code == 200, response.text
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[in_store.id]["set_venue_names"] == ["Etsy"]
+    assert rows[on_etsy.id]["set_venue_names"] == ["Web store"]
+    assert rows[in_store.id]["sync_state"] is None
+    assert rows[on_etsy.id]["sync_state"] == "failed"
+    assert rows[on_etsy.id]["sync_error"] == "Etsy answered 503"
+    assert rows[on_etsy.id]["end_reason"] is None
+
+    offering_writes.end_offer(db, on_etsy)
+    db.commit()
+    rows = {
+        row["id"]: row
+        for row in client.get(
+            "/api/listings",
+            headers=admin_headers,
+            params={"item_id": received_item.id, "status": "all"},
+        ).json()
+    }
+    # Ended, it is in no set, and the store listing is alone again.
+    assert rows[on_etsy.id]["set_venue_names"] == []
+    assert rows[on_etsy.id]["end_reason"] == "withdrawn"
+    assert rows[in_store.id]["set_venue_names"] == []
+
+
+def test_platform_list_says_which_platforms_are_connected(
+    db: Session,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    store: SalesVenue,
+    etsy: SalesVenue,
+    make_venue: VenueFactory,
+) -> None:
+    """The dialog offers by id, and beside the store only a connected platform."""
+    signed_out = make_venue("etsy-two", "Etsy two", signed_out=True)
+    db.commit()
+
+    venues = {
+        row["code"]: row
+        for row in client.get("/api/sales-venues", headers=admin_headers).json()
+    }
+    assert venues["store"]["id"] == store.id
+    assert venues["store"]["connected"] is False
+    assert venues["store"]["connection_id"] is None
+    assert venues["etsy"]["connected"] is True
+    assert venues["etsy"]["connection_id"] is not None
+    assert venues["etsy-two"]["id"] == signed_out.id
+    assert venues["etsy-two"]["connected"] is False
+    assert venues["etsy-two"]["connection_id"] is not None
+
+
+def test_offer_titles_carry_the_price_divisor(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    received_item: InventoryItem,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The dialog's suggested price is the target / `MARKET_PRICE_DIVISOR`."""
+    monkeypatch.setattr(settings, "market_price_divisor", Decimal("0.85"))
+    response = client.get(
+        "/api/offers/titles",
+        headers=admin_headers,
+        params={"item_ids": [received_item.id]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["market_price_divisor"] == "0.85"
+
+
+def test_offers_endpoint_names_venues_by_id_only(
     client: TestClient, admin_headers: dict[str, str], store: SalesVenue
 ) -> None:
-    """`venue` and `venue_ids` together, or neither, is a 422."""
+    """The old single `venue` code is refused, and so is naming no platform."""
     item = {"item_id": 1, "price": "1.00"}
-    both = client.post(
+    old = client.post(
         "/api/offers",
         headers=admin_headers,
         json={"venue": "store", "venue_ids": [store.id], "items": [item]},
     )
     neither = client.post("/api/offers", headers=admin_headers, json={"items": [item]})
-    assert both.status_code == 422
+    empty = client.post(
+        "/api/offers", headers=admin_headers, json={"venue_ids": [], "items": [item]}
+    )
+    assert old.status_code == 422
     assert neither.status_code == 422
+    assert empty.status_code == 422
 
 
 # --------------------------------------------------------------------------

@@ -198,7 +198,7 @@ _INTEGER_FIELDS: list[tuple[type[BaseModel], dict[str, Any], str]] = [
     (SplitPieceIn, {"source_title": "A piece"}, "piece_count"),
     (
         OfferIn,
-        {"venue": "ebay", "items": [{"item_id": 1, "price": "1.00"}]},
+        {"venue_ids": [1], "items": [{"item_id": 1, "price": "1.00"}]},
         "quantity",
     ),
     (ImageLinkIn, {"inventory_item_id": 1}, "sort_order"),

@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 
 import { AccessLabel } from '../AccessLabel'
 import { api } from '../api'
+import ConfirmDialog from '../ConfirmDialog'
 import EndOfferConfirm from './EndOfferConfirm'
 import HelpScope from '../HelpScope'
 import ModalDialog from '../ModalDialog'
@@ -34,8 +35,14 @@ import { orNull } from '../../shared/text'
 import { SaveButton } from '../SaveButton'
 
 /**
- * The Listings page: every offer the business has out, and the three things
- * that may be done to one: edit it, end it, or record its sale.
+ * The Listings page: every offer the business has out, and the things that
+ * may be done to one: edit it, end it, end its whole set, or record its sale.
+ *
+ * A listing ccweb sends to a marketplace (`sync_state` set) shows how the
+ * send went, with Retry while it is pending or failed, and no Record sale:
+ * ccweb records those sales itself. A row names the item's other active
+ * listings -- its listing set (`app/listing_sets.py`) -- and End everywhere
+ * ends them all.
  *
  * This page never sets a listing's status. `app/offering_writes.py` is the
  * only writer of status and of the claim that keeps an item offered in one
@@ -70,6 +77,16 @@ const KEYS = {
   externalId: 'n',
   acceptsOffers: 'p',
 }
+
+//: How a listing's marketplace has taken it, as the Sync column says it.
+const SYNC_STATES = [
+  ['ok', 'OK'],
+  ['pending', 'Pending'],
+  ['failed', 'Failed'],
+]
+
+//: Why an ended listing ended, beside its status.
+const END_REASONS = { sold: 'sold', withdrawn: 'withdrawn' }
 
 //: Listings asked for at a time. The server pages the list (`limit`,
 //: `offset`) and says how many there are in all.
@@ -339,6 +356,12 @@ export default function Listings() {
   const [ending, setEnding] = useState(null)
   // The listing Record sale was pressed on, while that dialog is open.
   const [selling, setSelling] = useState(null)
+  // The listing End everywhere was pressed on, waiting for its answer, and
+  // whether that request is in flight.
+  const [endingAll, setEndingAll] = useState(null)
+  const [endingAllBusy, setEndingAllBusy] = useState(false)
+  // The listing whose Retry is in flight.
+  const [retrying, setRetrying] = useState(null)
   // Bumped to ask for the list again after a write that can change rows this
   // page did not touch.
   const [reloads, setReloads] = useState(0)
@@ -406,6 +429,54 @@ export default function Listings() {
     }
   }
 
+  // Ends the whole set; reloaded, as `end` is, because every row of the set
+  // changed. A marketplace that did not take its ending is said, by row.
+  async function endEverywhere(listing) {
+    setEndingAllBusy(true)
+    setRefusal('')
+    setNotice('')
+    try {
+      const answer = await api.endListingEverywhere(listing.id)
+      const failed = (answer.sync ?? []).filter((row) => !row.ok)
+      if (failed.length > 0) {
+        setRefusal(
+          'Ended everywhere, but not yet on the marketplace: ' +
+            failed
+              .map((row) => `listing #${row.listing_id}: ${row.error ?? 'not sent'}`)
+              .join('; '),
+        )
+      }
+      setReloads((n) => n + 1)
+    } catch (err) {
+      setRefusal(err.message)
+    } finally {
+      setEndingAll(null)
+      setEndingAllBusy(false)
+    }
+  }
+
+  // Retry is one order check of the listing's connection: it sends every
+  // pending and failed listing there, this one among them, and reads new
+  // sales. Its answer is said as it came; a check already running is a 409.
+  async function retry(listing, connectionId) {
+    setRetrying(listing.id)
+    setRefusal('')
+    setNotice('')
+    try {
+      const done = await api.checkMarketplace(connectionId)
+      setNotice(
+        `Checked ${listing.venue_name}: ${done.retried} listing(s) sent again, ` +
+          `${done.recorded} sale(s) recorded, ${done.attention} order(s) need attention.` +
+          (done.error ? ` Stopped short: ${done.error}` : ''),
+      )
+      setReloads((n) => n + 1)
+    } catch (err) {
+      setRefusal(err.message)
+    } finally {
+      setRetrying(null)
+    }
+  }
+
   // `RecordSaleDialog` calls this once the API has already accepted the
   // sale; there is nothing left here to refuse. Reload rather than patch the
   // one row, for the same reason `end` does: recording a sale also ends the
@@ -462,8 +533,10 @@ export default function Listings() {
     <section>
       <h1>Listings</h1>
       <p className="muted">
-        What is offered for sale. An item is offered in one place at a time; a store
-        listing set aside for an offer elsewhere resumes if that offer ends unsold.
+        What is offered for sale. An item is offered in the web store and on the
+        marketplaces ccweb manages together, at one price, or on one other platform
+        alone; a store listing set aside for an offer elsewhere resumes if that offer
+        ends unsold.
       </p>
       {error && <p className="error">{error}</p>}
       {refusal && <p className="error">{refusal}</p>}
@@ -521,106 +594,169 @@ export default function Listings() {
           later="Next"
         />
       </div>
-      {/* On a phone each row stacks into a card, a line per labeled cell. */}
-      <table className="stacks">
-        <thead>
-          <tr>
-            <th>Platform</th>
-            <th>Item or lot</th>
-            <th>Title</th>
-            <th>Format</th>
-            <th>Price</th>
-            <th>Cost</th>
-            <th>Margin</th>
-            <th>Status</th>
-            <th>Listed</th>
-            <th>Link</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {listings.map((l) => {
-            const margin = marginPercent(l.price, l.cost_basis)
-            return (
-              <tr key={l.id} className={l.status === 'active' ? '' : 'muted'}>
-                <td data-label="Platform">
-                  <div className="cell-scroll">{l.venue_name}</div>
-                </td>
-                {/* The item's code, or the lot by name and size: a lot
+      {/* On a phone each row stacks into a card, a line per labeled cell.
+          In a help scope for the Sync column and the buttons it adds. */}
+      <HelpScope>
+        <table className="stacks">
+          <thead>
+            <tr>
+              <th>Platform</th>
+              <th>Item or lot</th>
+              <th>Title</th>
+              <th>Format</th>
+              <th>Price</th>
+              <th>Cost</th>
+              <th>Margin</th>
+              <th>Status</th>
+              <th>Sync</th>
+              <th>Listed</th>
+              <th>Link</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {listings.map((l) => {
+              const margin = marginPercent(l.price, l.cost_basis)
+              const others = l.set_venue_names ?? []
+              // The connection Retry checks: the platform's, when it has one.
+              const connectionId =
+                venues.find((v) => v.code === l.venue)?.connection_id ?? null
+              const sentByCcweb = l.sync_state != null
+              return (
+                <tr key={l.id} className={l.status === 'active' ? '' : 'muted'}>
+                  <td data-label="Platform">
+                    <div className="cell-scroll">{l.venue_name}</div>
+                    {/* The rest of its listing set: the item's other active
+                      listings, which sell and end with this one. */}
+                    {others.length > 0 && (
+                      <div className="cell-scroll muted" data-help="listing_set">
+                        also on {others.join(', ')}
+                      </div>
+                    )}
+                  </td>
+                  {/* The item's code, or the lot by name and size: a lot
                     listing has no code of its own. */}
-                <SubjectCell listing={l} />
-                <td data-label="Title">
-                  <div className="cell-scroll">{l.title}</div>
-                </td>
-                <td data-label="Format">{labelFor(FORMATS, l.format)}</td>
-                <td data-label="Price">
-                  {/* One block, so a phone's stacked row puts the prices one
+                  <SubjectCell listing={l} />
+                  <td data-label="Title">
+                    <div className="cell-scroll">{l.title}</div>
+                  </td>
+                  <td data-label="Format">{labelFor(FORMATS, l.format)}</td>
+                  <td data-label="Price">
+                    {/* One block, so a phone's stacked row puts the prices one
                       under another instead of squeezing them side by side. */}
-                  <div className="cell-stack">
-                    {l.price} {l.currency}
-                    {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
-                    {discountNote(l) && <div className="muted">{discountNote(l)}</div>}
-                  </div>
-                </td>
-                <td data-label="Cost">{l.cost_basis ?? UNKNOWN}</td>
-                <td data-label="Margin">{margin === '' ? UNKNOWN : `${margin}%`}</td>
-                <td data-label="Status">
-                  {labelFor(STATUSES, l.status)}
-                  {l.status === 'paused' && (
-                    <span className="muted"> {pausedFor(l)}</span>
-                  )}
-                </td>
-                <td data-label="Listed">{date(l.listed_at)}</td>
-                <td data-label="Link">
-                  {/* Only a web address: the URL is typed by hand, and a
+                    <div className="cell-stack">
+                      {l.price} {l.currency}
+                      {otherPrices(l) && <div className="muted">{otherPrices(l)}</div>}
+                      {discountNote(l) && (
+                        <div className="muted">{discountNote(l)}</div>
+                      )}
+                    </div>
+                  </td>
+                  <td data-label="Cost">{l.cost_basis ?? UNKNOWN}</td>
+                  <td data-label="Margin">{margin === '' ? UNKNOWN : `${margin}%`}</td>
+                  <td data-label="Status">
+                    {labelFor(STATUSES, l.status)}
+                    {l.status === 'paused' && (
+                      <span className="muted"> {pausedFor(l)}</span>
+                    )}
+                    {l.status === 'ended' && END_REASONS[l.end_reason] && (
+                      <span className="muted"> {END_REASONS[l.end_reason]}</span>
+                    )}
+                  </td>
+                  {/* Blank for a listing ccweb does not send. The reason a send
+                    failed scrolls inside its cell, and is the state's title. */}
+                  <td data-label="Sync" data-help="listing_sync">
+                    {sentByCcweb && (
+                      <div className="cell-stack">
+                        <span title={l.sync_error ?? undefined}>
+                          {labelFor(SYNC_STATES, l.sync_state)}
+                        </span>
+                        {l.sync_error && (
+                          <div className="cell-scroll muted">{l.sync_error}</div>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                  <td data-label="Listed">{date(l.listed_at)}</td>
+                  <td data-label="Link">
+                    {/* Only a web address: the URL is typed by hand, and a
                       `javascript:` one would run in the console when
                       clicked. */}
-                  {isWebAddress(l.external_url) && (
-                    <div className="cell-scroll">
-                      <a href={l.external_url} target="_blank" rel="noreferrer">
-                        {l.external_id ?? 'Listing'}
-                      </a>
-                    </div>
-                  )}
-                </td>
-                <td>
-                  <div className="row-actions">
-                    {/* No Edit on a paused row: it is a store listing set aside
+                    {isWebAddress(l.external_url) && (
+                      <div className="cell-scroll">
+                        <a href={l.external_url} target="_blank" rel="noreferrer">
+                          {l.external_id ?? 'Listing'}
+                        </a>
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <div className="row-actions">
+                      {/* No Edit on a paused row: it is a store listing set aside
                       for an offer elsewhere, and editing its price while it is
                       out of the shop edits something nobody can see. No Edit
                       or End on an ended one either -- it is history. */}
-                    {l.status === 'active' && (
-                      <button
-                        className="link"
-                        onClick={() => {
-                          setNotice('')
-                          setOpen(l)
-                        }}
-                      >
-                        Edit
-                      </button>
-                    )}
-                    {/* An auction's lot is ended and sold only through its
+                      {l.status === 'active' && (
+                        <button
+                          className="link"
+                          onClick={() => {
+                            setNotice('')
+                            setOpen(l)
+                          }}
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {/* An auction's lot is ended and sold only through its
                       auction -- the API refuses End and Record sale on it --
                       so the row points there instead of offering either. */}
-                    {l.auction_id != null && l.status !== 'ended' && (
-                      <Link to="/auctions">Auction #{l.auction_id}</Link>
-                    )}
-                    {/* Ending is permanent: the question comes first, and it
+                      {l.auction_id != null && l.status !== 'ended' && (
+                        <Link to="/auctions">Auction #{l.auction_id}</Link>
+                      )}
+                      {/* Ending is permanent: the question comes first, and it
                       names the listing and its platform. */}
-                    {l.status !== 'ended' && l.auction_id == null && (
-                      <button
-                        className="link"
-                        disabled={ending !== null}
-                        onClick={() => {
-                          setNotice('')
-                          setConfirming(l)
-                        }}
-                      >
-                        End
-                      </button>
-                    )}
-                    {/* Only an active row: `record_sale` itself refuses a
+                      {l.status !== 'ended' && l.auction_id == null && (
+                        <button
+                          className="link"
+                          disabled={ending !== null}
+                          onClick={() => {
+                            setNotice('')
+                            setConfirming(l)
+                          }}
+                        >
+                          End
+                        </button>
+                      )}
+                      {/* The whole set at once: shown only where there is more
+                      than this listing to end. */}
+                      {l.status === 'active' &&
+                        l.auction_id == null &&
+                        others.length > 0 && (
+                          <button
+                            className="link"
+                            data-help="listing_end_everywhere"
+                            disabled={endingAllBusy}
+                            onClick={() => {
+                              setNotice('')
+                              setEndingAll(l)
+                            }}
+                          >
+                            End everywhere
+                          </button>
+                        )}
+                      {/* Sends what is waiting, by one check of its marketplace. */}
+                      {(l.sync_state === 'pending' || l.sync_state === 'failed') &&
+                        connectionId !== null && (
+                          <button
+                            className="link"
+                            data-help="listing_retry"
+                            disabled={retrying !== null}
+                            onClick={() => retry(l, connectionId)}
+                          >
+                            {retrying === l.id ? 'Retrying...' : 'Retry'}
+                          </button>
+                        )}
+                      {/* Only an active row: `record_sale` itself refuses a
                       paused or ended listing with "not on offer", and a
                       paused row is a store listing set aside for an offer
                       elsewhere, not something that just sold there.
@@ -637,25 +773,32 @@ export default function Listings() {
                       `isAuctionHouse` below reads an unmatched one as "not
                       an auction house": guessing the other way would hide
                       the button on every
-                      row that legitimately has one. */}
-                    {l.status === 'active' && !isStore(l) && l.auction_id == null && (
-                      <button
-                        className="link"
-                        onClick={() => {
-                          setNotice('')
-                          setSelling(l)
-                        }}
-                      >
-                        Record sale…
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+                      row that legitimately has one.
+
+                      Nor on a listing ccweb sent to a marketplace: the order
+                      check records those sales itself. */}
+                      {l.status === 'active' &&
+                        !isStore(l) &&
+                        !sentByCcweb &&
+                        l.auction_id == null && (
+                          <button
+                            className="link"
+                            onClick={() => {
+                              setNotice('')
+                              setSelling(l)
+                            }}
+                          >
+                            Record sale…
+                          </button>
+                        )}
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </HelpScope>
       {listings.length === 0 && (
         <p className="muted">Nothing is offered under those filters.</p>
       )}
@@ -680,6 +823,24 @@ export default function Listings() {
           onConfirm={() => end(confirming)}
           onCancel={() => setConfirming(null)}
         />
+      )}
+      {endingAll !== null && (
+        <ConfirmDialog
+          question={`End ${subjectOf(endingAll)} everywhere?`}
+          confirmLabel="End everywhere"
+          busyLabel="Ending..."
+          cancelLabel="Keep it offered"
+          busy={endingAllBusy}
+          onConfirm={() => endEverywhere(endingAll)}
+          onCancel={() => setEndingAll(null)}
+        >
+          <p>
+            {subjectOf(endingAll)} is withdrawn from {endingAll.venue_name} and from{' '}
+            {(endingAll.set_venue_names ?? []).join(', ')} -- not recorded as sold. A
+            marketplace listing is made inactive there. Nothing brings these listings
+            back; offering the item again makes new ones.
+          </p>
+        </ConfirmDialog>
       )}
       {selling !== null && (
         <RecordSaleDialog

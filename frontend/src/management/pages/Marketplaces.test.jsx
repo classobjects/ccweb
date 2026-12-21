@@ -1,0 +1,362 @@
+// (c) Copyright 2026 Nathaniel Mills
+// Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+// SPDX-License-Identifier: Apache-2.0
+import userEvent from '@testing-library/user-event'
+import { screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../api', () => ({
+  api: {
+    listMarketplaces: vi.fn(),
+    createMarketplace: vi.fn(),
+    connectMarketplace: vi.fn(),
+    marketplaceChoices: vi.fn(),
+    marketplaceCategories: vi.fn(),
+    updateMarketplace: vi.fn(),
+    checkMarketplace: vi.fn(),
+    dismissMarketplaceOrder: vi.fn(),
+    listSalesVenues: vi.fn(),
+  },
+}))
+vi.mock('../leave', () => ({ leaveFor: vi.fn() }))
+
+import { api } from '../api'
+import { leaveFor } from '../leave'
+import Marketplaces from './Marketplaces'
+import { ApiError } from '../../shared/api'
+import { adminAuth, renderWithProviders } from '../../test/helpers'
+import { uncovered } from '../../test/helpCoverage'
+
+// A platform added here and never signed in: no shop, off, nothing chosen.
+const SIGNED_OUT = {
+  id: 4,
+  sales_venue_id: 3,
+  venue_code: 'etsy',
+  venue_name: 'Etsy',
+  provider: 'etsy',
+  shop_id: null,
+  shop_name: null,
+  is_enabled: false,
+  signed_out: true,
+  last_checked_at: null,
+  last_error: null,
+  settings: {
+    shipping_profile_id: null,
+    return_policy_id: null,
+    readiness_state_id: null,
+    taxonomy_id: null,
+  },
+  attention: [],
+  version: 1,
+}
+
+// The same platform signed in to its shop, its choices stored as numbers.
+const SIGNED_IN = {
+  ...SIGNED_OUT,
+  shop_id: '5550001',
+  shop_name: 'Class Objects',
+  signed_out: false,
+  is_enabled: true,
+  last_checked_at: '2026-12-20T15:00:00Z',
+  settings: {
+    shipping_profile_id: 11,
+    return_policy_id: 21,
+    readiness_state_id: 31,
+    taxonomy_id: 1234,
+  },
+  version: 3,
+}
+
+// The shop's own lists, ids as strings as `/choices` sends them.
+const CHOICES = {
+  shipping_profiles: [
+    { id: '11', label: 'First class' },
+    { id: '12', label: 'Priority' },
+  ],
+  return_policies: [{ id: '21', label: '14 days' }],
+  readiness_states: [{ id: '31', label: 'Ships in 1 day' }],
+}
+
+const VENUES = [
+  { id: 1, code: 'store', name: 'Web store', is_own_store: true, is_active: true },
+  { id: 2, code: 'ebay', name: 'eBay', is_own_store: false, is_active: true },
+  { id: 3, code: 'etsy', name: 'Etsy', is_own_store: false, is_active: true },
+]
+
+/** Where the page now is, so a test can see the query dropped. */
+function Where() {
+  const location = useLocation()
+  return <output aria-label="address">{location.pathname + location.search}</output>
+}
+
+function renderPage(route = '/marketplaces') {
+  return renderWithProviders(
+    <Routes>
+      <Route
+        path="/marketplaces"
+        element={
+          <>
+            <Marketplaces />
+            <Where />
+          </>
+        }
+      />
+    </Routes>,
+    { auth: adminAuth(), route },
+  )
+}
+
+const section = () => screen.findByRole('region', { name: 'Etsy' })
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  api.listMarketplaces.mockResolvedValue([SIGNED_OUT])
+  api.listSalesVenues.mockResolvedValue(VENUES)
+  api.marketplaceChoices.mockResolvedValue(CHOICES)
+})
+
+describe('Marketplaces', () => {
+  it('shows a signed-out connection with Connect', async () => {
+    renderPage()
+    const etsy = await section()
+    expect(etsy).toHaveTextContent('Signed out')
+    expect(etsy).toHaveTextContent('never checked')
+    expect(within(etsy).getByRole('button', { name: 'Connect' })).toBeEnabled()
+    // Nothing to check, and no shop to choose from, until it signs in.
+    expect(within(etsy).getByRole('button', { name: 'Check now' })).toBeDisabled()
+    expect(within(etsy).queryByLabelText('Shipping profile')).toBeNull()
+    expect(api.marketplaceChoices).not.toHaveBeenCalled()
+  })
+
+  it('connects by asking the API, then going to the address it gives', async () => {
+    const user = userEvent.setup()
+    api.connectMarketplace.mockResolvedValue({
+      authorize_url: 'https://www.etsy.com/oauth/connect?state=abc',
+    })
+    renderPage()
+    const etsy = await section()
+    await user.click(within(etsy).getByRole('button', { name: 'Connect' }))
+
+    expect(api.connectMarketplace).toHaveBeenCalledWith(4)
+    await waitFor(() =>
+      expect(leaveFor).toHaveBeenCalledWith(
+        'https://www.etsy.com/oauth/connect?state=abc',
+      ),
+    )
+  })
+
+  it('shows a refused Connect in place', async () => {
+    const user = userEvent.setup()
+    api.connectMarketplace.mockRejectedValue(
+      new ApiError(409, 'ETSY_API_KEY not set on the server'),
+    )
+    renderPage()
+    const etsy = await section()
+    await user.click(within(etsy).getByRole('button', { name: 'Connect' }))
+    expect(
+      await screen.findByText('ETSY_API_KEY not set on the server'),
+    ).toBeInTheDocument()
+    expect(leaveFor).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['connected', 'Etsy is connected'],
+    ['failed', 'Connecting to Etsy failed; try again'],
+    ['refused', 'Etsy access was refused'],
+  ])(
+    'says how the return from Etsy went (%s), then drops the query',
+    async (etsy, text) => {
+      renderPage(`/marketplaces?etsy=${etsy}`)
+      expect(await screen.findByText(text)).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByRole('status', { name: 'address' })).toHaveTextContent(
+          /^\/marketplaces$/,
+        ),
+      )
+    },
+  )
+
+  it('shows the shop, its last check and error, and the choices made', async () => {
+    api.listMarketplaces.mockResolvedValue([
+      { ...SIGNED_IN, last_error: 'Etsy answered 429' },
+    ])
+    renderPage()
+    const etsy = await section()
+    expect(etsy).toHaveTextContent('Shop Class Objects')
+    expect(etsy).toHaveTextContent('Signed in')
+    expect(etsy).toHaveTextContent('Last error: Etsy answered 429')
+    // The stored numbers match the shop's string ids.
+    await waitFor(() =>
+      expect(within(etsy).getByLabelText('Shipping profile')).toHaveDisplayValue(
+        'First class',
+      ),
+    )
+    expect(within(etsy).getByLabelText('Return policy')).toHaveDisplayValue('14 days')
+    expect(within(etsy).getByLabelText('Processing profile')).toHaveDisplayValue(
+      'Ships in 1 day',
+    )
+    expect(within(etsy).getByLabelText('Category')).toHaveDisplayValue('Category 1234')
+    expect(within(etsy).getByRole('checkbox', { name: 'Enabled' })).toBeChecked()
+  })
+
+  it('saves the choices as numbers, with the version loaded', async () => {
+    const user = userEvent.setup()
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    api.marketplaceCategories.mockResolvedValue([
+      { id: 6789, path: 'Coins & Money > Coins' },
+    ])
+    api.updateMarketplace.mockResolvedValue({ ...SIGNED_IN, version: 4 })
+    renderPage()
+    const etsy = await section()
+    await within(etsy).findByRole('option', { name: 'Priority' })
+    await user.selectOptions(within(etsy).getByLabelText('Shipping profile'), '12')
+    await user.type(within(etsy).getByLabelText('Find a category'), 'coins')
+    await user.click(within(etsy).getByRole('button', { name: 'Search categories' }))
+    expect(api.marketplaceCategories).toHaveBeenCalledWith(4, 'coins')
+    await within(etsy).findByRole('option', { name: 'Coins & Money > Coins' })
+    await user.selectOptions(within(etsy).getByLabelText('Category'), '6789')
+    await user.click(within(etsy).getByRole('button', { name: 'Save choices' }))
+
+    expect(api.updateMarketplace).toHaveBeenCalledWith(4, {
+      settings: {
+        shipping_profile_id: 12,
+        return_policy_id: 21,
+        readiness_state_id: 31,
+        taxonomy_id: 6789,
+      },
+      version: 3,
+    })
+    expect(await screen.findByText('Saved the choices for Etsy')).toBeInTheDocument()
+  })
+
+  it('turns a connection on and off with its version', async () => {
+    const user = userEvent.setup()
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    api.updateMarketplace.mockResolvedValue({
+      ...SIGNED_IN,
+      is_enabled: false,
+      version: 4,
+    })
+    renderPage()
+    const etsy = await section()
+    await user.click(within(etsy).getByRole('checkbox', { name: 'Enabled' }))
+
+    expect(api.updateMarketplace).toHaveBeenCalledWith(4, {
+      is_enabled: false,
+      version: 3,
+    })
+    await waitFor(() =>
+      expect(within(etsy).getByRole('checkbox', { name: 'Enabled' })).not.toBeChecked(),
+    )
+  })
+
+  it('shows a refusal to turn on in place', async () => {
+    const user = userEvent.setup()
+    api.updateMarketplace.mockRejectedValue(
+      new ApiError(409, 'Connect Etsy first: this platform is signed out'),
+    )
+    renderPage()
+    const etsy = await section()
+    await user.click(within(etsy).getByRole('checkbox', { name: 'Enabled' }))
+    expect(
+      await screen.findByText('Connect Etsy first: this platform is signed out'),
+    ).toBeInTheDocument()
+  })
+
+  it('checks now, says what the check did, and reads the page again', async () => {
+    const user = userEvent.setup()
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    api.checkMarketplace.mockResolvedValue({
+      recorded: 1,
+      attention: 0,
+      retried: 2,
+      error: null,
+    })
+    renderPage()
+    const etsy = await section()
+    await user.click(within(etsy).getByRole('button', { name: 'Check now' }))
+
+    expect(api.checkMarketplace).toHaveBeenCalledWith(4)
+    expect(
+      await screen.findByText(
+        'Checked Etsy: 1 sale(s) recorded, 0 order(s) need attention, 2 listing(s) sent again.',
+      ),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(api.listMarketplaces).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows a check refused while another runs', async () => {
+    const user = userEvent.setup()
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    api.checkMarketplace.mockRejectedValue(
+      new ApiError(409, 'A check is already running'),
+    )
+    renderPage()
+    const etsy = await section()
+    await user.click(within(etsy).getByRole('button', { name: 'Check now' }))
+    expect(await screen.findByText('A check is already running')).toBeInTheDocument()
+  })
+
+  it('lists the orders that need attention, and dismisses one', async () => {
+    const user = userEvent.setup()
+    const order = {
+      id: 9,
+      connection_id: 4,
+      external_order_id: '3141592653',
+      external_status: 'paid',
+      listing_id: 51,
+      sales_order_id: null,
+      tax_amount: '0.00',
+      note: 'The item was already sold',
+      created_at: '2026-12-20T16:00:00Z',
+    }
+    api.listMarketplaces
+      .mockResolvedValueOnce([{ ...SIGNED_IN, attention: [order] }])
+      .mockResolvedValue([SIGNED_IN])
+    api.dismissMarketplaceOrder.mockResolvedValue(order)
+    renderPage()
+    const etsy = await section()
+    const row = within(etsy).getByRole('row', { name: /^3141592653/ })
+    expect(row).toHaveTextContent('The item was already sold')
+    expect(row).toHaveTextContent('#51')
+    await user.click(within(row).getByRole('button', { name: 'Dismiss' }))
+
+    expect(api.dismissMarketplaceOrder).toHaveBeenCalledWith(9)
+    expect(
+      await within(etsy).findByText('Nothing needs attention.'),
+    ).toBeInTheDocument()
+  })
+
+  it('adds a platform that is not connected yet', async () => {
+    const user = userEvent.setup()
+    api.listMarketplaces.mockResolvedValueOnce([]).mockResolvedValue([SIGNED_OUT])
+    api.createMarketplace.mockResolvedValue(SIGNED_OUT)
+    renderPage()
+    const platform = await screen.findByLabelText('Platform')
+    await screen.findByRole('option', { name: 'Etsy' })
+    // Never the web store.
+    expect(within(platform).queryByRole('option', { name: 'Web store' })).toBeNull()
+    await user.selectOptions(platform, '3')
+    await user.click(screen.getByRole('button', { name: 'Add as an Etsy shop' }))
+
+    expect(api.createMarketplace).toHaveBeenCalledWith(3)
+    expect(await section()).toBeInTheDocument()
+  })
+
+  it('explains every field and button', async () => {
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    renderPage()
+    const etsy = await section()
+    await within(etsy).findByRole('option', { name: 'Priority' })
+    for (const name of [
+      'Connect again',
+      'Check now',
+      'Save choices',
+      'Search categories',
+    ]) {
+      expect(within(etsy).getByRole('button', { name })).toHaveAttribute('data-help')
+    }
+    expect(uncovered(document.body)).toEqual([])
+  })
+})

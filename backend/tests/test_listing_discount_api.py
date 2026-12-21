@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tests.builders import ItemFactory, patch_current
+from tests.builders import ItemFactory, offer_venue_id, patch_current
 
 TODAY = date(2026, 12, 13)
 
@@ -45,7 +45,11 @@ def _offer(
     return client.post(
         "/api/offers",
         headers=headers,
-        json={"venue": venue, "format": listing_format, "items": [line]},
+        json={
+            "venue_ids": [offer_venue_id(client, headers, venue)],
+            "format": listing_format,
+            "items": [line],
+        },
     )
 
 
@@ -195,7 +199,7 @@ def test_a_store_lot_is_discounted_like_an_item(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": STORE_CODE,
+            "venue_ids": [offer_venue_id(client, admin_headers, STORE_CODE)],
             "lot_id": lot_of_three.id,
             "price": "1200.00",
             "discount_price": "1000.00",
@@ -219,7 +223,7 @@ def test_a_discount_on_a_batch_body_is_refused(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": STORE_CODE,
+            "venue_ids": [offer_venue_id(client, admin_headers, STORE_CODE)],
             "items": [{"item_id": item.id, "price": "200.00"}],
             "discount_price": "150.00",
         },

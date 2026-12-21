@@ -1062,10 +1062,19 @@ export const FIELD_HELP = {
     title: 'Platform',
     text:
       'Where these are offered: the web store, or an outside platform. One ' +
-      'platform for everything in this window. An item is offered in one place ' +
-      'at a time: offering one that is in the web store pauses its store ' +
-      'listing: it comes back if this offer ends unsold, and ends with it if ' +
-      'the item sells.',
+      'platform for everything in this window. On a platform ccweb does not ' +
+      'manage, an item is offered there alone: offering one that is in the web ' +
+      'store pauses its store listing, which comes back if this offer ends ' +
+      'unsold and ends with it if the item sells.',
+  },
+  offer_platforms: {
+    title: 'Platforms',
+    text:
+      'Where these are offered. Tick the web store and any marketplace ccweb ' +
+      'manages (connected on the Marketplaces page) to offer each item on all ' +
+      'of them at one price: a sale on any one ends the rest as sold. A ' +
+      'platform marked alone is one ccweb does not manage; it is offered on by ' +
+      'itself, so ticking it clears the others, and ticking any other clears it.',
   },
   offer_format: {
     title: 'Format',
@@ -1084,7 +1093,7 @@ export const FIELD_HELP = {
   },
   offer_price: {
     title: 'Price',
-    text: "What it is offered for. On an auction, the starting bid. Beside it are the platform's recorded fees on that price, what is left after them, and the margin over cost.",
+    text: "What it is offered for. On an auction, the starting bid. Under it, the suggested price: the item's target / the marketplace divisor, rounded to the cent, a price that leaves about the target once a marketplace's fees are taken. Beside it are each chosen platform's recorded fees on that price, what is kept after them, and the margin over cost. An item already for sale elsewhere keeps the price it has there.",
   },
   buy_now_price: {
     title: 'Buy It Now',
@@ -1154,8 +1163,9 @@ export const FIELD_HELP = {
     title: 'Price',
     text:
       'What it is offered for, as an amount like 189.00. A change shows at once ' +
-      'where the offer is listed in the web store; on another platform, change ' +
-      'it there too.',
+      'in the web store and is sent to the marketplaces ccweb manages, and it ' +
+      "changes the item's other listings for sale with it: one price for all. " +
+      'On any other platform, change it there too.',
   },
   listing_title: {
     title: 'Title',
@@ -1174,6 +1184,115 @@ export const FIELD_HELP = {
       "The platform's own number for this listing, where it has one: the eBay " +
       'item number, the lot number on an auction site. Leave it empty if there ' +
       'is none.',
+  },
+  listing_set: {
+    title: 'Also on',
+    text:
+      "The item's other listings that are for sale now: the web store and the " +
+      'marketplaces ccweb manages, all at one price. A sale on any one ends ' +
+      'the others as sold through it; a price change on one changes them all.',
+  },
+  listing_sync: {
+    title: 'Sync',
+    text:
+      'How the marketplace has taken a listing ccweb sends there. OK: it shows ' +
+      'what ccweb has. Pending: a change is waiting to be sent. Failed: the ' +
+      'marketplace did not take it, with its reason; Retry, or the next order ' +
+      'check, sends it again. Blank for a listing ccweb does not send.',
+  },
+  listing_retry: {
+    title: 'Retry',
+    text:
+      "Runs one order check of this listing's marketplace now: it sends every " +
+      'pending and failed listing there, this one among them, and records any ' +
+      'new sale. Refused while a check of that marketplace is already running.',
+  },
+  listing_end_everywhere: {
+    title: 'End everywhere',
+    text:
+      'Ends this listing and the rest of its set -- the same item in the web ' +
+      'store and on every marketplace -- as withdrawn, not sold. A marketplace ' +
+      'listing is made inactive there. End ends only this one listing.',
+  },
+  // -- the Marketplaces page --------------------------------------------------
+  marketplace_add_platform: {
+    title: 'Platform',
+    text:
+      'A platform made on the Platforms page, to connect to its Etsy shop. Not ' +
+      'the web store, nor a retired platform, nor one already here. A platform ' +
+      'with listings recorded by hand must end them first.',
+  },
+  marketplace_add: {
+    title: 'Add as an Etsy shop',
+    text:
+      'Adds the chosen platform here, signed out and off. Connect it next, then ' +
+      'make its four choices and turn it on.',
+  },
+  marketplace_connect: {
+    title: 'Connect',
+    text:
+      'Goes to Etsy to sign in to the shop and let ccweb list there and read ' +
+      'its sales. Etsy sends you back here, saying whether it worked. Connect ' +
+      'again when the page says the shop is signed out.',
+  },
+  marketplace_check: {
+    title: 'Check now',
+    text:
+      'Runs one order check of this marketplace now rather than waiting for ' +
+      'the next: it sends listings waiting to go, records new sales, and sets ' +
+      'aside any order ccweb cannot record under Needs attention.',
+  },
+  marketplace_enabled: {
+    title: 'Enabled',
+    text:
+      'On, ccweb lists items here and checks its sales every few minutes. Off ' +
+      'stops both without signing out. Turning it on needs the shop signed in ' +
+      'and all four choices made.',
+  },
+  marketplace_shipping_profile: {
+    title: 'Shipping profile',
+    text:
+      "The shop's shipping profile every listing ccweb sends uses: postage, " +
+      'where it ships and how long. Made in the shop on Etsy.',
+  },
+  marketplace_return_policy: {
+    title: 'Return policy',
+    text:
+      "The shop's return policy every listing ccweb sends carries. Etsy " +
+      'requires one on every listing. Made in the shop on Etsy.',
+  },
+  marketplace_processing_profile: {
+    title: 'Processing profile',
+    text:
+      'How long the shop takes to send an order, as Etsy shows buyers. Made in ' +
+      'the shop on Etsy.',
+  },
+  marketplace_category_search: {
+    title: 'Find a category',
+    text:
+      "Words of a category's name, such as coins or paper money: Search " +
+      'categories lists those that hold every word, to choose from under ' +
+      'Category.',
+  },
+  marketplace_category: {
+    title: 'Category',
+    text:
+      "Etsy's category every listing ccweb sends is filed under. Search for it " +
+      'by name above, choose it here, and save the choices.',
+  },
+  marketplace_save_choices: {
+    title: 'Save choices',
+    text:
+      'Keeps the shipping profile, return policy, processing profile and ' +
+      'category for this marketplace. Listing here is refused until all four ' +
+      'are chosen, and none can be cleared while it is on.',
+  },
+  marketplace_dismiss: {
+    title: 'Dismiss',
+    text:
+      'Takes the order off this list once you have dealt with it on the ' +
+      'marketplace: cancelled an order for an item already sold, or recorded ' +
+      'a cancellation or return by hand. Nothing else changes.',
   },
   for_sale_confirm: {
     title: 'Change it anyway',

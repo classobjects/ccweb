@@ -271,6 +271,38 @@ export const api = {
   updateListing: (id, payload) =>
     send(`/api/listings/${id}`, { method: 'PATCH', body: payload }),
   endListing: (id) => send(`/api/listings/${id}/end`, { method: 'POST' }),
+  // Ends the listing's whole set -- the item's listings on every platform --
+  // withdrawn (`listing_sets.end_everywhere`).
+  endListingEverywhere: (id) =>
+    send(`/api/listings/${id}/end-everywhere`, { method: 'POST' }),
+
+  // marketplace connections (`routers/marketplaces.py`): a platform ccweb
+  // lists on and reads sales from. No answer ever carries a token.
+  listMarketplaces: () => send('/api/marketplaces'),
+  createMarketplace: (salesVenueId) =>
+    send('/api/marketplaces', {
+      method: 'POST',
+      body: { sales_venue_id: salesVenueId, provider: 'etsy' },
+    }),
+  // Starts signing in: answers `{authorize_url}`, Etsy's consent page. Sent
+  // from the page with the console's own sign-in, which a plain link to the
+  // API would not carry; the page then goes to that address.
+  connectMarketplace: (id) =>
+    send(`/api/marketplaces/${id}/connect`, { method: 'POST' }),
+  // The shop's shipping profiles, return policies and processing profiles,
+  // each `[{id, label}]` with the id a string.
+  marketplaceChoices: (id) => send(`/api/marketplaces/${id}/choices`),
+  // The marketplace's categories whose name holds every word of `q`.
+  marketplaceCategories: (id, q) =>
+    send(withQuery(`/api/marketplaces/${id}/categories`, { q })),
+  // `is_enabled` and `settings` (ids as numbers), with the version loaded.
+  updateMarketplace: (id, payload) =>
+    send(`/api/marketplaces/${id}`, { method: 'PATCH', body: payload }),
+  // Check now: one order check of the connection. Answers `{recorded,
+  // attention, retried, error}`; a 409 while another check runs.
+  checkMarketplace: (id) => send(`/api/marketplaces/${id}/check`, { method: 'POST' }),
+  dismissMarketplaceOrder: (id) =>
+    send(`/api/marketplace-orders/${id}/dismiss`, { method: 'POST' }),
   // Recording a sale that happened on the platform, with its actual fees.
   // `body`'s money fields are decimal strings already -- see
   // `RecordSaleDialog.jsx` -- and this sends them exactly as given; a

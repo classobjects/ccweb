@@ -18,8 +18,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import listing_sets
 from ..deps import AdminUser, DbSession
-from ..models import SalesVenue, SalesVenueKind, Vendor
+from ..models import MarketplaceConnection, SalesVenue, SalesVenueKind, Vendor
 from ..references import code_to_id
 from ..schemas import SalesVenueCreate, SalesVenueOut, SalesVenueUpdate
 from ._resolve import (
@@ -39,7 +40,13 @@ def _out(db: Session, venue: SalesVenue) -> SalesVenueOut:
     """Shape one platform row for the wire, with its kind and vendor resolved."""
     vendor = db.get(Vendor, venue.vendor_id) if venue.vendor_id else None
     kind = db.get(SalesVenueKind, venue.sales_venue_kind_id)
+    connection = db.scalar(
+        select(MarketplaceConnection).where(
+            MarketplaceConnection.sales_venue_id == venue.id
+        )
+    )
     return SalesVenueOut(
+        id=venue.id,
         code=venue.code,
         name=venue.name,
         kind=kind.code if kind is not None else "",
@@ -56,6 +63,8 @@ def _out(db: Session, venue: SalesVenue) -> SalesVenueOut:
         notes=venue.notes,
         is_active=venue.is_active,
         supports_buy_now=venue.supports_buy_now,
+        connection_id=connection.id if connection is not None else None,
+        connected=listing_sets.is_connected(db, venue.id),
         version=venue.version,
     )
 

@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from tests.builders import ItemFactory
+from tests.builders import ItemFactory, offer_venue_id
 
 
 def test_a_lot_can_be_created_and_read_back(
@@ -270,7 +270,7 @@ def test_an_empty_lot_cannot_be_offered(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": "ebay",
+            "venue_ids": [offer_venue_id(client, admin_headers, "ebay")],
             "format": "fixed_price",
             "lot_id": lot_id,
             "price": "1000.00",
@@ -301,7 +301,7 @@ def test_offering_a_frozen_lot_is_a_conflict_not_bad_input(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": "ebay",
+            "venue_ids": [offer_venue_id(client, admin_headers, "ebay")],
             "format": "fixed_price",
             "lot_id": lot.id,
             "price": "1100.00",
@@ -346,7 +346,7 @@ def test_a_lot_body_cannot_also_carry_items(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": "ebay",
+            "venue_ids": [offer_venue_id(client, admin_headers, "ebay")],
             "lot_id": lot_of_three.id,
             "price": "10.00",
             "items": [{"item_id": spare.id, "price": "10.00"}],
@@ -378,7 +378,7 @@ def test_a_lot_cannot_be_offered_as_more_than_one_unit(
         "/api/offers",
         headers=admin_headers,
         json={
-            "venue": "ebay",
+            "venue_ids": [offer_venue_id(client, admin_headers, "ebay")],
             "lot_id": lot_of_three.id,
             "price": "1000.00",
             "quantity": 2,

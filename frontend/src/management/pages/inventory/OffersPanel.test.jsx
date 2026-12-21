@@ -84,6 +84,7 @@ const ENDED = {
 // on the platform, not on the listing.
 const VENUES = [
   {
+    id: 1,
     code: 'store',
     name: 'Web store',
     is_own_store: true,
@@ -94,6 +95,7 @@ const VENUES = [
     listing_fee: null,
   },
   {
+    id: 2,
     code: 'ebay',
     name: 'eBay',
     is_own_store: false,
@@ -384,7 +386,7 @@ describe('OffersPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Offer 1 for sale' }))
 
     expect(api.createOffers).toHaveBeenCalledWith({
-      venue: 'store',
+      venue_ids: [1],
       format: 'fixed_price',
       items: [
         {

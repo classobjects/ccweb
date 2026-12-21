@@ -15,7 +15,13 @@
  * component: the numbers are money, they are easy to get subtly wrong, and a
  * helper can be tested against its own table of cases.
  */
-import { centsOrZero, isMoney, signedFromCents, toCents } from '../../shared/cents'
+import {
+  centsOrZero,
+  fromCents,
+  isMoney,
+  signedFromCents,
+  toCents,
+} from '../../shared/cents'
 
 /** `text` without the zeros it ends in: `'2500'` is `'25'`, `'00'` is `''`. */
 export function withoutTrailingZeros(text) {
@@ -213,4 +219,42 @@ export function priceForMargin(costBasis, marginPercent, venue) {
   // the price rises: step back while the cheaper price still leaves it.
   while (low > cost && meets(low - 1)) low -= 1
   return signedFromCents(low)
+}
+
+//: A divisor as the API sends `MARKET_PRICE_DIVISOR`: a plain decimal.
+const DIVISOR = /^\d+(\.\d+)?$/
+
+/**
+ * The price the Offer dialog suggests: the target price / the divisor,
+ * rounded to the cent, half up -- `suggestedPrice('100.00', '0.85')` is
+ * `'117.65'` (spec, *One price*).
+ *
+ * Whole numbers throughout: the target in cents and the divisor as its
+ * digits over a power of ten, in BigInt so no product loses a digit. Blank
+ * when there is no target, or the divisor is not a number above zero.
+ */
+export function suggestedPrice(target, divisor) {
+  const text = String(divisor ?? '').trim()
+  if (!isMoney(target ?? '') || !DIVISOR.test(text)) return ''
+  const [whole, frac = ''] = text.split('.')
+  const units = BigInt(`${whole}${frac}`)
+  if (units === 0n) return ''
+  const numerator = BigInt(toCents(target)) * 10n ** BigInt(frac.length)
+  // Half up: add half the divisor before the whole division.
+  const cents = (2n * numerator + units) / (2n * units)
+  return fromCents(Number(cents))
+}
+
+/**
+ * The lowest price leaving the margin on every one of `venues`: the highest
+ * of each one's `priceForMargin`. Blank when any of them has none.
+ */
+export function priceForMarginOnAll(costBasis, marginPercent, venues) {
+  let best = ''
+  for (const venue of venues) {
+    const price = priceForMargin(costBasis, marginPercent, venue)
+    if (price === '') return ''
+    if (best === '' || toCents(price) > toCents(best)) best = price
+  }
+  return best
 }

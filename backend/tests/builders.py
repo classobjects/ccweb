@@ -67,6 +67,16 @@ def code_id(db: Session, model: type[ReferenceMixin], code: str) -> int:
     return db.execute(select(model.id).where(model.code == code)).scalar_one()
 
 
+def offer_venue_id(client: TestClient, headers: dict[str, str], code: str) -> int:
+    """The id the platform list gives the platform with this code.
+
+    For a test that offers through the API and holds a platform's code but
+    not its row: an offer names its platforms by id (`OfferIn.venue_ids`).
+    """
+    venues = client.get("/api/sales-venues", headers=headers).json()
+    return next(int(venue["id"]) for venue in venues if venue["code"] == code)
+
+
 def usd_id(db: Session) -> int:
     """The id of the US dollar, which every listing needs."""
     return require_code(db, Currency, "USD", "currency")

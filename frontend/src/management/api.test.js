@@ -517,3 +517,43 @@ describe('holder labels', () => {
     })
   })
 })
+
+describe('marketplaces', () => {
+  it('adds a platform as an Etsy shop, by its id', async () => {
+    saveTokens({ access_token: 'a', refresh_token: 'r' })
+    const fetchMock = captureFetch()
+
+    await api.createMarketplace(3)
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/marketplaces')
+    expect(sentBody(fetchMock)).toEqual({ sales_venue_id: 3, provider: 'etsy' })
+  })
+
+  it('asks for categories by the words typed', async () => {
+    saveTokens({ access_token: 'a', refresh_token: 'r' })
+    const fetchMock = captureFetch()
+
+    await api.marketplaceCategories(4, 'paper money')
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      '/api/marketplaces/4/categories?q=paper+money',
+    )
+  })
+
+  it('starts a sign-in and runs a check as POSTs', async () => {
+    saveTokens({ access_token: 'a', refresh_token: 'r' })
+    const fetchMock = captureFetch()
+
+    await api.connectMarketplace(4)
+    await api.checkMarketplace(4)
+    await api.dismissMarketplaceOrder(9)
+    await api.endListingEverywhere(14)
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ['/api/marketplaces/4/connect', 'POST'],
+      ['/api/marketplaces/4/check', 'POST'],
+      ['/api/marketplace-orders/9/dismiss', 'POST'],
+      ['/api/listings/14/end-everywhere', 'POST'],
+    ])
+  })
+})

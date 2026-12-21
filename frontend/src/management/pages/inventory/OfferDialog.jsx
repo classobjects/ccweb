@@ -16,7 +16,8 @@ import {
   hasDefaultFees,
   netAfterFees,
   netMarginPercent,
-  priceForMargin,
+  priceForMarginOnAll,
+  suggestedPrice,
 } from '../platform-rates'
 import { useMounted } from '../../useMounted'
 import { useSalesVenues } from '../../useSalesVenues'
@@ -37,11 +38,20 @@ import { useSalesVenues } from '../../useSalesVenues'
  * listing at one unit, and `OfferIn` answers 422 rather than quietly ignoring
  * a second one.
  *
- * One platform for the whole batch because that is what the API takes
- * (`OfferIn`), and what the API takes is what the claim table can express:
- * an item is offered in one place at a time, so a batch that spanned
- * platforms would have to decide what a partial refusal means. The whole
- * batch is written or none of it is.
+ * One set of platforms for the whole batch, as the API takes it
+ * (`OfferIn.venue_ids`): any one platform, or the web store and the
+ * platforms ccweb manages (`connected`) together, each item offered on every
+ * one at one price (`app.listing_sets`). While a connected platform exists
+ * and the subject is items, the platforms are check boxes; a hand-managed
+ * platform is still offered on alone, so ticking one clears the rest, and
+ * ticking the store or a connected one clears it. A lot goes to one
+ * platform, so it keeps the single choice. The whole batch is written or
+ * none of it is.
+ *
+ * Each item's price shows the suggested price, its target / the divisor
+ * the server sends (`market_price_divisor`), and the fees and what is kept
+ * on each chosen platform. A marketplace that refused a listing after the
+ * batch was written is named before the dialog closes.
  *
  * Money is handled exactly as it arrives and exactly as it is typed: a
  * decimal string, never parsed into a JavaScript number, because a float
@@ -107,6 +117,13 @@ function subjectsFor(items, lot) {
 }
 
 /**
+ * Whether a platform may stand beside others in one offer: the web store,
+ * or a platform ccweb manages (`SalesVenueOut.connected`). Any other is
+ * hand-managed and offered on alone.
+ */
+const joins = (venue) => venue.is_own_store || venue.connected === true
+
+/**
  * What the form holds for one subject before anything is typed.
  *
  * `startedAs` is the title the row opened with, kept so a suggested title
@@ -140,7 +157,13 @@ export default function OfferDialog({
   onClose,
 }) {
   const { venues, error: venuesError } = useSalesVenues()
-  const [venue, setVenue] = useState('')
+  // The chosen platforms, by code, in the order they were ticked.
+  const [picked, setPicked] = useState([])
+  // `MARKET_PRICE_DIVISOR`, from the titles answer; '' until it arrives.
+  const [divisor, setDivisor] = useState('')
+  // A written batch some marketplace did not take: `{listings, failed}`,
+  // shown until Done, which hands the listings on as a clean batch would.
+  const [sent, setSent] = useState(null)
   const [format, setFormat] = useState(FORMATS[0][0])
   const [rows, setRows] = useState(() =>
     Object.fromEntries(
@@ -181,8 +204,9 @@ export default function OfferDialog({
     let canceled = false
     api
       .getOfferTitles(itemIds.split(',').map(Number))
-      .then(({ titles }) => {
+      .then(({ titles, market_price_divisor: divisorSent }) => {
         if (canceled) return
+        setDivisor(divisorSent ?? '')
         setRows((current) => {
           const next = { ...current }
           Object.entries(titles).forEach(([id, title]) => {
@@ -206,7 +230,32 @@ export default function OfferDialog({
   // of listings rather than a harmless repeat.
   useSaveShortcut(offer, !offering)
 
-  const chosen = venues.find((v) => v.code === venue) ?? null
+  // Check boxes while items could go to several platforms: some platform is
+  // connected. A lot goes to one, so it keeps the single choice.
+  const several = !lot && venues.some((v) => v.connected === true)
+  const chosenVenues = picked
+    .map((code) => venues.find((v) => v.code === code))
+    .filter(Boolean)
+  // The platform whose rules the batch's own fields follow: the store when it
+  // is one of those chosen -- Buy It Now, a minimum offer, a discount and
+  // Accepts offers are the store's alone beside a marketplace
+  // (`routers.offers._takes_store_only`) -- else the one chosen.
+  const chosen = chosenVenues.find((v) => v.is_own_store) ?? chosenVenues[0] ?? null
+  // A listing number is one platform's own, so it is asked only for one.
+  const onOne = chosenVenues.length <= 1
+  // Ticking a hand-managed platform clears the rest; ticking the store or a
+  // connected platform clears a hand-managed one.
+  function tick(venue, checked) {
+    setPicked((current) => {
+      if (!checked) return current.filter((code) => code !== venue.code)
+      if (!joins(venue)) return [venue.code]
+      const kept = current.filter((code) => {
+        const other = venues.find((v) => v.code === code)
+        return other !== undefined && joins(other)
+      })
+      return [...kept, venue.code]
+    })
+  }
   // The price this format carries beside its own (`app.listing_prices`): an
   // auction's Buy It Now, where the platform offers one, or a fixed-price
   // listing's minimum offer. Its key and the column's heading.
@@ -253,11 +302,14 @@ export default function OfferDialog({
       return
     }
     // A margin no price can reach -- blank, not a number, 100 or more, or
-    // more than this platform's rates leave room for -- fills nothing.
-    if (priceForMargin('1.00', margin, chosen) === '') {
-      setFilled(
-        `The margin must be a number from 0 up to 100 that ${chosen.name}'s fees leave room for.`,
-      )
+    // more than a platform's rates leave room for -- fills nothing. On
+    // several platforms at one price, the price must leave it on each.
+    if (priceForMarginOnAll('1.00', margin, chosenVenues) === '') {
+      const whose =
+        chosenVenues.length === 1
+          ? `${chosen.name}'s fees leave`
+          : "every chosen platform's fees leave"
+      setFilled(`The margin must be a number from 0 up to 100 that ${whose} room for.`)
       return
     }
     const filled = {}
@@ -265,7 +317,7 @@ export default function OfferDialog({
     for (const subject of subjects) {
       const draft = rowFor(subject)
       if (draft.price.trim() !== '') continue
-      const price = priceForMargin(subject.cost, margin, chosen)
+      const price = priceForMarginOnAll(subject.cost, margin, chosenVenues)
       if (price === '') uncosted += 1
       else filled[subject.key] = { ...draft, price }
     }
@@ -278,7 +330,7 @@ export default function OfferDialog({
   }
 
   async function offer() {
-    if (venue === '') {
+    if (chosenVenues.length === 0) {
       setOfferError('Choose a platform to offer these on.')
       return
     }
@@ -370,6 +422,8 @@ export default function OfferDialog({
       setOfferError('Give the lot a title: it is the only name a buyer sees.')
       return
     }
+    // Numbers, like `OfferIn.venue_ids`: Pydantic v2 does not coerce "7".
+    const venue_ids = chosenVenues.map((v) => v.id)
     setOffering(true)
     setOfferError('')
     setRefused([])
@@ -381,7 +435,7 @@ export default function OfferDialog({
       const batch = await api.createOffers(
         lot
           ? {
-              venue,
+              venue_ids,
               format,
               // A number, like `OfferIn.lot_id`: Pydantic v2 does not
               // coerce "7" and answers 422.
@@ -394,7 +448,7 @@ export default function OfferDialog({
               external_id: orNull(rowFor(subjects[0]).external_id),
             }
           : {
-              venue,
+              venue_ids,
               format,
               // Sent only when ticked: left out, the listings take no offers.
               ...(offerable && acceptsOffers ? { accepts_offers: true } : {}),
@@ -412,12 +466,20 @@ export default function OfferDialog({
                   // NULL on the row, and an empty string is how the wording
                   // is left blank.
                   description: draft.description,
-                  external_id: orNull(draft.external_id),
+                  // One platform's own number: none when offered on several.
+                  external_id: onOne ? orNull(draft.external_id) : null,
                 }
               }),
             },
       )
       if (!mounted.current) return
+      // A marketplace that did not take its listing is named before the
+      // dialog closes: the batch stands, and the owner should know which.
+      const failed = (batch.sync ?? []).filter((row) => !row.ok)
+      if (failed.length > 0) {
+        setSent({ listings: batch.listings, failed })
+        return
+      }
       onOffered(batch.listings)
     } catch (err) {
       if (!mounted.current) return
@@ -466,21 +528,38 @@ export default function OfferDialog({
         </p>
       )}
       <div className="filter-grid">
-        <label data-help="offer_platform">
-          <AccessLabel text="Platform" accessKey={KEYS.venue} />
-          <select
-            value={venue}
-            onChange={(e) => setVenue(e.target.value)}
-            {...accel(KEYS.venue)}
-          >
-            <option value="">Choose a platform</option>
+        {several ? (
+          <fieldset className="offer-platforms" data-help="offer_platforms">
+            <legend>Platforms</legend>
             {venues.map((v) => (
-              <option key={v.code} value={v.code}>
+              <label key={v.code} className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={picked.includes(v.code)}
+                  onChange={(e) => tick(v, e.target.checked)}
+                />
                 {v.name}
-              </option>
+                {!joins(v) && <span className="muted"> (alone)</span>}
+              </label>
             ))}
-          </select>
-        </label>
+          </fieldset>
+        ) : (
+          <label data-help="offer_platform">
+            <AccessLabel text="Platform" accessKey={KEYS.venue} />
+            <select
+              value={picked[0] ?? ''}
+              onChange={(e) => setPicked(e.target.value === '' ? [] : [e.target.value])}
+              {...accel(KEYS.venue)}
+            >
+              <option value="">Choose a platform</option>
+              {venues.map((v) => (
+                <option key={v.code} value={v.code}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label data-help="offer_format">
           <AccessLabel text="Format" accessKey={KEYS.format} />
           <select
@@ -554,7 +633,7 @@ export default function OfferDialog({
             {sale && <th>Discount price</th>}
             <th>Title</th>
             <th>Description</th>
-            <th>Listing number</th>
+            {onOne && <th>Listing number</th>}
             <th>Cost</th>
             <th>Target</th>
             <th>Fees</th>
@@ -566,9 +645,27 @@ export default function OfferDialog({
           {subjects.map((subject) => {
             const draft = rowFor(subject)
             const price = draft.price
-            const fees = estimatedFees(price, chosen)
-            const net = netAfterFees(price, chosen)
-            const margin = netMarginPercent(price, subject.cost, chosen)
+            const suggested = suggestedPrice(subject.value, divisor)
+            // One figure for one platform; a line per platform, named, for
+            // several -- each keeps a different share of the one price.
+            const each = (figure, shown = (value) => value) => {
+              if (chosenVenues.length <= 1) {
+                const value = figure(chosen)
+                return value === '' ? UNKNOWN : shown(value)
+              }
+              return (
+                <div className="cell-stack">
+                  {chosenVenues.map((v) => {
+                    const value = figure(v)
+                    return (
+                      <div key={v.code}>
+                        {v.name}: {value === '' ? UNKNOWN : shown(value)}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            }
             return (
               <tr key={subject.key}>
                 {/* An item's code read whole; a lot's title scrolls. */}
@@ -590,6 +687,13 @@ export default function OfferDialog({
                     value={price}
                     onChange={set(subject, 'price')}
                   />
+                  {/* The target / the divisor: one price that leaves about
+                      the target once a marketplace's fees are taken. */}
+                  {suggested !== '' && (
+                    <div className="muted">
+                      Suggested {suggested} ({subject.value} / {divisor})
+                    </div>
+                  )}
                 </td>
                 {other && (
                   <td data-help={other[0]} data-label={other[1]}>
@@ -626,31 +730,45 @@ export default function OfferDialog({
                     onChange={set(subject, 'description')}
                   />
                 </td>
-                <td data-help="offer_listing_number" data-label="Listing number">
-                  <input
-                    aria-label={`Listing number for ${subject.label}`}
-                    value={draft.external_id}
-                    onChange={set(subject, 'external_id')}
-                    placeholder="the platform's own number"
-                  />
-                </td>
+                {onOne && (
+                  <td data-help="offer_listing_number" data-label="Listing number">
+                    <input
+                      aria-label={`Listing number for ${subject.label}`}
+                      value={draft.external_id}
+                      onChange={set(subject, 'external_id')}
+                      placeholder="the platform's own number"
+                    />
+                  </td>
+                )}
                 <td data-label="Cost">{subject.cost ?? UNKNOWN}</td>
                 <td data-label="Target">{subject.value ?? UNKNOWN}</td>
                 {/* Blank rather than zero when nobody has recorded what this
                     platform charges: "free" and "not looked up" are
                     different facts. */}
-                <td data-label="Fees">{fees === '' ? UNKNOWN : fees}</td>
-                <td data-label="Net">{net === '' ? UNKNOWN : net}</td>
-                <td data-label="Margin">{margin === '' ? UNKNOWN : `${margin}%`}</td>
+                <td data-label="Fees">{each((v) => estimatedFees(price, v))}</td>
+                <td data-label="Net">{each((v) => netAfterFees(price, v))}</td>
+                <td data-label="Margin">
+                  {each(
+                    (v) => netMarginPercent(price, subject.cost, v),
+                    (value) => `${value}%`,
+                  )}
+                </td>
               </tr>
             )
           })}
         </tbody>
       </table>
-      {hasDefaultFees(chosen) && (
+      {chosenVenues.some(hasDefaultFees) && (
         <p className="muted">
           Fees are this platform&apos;s recorded defaults, not a quote from the
           platform.
+        </p>
+      )}
+      {several && (
+        <p className="muted">
+          The web store and the platforms ccweb manages are offered on together, at one
+          price. A platform marked alone is offered on by itself: ticking it clears the
+          others.
         </p>
       )}
       <div className="row">
@@ -663,6 +781,34 @@ export default function OfferDialog({
       </div>
     </>
   )
+
+  // The batch was written, and some marketplace did not take its listing:
+  // said here, by platform, before the dialog closes.
+  if (sent !== null) {
+    const venueOf = (id) =>
+      sent.listings.find((listing) => listing.id === id)?.venue_name ?? 'its platform'
+    return (
+      <ModalDialog label={label} onClose={() => onOffered(sent.listings)} wide>
+        <h2>{label}</h2>
+        <p className="notice">
+          Offered. These listings did not reach their marketplace; a refused one has
+          ended, and any other is tried again by the next order check or Retry on the
+          Listings page.
+        </p>
+        <ul className="error">
+          {sent.failed.map((row) => (
+            <li key={row.listing_id}>
+              Listing #{row.listing_id} on {venueOf(row.listing_id)}:{' '}
+              {row.error ?? 'not sent'}
+            </li>
+          ))}
+        </ul>
+        <div className="row">
+          <button onClick={() => onOffered(sent.listings)}>Done</button>
+        </div>
+      </ModalDialog>
+    )
+  }
 
   return (
     <ModalDialog label={label} onClose={onClose} wide>

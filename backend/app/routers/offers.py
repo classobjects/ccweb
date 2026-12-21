@@ -22,6 +22,7 @@ prevent.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Annotated, Any
 from urllib.parse import quote
@@ -37,6 +38,7 @@ from .. import listing_sets, lot_writes, offering_writes, order_writes, sales_wr
 from .. import offer_titles as offer_titles_module
 from ..auction_holding import auction_ids_by_listing
 from ..clock import local_today
+from ..config import settings
 from ..deps import AdminUser, DbSession
 from ..listing_prices import (
     ListingPricesRefused,
@@ -158,8 +160,12 @@ def external_url(listing: Listing, venue: SalesVenue) -> str | None:
     return None
 
 
-def listing_out(listing: Listing) -> ListingOut:
+def listing_out(listing: Listing, set_venue_names: Sequence[str] = ()) -> ListingOut:
     """Shape one offer for the console, item listing or lot listing.
+
+    `set_venue_names` names the platforms of the rest of its listing set,
+    which `listings_out` reads for a whole page at once; a caller that reads
+    no sets leaves it empty.
 
     `ck_listing_item_xor_lot` makes the two mutually exclusive, so exactly one of
     the two branches below fills its half of `ListingOut` and the other half
@@ -232,15 +238,57 @@ def listing_out(listing: Listing) -> ListingOut:
         cost_basis=cost_basis,
         auction_id=listing.auction_lot.auction_id if listing.auction_lot else None,
         accepts_offers=listing.accepts_offers,
+        sync_state=listing.sync_state.value if listing.sync_state else None,
+        sync_error=listing.sync_error,
+        end_reason=listing.end_reason.value if listing.end_reason else None,
+        set_venue_names=list(set_venue_names),
         version=listing.version,
     )
+
+
+def listings_out(db: Session, rows: Sequence[Listing]) -> list[ListingOut]:
+    """Shape offers for the console, each naming the rest of its listing set.
+
+    The set is the item's active listings (`listing_sets.set_of`); a listing
+    that is not active, or a lot's, is in none. Read in one query for every
+    row rather than one per row.
+    """
+    item_ids = {
+        row.inventory_item_id
+        for row in rows
+        if row.inventory_item_id is not None and row.status is ListingStatus.active
+    }
+    members: dict[int, list[tuple[int, str]]] = {}
+    if item_ids:
+        found = db.execute(
+            select(Listing.inventory_item_id, Listing.id, SalesVenue.name)
+            .join(SalesVenue, SalesVenue.id == Listing.sales_venue_id)
+            .where(
+                Listing.inventory_item_id.in_(item_ids),
+                Listing.status == ListingStatus.active,
+            )
+            .order_by(Listing.id)
+        ).all()
+        for item_id, listing_id, name in found:
+            members.setdefault(item_id, []).append((listing_id, name))
+    out: list[ListingOut] = []
+    for row in rows:
+        others: list[str] = []
+        if row.inventory_item_id is not None and row.status is ListingStatus.active:
+            others = [
+                name
+                for listing_id, name in members.get(row.inventory_item_id, [])
+                if listing_id != row.id
+            ]
+        out.append(listing_out(row, others))
+    return out
 
 
 def _reload(db: Session, listing_ids: list[int]) -> list[ListingOut]:
     """Read the written offers back, in the order they were asked for."""
     rows = db.scalars(_eager(select(Listing).where(Listing.id.in_(listing_ids)))).all()
     by_id = {row.id: row for row in rows}
-    return [listing_out(by_id[listing_id]) for listing_id in listing_ids]
+    return listings_out(db, [by_id[listing_id] for listing_id in listing_ids])
 
 
 def _get_listing(db: Session, listing_id: int) -> Listing:
@@ -263,7 +311,7 @@ def _sent_out(
     db: Session, listing_id: int, results: list[sync.PushResult]
 ) -> ListingSentOut:
     """One offer, re-read after its send, with how its marketplaces took it."""
-    out = listing_out(_get_listing(db, listing_id))
+    (out,) = listings_out(db, [_get_listing(db, listing_id)])
     return ListingSentOut(**out.model_dump(), sync=_sync_out(results))
 
 
@@ -347,17 +395,14 @@ def _offer_lot(
 def _venues_of(db: Session, payload: OfferIn) -> list[SalesVenue]:
     """The platforms a batch is offered on, the store first; 422 if it cannot be.
 
-    `venue` (a code) is one platform; `venue_ids` is one or more, and more
-    than one only when every one but the store is connected
-    (`listing_sets.is_connected`): only those make a listing set. A
-    hand-managed platform is offered on alone, because an offer there pauses
-    the store listing rather than joining it.
+    `venue_ids` is one platform or more, and more than one only when every
+    one but the store is connected (`listing_sets.is_connected`): only those
+    make a listing set. A hand-managed platform is offered on alone, because
+    an offer there pauses the store listing rather than joining it.
 
     The store first, so each item's store listing is written before the
     connected ones that join it, and the rest in the order sent.
     """
-    if payload.venue is not None:
-        return [venue_by_code(db, payload.venue)]
     venues = [
         get_or_422(db, SalesVenue, venue_id, f"Unknown venue_id: {venue_id}")
         for venue_id in payload.venue_ids
@@ -591,9 +636,13 @@ def offer_titles(
 
     What the offer dialog pre-fills each title with, instead of the seller's
     `source_title` -- see `app.offer_titles` for how one is composed. Read
-    only; nothing about an item or a listing changes.
+    only; nothing about an item or a listing changes. With them, the
+    divisor the dialog suggests a price by (`market_price_divisor`).
     """
-    return OfferTitlesOut(titles=offer_titles_module.suggested_titles(db, item_ids))
+    return OfferTitlesOut(
+        titles=offer_titles_module.suggested_titles(db, item_ids),
+        market_price_divisor=settings.market_price_divisor,
+    )
 
 
 @router.post(
@@ -846,7 +895,7 @@ def list_listings(
 
     paged = page(db, stmt, response, limit=limit, offset=offset)
     rows = db.scalars(_eager(paged).order_by(Listing.id)).all()
-    return [listing_out(row) for row in rows]
+    return listings_out(db, rows)
 
 
 #: Columns that are `NOT NULL` on `Listing` but optional on `ListingUpdate` --
