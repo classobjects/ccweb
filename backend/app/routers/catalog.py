@@ -240,6 +240,17 @@ def _is_sold(listing: Listing) -> bool:
     )
 
 
+def _for_caller(entry: CatalogItemOut, caller: User | None) -> CatalogItemOut:
+    """Take the sale date out of a sold entry shown to anyone but an admin.
+
+    A sold listing's `updated_at` is about the day it sold; a sold page shows
+    the item, Sold and the price, never the date.
+    """
+    if entry.is_sold and not is_admin(caller):
+        entry.updated_at = None
+    return entry
+
+
 def _lot_entry(listing: Listing) -> CatalogItemOut:
     """Project a lot listing into the public shape: one thing, many coins.
 
@@ -502,7 +513,7 @@ def list_catalog(
     ).all()
 
     return CatalogPage(
-        items=[to_catalog_item(row) for row in rows],
+        items=[_for_caller(to_catalog_item(row), caller) for row in rows],
         total=total,
         limit=limit,
         offset=offset,
@@ -552,7 +563,7 @@ def get_catalog_item(
             status_code=status.HTTP_410_GONE,
             detail="This listing is no longer for sale",
         )
-    entry = to_catalog_item(listing)
+    entry = _for_caller(to_catalog_item(listing), caller)
     if caller is not None and caller.role is UserRole.customer:
         entry.open_offer_id = _open_offer_id(db, caller, listing.id)
     return entry

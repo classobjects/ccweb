@@ -548,7 +548,9 @@ class CatalogItemOut(CatalogDescription):
     open_offer_id: int | None = None
 
     created_at: datetime
-    updated_at: datetime
+    #: Null on a sold entry shown to anyone but an administrator: for a sold
+    #: listing it is about when it sold, which a buyer is never told.
+    updated_at: datetime | None
 
 
 class CatalogPage(BaseModel):

@@ -46,6 +46,30 @@ def test_sold_elsewhere_page_public(
     assert body["price"] == "189.00"
     assert body["title"]
     assert not [key for key in body if any(word in key for word in _PRIVATE)]
+    assert body["updated_at"] is None
+
+
+def test_a_sold_entry_carries_no_date_for_a_stranger_but_does_for_the_owner(
+    client: TestClient,
+    make_listing: Callable[..., Listing],
+    admin_headers: dict[str, str],
+    db: Session,
+) -> None:
+    """`updated_at` is about the sale date: blank on sold entries, page and list."""
+    sold_elsewhere = _ended(make_listing, db, ListingEndReason.sold)
+    sold_here = make_listing(quantity_available=0)
+    on_sale = make_listing(quantity_available=2)
+
+    for sold in (sold_elsewhere, sold_here):
+        assert client.get(f"/api/catalog/{sold.id}").json()["updated_at"] is None
+    listed = {row["id"]: row for row in client.get("/api/catalog").json()["items"]}
+    assert listed[sold_elsewhere.id]["updated_at"] is None
+    assert listed[sold_here.id]["updated_at"] is None
+    assert listed[on_sale.id]["updated_at"] is not None
+    assert client.get(f"/api/catalog/{on_sale.id}").json()["updated_at"] is not None
+
+    owner = client.get(f"/api/catalog/{sold_elsewhere.id}", headers=admin_headers)
+    assert owner.json()["updated_at"] is not None
 
 
 def test_withdrawn_page_still_410(
