@@ -630,8 +630,14 @@ Each row shows:
   in a new tab.
 
 A population or price guide is ticked when the certificate holds none or
-holds one read no later than the page; unticked, both shown, when the one
-recorded was read later; "Already recorded" when it is the page's. Image
+holds one read before the page; unticked, both shown, when the one
+recorded was read later, has no day, or is another value read the page's
+own day (most likely typed by hand); "Already recorded" when it is the
+page's. Changing **Undated pages read on** sets the undated rows' ticks
+again from that day. The price guide is stored without NGC's asterisk.
+**N items hold this certificate** under the item code warns that more
+than one item holds the same certificate: almost always a typing slip or
+a lot not yet split; each item's own certificate is written. Image
 addresses are ticked when the certificate holds none and unticked when it
 holds others.
 
@@ -642,9 +648,9 @@ holds others.
 
 **Apply** writes the ticked readings together, each dated the day its page
 was read, onto the certificate; they are not in the item's history. A
-price guide or image addresses changed since the preview, a certificate
-no longer the coin's, or an address that is not NGC's full-size
-photograph of that side stops the whole Apply and writes nothing. A
+population, price guide or image addresses changed since the preview, a
+certificate no longer the coin's, or an address that is not NGC's
+full-size photograph of that side stops the whole Apply and writes nothing. A
 reading already recorded as sent is left alone, so applying the same
 files twice writes nothing new. A line then says how many populations,
 price guides and image addresses were written, and on which items.

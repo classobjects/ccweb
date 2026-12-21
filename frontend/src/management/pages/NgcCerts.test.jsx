@@ -59,6 +59,7 @@ const PREVIEW = {
       grade_agrees: false,
       read: null,
       file: 'ngc-old.json',
+      holders: 2,
     }),
     row({
       item_id: 9,
@@ -125,6 +126,10 @@ describe('NGC certs', () => {
     expect(within(first).queryByText('Grades differ')).toBeNull()
 
     expect(within(rowOf('CC-000008')).getByText('Grades differ')).toBeInTheDocument()
+    expect(
+      within(rowOf('CC-000008')).getByText('2 items hold this certificate'),
+    ).toBeInTheDocument()
+    expect(within(first).queryByText(/items hold this certificate/)).toBeNull()
     const missing = rowOf('CC-000009')
     expect(within(missing).getByText('Not found at NGC')).toBeInTheDocument()
     expect(within(missing).queryByRole('checkbox')).toBeNull()

@@ -79,9 +79,13 @@ The preview shows one row per matched certificate:
 - **Not found at NGC** when `found` is false. Such a row offers nothing.
 
 The page ticks a population or price guide when the certificate holds none,
-or when the recorded reading is no later than the page. If the recorded
-reading is later, the box starts unticked and both readings are shown. A
-reading already recorded as on the page is not offered. The image addresses
+or when the recorded reading was read before the page. The box starts
+unticked, both readings shown, when the recorded reading is later, has no
+day, or is another value read the page's own day: those are most likely
+typed by hand. A reading already recorded as on the page is not offered.
+Changing the day for undated pages sets their rows' ticks again. A row
+whose certificate more than one item holds says so (`holders`). The
+price guide is stored without NGC's asterisk: there is no column for it. The image addresses
 are offered as in the PMG import: ticked when the certificate holds none,
 and unticked when it holds different ones.
 
@@ -105,8 +109,8 @@ The whole Apply is refused, and nothing is written, for:
 - **422:** a change that carries nothing; an item that does not hold the
   named NGC certificate; an address that is not NGC's full-size photograph
   of that side of that certificate.
-- **409:** a price guide or image addresses that are neither what the
-  preview showed (`was_*`) nor already what is sent.
+- **409:** a population, price guide or image addresses that are neither
+  what the preview showed (`was_*`) nor already what is sent.
 
 A reading already recorded as sent is left alone. So the same preview
 applied twice writes nothing the second time, and the answer counts only

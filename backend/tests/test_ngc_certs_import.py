@@ -12,6 +12,7 @@ past any NGC has issued.
 from __future__ import annotations
 
 import json
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -492,3 +493,97 @@ def test_a_population_without_a_higher_count_is_kept_as_read(
     assert _apply(client, admin_headers, [change]).status_code == 200
     cert = _cert(db, item)
     assert (cert.pop_at_grade, cert.pop_higher) == (2089, None)
+
+
+def test_apply_refuses_a_population_changed_since_the_preview(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """The preview showed none; the owner then typed a later reading."""
+    item = _coin(db, "9900014-001")
+    cert = _cert(db, item)
+    cert.pop_at_grade, cert.pop_higher = 1700, 520
+    cert.pop_as_of = date(2026, 12, 22)
+    db.commit()
+    stale = _change(
+        item, "9900014-001", population={"pop_at_grade": 1634, "pop_higher": 517}
+    )
+    response = _apply(client, admin_headers, [stale])
+    assert response.status_code == 409
+    assert "population" in response.json()["detail"]
+    assert _cert(db, item).pop_at_grade == 1700
+
+    seen = _change(
+        item,
+        "9900014-001",
+        population={
+            "pop_at_grade": 1634,
+            "pop_higher": 517,
+            "was_pop_at_grade": 1700,
+            "was_pop_higher": 520,
+            "was_pop_as_of": "2026-12-22",
+        },
+    )
+    assert _apply(client, admin_headers, [seen]).status_code == 200
+    assert (_cert(db, item).pop_at_grade, str(_cert(db, item).pop_as_of)) == (
+        1634,
+        "2026-12-21",
+    )
+
+
+def test_a_cert_stored_with_a_stray_space_is_applied(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _coin(db, "9900015-001 ")
+    row = _row(_preview(client, admin_headers, [_page("9900015-001")]), item)
+    assert row["cert_number"] == "9900015-001 "
+    change = _change(item, row["cert_number"], population={"pop_at_grade": 7})
+    response = _apply(client, admin_headers, [change])
+    assert response.status_code == 200, response.text
+    assert _cert(db, item).pop_at_grade == 7
+
+
+def test_two_items_holding_one_cert_are_each_flagged(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    first = _coin(db, "9900016-001")
+    second = _coin(db, "9900016001")
+    alone = _coin(db, "9900016-002")
+    body = _preview(client, admin_headers, [_page("9900016-001"), _page("9900016-002")])
+    assert _row(body, first)["holders"] == 2
+    assert _row(body, second)["holders"] == 2
+    assert _row(body, alone)["holders"] == 1
+
+
+@pytest.mark.parametrize("gone", ["deleted_at", "split_at"])
+def test_a_deleted_item_or_split_lot_holds_no_cert(
+    client: TestClient, admin_headers: dict[str, str], db: Session, gone: str
+) -> None:
+    item = _coin(db, "9900017-001")
+    setattr(item, gone, datetime.now(UTC))
+    db.commit()
+    body = _preview(client, admin_headers, [_page("9900017-001")])
+    assert body["rows"] == []
+    assert body["not_in_collection"] == [{"cert": "9900017-001", "item_code": None}]
+    assert item.item_code not in {miss["item_code"] for miss in body["not_in_files"]}
+    change = _change(item, "9900017-001", population={"pop_at_grade": 7})
+    response = _apply(client, admin_headers, [change])
+    assert response.status_code == 422
+    assert _cert(db, item).pop_at_grade is None
+
+
+def test_apply_refuses_an_image_on_another_host(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    item = _coin(db, "9900018-001")
+    elsewhere = "https://images.example.com/f/NGC9900018-001_OBV.JPG"
+    change = _change(
+        item,
+        "9900018-001",
+        population={"pop_at_grade": 7},
+        images={"front_url": elsewhere, "back_url": _image("9900018-001", "REV")},
+    )
+    response = _apply(client, admin_headers, [change])
+    assert response.status_code == 422
+    assert "not NGC's full-size" in response.json()["detail"]
+    cert = _cert(db, item)
+    assert (cert.image_front_url, cert.pop_at_grade) == (None, None)

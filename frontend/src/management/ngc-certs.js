@@ -9,9 +9,10 @@
  * and the saved page's (`new_*`), read on `read` -- or, for a page saved
  * with no day, on the day the owner gives for those. The population and the
  * price guide are readings with a day: one is ticked when the certificate
- * holds none, or one read no later than the page; one read later than the
- * page starts unticked, both shown; one already recorded as the page has it
- * is not offered. The image addresses are offered as on the PMG certs page
+ * holds none, or one read before the page. One read later than the page,
+ * one recorded with no day, or another value recorded the page's own day
+ * -- most likely typed by hand -- starts unticked, both shown; one already
+ * recorded as the page has it is not offered. The image addresses are offered as on the PMG certs page
  * (`imagesState`). A certificate NGC did not find offers nothing.
  */
 import { imagesState } from './pmg-certs'
@@ -43,14 +44,16 @@ function hasPopulation(row) {
 /**
  * What a reading on the page is to the one recorded: `none` (the page gives
  * none), `same` (recorded so, the same day), `fill` (none recorded),
- * `newer` (the page's day is not before the one recorded) or `older` (the
- * one recorded was read after the page).
+ * `newer` (the one recorded was read before the page), `older` (it was
+ * read after the page) or `typed` (it has no day, or is another value
+ * read the page's own day: a hand entry, kept unless the owner ticks).
  */
 function readingState(offered, same, recorded, recordedOn, day) {
   if (!offered) return 'none'
   if (same && recordedOn === day) return 'same'
   if (!recorded) return 'fill'
-  if (recordedOn && day && recordedOn > day) return 'older'
+  if (!recordedOn || recordedOn === day) return 'typed'
+  if (day && recordedOn > day) return 'older'
   return 'newer'
 }
 
@@ -83,28 +86,45 @@ export function ngcImagesState(row) {
   return row.found ? imagesState(row) : 'none'
 }
 
-const OFFERED = ['fill', 'newer', 'older']
+const OFFERED = ['fill', 'newer', 'older', 'typed']
 const TICKED = ['fill', 'newer']
+
+/** One row's starting ticks. */
+function startingTicks(row, undatedDay) {
+  return {
+    population: TICKED.includes(populationState(row, undatedDay)),
+    price: TICKED.includes(priceState(row, undatedDay)),
+    images: ngcImagesState(row) === 'fill',
+  }
+}
 
 /** Each row's starting ticks, by `rowKey`. */
 export function initialChoices(rows, undatedDay) {
   return Object.fromEntries(
-    rows.map((row) => [
-      rowKey(row),
-      {
-        population: TICKED.includes(populationState(row, undatedDay)),
-        price: TICKED.includes(priceState(row, undatedDay)),
-        images: ngcImagesState(row) === 'fill',
-      },
-    ]),
+    rows.map((row) => [rowKey(row), startingTicks(row, undatedDay)]),
   )
+}
+
+/**
+ * The ticks once the day for undated pages changes: each undated row's
+ * readings start again from that day, since one may now be older or newer
+ * than the one recorded; a dated row keeps the owner's ticks.
+ */
+export function rechooseUndated(rows, choices, undatedDay) {
+  const next = { ...choices }
+  for (const row of rows) {
+    if (row.read) continue
+    const { population, price } = startingTicks(row, undatedDay)
+    next[rowKey(row)] = { ...next[rowKey(row)], population, price }
+  }
+  return next
 }
 
 /**
  * The changes Apply sends: one per certificate with anything ticked,
  * carrying the values the preview read and the day they were read -- the
- * price guide and image addresses as they were held too, so one changed
- * since is refused rather than overwritten.
+ * population, price guide and image addresses as they were held too, so
+ * one changed since is refused rather than overwritten.
  */
 export function changesFor(rows, choices, undatedDay) {
   const changes = []
@@ -124,6 +144,9 @@ export function changesFor(rows, choices, undatedDay) {
       change.population = {
         pop_at_grade: row.new_pop_at_grade,
         pop_higher: row.new_pop_higher ?? null,
+        was_pop_at_grade: row.pop_at_grade ?? null,
+        was_pop_higher: row.pop_higher ?? null,
+        was_pop_as_of: row.pop_as_of ?? null,
       }
     }
     if (price) {

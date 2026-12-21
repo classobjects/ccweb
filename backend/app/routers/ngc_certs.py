@@ -21,8 +21,8 @@ Two steps, so nothing is written unseen:
   certificate was read from are listed.
 * **Apply** locks the items named, checks each change against the database
   again, and writes them in one transaction. A malformed change is a 422,
-  and a price guide or image addresses changed since the preview a 409;
-  either writes nothing.
+  and a population, price guide or image addresses changed since the
+  preview a 409; either writes nothing.
 
 What is written goes onto the certificate, as typed readings are: the
 population (`inventory.record_population`), the price guide with the day it
@@ -35,6 +35,7 @@ image addresses are only stored, for the item editor to link.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -192,7 +193,11 @@ def _grade_agrees(item: InventoryItem, page: NgcPage) -> bool | None:
 
 
 def _row(
-    item: InventoryItem, cert: ItemCertification, page: NgcPage, file: str
+    item: InventoryItem,
+    cert: ItemCertification,
+    page: NgcPage,
+    file: str,
+    holders: int,
 ) -> NgcCertRowOut:
     """One certificate the pages name, as the preview shows it."""
     return NgcCertRowOut(
@@ -208,6 +213,7 @@ def _row(
         grade=page.grade,
         recorded_grade=grades.display_designated(item),
         grade_agrees=_grade_agrees(item, page) if page.found else None,
+        holders=holders,
         pop_at_grade=cert.pop_at_grade,
         pop_higher=cert.pop_higher,
         pop_as_of=cert.pop_as_of,
@@ -242,13 +248,15 @@ def preview(
     """
     reading = _read(files)
     held = _held(db, reading.pages)
-    matched = {cert_key(cert.cert_number) for cert, _item in held}
+    holders = Counter(cert_key(cert.cert_number) for cert, _item in held)
+    matched = set(holders)
     rows = [
         _row(
             item,
             cert,
             reading.pages[cert_key(cert.cert_number)],
             _file_name(files, reading.source[cert_key(cert.cert_number)]),
+            holders[cert_key(cert.cert_number)],
         )
         for cert, item in held
     ]
@@ -320,10 +328,12 @@ def _check_change(
             f"Item {change.item_id}: a change must carry a population, a price "
             "guide or image addresses."
         )
+    # Compared as the preview matched them, spaces and hyphens aside: a
+    # number stored with a stray space arrives stripped.
     found = [
         (cert, item)
         for cert, item in _held(db, [cert_key(change.cert_number)])
-        if item.id == change.item_id and cert.cert_number == change.cert_number
+        if item.id == change.item_id
     ]
     if not found:
         raise _unprocessable(
@@ -360,9 +370,10 @@ def _check_moved(
 ) -> _Checked:
     """What of a change still moves a value; a 409 for one changed since.
 
-    A price guide or image addresses already as sent are left as they are,
-    so applying a preview twice writes nothing the second time. Otherwise
-    the certificate must still hold what the preview showed (`was_*`).
+    A population, price guide or image addresses already as sent are left
+    as they are, so applying a preview twice writes nothing the second
+    time. Otherwise the certificate must still hold what the preview
+    showed (`was_*`).
     """
     guide = change.price_guide
     guide_moves = guide is not None and (cert.price_guide, cert.price_guide_as_of) != (
@@ -392,11 +403,23 @@ def _check_moved(
     ):
         raise _stale(item, cert, "image addresses")
     population = change.population
-    population_moves = population is not None and (
-        cert.pop_at_grade,
-        cert.pop_higher,
-        cert.pop_as_of,
-    ) != (population.pop_at_grade, population.pop_higher, change.read)
+    held = (cert.pop_at_grade, cert.pop_higher, cert.pop_as_of)
+    population_moves = population is not None and held != (
+        population.pop_at_grade,
+        population.pop_higher,
+        change.read,
+    )
+    if (
+        population is not None
+        and population_moves
+        and held
+        != (
+            population.was_pop_at_grade,
+            population.was_pop_higher,
+            population.was_pop_as_of,
+        )
+    ):
+        raise _stale(item, cert, "population")
     return _Checked(change, item, cert, population_moves, guide_moves, images_move)
 
 
@@ -452,8 +475,8 @@ def apply(payload: NgcCertApplyIn, db: DbSession, _admin: AdminUser) -> NgcCertA
     * 422: a change with nothing in it; an item that does not hold the NGC
       certificate named, or is deleted; an image address that is not NGC's
       full-size photograph of that side of the certificate.
-    * 409: a price guide or image addresses that are neither what the
-      preview showed (`was_*`) nor already what is sent.
+    * 409: a population, price guide or image addresses that are neither
+      what the preview showed (`was_*`) nor already what is sent.
 
     The population and price guide are dated `read`, the day the page was
     read. A reading already recorded as sent is left alone, so the same

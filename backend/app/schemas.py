@@ -1860,6 +1860,9 @@ class NgcCertRowOut(BaseModel):
     #: Whether NGC's grade is the one recorded, number and strike; None when
     #: either is missing or NGC's has no Sheldon number to compare by.
     grade_agrees: bool | None
+    #: How many items of the collection hold this certificate: more than
+    #: one is almost always a typing slip, or a lot not yet split.
+    holders: int = 1
     pop_at_grade: int | None
     pop_higher: int | None
     pop_as_of: date | None
@@ -1908,12 +1911,19 @@ class NgcCertPreviewOut(BaseModel):
 
 
 class NgcPopulationIn(BaseModel):
-    """A page's population, as the preview read it; NGC may give no higher count."""
+    """A page's population to write, and what the preview showed it held.
+
+    NGC may give no higher count. `was_*` is the certificate's when the
+    preview was read: a population changed since is not overwritten unseen.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     pop_at_grade: int = Field(ge=0, le=2**31 - 1)
     pop_higher: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    was_pop_at_grade: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    was_pop_higher: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    was_pop_as_of: date | None = None
 
 
 #: A guide value as a certificate holds it.

@@ -46,9 +46,14 @@ it.
      editor if NGC is right. When NGC prints a word grade, such as
      "BRILLIANT UNC" or "GEM PROOF", nothing is compared.
    - **Population**, **Price guide**: NGC's reading. It is ticked when the
-     certificate holds none, or holds one read on or before the page's day.
-     It starts unticked, with both shown, when the recorded reading is
-     later. "Already recorded" means nothing would change.
+     certificate holds none, or holds one read before the page's day. It
+     starts unticked, with both shown, when the recorded reading is later,
+     has no day, or is another value read the same day: most likely one
+     you typed. "Already recorded" means nothing would change. The price
+     guide is stored without NGC's asterisk.
+   - **N items hold this certificate:** more than one item holds the same
+     number, almost always a typing slip or a lot not yet split. Correct
+     it in the item editor.
    - **Images:** the addresses of the full-size obverse and reverse
      photographs, ticked when the certificate holds none.
    - **Not found at NGC:** NGC does not know the certificate. Check the
@@ -59,9 +64,9 @@ it.
 ## 3. Apply (console)
 
 Press **Apply**. The ticked readings are written together, each dated the
-day its page was read. If a price guide or the image addresses changed
-since the preview, nothing is written: choose the files again. Applying the
-same files again writes nothing new.
+day its page was read. If a population, price guide or the image addresses
+changed since the preview, nothing is written: choose the files again.
+Applying the same files again writes nothing new.
 
 The fields are described in [ui-guide.md](ui-guide.md#ngc-certs), and the
 design in [specs/ngc-certs-import-design.md](specs/ngc-certs-import-design.md).

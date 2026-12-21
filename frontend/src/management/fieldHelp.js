@@ -1729,7 +1729,8 @@ export const FIELD_HELP = {
       "NGC's Total Graded: how many coins it has graded in this grade, and how " +
       'many higher when the page says. Ticked, it replaces the population ' +
       'recorded on the certificate, dated the day the page was read. Unticked ' +
-      'when the one recorded was read after the page.',
+      'when the one recorded was read after the page, has no day, or is ' +
+      'another count read the same day: most likely typed by hand.',
   },
   ngc_certs_price_guide: {
     title: 'Price guide',
@@ -1737,7 +1738,9 @@ export const FIELD_HELP = {
       "NGC's guide value for the coin, as its page printed it (an asterisk is " +
       "NGC's own mark). Ticked, it replaces the certificate's price guide, " +
       'dated the day the page was read. Unticked when the one recorded was read ' +
-      'after the page. For your reference only: buyers never see it.',
+      'after the page, has no day, or is another value read the same day: most ' +
+      'likely typed by hand. The value is stored without the asterisk. For ' +
+      'your reference only: buyers never see it.',
   },
   ngc_certs_images: {
     title: 'Image addresses',

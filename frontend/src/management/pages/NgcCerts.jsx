@@ -12,6 +12,7 @@ import {
   populationState,
   priceState,
   readDay,
+  rechooseUndated,
   rowKey,
 } from '../ngc-certs'
 import { easternDay } from '../pmg-certs'
@@ -81,6 +82,7 @@ function Reading({ state, help, label, offered, now, chosen, onChoose, none }) {
       <div className="muted">
         Now: {now}
         {state === 'older' ? ' -- read after this page' : ''}
+        {state === 'typed' ? ' -- typed by hand, kept unless ticked' : ''}
       </div>
     </>
   )
@@ -111,6 +113,9 @@ function PreviewRow({ row, chosen, onChoose, undatedDay }) {
         <div className="cell-stack">
           <span className="whole-id">{row.item_code}</span>{' '}
           <span className="whole-id">{row.cert}</span>
+          {row.holders > 1 && (
+            <strong>{row.holders} items hold this certificate</strong>
+          )}
           <div className="cell-scroll">{row.description}</div>
           {row.found && (
             <div className="cell-scroll muted">NGC: {row.ngc_description}</div>
@@ -322,7 +327,11 @@ export default function NgcCerts() {
               type="date"
               value={undatedDay}
               required
-              onChange={(e) => setUndatedDay(e.target.value)}
+              onChange={(e) => {
+                const day = e.target.value
+                setUndatedDay(day)
+                setChoices((prev) => rechooseUndated(preview.rows, prev, day))
+              }}
             />
           </label>
         )}
