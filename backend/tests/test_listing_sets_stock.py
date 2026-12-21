@@ -32,10 +32,21 @@ from app.models import (
     SalesVenueKind,
     User,
 )
-from app.order_writes import Line, place_order, return_stock
+from app.order_writes import (
+    Line,
+    change_status,
+    orders_holding_stock,
+    place_order,
+    return_stock,
+)
 from app.references import require_code
 from app.sales_venues import store_venue_id
-from app.sales_writes import SaleHeldByStoreOrder, SaleRefused, record_sale
+from app.sales_writes import (
+    SaleAlreadySoldInStore,
+    SaleHeldByStoreOrder,
+    SaleRefused,
+    record_sale,
+)
 from sqlalchemy.orm import Session
 
 
@@ -231,3 +242,73 @@ def test_record_sale_refused_while_store_order_open(
         db.query(SalesOrder).filter(SalesOrder.external_order_id == "ETSY-1").count()
         == 0
     )
+
+
+def _record_etsy_sale(db: Session, on_etsy: Listing, admin_user: User) -> SalesOrder:
+    """Record the Etsy listing as sold, as the order check will."""
+    return record_sale(
+        db,
+        on_etsy,
+        price=Decimal("100.00"),
+        buyer_username="etsyfan",
+        external_order_id="ETSY-1",
+        fees=[],
+        recorded_by=admin_user,
+    )
+
+
+def test_record_sale_refused_after_store_order_shipped(
+    db: Session,
+    received_item: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    buyer: Customer,
+    admin_user: User,
+) -> None:
+    """A shipped store order holds nothing, but the coin is gone: still refused.
+
+    `SaleAlreadySoldInStore`, a `SaleHeldByStoreOrder`, raised before any
+    write and without rolling the caller's session back: a row the caller
+    flushed beforehand is still there afterwards.
+    """
+    in_store, on_etsy = _on_store_and_etsy(db, received_item, store, etsy)
+    order = _checkout(db, in_store, buyer, admin_user)
+    db.commit()
+    for step in ("paid", "packed", "shipped"):
+        change_status(db, order.id, step, admin_user)
+        db.commit()
+    assert orders_holding_stock(db, in_store.id) == []
+    callers_row = Customer(display_name="Caller's own row", email=None)
+    db.add(callers_row)
+    db.flush()
+
+    with pytest.raises(SaleAlreadySoldInStore) as refused:
+        _record_etsy_sale(db, on_etsy, admin_user)
+
+    assert isinstance(refused.value, SaleHeldByStoreOrder)
+    assert f"#{order.id}" in str(refused.value)
+    assert db.in_transaction()
+    assert db.get(Customer, callers_row.id) is callers_row
+    assert on_etsy.status is ListingStatus.active
+    assert (
+        db.query(SalesOrder).filter(SalesOrder.external_order_id == "ETSY-1").count()
+        == 0
+    )
+
+
+def test_store_quantity_zero_by_hand_does_not_refuse_a_sale(
+    db: Session,
+    received_item: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    admin_user: User,
+) -> None:
+    """A store listing set to 0 with no store order sold nothing: the sale stands."""
+    in_store, on_etsy = _on_store_and_etsy(db, received_item, store, etsy)
+    in_store.quantity_available = 0
+    db.flush()
+
+    order = _record_etsy_sale(db, on_etsy, admin_user)
+
+    assert order.external_order_id == "ETSY-1"
+    assert on_etsy.status is ListingStatus.ended

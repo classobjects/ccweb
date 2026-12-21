@@ -41,6 +41,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import listing_sets, offering_writes, order_writes
@@ -54,6 +55,7 @@ from .models import (
     SalesFeeKind,
     SalesOrder,
     SalesOrderFee,
+    SalesOrderItem,
     SalesOrderStatus,
     SalesVenue,
     User,
@@ -130,7 +132,19 @@ class SaleHeldByStoreOrder(SaleRefused):
     recorded. A subclass of `SaleRefused`, so the HTTP answer is the same 409
     and every `except SaleRefused` still catches it; a class of its own so
     the marketplace order check can tell this refusal from the rest and send
-    that order to Needs attention rather than recording it.
+    that order to Needs attention rather than recording it. Catching this
+    class catches `SaleAlreadySoldInStore` too.
+    """
+
+
+class SaleAlreadySoldInStore(SaleHeldByStoreOrder):
+    """The item already sold through the web store, and that order has shipped.
+
+    A store order that shipped no longer holds the stock
+    (`order_writes.orders_holding_stock`), but the coin is gone: the set's
+    store listing stays at quantity 0 and every other listing of the set
+    with it. A subclass of `SaleHeldByStoreOrder`, so one `except` answers
+    both halves of *First sale wins*.
     """
 
 
@@ -390,20 +404,56 @@ def _refuse_held_by_store_order(db: Session, listing: Listing) -> None:
     still hand its stock back (`order_writes.orders_holding_stock`), is a
     second sale of one coin. The message names the order.
 
-    The set's store listing is already locked: `lock_for_sale`, entering
-    from this listing, took its item and every live offer holding it.
+    Once that order ships it holds nothing, yet the coin is gone: the store
+    listing stays at quantity 0. That is `SaleAlreadySoldInStore`, raised
+    when the store listing is at 0 **and** a store order other than a
+    canceled one carries it (`_store_orders_of`). Quantity 0 alone is not
+    enough: a store listing set to 0 by hand sold nothing.
+
+    Raised before anything is written, and without touching the session's
+    transaction, so a caller that catches it keeps its session. The set's
+    store listing is already locked: `lock_for_sale`, entering from this
+    listing, took its item and every live offer holding it.
     """
     for row in listing_sets.set_of(db, listing):
         if row.id == listing.id or not row.sales_venue.is_own_store:
             continue
-        holding = order_writes.orders_holding_stock(db, row.id)
-        if holding:
-            orders = ", ".join(f"#{order_id}" for order_id in holding)
-            raise SaleHeldByStoreOrder(
+        refusal: type[SaleHeldByStoreOrder] = SaleHeldByStoreOrder
+        orders = order_writes.orders_holding_stock(db, row.id)
+        if not orders and row.quantity_available == 0:
+            refusal = SaleAlreadySoldInStore
+            orders = _store_orders_of(db, row.id)
+        if orders:
+            named = ", ".join(f"#{order_id}" for order_id in orders)
+            raise refusal(
                 f"listing #{listing.id} on {listing.sales_venue.name} cannot be "
-                f"sold: web store order {orders} holds the item, and the first "
-                "sale stands. Cancel this sale on the marketplace."
+                f"sold: the item sold first in web store order {named}, and the "
+                "first sale stands. Cancel this sale on the marketplace."
             )
+
+
+def _store_orders_of(db: Session, listing_id: int) -> list[int]:
+    """The ids of the orders, other than canceled ones, with a line on this listing.
+
+    Asked of a store listing at quantity 0 by `_refuse_held_by_store_order`:
+    such an order is what took the unit. A canceled one handed it back.
+    """
+    return list(
+        db.scalars(
+            select(SalesOrder.id)
+            .join(SalesOrderItem, SalesOrderItem.sales_order_id == SalesOrder.id)
+            .join(
+                SalesOrderStatus,
+                SalesOrderStatus.id == SalesOrder.sales_order_status_id,
+            )
+            .where(
+                SalesOrderItem.listing_id == listing_id,
+                SalesOrderStatus.code != "canceled",
+            )
+            .distinct()
+            .order_by(SalesOrder.id)
+        ).all()
+    )
 
 
 def _order_status_code(venue: SalesVenue, status_code: str | None) -> str:
