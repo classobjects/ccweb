@@ -29,7 +29,21 @@ __all__ = [
 
 
 class MarketplaceError(Exception):
-    """A marketplace call failed or was refused; the text holds no secret."""
+    """A marketplace call failed or was refused; the text holds no secret.
+
+    `status` is the HTTP status of a refused call (None when no answer came
+    or the call was refused before sending). `draft_id` names an unpublished
+    listing a failed create left on the marketplace, when removing it failed
+    too; it is safe to show.
+    """
+
+    def __init__(
+        self, message: str, *, status: int | None = None, draft_id: str | None = None
+    ) -> None:
+        """Keep the safe message, the HTTP status and any draft left behind."""
+        super().__init__(message)
+        self.status = status
+        self.draft_id = draft_id
 
 
 class SignedOut(MarketplaceError):
@@ -41,7 +55,7 @@ class RateLimited(MarketplaceError):
 
     def __init__(self, message: str, *, retry_after: float) -> None:
         """Keep how long the marketplace asked to wait, in seconds."""
-        super().__init__(message)
+        super().__init__(message, status=429)
         self.retry_after = retry_after
 
 

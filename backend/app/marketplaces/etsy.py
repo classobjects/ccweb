@@ -31,13 +31,23 @@ from what the design and plan assumed, the document is followed:
 - A `ShopReceipt` carries no fees, so `RemoteOrder.fees` is None; its
   `status` is one of `paid`, `completed`, `open`, `payment processing`,
   `canceled`, `fully refunded`, `partially refunded`, and only `canceled`
-  counts as cancelled.
+  counts as cancelled. The items are `subtotal` (after coupons); the tax
+  is `total_tax_cost` plus `total_vat_cost`.
 - `updateListing` `state` takes only `active` or `inactive`; setting a
   `sold_out` listing active sets its quantity to 1 and renews it.
 - `updateListingInventory` takes the whole product list in request form
   (`sku`, `property_values`, `offerings` of `price`, `quantity`,
   `is_enabled`, `readiness_state_id`) with the offering price as a number,
   so a price change reads the inventory and writes it back changed.
+- `deleteListing` (`DELETE /v3/application/listings/{listing_id}`) needs
+  the `listings_d` scope, which the design's scope list lacks; without it
+  the cleanup of a failed create is refused and the draft id is reported.
+
+Unconfirmed: whether Etsy accepts inventory quantity 0 for a one-offering
+listing (the document calls a listing's quantity "positive non-zero"). The
+client tries it; when Etsy answers 400 about the quantity it makes the
+listing inactive instead. Stock back sets the quantity and makes the
+listing active, which covers both outcomes.
 """
 
 from __future__ import annotations
@@ -268,41 +278,57 @@ class EtsyClient:
             },
         )
         listing_id = self._listing_id(str(draft.get("listing_id", "")))
-        for rank, photo in enumerate(payload.photos[:PHOTOS_MAX], start=1):
-            media_type, extension = _image_type(photo)
-            self._call(
-                "uploadListingImage",
-                "POST",
-                f"/v3/application/shops/{shop}/listings/{listing_id}/images",
-                data={"rank": str(rank)},
-                files={"image": (f"photo-{rank}.{extension}", photo, media_type)},
-            )
-        active = self._set_state(listing_id, "active")
+        try:
+            for rank, photo in enumerate(payload.photos[:PHOTOS_MAX], start=1):
+                media_type, extension = _image_type(photo)
+                self._call(
+                    "uploadListingImage",
+                    "POST",
+                    f"/v3/application/shops/{shop}/listings/{listing_id}/images",
+                    data={"rank": str(rank)},
+                    files={"image": (f"photo-{rank}.{extension}", photo, media_type)},
+                )
+            active = self._set_state(listing_id, "active")
+        except MarketplaceError as exc:
+            self._discard_draft(listing_id, exc)
+            raise
         url = str(active.get("url") or draft.get("url") or "")
         return RemoteListing(external_id=listing_id, url=url)
+
+    def _discard_draft(self, listing_id: str, failure: MarketplaceError) -> None:
+        """Delete a draft a failed create left; name it on `failure` if that fails."""
+        try:
+            self._call(
+                "deleteListing", "DELETE", f"/v3/application/listings/{listing_id}"
+            )
+        except MarketplaceError:
+            failure.draft_id = listing_id
 
     def set_price(self, external_id: str, price: Decimal) -> None:
         """Change the listing's price through its inventory."""
         self._update_inventory(self._listing_id(external_id), price=price)
 
     def set_quantity(self, external_id: str, quantity: int) -> None:
-        """Set the listing's quantity; a sold-out listing given stock is reactivated.
+        """Set the listing's quantity: 0 takes it off sale, 1 or more puts it back.
 
-        Etsy marks a listing whose quantity reaches 0 sold out. Making a
-        sold-out listing active sets its quantity to 1 (Etsy renews it).
+        Quantity 0 goes to the inventory, which Etsy marks sold out; if Etsy
+        refuses a zero quantity (a 400 about the quantity) the listing is
+        made inactive instead. A quantity of 1 or more is set in the
+        inventory and the listing made active, whichever of those it was.
         """
         listing_id = self._listing_id(external_id)
         if quantity < 0:
             raise MarketplaceError("a listing quantity cannot be negative")
-        if quantity >= 1:
-            listing = self._call(
-                "getListing", "GET", f"/v3/application/listings/{listing_id}"
-            )
-            if listing.get("state") == "sold_out":
-                self._set_state(listing_id, "active")
-                if quantity == 1:
-                    return
+        if quantity == 0:
+            try:
+                self._update_inventory(listing_id, quantity=0)
+            except MarketplaceError as exc:
+                if exc.status != 400 or "quantity" not in str(exc).casefold():
+                    raise
+                self._set_state(listing_id, "inactive")
+            return
         self._update_inventory(listing_id, quantity=quantity)
+        self._set_state(listing_id, "active")
 
     def withdraw(self, external_id: str) -> None:
         """Make the listing inactive."""
@@ -511,7 +537,8 @@ class EtsyClient:
             listing_ids=listing_ids,
             item_total=_money(receipt.get("subtotal")),
             shipping=_money(receipt.get("total_shipping_cost")),
-            tax=_money(receipt.get("total_tax_cost")),
+            tax=_money(receipt.get("total_tax_cost"))
+            + _money(receipt.get("total_vat_cost")),
             fees=None,
             updated_at=datetime.fromtimestamp(int(updated), UTC),
         )
@@ -683,7 +710,7 @@ class EtsyClient:
             error = self._error_field(response)
             if error:
                 text += f" {error}"
-            raise MarketplaceError(text)
+            raise MarketplaceError(text, status=response.status_code)
 
     def _error_field(self, response: httpx.Response) -> str:
         """Etsy's short `error` text, one line, secrets removed, bounded."""
@@ -706,9 +733,8 @@ class EtsyClient:
             self._connection.refresh_token_enc,
         ):
             if sealed:
-                with contextlib.suppress(
-                    sealing.SealError
-                ):  # unreadable: nothing to hide
+                # A token that cannot be unsealed cannot leak either.
+                with contextlib.suppress(sealing.SealError):
                     self._secrets.add(sealing.unseal(sealed, config=self._config))
         for secret in sorted(self._secrets, key=len, reverse=True):
             if secret:
@@ -717,7 +743,9 @@ class EtsyClient:
 
     @staticmethod
     def _json(response: httpx.Response, operation: str) -> dict[str, Any]:
-        """A successful response's JSON object."""
+        """A successful response's JSON object; empty for no content (204)."""
+        if not response.content:
+            return {}
         try:
             data = response.json()
         except ValueError:

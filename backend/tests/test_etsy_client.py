@@ -167,6 +167,32 @@ def test_no_photograph_refused() -> None:
     assert rig.fake.requests == []
 
 
+@pytest.mark.parametrize("failing", ["uploadListingImage", "updateListing"])
+def test_failed_create_deletes_the_draft(failing: str) -> None:
+    rig = _setup()
+    rig.fake.fail_next(failing, 400, "refused")
+
+    with pytest.raises(MarketplaceError, match="refused") as caught:
+        rig.client.create(_PAYLOAD)
+
+    assert caught.value.draft_id is None
+    assert rig.fake.listings == {}
+    assert rig.fake.operations()[-1] == "deleteListing"
+
+
+def test_failed_create_names_a_draft_it_could_not_delete() -> None:
+    rig = _setup()
+    rig.fake.fail_next("updateListing", 400, "needs a tag")
+    rig.fake.fail_next("deleteListing", 403, "insufficient scope")
+
+    with pytest.raises(MarketplaceError, match="needs a tag") as caught:
+        rig.client.create(_PAYLOAD)
+
+    (draft_id,) = rig.fake.listings
+    assert caught.value.draft_id == str(draft_id)
+    assert caught.value.status == 400
+
+
 def test_create_refused_without_shop_choices() -> None:
     rig = _setup()
     fake = rig.fake
@@ -210,10 +236,51 @@ def test_set_quantity_zero_and_back() -> None:
     assert listing.quantity == 1
     assert listing.state == "active"
     assert listing.renewals == 1
+    assert fake.operations()[-3:] == [
+        "getListingInventory",
+        "updateListingInventory",
+        "updateListing",
+    ]
     assert _form(fake.requests[-1][2]) == {"state": "active"}
 
 
-def test_set_quantity_on_an_active_listing_only_changes_inventory() -> None:
+def test_quantity_zero_refused_makes_inactive_and_back() -> None:
+    rig = _setup()
+    fake = rig.fake
+    client = rig.client
+    listing_id = client.create(_PAYLOAD).external_id
+    listing = fake.listings[int(listing_id)]
+    fake.refuse_zero_quantity = True
+
+    client.set_quantity(listing_id, 0)
+    assert listing.state == "inactive"
+    assert listing.quantity == 1
+    assert fake.operations()[-3:] == [
+        "getListingInventory",
+        "updateListingInventory",
+        "updateListing",
+    ]
+    assert _form(fake.requests[-1][2]) == {"state": "inactive"}
+
+    client.set_quantity(listing_id, 1)
+    assert listing.state == "active"
+    assert listing.quantity == 1
+    assert listing.renewals == 0
+
+
+def test_quantity_zero_other_refusal_is_raised() -> None:
+    rig = _setup()
+    listing_id = rig.client.create(_PAYLOAD).external_id
+    rig.fake.fail_next("updateListingInventory", 400, "listing is locked")
+
+    with pytest.raises(MarketplaceError, match="locked") as caught:
+        rig.client.set_quantity(listing_id, 0)
+
+    assert caught.value.status == 400
+    assert rig.fake.listings[int(listing_id)].state == "active"
+
+
+def test_set_quantity_on_an_active_listing_keeps_it_active() -> None:
     rig = _setup()
     fake = rig.fake
     client = rig.client
@@ -223,11 +290,12 @@ def test_set_quantity_on_an_active_listing_only_changes_inventory() -> None:
     client.set_quantity(listing_id, 1)
 
     assert fake.operations() == [
-        "getListing",
         "getListingInventory",
         "updateListingInventory",
+        "updateListing",
     ]
     assert fake.listings[int(listing_id)].renewals == 0
+    assert fake.listings[int(listing_id)].state == "active"
 
 
 def test_withdraw_sets_inactive() -> None:
@@ -262,6 +330,7 @@ def _receipt(receipt_id: int, updated: datetime, **changes: object) -> dict[str,
         "subtotal": money("125.50"),
         "total_shipping_cost": money("5.00"),
         "total_tax_cost": money("8.79"),
+        "total_vat_cost": money("1.21"),
         "transactions": [{"listing_id": 900000001, "quantity": 1}],
     }
     receipt.update(changes)
@@ -279,6 +348,7 @@ def test_orders_since_maps_receipts() -> None:
             3,
             NOW - timedelta(minutes=10),
             status="canceled",
+            total_vat_cost=None,
             subtotal={"amount": 1001, "divisor": 1000, "currency_code": "USD"},
             transactions=[{"listing_id": 7}, {"listing_id": 8}],
         )
@@ -296,12 +366,13 @@ def test_orders_since_maps_receipts() -> None:
     assert first.listing_ids == ["900000001"]
     assert first.item_total == Decimal("125.50")
     assert first.shipping == Decimal("5.00")
-    assert first.tax == Decimal("8.79")
+    assert first.tax == Decimal("10.00")
     assert first.fees is None
     assert first.updated_at == NOW - timedelta(hours=1)
     assert cancelled.cancelled is True
     assert cancelled.listing_ids == ["7", "8"]
     assert cancelled.item_total == Decimal("1.001")
+    assert cancelled.tax == Decimal("8.79")
     assert fake.queries[0] == {
         "was_paid": "true",
         "min_last_modified": str(int(since.timestamp())),

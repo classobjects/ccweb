@@ -11,8 +11,9 @@ It checks the `x-api-key` header and the bearer token on every call and keeps
 each request in `requests`.
 
 Switches: `fail_next(operation, status, error)` refuses the next call of one
-operation, `rate_limit_next(retry_after)` answers the next call 429, and
-`refuse_refresh` makes the token endpoint refuse the refresh token.
+operation, `rate_limit_next(retry_after)` answers the next call 429,
+`refuse_refresh` makes the token endpoint refuse the refresh token, and
+`refuse_zero_quantity` makes the inventory refuse a quantity of 0.
 """
 
 from __future__ import annotations
@@ -95,6 +96,7 @@ class FakeEtsy:
         self.refresh_token = f"{USER_ID}.refresh-token-1"
         self.refresh_count = 0
         self.refuse_refresh = False
+        self.refuse_zero_quantity = False
         self.listings: dict[int, FakeListing] = {}
         self.receipts: list[dict[str, Any]] = []
         self.requests: list[tuple[str, str, str]] = []
@@ -237,6 +239,7 @@ class FakeEtsy:
         ),
         ("PATCH", r"/v3/application/shops/(\d+)/listings/(\d+)", "updateListing"),
         ("GET", r"/v3/application/listings/(\d+)", "getListing"),
+        ("DELETE", r"/v3/application/listings/(\d+)", "deleteListing"),
         ("GET", r"/v3/application/listings/(\d+)/inventory", "getListingInventory"),
         ("PUT", r"/v3/application/listings/(\d+)/inventory", "updateListingInventory"),
         ("GET", r"/v3/application/shops/(\d+)/receipts", "getShopReceipts"),
@@ -430,6 +433,16 @@ class FakeEtsy:
             return listing
         return httpx.Response(200, json=self._listing_json(listing))
 
+    def _op_delete_listing(
+        self, request: httpx.Request, listing_id: int
+    ) -> httpx.Response:
+        """Answer deleteListing: 204 and the listing is gone."""
+        listing = self._listing(listing_id)
+        if isinstance(listing, httpx.Response):
+            return listing
+        del self.listings[listing_id]
+        return httpx.Response(204)
+
     def _op_get_listing_inventory(
         self, request: httpx.Request, listing_id: int
     ) -> httpx.Response:
@@ -493,6 +506,10 @@ class FakeEtsy:
             offering.get("price"), int | float
         ):
             return httpx.Response(400, json={"error": "bad offering"})
+        if self.refuse_zero_quantity and int(offering["quantity"]) == 0:
+            return httpx.Response(
+                400, json={"error": "Offering quantity must be greater than 0"}
+            )
         listing.price = Decimal(str(offering["price"]))
         listing.quantity = int(offering["quantity"])
         if listing.quantity == 0 and listing.state == "active":
