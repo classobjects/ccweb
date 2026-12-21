@@ -12,6 +12,7 @@ keeps tests independent without paying to rebuild the schema every time.
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Callable, Iterator, Sequence
 from decimal import Decimal
@@ -25,6 +26,7 @@ from app.config import settings
 from app.database import Base, get_db
 from app.grades import GRADE_DISPLAY_SQL, split_fields
 from app.main import app
+from app.marketplaces import order_check
 from app.models import (
     Auction,
     AuctionLot,
@@ -271,6 +273,22 @@ def _no_real_marketplace() -> Iterator[None]:
     app.dependency_overrides[etsy_transport] = unreachable_transport
     yield
     app.dependency_overrides.pop(etsy_transport, None)
+
+
+@pytest.fixture(autouse=True)
+def _no_order_check_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app a test starts never runs the periodic marketplace order check.
+
+    A test that sets `MARKET_TOKEN_KEY` turns marketplaces on, and the loop
+    would then check on its own thread through the test's one shared
+    session. A test of the check calls `order_check.check_once` itself.
+    """
+
+    async def idle(_provide: Callable[[], object]) -> None:
+        """Wait, doing nothing, until the app stops."""
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(order_check, "run_checker", idle)
 
 
 @pytest.fixture(scope="session")

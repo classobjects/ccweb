@@ -31,6 +31,7 @@ from . import (
 from .config import settings
 from .database import get_db
 from .errors import ReferenceDataMissing
+from .marketplaces import order_check
 from .marketplaces.oauth import AccessLogFilter
 from .routers import (
     account,
@@ -78,8 +79,10 @@ async def _lifespan(started: FastAPI) -> AsyncIterator[None]:
     """Check the settings that name stored data before the first request.
 
     The photograph folder (`app.media_check`) and the starting item kind
-    (`app.default_kind_check`). Then starts the mail sender and, with
-    payments on, the payment and offer sweeps; all stop with the app. The
+    (`app.default_kind_check`). Then starts the mail sender, with payments
+    on the payment and offer sweeps, and with marketplaces on the
+    marketplace order check (`app.marketplaces.order_check`); all stop with
+    the app. The
     session comes through `get_db` as any
     request's does, overrides included, so a test client checks the test
     database, never live.
@@ -100,10 +103,16 @@ async def _lifespan(started: FastAPI) -> AsyncIterator[None]:
         if settings.payments_on
         else []
     )
+    # The marketplace order check runs when tokens can be unsealed.
+    checker = (
+        asyncio.create_task(order_check.run_checker(provide))
+        if settings.marketplaces_on
+        else None
+    )
     try:
         yield
     finally:
-        for task in (sender, *sweepers):
+        for task in (sender, *sweepers, checker):
             if task is not None:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):

@@ -504,6 +504,17 @@ def test_orders_since_pages_by_100() -> None:
     assert fake.operations() == ["getShopReceipts"] * 3
 
 
+def test_full_refund_counts_as_cancelled_partial_does_not() -> None:
+    rig = _setup()
+    rig.fake.add_receipt(_receipt(1, NOW, status="fully refunded"))
+    rig.fake.add_receipt(_receipt(2, NOW, status="partially refunded"))
+
+    full, partial = rig.client.orders_since(None)
+
+    assert full.cancelled is True
+    assert partial.cancelled is False
+
+
 def test_shop_choices() -> None:
     rig = _setup()
     client = rig.client

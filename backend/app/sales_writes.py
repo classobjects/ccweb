@@ -328,9 +328,10 @@ def record_sale(
     buyer_username: str | None,
     external_order_id: str | None,
     fees: Sequence[FeeLine],
-    recorded_by: User,
+    recorded_by: User | None,
     equal_shares: bool = False,
     status_code: str | None = None,
+    shipping: Decimal = Decimal("0.00"),
 ) -> SalesOrder:
     """Record that `listing` sold, and end it. Caller commits.
 
@@ -358,6 +359,7 @@ def record_sale(
         recorded_by=recorded_by,
         equal_shares=equal_shares,
         status_code=status_code,
+        shipping=shipping,
     )
 
 
@@ -479,15 +481,21 @@ def record_sale_lines(
     buyer_username: str | None,
     external_order_id: str | None,
     fees: Sequence[FeeLine],
-    recorded_by: User,
+    recorded_by: User | None,
     equal_shares: bool = False,
     status_code: str | None = None,
+    shipping: Decimal = Decimal("0.00"),
 ) -> SalesOrder:
     """Record one buyer's whole purchase as a single order, and end its listings.
 
     One order, one buyer, one platform, any number of listings. The
     single-listing `record_sale` is this function with a list of one; there
     is no other path.
+
+    `shipping` is what the platform charged the buyer for shipping: the
+    order's `shipping_amount`, added to its total. `recorded_by` None is the
+    system -- the marketplace order check (`app.marketplaces.order_check`),
+    which records the sales it finds as `payment_sweep` acts, as no one.
 
     **The fee spans the lines, and the price does not.** `place_order`
     already writes one zero-fee share per offered item -- one per member for
@@ -577,6 +585,7 @@ def record_sale_lines(
         _refuse_money(line.price, "Price")
     for fee in fees:
         _refuse_money(fee.amount, "A fee")
+    _refuse_money(shipping, "Shipping")
 
     # One order belongs to one platform -- `sales_order.sales_venue_id` is a
     # single column, and the fee kinds, the buyer and the default status are
@@ -620,6 +629,7 @@ def record_sale_lines(
         venue=venue,
         status_code=status,
         external_order_id=external_order_id,
+        shipping=shipping,
     )
     # Captured once, right after the order exists: a flush below that fails
     # (an unlikely one, since everything refusable was checked above) leaves

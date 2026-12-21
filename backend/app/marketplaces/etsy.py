@@ -30,8 +30,9 @@ from what the design and plan assumed, the document is followed:
   `processing_days_display_label`).
 - A `ShopReceipt` carries no fees, so `RemoteOrder.fees` is None; its
   `status` is one of `paid`, `completed`, `open`, `payment processing`,
-  `canceled`, `fully refunded`, `partially refunded`, and only `canceled`
-  counts as cancelled. The items are `subtotal` (after coupons); the tax
+  `canceled`, `fully refunded`, `partially refunded`; `canceled` and
+  `fully refunded` count as cancelled (the sale did not stand), a partial
+  refund does not. The items are `subtotal` (after coupons); the tax
   is `total_tax_cost` plus `total_vat_cost`.
 - `updateListing` `state` takes only `active` or `inactive`; setting a
   `sold_out` listing active sets its quantity to 1 and renews it.
@@ -94,6 +95,8 @@ _DEFAULT_RETRY_AFTER = 60.0
 _ERROR_TEXT_MAX = 200
 #: The earliest time `getShopReceipts` accepts for `min_last_modified`.
 _EARLIEST_RECEIPT = 946684800
+#: Receipt statuses whose sale did not stand (`RemoteOrder.cancelled`).
+_CANCELLED = frozenset({"canceled", "fully refunded"})
 _CATEGORY_RESULTS = 50
 #: Shop choices a listing needs, kept in `MarketplaceConnection.settings`.
 _LISTING_SETTINGS = (
@@ -619,7 +622,7 @@ class EtsyClient:
             external_order_id=str(receipt["receipt_id"]),
             status=status,
             paid=bool(receipt.get("is_paid")),
-            cancelled=status.casefold() == "canceled",
+            cancelled=status.casefold() in _CANCELLED,
             listing_ids=listing_ids,
             item_total=_money(receipt.get("subtotal")),
             shipping=_money(receipt.get("total_shipping_cost")),

@@ -3,6 +3,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Marketplace connections: linking a sales platform to its Etsy shop.
 
+Also Check now (`POST /marketplaces/{id}/check`), one pass of the order
+check (`app.marketplaces.order_check`), and dismissing an order the check
+sent to Needs attention.
+
 Administrator only, except Etsy's return to the callback, which is a plain
 browser navigation and names its administrator by the cookie `connect` set
 (`app.marketplaces.oauth`). The spec is *Connections*, *Secrets* and
@@ -21,6 +25,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable
+from contextlib import nullcontext
 from typing import Annotated, Any
 
 import httpx
@@ -31,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..deps import AdminUser, DbSession
-from ..marketplaces import oauth, sync
+from ..marketplaces import oauth, order_check, sync
 from ..marketplaces.base import MarketplaceError, RateLimited, SignedOut
 from ..marketplaces.etsy import EtsyClient
 from ..models import (
@@ -47,6 +52,7 @@ from ..models import (
 from ..schemas import (
     AuthorizeOut,
     MarketplaceCategoryOut,
+    MarketplaceCheckOut,
     MarketplaceChoice,
     MarketplaceChoicesOut,
     MarketplaceCreate,
@@ -520,6 +526,33 @@ def update_marketplace(
     commit(db, _STALE)
     db.refresh(connection)
     return _out(db, connection)
+
+
+@router.post("/{connection_id}/check")
+def check_marketplace(
+    connection_id: int, db: DbSession, _admin: AdminUser, clients: MarketClients
+) -> MarketplaceCheckOut:
+    """Check now: one order check of this connection (`order_check.check_once`).
+
+    409 while another check of it runs -- the periodic one, or another
+    Check now.
+    """
+    _found(db, connection_id)
+    db.commit()
+    try:
+        result = order_check.check_once(
+            lambda: nullcontext(db), connection_id, client_for=clients, now=utcnow()
+        )
+    except order_check.CheckRunning:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="A check is already running"
+        ) from None
+    return MarketplaceCheckOut(
+        recorded=result.recorded,
+        attention=result.attention,
+        retried=result.retried,
+        error=result.error,
+    )
 
 
 # --- orders --------------------------------------------------------------------

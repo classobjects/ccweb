@@ -568,7 +568,7 @@ def place_order(
     db: Session,
     customer: Customer,
     lines: Sequence[Line],
-    placed_by: User,
+    placed_by: User | None,
     notes: str | None = None,
     *,
     venue: SalesVenue | None = None,
@@ -576,6 +576,7 @@ def place_order(
     external_order_id: str | None = None,
     ship_to: Address | None = None,
     end_buyer_offers: bool = True,
+    shipping: Decimal = Decimal("0.00"),
 ) -> SalesOrder:
     """Create an order, taking its stock under row locks.
 
@@ -589,7 +590,12 @@ def place_order(
     tax. A shop order priced from lines and an address carries its shipping
     and sales tax; without one, or for a sale recorded from elsewhere
     (`venue`), shipping and tax are zero. The address must already have its
-    id (a committed or flushed row).
+    id (a committed or flushed row). `shipping` is what another platform
+    charged its buyer for shipping, for a sale recorded from there (`venue`);
+    it is added to the total. A shop order ignores it.
+
+    `placed_by` None is the system: a sale the marketplace order check
+    recorded (`app.marketplaces.order_check`).
 
     `venue` is None for a shop checkout: the order is the store's and the
     shop's rules apply -- the listing must be this shop's, active, and hold
@@ -673,11 +679,13 @@ def place_order(
         )
     else:
         totals = uncharged(subtotal)
+        if venue is not None and shipping:
+            totals = Totals(subtotal, shipping, totals.tax, subtotal + shipping)
     order = SalesOrder(
         customer_id=customer.id,
         sales_venue_id=store_venue_id(db) if venue is None else venue.id,
         sales_order_status_id=require_code(db, SalesOrderStatus, status_code, "status"),
-        placed_by_id=placed_by.id,
+        placed_by_id=None if placed_by is None else placed_by.id,
         notes=notes,
         total_amount=totals.total,
         subtotal_amount=totals.subtotal,
@@ -742,7 +750,12 @@ def place_order(
             ],
         )
     db.add(
-        _change(order.id, placed_by, SalesOrderChangeKind.placed, after=placed_by.email)
+        _change(
+            order.id,
+            placed_by,
+            SalesOrderChangeKind.placed,
+            after="ccweb" if placed_by is None else placed_by.email,
+        )
     )
     db.flush()
     return order

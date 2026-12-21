@@ -340,9 +340,39 @@ enabled, signed-in connection:
 3. handle each order in its own transaction (*A sale found on a
    marketplace*), then advance `orders_checked_until`.
 
-Errors are recorded on the connection and the pass moves on; rate limits
-(429) wait for `retry-after` and end the pass for that connection.
-**Check now** on the Marketplaces page runs one pass for one connection.
+Errors are recorded on the connection and the pass moves on; a rate limit
+(429), a refused sign-in or no answer ends the pass for that connection,
+and the next pass reads again from `orders_checked_until`. An order that
+fails unexpectedly is logged and read again on the next pass:
+`orders_checked_until` stops before it. **Check now** on the Marketplaces
+page (`POST /api/marketplaces/{id}/check`, administrator only) runs one
+pass for one connection and answers what it recorded, flagged and sent.
+The periodic pass and Check now never run for one connection at once: each
+holds a PostgreSQL advisory lock on the connection id, and Check now is
+refused (409, "A check is already running") while it is held.
+
+What the check records:
+
+- **Who**: the marketplace's undisclosed buyer; the buyer's name, address
+  and email in the marketplace's order are never read into ccweb. The
+  order is placed by no one (the system), as the payment sweep acts.
+- **Tax**: the marketplace's tax (Etsy: `total_tax_cost` plus
+  `total_vat_cost`) is kept on the `marketplace_order` row as reported.
+  The marketplace collects and remits it as marketplace facilitator, so it
+  never enters ccweb's own sales tax: the order's `tax_amount` is 0.
+- **Fees**: Etsy reports none with a receipt, so the order carries the
+  platform's estimate from its rates on the Platforms page, one line per
+  kind -- commission (`commission_rate`), payment processing
+  (`processing_rate` plus `processing_fixed`) and listing fee
+  (`listing_fee`) -- each on the item price, to the cent, noted "estimate
+  from <platform>'s rates". A rate nobody recorded gives no line.
+- **Cancelled or refunded**: a receipt cancelled or fully refunded (Etsy
+  status `canceled` or `fully refunded`) before ccweb recorded it is kept
+  and never recorded, with no mail. A partial refund does not count.
+- **Needs attention** mails the owner once per order, when the order is
+  first flagged: already sold, refused by `record_sale` (a store order
+  came first), cancelled after it was recorded, or naming more than one
+  listing ccweb made (record it by hand).
 
 Etsy webhooks may replace polling later; they are not needed for
 correctness and their availability to a Seller App is unconfirmed.

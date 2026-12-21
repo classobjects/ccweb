@@ -4723,6 +4723,19 @@ class MarketplaceOut(BaseModel):
     version: int
 
 
+class MarketplaceCheckOut(BaseModel):
+    """How one order check of a connection went (Check now)."""
+
+    #: Sales recorded from the marketplace's orders.
+    recorded: int
+    #: Orders newly sent to Needs attention.
+    attention: int
+    #: Pending or failed listings sent again.
+    retried: int
+    #: Why the check stopped short, safe to show; None when it ran through.
+    error: str | None
+
+
 class AuthorizeOut(BaseModel):
     """Where the browser goes to approve ccweb on the marketplace."""
 
