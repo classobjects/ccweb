@@ -146,9 +146,7 @@ export default function Catalog() {
                 </p>
                 <SalePrice coin={coin} />
                 <p className="muted small">
-                  {coin.quantity_available > 0
-                    ? `${coin.quantity_available} available`
-                    : 'Sold out'}
+                  {isSold(coin) ? 'Sold out' : `${coin.quantity_available} available`}
                 </p>
               </div>
               {/* Sold: the band says so, and there is nothing to add. */}

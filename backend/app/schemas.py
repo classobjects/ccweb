@@ -518,6 +518,9 @@ class CatalogItemOut(CatalogDescription):
     currency: str
     quantity_available: int
     is_active: bool
+    #: Nothing is left to buy: no stock, or the listing ended sold. The page
+    #: says Sold and nothing of who bought, where or when.
+    is_sold: bool = False
 
     #: Renditions of the item's primary photograph. Null when it has none --
     #: most of a real collection is unphotographed, and the UI has to cope.

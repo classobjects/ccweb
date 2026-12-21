@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { onSignedOut } from '../shared/api'
 import { fromCents } from '../shared/cents'
 import { CartContext, lineCents } from './cart-context'
+import { isSold } from './sold-state'
 
 // The version is in the key so a cart saved in an older shape is never read
 // as this one.
@@ -79,6 +80,7 @@ export function CartProvider({ children }) {
       const inCart = existing ? existing.quantity : 0
       // Never let the cart exceed what is actually in stock; the backend
       // would reject it at checkout anyway.
+      if (isSold(coin)) return current
       const next = Math.min(inCart + quantity, coin.quantity_available)
       if (next <= 0) return current
       if (existing) {

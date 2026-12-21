@@ -109,10 +109,10 @@ export default function CoinDetail() {
   // and the page says so. Whatever stock it still carries is not on
   // offer -- checkout refuses it -- so it is neither counted nor addable.
   // One with no stock left reads "Sold out", which is the more exact news.
-  const withdrawn = coin.is_active === false && coin.quantity_available > 0
-  // An offer is for one unit of a listing on sale now.
-  const offerable = coin.is_active !== false && coin.quantity_available > 0
   const sold = isSold(coin)
+  const withdrawn = !sold && coin.is_active === false && coin.quantity_available > 0
+  // An offer is for one unit of a listing on sale now.
+  const offerable = !sold && coin.is_active !== false && coin.quantity_available > 0
 
   // Buy now is this one entry, straight to checkout: put in the cart
   // unless it is there already, so a second press does not buy two.
@@ -145,9 +145,7 @@ export default function CoinDetail() {
         <p className="muted">No longer for sale.</p>
       ) : (
         <p className="muted">
-          {coin.quantity_available > 0
-            ? `${coin.quantity_available} available`
-            : 'Sold out'}
+          {sold ? 'Sold out' : `${coin.quantity_available} available`}
         </p>
       )}
       {/* How many things this is, before the price is read as one coin's. */}

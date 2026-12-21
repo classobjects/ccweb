@@ -46,6 +46,7 @@ from ..models import (
     ItemImage,
     ItemKind,
     Listing,
+    ListingEndReason,
     Metal,
     SalesLot,
     SalesLotItem,
@@ -232,6 +233,13 @@ def _prices(listing: Listing) -> dict[str, Any]:
     }
 
 
+def _is_sold(listing: Listing) -> bool:
+    """Nothing is left to buy: no stock, or the listing ended sold."""
+    return (
+        listing.quantity_available == 0 or listing.end_reason is ListingEndReason.sold
+    )
+
+
 def _lot_entry(listing: Listing) -> CatalogItemOut:
     """Project a lot listing into the public shape: one thing, many coins.
 
@@ -280,6 +288,7 @@ def _lot_entry(listing: Listing) -> CatalogItemOut:
         currency=id_to_code(listing.currency) or "USD",
         quantity_available=listing.quantity_available,
         is_active=listing.is_active,
+        is_sold=_is_sold(listing),
         accepts_offers=listing.accepts_offers,
         created_at=listing.created_at,
         updated_at=listing.updated_at,
@@ -320,6 +329,7 @@ def to_catalog_item(listing: Listing) -> CatalogItemOut:
         currency=id_to_code(listing.currency) or "USD",
         quantity_available=listing.quantity_available,
         is_active=listing.is_active,
+        is_sold=_is_sold(listing),
         accepts_offers=listing.accepts_offers,
         created_at=listing.created_at,
         updated_at=listing.updated_at,
@@ -416,8 +426,12 @@ def list_catalog(
     # `app.offering_writes` is where that rule lives -- in this SQL form and
     # in the Python one checkout asks. `include_inactive` is the admin preview
     # of withdrawn listings, which drops only the "active" half.
-    filters: list[ColumnElement[bool]] = offering_writes.shop_listing_filters(
-        active_only=not include_inactive
+    # Signed-out or not, the shop also lists what has sold (`shop_visible_filters`);
+    # `in_stock` below is what hides it.
+    filters: list[ColumnElement[bool]] = (
+        offering_writes.shop_listing_filters(active_only=False)
+        if include_inactive
+        else offering_writes.shop_visible_filters()
     )
     if q:
         # The listing's own wording as well as the item's: an entry shows
@@ -459,7 +473,10 @@ def list_catalog(
     if year_max is not None:
         filters.append(year <= year_max)
     if in_stock:
+        # "Hide sold items": no stock, and not ended sold (which can keep a
+        # stock count after a sale elsewhere).
         filters.append(Listing.quantity_available > 0)
+        filters.append(Listing.end_reason.is_distinct_from(ListingEndReason.sold))
 
     # An **outer** join, because a lot listing's `inventory_item_id` is NULL
     # and an inner join would drop every one of them from the shop outright.
@@ -510,11 +527,18 @@ def get_catalog_item(
     show -- treated as unknown, the same 404 an unknown id gets, so a caller
     cannot tell "wrong platform" from "does not exist".
 
-    A withdrawn, paused or sold listing of the shop's own is served in full
-    to an administrator only, as `list_catalog`'s `include_inactive` is.
-    Anyone else gets a 410 that says the offer has ended and nothing of what
-    it was: listing ids are sequential, so serving them would hand a stranger
-    every price and piece ever taken off sale, one id at a time.
+    A store listing that is on sale, or that ended **sold**, is public, so a
+    buyer's link to a sold item keeps working; it shows the item, Sold and the
+    price, never the buyer, the platform or the date. Ids are sequential, so
+    this lets a stranger walk every sold item's page one id at a time. The
+    owner accepted that: those pages were public while the item was for sale
+    (marketplace-listings design, "Decisions").
+
+    A withdrawn or paused listing of the shop's own is served in full to an
+    administrator only, as `list_catalog`'s `include_inactive` is. Anyone
+    else gets a 410 that says the offer has ended and nothing of what it was:
+    serving those would hand a stranger every price and piece ever taken off
+    sale without selling.
 
     A signed-in buyer is also told their own open offer on it, if any.
     """
@@ -523,7 +547,7 @@ def get_catalog_item(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Catalog item not found"
         )
-    if not offering_writes.sellable_in_shop(listing) and not is_admin(caller):
+    if not offering_writes.visible_in_shop(listing) and not is_admin(caller):
         raise HTTPException(
             status_code=status.HTTP_410_GONE,
             detail="This listing is no longer for sale",

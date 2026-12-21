@@ -33,7 +33,13 @@ describe('Catalog', () => {
   it('bands a sold card SOLD and offers nothing to add, beside one still for sale', async () => {
     api.listCatalog.mockResolvedValue(
       page([
-        { id: 1, title: 'Sold Morgan', price: '89.5', quantity_available: 0 },
+        {
+          id: 1,
+          title: 'Sold Morgan',
+          price: '89.5',
+          quantity_available: 0,
+          is_sold: true,
+        },
         { id: 2, title: 'Unsold Peace', price: '40', quantity_available: 1 },
       ]),
     )
@@ -45,6 +51,26 @@ describe('Catalog', () => {
     expect(sold.querySelector('button')).toBeNull()
     expect(unsold.querySelector('.sold-band')).toBeNull()
     expect(unsold.querySelector('button')).toHaveTextContent('Add to cart')
+  })
+
+  it('treats a listing that sold elsewhere as sold even with a stock count', async () => {
+    api.listCatalog.mockResolvedValue(
+      page([
+        {
+          id: 1,
+          title: 'Sold Elsewhere',
+          price: '89.5',
+          quantity_available: 1,
+          is_sold: true,
+        },
+      ]),
+    )
+    renderWithProviders(<Catalog />)
+
+    const card = (await screen.findByText('Sold Elsewhere')).closest('article')
+    expect(card.querySelector('.sold-band')).toHaveTextContent('Sold')
+    expect(card.querySelector('button')).toBeNull()
+    expect(card).toHaveTextContent('Sold out')
   })
 
   it('shows a sale: the regular price struck through, the price, the percent off and the last day', async () => {

@@ -71,7 +71,8 @@ own rests on which kind it takes first.
 **It owns the rule for what the shop may sell** -- our own store, fixed price,
 active -- in both the Python form (`sellable_in_shop`) and the SQL form
 (`shop_listing_filters`). Checkout, the catalog's detail endpoint and the
-catalog's list query all ask here.
+catalog's list query all ask here. What the shop may *show* is wider: also a
+store listing that ended sold (`visible_in_shop`, `shop_visible_filters`).
 
 Functions flush and never commit; the caller's request owns the transaction.
 """
@@ -123,7 +124,9 @@ __all__ = [
     "refuse_if_lot_unheld",
     "sellable_in_shop",
     "shop_listing_filters",
+    "shop_visible_filters",
     "sold_away_reason",
+    "visible_in_shop",
 ]
 
 #: Claim states that hold an item: it is offered now, or set aside for an
@@ -222,6 +225,34 @@ def shop_listing_filters(*, active_only: bool = True) -> list[ColumnElement[bool
     if active_only:
         filters.append(Listing.is_active.is_(True))
     return filters
+
+
+def visible_in_shop(listing: Listing) -> bool:
+    """Whether the public shop may *show* this listing: ours, and on or sold.
+
+    Wider than `sellable_in_shop`, which keeps meaning "can be bought". A
+    store listing that ended **sold** (on a marketplace, or at checkout) keeps
+    its page so a buyer's link still opens; a withdrawn or paused one does
+    not. Showing a page is not selling from it: checkout still asks
+    `sellable_in_shop`.
+    """
+    if not sellable_in_shop(listing, active_only=False):
+        return False
+    return (
+        listing.status is ListingStatus.active
+        or listing.end_reason is ListingEndReason.sold
+    )
+
+
+def shop_visible_filters() -> list[ColumnElement[bool]]:
+    """`visible_in_shop` as SQL, for the catalog list."""
+    return [
+        *shop_listing_filters(active_only=False),
+        or_(
+            Listing.is_active.is_(True),
+            Listing.end_reason == ListingEndReason.sold,
+        ),
+    ]
 
 
 # --------------------------------------------------------------------------

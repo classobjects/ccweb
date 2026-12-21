@@ -95,7 +95,11 @@ describe('CoinDetail', () => {
   })
 
   it('marks a sold coin SOLD and offers no way to buy it', async () => {
-    api.getCatalogItem.mockResolvedValue({ ...COIN, quantity_available: 0 })
+    api.getCatalogItem.mockResolvedValue({
+      ...COIN,
+      quantity_available: 0,
+      is_sold: true,
+    })
     show()
 
     expect(await screen.findByText('Sold', { selector: '.sold-band' })).toBeVisible()
@@ -103,6 +107,23 @@ describe('CoinDetail', () => {
     expect(screen.queryByRole('button', { name: 'Buy now' })).toBeNull()
     // The way back to it stays.
     expect(screen.getByRole('button', { name: 'Copy URL' })).toBeInTheDocument()
+  })
+
+  it('says Sold, not withdrawn, for a listing that sold elsewhere and offers no way to act', async () => {
+    api.getCatalogItem.mockResolvedValue({
+      ...COIN,
+      quantity_available: 1,
+      is_active: false,
+      is_sold: true,
+      accepts_offers: true,
+    })
+    show({ auth: customerAuth() })
+
+    expect(await screen.findByText('Sold', { selector: '.sold-band' })).toBeVisible()
+    expect(screen.queryByText('No longer for sale.')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Buy now' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /offer/i })).toBeNull()
   })
 
   it('puts no SOLD band on a coin still for sale', async () => {
@@ -392,6 +413,7 @@ describe('a lot in the shop', () => {
     api.getCatalogItem.mockResolvedValue({
       ...LOT,
       quantity_available: 0,
+      is_sold: true,
       is_active: false,
     })
     show()

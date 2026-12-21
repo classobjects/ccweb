@@ -505,6 +505,7 @@ EXPECTED_PUBLIC_FIELDS = {
     "sale_ends",
     "currency",
     "quantity_available",
+    "is_sold",
     "is_active",
     "thumbnail_url",
     "image_url",

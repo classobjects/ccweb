@@ -14,8 +14,7 @@ shop's email address and phone number.
 
 Non-goals: questions by email (the on-site Messages thread is the one way to
 ask, and the Contact page's email address is a plain mail link), a rich-text
-editor library, and sold lots on public view (a lot listing ends when it
-sells and is then the owner's alone, as before).
+editor library.
 
 ## The item: two new fields
 
@@ -78,13 +77,23 @@ nothing in a restored or pasted description runs in the console either.
   and opens the cart, where checkout is. **Add to cart** adds one. **Make an
   offer** and **Ask a question** are as before. **Copy URL** copies the
   page's address and says "Copied", or shows the address to copy by hand
-  where the browser refuses the clipboard. A sold item offers no Buy now or
-  Add to cart.
+  where the browser refuses the clipboard. A sold item offers no Buy now,
+  Add to cart or Make an offer.
 - **The catalog:** a sold card has the SOLD band over its picture and no Add
   to cart. The filter that was "In stock only" is **Hide sold items**, off
   by default, so sold items show with their band.
-- **Sold** means no stock left on a listing the shop still shows: a single
-  item's listing stays active at zero stock after a sale in the shop.
+- **Sold** is the entry's `is_sold`: no stock left, or the listing ended
+  sold. A single item's listing stays active at zero stock after a sale in
+  the shop; a sale on a marketplace, and the sale of a lot, end the listing
+  with `end_reason = sold`.
+- **Sold pages stay public.** The shop serves a store listing that is active
+  or ended sold, to anyone, so a buyer's link keeps working; it shows the
+  item, Sold and the price, never the buyer, the platform or the date. A
+  withdrawn or paused listing is a 410 to everyone but an administrator, and
+  another platform's listing is a 404. Ids are sequential, so every sold
+  page can be walked; the owner accepted that, since each was public while
+  for sale (`marketplace-listings-design.md`, Decisions). **Hide sold
+  items** hides both kinds.
 - **Contact us**, in the menu: the email address as a `mailto:` link and the
   phone number as a `tel:` link, from the build settings `VITE_SHOP_EMAIL`
   and `VITE_SHOP_PHONE`. A North American number written `+18605550100` is
