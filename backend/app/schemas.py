@@ -2998,11 +2998,13 @@ _LOT_ONLY_FIELDS = (
 
 
 class OfferIn(BaseModel):
-    """Offer one or more items, **or** one assembled lot, on one platform.
+    """Offer one or more items, **or** one assembled lot, on its platforms.
 
-    One platform and one format for the whole batch: offering the same five
-    items half on eBay and half in the shop is two requests, and a batch that
-    could span platforms would have to decide what a partial refusal means.
+    One format for the whole batch, and one set of platforms: either any
+    one platform, or the store and connected platforms together, each item
+    offered on every one (`app.listing_sets`). Offering five items half on
+    eBay and half in the shop is still two requests, and the whole batch is
+    refused as one.
 
     A lot is one thing however many coins are in it, so a lot body carries
     one price, title, description and external id at the top level rather
@@ -3016,8 +3018,12 @@ class OfferIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    #: A `sales_venue` code.
-    venue: str = Field(min_length=1, max_length=64)
+    #: A `sales_venue` code: one platform. Exactly one of this and
+    #: `venue_ids`; kept until the console sends `venue_ids`.
+    venue: str | None = Field(default=None, min_length=1, max_length=64)
+    #: The platforms, by `sales_venue` id: the store and connected platforms
+    #: together (`app.listing_sets`), or any one platform alone.
+    venue_ids: list[int] = Field(default_factory=list, max_length=20)
     #: `fixed_price` or `auction`.
     format: str = "fixed_price"
     #: Held to `listing.quantity_available`, an INTEGER.
@@ -3066,6 +3072,14 @@ class OfferIn(BaseModel):
         be accepted and quietly ignored -- the caller would believe two lots
         were on offer. So it is a 422 instead.
         """
+        if (self.venue is None) == (not self.venue_ids):
+            raise ValueError(
+                "Name the platforms with exactly one of venue and venue_ids"
+            )
+        if len(set(self.venue_ids)) != len(self.venue_ids):
+            raise ValueError("venue_ids names a platform more than once")
+        if self.lot_id is not None and len(self.venue_ids) > 1:
+            raise ValueError("a lot is offered on one platform")
         if self.lot_id is not None and self.items:
             raise ValueError("Offer items or a lot, not both")
         if self.lot_id is None and not self.items:

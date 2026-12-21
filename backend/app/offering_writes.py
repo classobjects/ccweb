@@ -9,10 +9,15 @@ what the first one has to get right everywhere.
 **It is the only writer of `listing.status`, `offer_claim`,
 `sales_lot.status`, `sales_lot_item.released_at` and the
 `inventory_item.disposition` changes they cause** -- the same pattern as
-`lifecycle_writes.py`. An item is offered in one place at a time: offering it
-elsewhere pauses the store listing that held it, ending that offer unsold
+`lifecycle_writes.py`. An item may be active on the store and on each
+*connected* marketplace at once, at one price -- its listing set
+(`app.listing_sets`) -- and a sale on any of them ends the rest as sold
+through it. A *hand-managed* platform keeps the one-place rule: offering an
+item there pauses the store listing that held it, ending that offer unsold
 resumes the store listing, and ending it sold ends the store listing instead,
-so a sold item never comes back into the shop. Offering is refused for the
+so a sold item never comes back into the shop; it is refused while the item
+is for sale on a connected platform. A lot is offered in one place, always.
+Every ending writes `listing.end_reason`. Offering is refused for the
 same reason it is not undone: an item a buyer has already bought, or that an
 unshipped order holds, is not the business's to offer again. The partial
 unique index on `offer_claim` is the backstop if two requests still race.
@@ -41,9 +46,11 @@ statements are not a sorted acquisition, and the listing half is where a lot
 makes that a real hazard (`_lock_listing_rows`).
 
 **That order lives in exactly one function, `_acquire`, and every writer that
-takes more than one kind of row reaches it through `lock_for_sale`.** Eleven
+takes more than one kind of row reaches it through `lock_for_sale`.** Fourteen
 call sites call `lock_for_sale` itself: `offer` and `end_offer` here,
-`routers.offers.create_offers` (for a batch, before each `offer`),
+`listing_sets.set_price` and `end_everywhere`,
+`routers.offers.create_offers` (for a batch, before each `offer`) and
+`update_listing` (before a price change),
 `order_writes._lock_listings` (for `place_order`, `revise_order` and
 `return_stock`), `sales_writes.record_sale_lines`, `auctions.remove_lot`,
 `cancel` and `settle`, and `routers.inventory`'s `receive_items`,
@@ -86,6 +93,7 @@ from .models import (
     Disposition,
     InventoryItem,
     Listing,
+    ListingEndReason,
     ListingFormat,
     ListingStatus,
     ListingStatusHistory,
@@ -1091,36 +1099,90 @@ def _lot_members(db: Session, lot: SalesLot) -> list[InventoryItem]:
     return [row.item for row in rows]
 
 
+def _joining_set(
+    db: Session, member: InventoryItem, venue: SalesVenue, holding: Sequence[Listing]
+) -> Decimal | None:
+    """Admit an item to a listing set on `venue`, or refuse; the set's price.
+
+    The store and each connected platform may each hold one active listing
+    of an item at once (spec, *Several platforms at once*), so nothing is
+    paused: the new listing joins whatever is already active. Refused when
+    `venue` already holds one, and when a hand-managed platform holds the
+    item, whose own rule is that the item is active nowhere else.
+
+    Returns the price the active listings already share, which the new one
+    takes (*One price*), or None when the item is active nowhere yet.
+    """
+    from .listing_sets import is_connected
+
+    # Hand-managed first, as `_store_listings_to_pause` asks elsewhere first:
+    # a store listing paused for that offer is not the refusal to act on.
+    for held in holding:
+        if held.sales_venue.is_own_store or is_connected(db, held.sales_venue_id):
+            continue
+        raise OfferRefused(
+            member.item_code,
+            f"is active on {held.sales_venue.name}, listing #{held.id}: end it first",
+        )
+    for held in holding:
+        if held.sales_venue_id == venue.id:
+            where = "in the shop" if venue.is_own_store else f"on {venue.name}"
+            raise OfferRefused(
+                member.item_code, f"is already offered {where}, listing #{held.id}"
+            )
+    for held in holding:
+        if held.status is ListingStatus.active:
+            return held.price
+    return None
+
+
 def _store_listings_to_pause(
     db: Session, member: InventoryItem, venue: SalesVenue, *, in_lot: bool
-) -> list[Listing]:
+) -> tuple[list[Listing], Decimal | None]:
     """The store listings an offer of this member sets aside, or a refusal.
 
     Decides, from the live offers already holding `member` (locked and
     re-read by `_locked_offers`), whether it can be offered on `venue` at
-    all: an offer on another platform refuses it, and so does a second item
-    listing in the shop. What is left -- the member's own store listings --
-    is what `offer` pauses. Writes nothing.
+    all. Returns the listings `offer` pauses, and the set price the new
+    listing must take when it joins a set (`_joining_set`). Writes nothing.
+
+    Two rules, by where the offer goes. An **item** offered in the store or
+    on a connected platform joins the item's listing set: nothing is paused.
+    Anything else -- a hand-managed platform, or any lot -- keeps the
+    one-place rule: an offer on another platform refuses it, a second item
+    listing in the shop does too, and the member's own store listings are
+    what is paused. A connected platform holding the item refuses it with
+    "end it everywhere first": marketplace listings are never paused, so
+    the owner ends the whole set before offering by hand.
 
     `in_lot` says the member is being offered as part of a lot rather than
     on its own, which is the one case the shop takes while a store listing
     already holds it.
     """
+    from .listing_sets import is_connected
+
     holding = _locked_offers(db, member.id)
+    if not in_lot and (venue.is_own_store or is_connected(db, venue.id)):
+        return [], _joining_set(db, member, venue, holding)
     # Elsewhere first, whatever the listing ids happen to be: an item held
     # on another platform is the refusal a person has to act on, and
     # saying "it is already in the shop" instead would send them to the
     # wrong screen.
     elsewhere = [held for held in holding if not held.sales_venue.is_own_store]
+    for held in elsewhere:
+        if is_connected(db, held.sales_venue_id):
+            raise OfferRefused(
+                member.item_code,
+                f"is for sale on {held.sales_venue.name}: end it everywhere first",
+            )
     if elsewhere:
         raise OfferRefused(
             member.item_code,
             f"is active on {elsewhere[0].sales_venue.name}, "
             f"listing #{elsewhere[0].id}: end it first",
         )
-    ours = [held for held in holding if held.sales_venue.is_own_store]
     # Offering an *item* on the store while it is already active on the
-    # store is a duplicate listing of the same thing, and the spec simply
+    # store is a duplicate listing of the same thing, and `_joining_set`
     # refuses it. A lot is not a duplicate of its member's listing: it is
     # the coin moving from being sold on its own to being sold as part of
     # a group, which is the same one-step transition shop -> eBay already
@@ -1128,12 +1190,7 @@ def _store_listings_to_pause(
     # then come out right -- if the lot sells the member is sold and
     # nothing resumes; if the lot is dissolved the member's store listing
     # comes back, which is what the owner wants after an unsold grouping.
-    if ours and venue.is_own_store and not in_lot:
-        raise OfferRefused(
-            member.item_code,
-            f"is already offered in the shop, listing #{ours[0].id}",
-        )
-    return ours
+    return [held for held in holding if held.sales_venue.is_own_store], None
 
 
 def offer(
@@ -1157,7 +1214,17 @@ def offer(
     """Offer one item, or one lot, on one platform. Raises OfferRefused.
 
     Prices that break `app.listing_prices`'s rules raise its
-    `ListingPricesRefused` before anything is locked or written.
+    `ListingPricesRefused` before anything is locked or written -- and once
+    more, before anything is written, when the item joins a listing set and
+    takes the set's price instead of `price`.
+
+    An item may be offered on several platforms, one call each, when every
+    one but the store is connected (`listing_sets`): each joins the item's
+    set, at the set's price, and nothing is paused. A hand-managed platform
+    keeps the one-place rule and pauses the store listing; it is refused
+    while the item is for sale on a connected one. A lot is always offered
+    in one place. A listing on a connected platform starts
+    `sync_state = pending`.
 
     Exactly one of `item` and `lot`. Passing both or neither is a
     `ValueError`, not an `OfferRefused`: `OfferRefused` names an item code a
@@ -1205,7 +1272,26 @@ def offer(
     to_pause: dict[int, Listing] = {}
     for member in members:
         _refuse_unofferable(db, member, venue)
-        ours = _store_listings_to_pause(db, member, venue, in_lot=lot is not None)
+        ours, set_price = _store_listings_to_pause(
+            db, member, venue, in_lot=lot is not None
+        )
+        if set_price is not None and set_price != price:
+            # The set's price, not the one asked (spec, *One price*), and
+            # judged again at that price: a minimum offer below the price
+            # asked may not be below the set's.
+            price = set_price
+            refuse_bad_prices(
+                listing_format=listing_format,
+                price=price,
+                buy_now_price=buy_now_price,
+                minimum_offer=minimum_offer,
+                venue_name=venue.name,
+                supports_buy_now=venue.supports_buy_now,
+                discount_price=discount_price,
+                discount_starts=discount_starts,
+                discount_ends=discount_ends,
+                own_store=venue.is_own_store,
+            )
         # By listing id, defensively: `_refuse_unofferable` (above, via
         # `_refuse_grouped`) has already refused any member that is an open
         # part of an already-offered lot, so within one call `held` can only
@@ -1234,6 +1320,12 @@ def offer(
         description=description,
         external_id=external_id,
     )
+    # A listing on a connected platform waits to be sent to it, after the
+    # commit (`listing_sets.mark_pending`). Imported here: `listing_sets`
+    # builds on this module.
+    from .listing_sets import mark_pending
+
+    mark_pending(db, listing)
     db.add(listing)
     db.flush()
     db.add(
@@ -1405,12 +1497,20 @@ def _set_status(
 
 
 def _end(
-    db: Session, listing: Listing, *, sold: bool = False, note: str | None = None
-) -> None:
+    db: Session,
+    listing: Listing,
+    *,
+    reason: ListingEndReason,
+    note: str | None = None,
+) -> bool:
     """End one listing, release what it held, and settle its lot if it has one.
 
-    `note` is what the status history records for the ending; by default
-    "sold" or "withdrawn" from `sold`.
+    Returns whether it ended the listing: False for one already ended.
+
+    `reason` is written to `listing.end_reason` with `ended_at`: `sold` for
+    a sale and for every listing a sale ends with it, `withdrawn` for every
+    other ending. `note` is what the status history records; by default the
+    reason's own word.
 
     A lot listing's lot ends with it -- `sold` when the sale path ended this
     offer, `dissolved` otherwise -- and every open membership is released.
@@ -1420,13 +1520,13 @@ def _end(
     precisely so a released row always means a lot that was really offered
     and then sold or dissolved.
 
-    `sold` is keyword-only with a `False` default so the resume path below,
-    which ends the store listings a sold offer paused, reads unchanged. Those
-    listings are item listings -- but only because `_refuse_grouped` makes it
+    The store listings a sold offer paused are ended here as `sold` too, and
+    they are item listings -- but only because `_refuse_grouped` makes it
     so, not because a lot listing could not otherwise be paused. A lot offered
     in the shop *would* be paused by an offer of one of its members, and
-    ending that offer sold would dissolve the lot here while `end_offer`
-    skipped the disposition loop, stranding every other member at `listed`.
+    ending that offer sold would mark the lot sold here, with every other
+    member left at `listed` because `end_offer` skips the disposition loop
+    for a sale -- a lot sold that nobody bought.
     That refusal is the reason this branch does not fire for a paused
     listing; if it is ever relaxed, this function is where the damage lands.
 
@@ -1465,21 +1565,22 @@ def _end(
     `Listing.status == ListingStatus.paused`.
     """
     if listing.status is ListingStatus.ended:
-        return
+        return False
     if note is None:
-        note = "sold" if sold else "withdrawn"
+        note = reason.value
     _set_status(db, listing, ListingStatus.ended, note)
     listing.ended_at = utcnow()
+    listing.end_reason = reason
     listing.paused_by_listing_id = None
     _move_claims(db, listing, ClaimState.released)
     if listing.sales_lot_id is None:
-        return
+        return True
 
     from . import lot_writes
 
     lot = listing.sales_lot
     if lot is None:  # pragma: no cover - the check constraint forbids it
-        return
+        return True
     released = utcnow()
     for member in lot_writes.open_members(db, lot):
         member.released_at = released
@@ -1515,7 +1616,12 @@ def _end(
     # Neither holds a lot row when it does.)
     # `version_id_col` then covers this write against a stale in-session lot,
     # and `_lock_lots` re-read the row so that version is the current one.
-    lot.status = SalesLotStatus.sold if sold else SalesLotStatus.dissolved
+    lot.status = (
+        SalesLotStatus.sold
+        if reason is ListingEndReason.sold
+        else SalesLotStatus.dissolved
+    )
+    return True
 
 
 def end_offer(
@@ -1531,7 +1637,16 @@ def end_offer(
     sale and auction settlement both end their listing this
     way. A store listing paused for it is **ended** rather than resumed, so a
     sold item cannot reappear in the shop, and the items are left alone: the
-    sale path owns the move to `sold`.
+    sale path owns the move to `sold`. Every other listing in the item's
+    listing set (`listing_sets.set_of`) ends with it, as sold, noted
+    "ended: sold through listing #N", and each connected one is marked
+    `sync_state = pending` so its marketplace is told after the commit.
+
+    Every ending writes `end_reason`: `sold` for `sold=True` and the
+    listings it ends with it, `withdrawn` otherwise. A withdrawn listing
+    ccweb sends to a marketplace is marked pending too; only this one
+    listing ends -- the rest of its set stays for sale
+    (`listing_sets.end_everywhere` ends them all).
 
     A **lot** listing ends its lot with it (`_end`): `dissolved` when
     withdrawn, `sold` when settled, and its members released either way. The
@@ -1589,16 +1704,40 @@ def end_offer(
         .execution_options(populate_existing=True)
     ).all()
 
-    _end(db, listing, sold=sold, note=note)
+    # The rest of the item's listing set, read before this listing ends so
+    # the set still includes it. Every one is held already: the pass above
+    # took every live offer holding these items.
+    from .listing_sets import mark_pending, set_of
+
+    rest_of_set = (
+        [row for row in set_of(db, listing) if row.id != listing.id] if sold else []
+    )
+
+    reason = ListingEndReason.sold if sold else ListingEndReason.withdrawn
+    ended_now = _end(db, listing, reason=reason, note=note)
+    if ended_now and not sold:
+        # A withdrawal is news to the listing's marketplace; a sale made
+        # there is not -- the platform that sold it already knows.
+        mark_pending(db, listing)
+    if not ended_now:
+        # Ended already: its sale, if it was one, ended the set then.
+        rest_of_set = []
     # Flushed before anything is resumed, not with it: this listing's claim
     # must be released in the database before the claim it paused goes back to
     # active, or the two are briefly active on one item and the partial unique
     # index refuses the pair. A single flush would leave that order to the
     # unit of work, which sorts by primary key and inserts before it updates.
     db.flush()
+    through = f"ended: sold through listing #{listing.id}"
+    # Sold everywhere (spec, *Sold everywhere, pages kept*): the other
+    # listings of the set end with this one, as sold, and each connected one
+    # waits to be set to quantity 0 on its marketplace.
+    for other in rest_of_set:
+        if _end(db, other, reason=ListingEndReason.sold, note=through):
+            mark_pending(db, other)
     for other in paused_by_it:
         if sold:
-            _end(db, other, note=f"ended: sold through listing #{listing.id}")
+            _end(db, other, reason=ListingEndReason.sold, note=through)
         else:
             _set_status(
                 db,

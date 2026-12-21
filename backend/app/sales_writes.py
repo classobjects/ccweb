@@ -10,7 +10,10 @@ belong to `order_writes._sync_shares`, which creates a share for every line
 nor a plain revision ever knows a fee. `record_sale` orchestrates rather than
 duplicating: the order and its snapshot come from `order_writes.place_order`,
 the buyer from `buyers.venue_buyer`, and the listing is ended by
-`offering_writes.end_offer(sold=True)`. None of those grows a second path
+`offering_writes.end_offer(sold=True)` -- which ends the rest of the item's
+listing set with it, as sold through this listing, so a sale recorded on one
+platform takes the item off the store and every connected platform too
+(`app.listing_sets`). None of those grows a second path
 here, and this module never constructs a `SalesOrderItemShare` itself -- only
 fills in the `fee_amount` on rows `place_order` already made.
 

@@ -148,6 +148,8 @@ The obligation is stated in `lock_for_sale`'s docstring, in
 | `order_writes.revise_order` | `_lock_listings`, after its own `sales_order` row lock |
 | `order_writes.return_stock` | `_lock_listings`, after the caller's `sales_order` row lock |
 | `sales_writes.record_sale_lines` | `lock_for_sale(listing_ids=...)` |
+| `listing_sets.set_price` | `lock_for_sale(listing_ids=...)`, which also takes every listing of the item's set; `routers.offers.update_listing` takes the same pass first, to check the version on the re-read row |
+| `listing_sets.end_everywhere` | `lock_for_sale(listing_ids=..., including_paused=True)`, then `end_offer` per listing of the set |
 | `routers.inventory.receive_items` | for `missing`, `returned` or `canceled`: `lock_for_sale(listing_ids=..., item_ids=..., including_paused=True)` before its first write, then `refuse_if_lot_unheld` (in `_end_offers_holding`) |
 | `routers.inventory.bulk_edit`, `update_item` | the same, when the edit changes an offered item's status or disposition |
 | `splitting.split_item` | `end_offer`, while holding the parent item row |

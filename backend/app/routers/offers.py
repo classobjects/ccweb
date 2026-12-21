@@ -33,7 +33,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
-from .. import lot_writes, offering_writes, order_writes, sales_writes
+from .. import listing_sets, lot_writes, offering_writes, order_writes, sales_writes
 from .. import offer_titles as offer_titles_module
 from ..auction_holding import auction_ids_by_listing
 from ..clock import local_today
@@ -64,6 +64,7 @@ from ..schemas import (
     ListingUpdate,
     OfferBatchOut,
     OfferIn,
+    OfferItemIn,
     OfferRefusalOut,
     OfferRefusedOut,
     OfferTitlesOut,
@@ -75,6 +76,7 @@ from ._resolve import (
     enum_member,
     found_or_404,
     get_or_404,
+    get_or_422,
     item_by_id,
     lot_by_id,
     refuse_null_required,
@@ -322,14 +324,108 @@ def _offer_lot(
     )
 
 
+def _venues_of(db: Session, payload: OfferIn) -> list[SalesVenue]:
+    """The platforms a batch is offered on, the store first; 422 if it cannot be.
+
+    `venue` (a code) is one platform; `venue_ids` is one or more, and more
+    than one only when every one but the store is connected
+    (`listing_sets.is_connected`): only those make a listing set. A
+    hand-managed platform is offered on alone, because an offer there pauses
+    the store listing rather than joining it.
+
+    The store first, so each item's store listing is written before the
+    connected ones that join it, and the rest in the order sent.
+    """
+    if payload.venue is not None:
+        return [venue_by_code(db, payload.venue)]
+    venues = [
+        get_or_422(db, SalesVenue, venue_id, f"Unknown venue_id: {venue_id}")
+        for venue_id in payload.venue_ids
+    ]
+    if len(venues) > 1:
+        for each in venues:
+            if not each.is_own_store and not listing_sets.is_connected(db, each.id):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=(
+                        f"{each.name} is not connected: offer on it alone, not "
+                        "with other platforms"
+                    ),
+                )
+        if any(line.external_id is not None for line in payload.items):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "external_id names one platform's listing: offer on that "
+                    "platform alone to set it"
+                ),
+            )
+    return sorted(venues, key=lambda each: not each.is_own_store)
+
+
+def _takes_store_only(venue: SalesVenue, venues: list[SalesVenue]) -> bool:
+    """Whether `venue` gets a batch's store-only terms.
+
+    Buy It Now, a minimum offer, a discount and `accepts_offers` are the
+    store's alone when the store is one of several platforms (spec, *One
+    price*): the connected listings beside it get the price and wording
+    only. Offered on one platform, or on several without the store, every
+    platform gets them, and its own rules judge them as today.
+    """
+    return venue.is_own_store or not any(each.is_own_store for each in venues)
+
+
+def _offer_item(
+    db: Session,
+    payload: OfferIn,
+    line: OfferItemIn,
+    item: InventoryItem,
+    venues: list[SalesVenue],
+    listing_format: ListingFormat,
+) -> list[int]:
+    """Offer one item on each of the batch's platforms; the listing ids written.
+
+    Raises what `offering_writes.offer` raises, at the first platform that
+    refuses; `create_offers` catches it and the batch writes nothing.
+    """
+    written: list[int] = []
+    for venue in venues:
+        store_only = _takes_store_only(venue, venues)
+        listing = offering_writes.offer(
+            db,
+            item=item,
+            venue=venue,
+            listing_format=listing_format,
+            price=line.price,
+            buy_now_price=line.buy_now_price if store_only else None,
+            minimum_offer=line.minimum_offer if store_only else None,
+            discount_price=line.discount_price if store_only else None,
+            discount_starts=line.discount_starts if store_only else None,
+            discount_ends=line.discount_ends if store_only else None,
+            title=line.title,
+            description=line.description,
+            external_id=line.external_id,
+            quantity=payload.quantity,
+        )
+        listing.accepts_offers = payload.accepts_offers and store_only
+        written.append(listing.id)
+    return written
+
+
 def _refuse_unlistable(
-    payload: OfferIn, venue: SalesVenue, listing_format: ListingFormat
+    payload: OfferIn,
+    venue: SalesVenue,
+    listing_format: ListingFormat,
+    *,
+    store_only: bool = True,
 ) -> None:
     """422 for a batch whose shape this platform cannot list, before any write.
 
     Rules that read only the request and the platform, so they are decided
     ahead of the first item or lot being looked up: the quantity, the
-    format, then a shop lot's title.
+    format, then a shop lot's title. `store_only` is False for a connected
+    platform offered beside the store, which never takes `accepts_offers`
+    (`_takes_store_only`), so it is not judged on it.
     """
     # An offer is one unit, wherever it is made. An item is one record with
     # one cost, and gain reporting counts that cost against every share an
@@ -363,7 +459,7 @@ def _refuse_unlistable(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_UNTITLED_LOT
         )
 
-    if payload.accepts_offers:
+    if payload.accepts_offers and store_only:
         refuse_accepting_offers(
             venue, listing_format, is_lot=payload.lot_id is not None
         )
@@ -443,7 +539,10 @@ def offer_titles(
 def create_offers(
     payload: OfferIn, db: DbSession, _admin: AdminUser
 ) -> OfferBatchOut | JSONResponse:
-    """Offer items, or one lot, on one platform. All of them or none of them.
+    """Offer items, or one lot, on its platforms. All of them or none of them.
+
+    Several platforms (`venue_ids`) offer each item on every one, the store
+    first, as one listing set at one price (`_venues_of`, `app.listing_sets`).
 
     The refusals are collected rather than stopping at the first, so a person
     offering twenty items is told about all four problems at once instead of
@@ -463,9 +562,13 @@ def create_offers(
     asserts on the **body** -- an empty lot's 422 must name the lot -- rather
     than on the status alone, which pydantic would produce anyway.
     """
-    venue = venue_by_code(db, payload.venue)
+    venues = _venues_of(db, payload)
+    venue = venues[0]
     listing_format = enum_member(ListingFormat, payload.format, "format")
-    _refuse_unlistable(payload, venue, listing_format)
+    for each in venues:
+        _refuse_unlistable(
+            payload, each, listing_format, store_only=_takes_store_only(each, venues)
+        )
 
     listing_ids: list[int] = []
     refusals: list[OfferRefusalOut] = []
@@ -534,22 +637,7 @@ def create_offers(
                 continue
             already.add(line.item_id)
             try:
-                listing = offering_writes.offer(
-                    db,
-                    item=item,
-                    venue=venue,
-                    listing_format=listing_format,
-                    price=line.price,
-                    buy_now_price=line.buy_now_price,
-                    minimum_offer=line.minimum_offer,
-                    discount_price=line.discount_price,
-                    discount_starts=line.discount_starts,
-                    discount_ends=line.discount_ends,
-                    title=line.title,
-                    description=line.description,
-                    external_id=line.external_id,
-                    quantity=payload.quantity,
-                )
+                written = _offer_item(db, payload, line, item, venues, listing_format)
             except ListingPricesRefused as bad:
                 # Bad input rather than a conflict, so a 422 for the whole
                 # batch, naming the item whose figures are wrong.
@@ -570,8 +658,7 @@ def create_offers(
                     "1 item(s) cannot be offered",
                     [OfferRefusalOut(item_code=item_code, reason=_RACED)],
                 )
-            listing.accepts_offers = payload.accepts_offers
-            listing_ids.append(listing.id)
+            listing_ids.extend(written)
         if refusals:
             db.rollback()
             return _refused(f"{len(refusals)} item(s) cannot be offered", refusals)
@@ -775,6 +862,10 @@ def update_listing(
     Send `version` to catch conflicts. Turning `accepts_offers` off takes no
     new offers and leaves the open ones to run their course.
 
+    A new price goes on every listing in the item's listing set
+    (`listing_sets.set_price`); the other fields change on this listing
+    only.
+
     Nothing here touches `status` or the claims: ending an offer is its own
     endpoint, because ending one has consequences for other listings that a
     field assignment cannot express.
@@ -785,7 +876,8 @@ def update_listing(
     # it -- except the NOT NULL columns, which refuse_null_required rejects
     # rather than silently leaving unchanged.
     data: dict[str, Any] = payload.model_dump(exclude_unset=True)
-    refuse_stale_version(data.pop("version", None), listing.version, _STALE)
+    expected = data.pop("version", None)
+    refuse_stale_version(expected, listing.version, _STALE)
     refuse_null_required(data, _REQUIRED_ON_UPDATE)
     _refuse_rewriting_an_ended_offer(listing, data)
     _refuse_untitled_shop_lot(listing, data)
@@ -794,6 +886,21 @@ def update_listing(
         refuse_accepting_offers(
             listing.sales_venue, listing.format, is_lot=listing.sales_lot_id is not None
         )
+
+    if "price" in data:
+        # One price across the item's listing set (spec, *One price*): set
+        # on every listing of it, each connected one marked to be sent.
+        # The set's rows are locked and re-read first, so the version is
+        # asked again of the current row before anything is written; then
+        # `set_price` re-locks rows already held.
+        offering_writes.lock_for_sale(db, listing_ids=[listing.id])
+        refuse_stale_version(expected, listing.version, _STALE)
+        try:
+            listing_sets.set_price(db, listing, data.pop("price"))
+        except ListingPricesRefused as bad:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(bad)
+            ) from bad
 
     for field, value in data.items():
         setattr(listing, field, value)
@@ -866,6 +973,26 @@ def end_listing(listing_id: int, db: DbSession, _admin: AdminUser) -> ListingOut
         offering_writes.end_offer(db, listing, sold=False)
         if not already_ended:
             _refuse_held_by_an_order(db, listing_id)
+    return listing_out(_get_listing(db, listing_id))
+
+
+@router.post("/listings/{listing_id}/end-everywhere")
+def end_listing_everywhere(
+    listing_id: int, db: DbSession, admin: AdminUser
+) -> ListingOut:
+    """End the listing's whole set: every active listing of its item, withdrawn.
+
+    The owner's End everywhere (`listing_sets.end_everywhere`); for a lot
+    listing, whose set is itself, the same as End. Refuses what End refuses,
+    for each listing it ends: an auction's lot, and stock an open order
+    holds. Answers with the listing it was given, as End does.
+    """
+    listing = _get_listing(db, listing_id)
+    _refuse_auction_lot(db, listing)
+    with committing(db, _STALE):
+        ended = listing_sets.end_everywhere(db, listing, by=admin)
+        for row in ended:
+            _refuse_held_by_an_order(db, row.id)
     return listing_out(_get_listing(db, listing_id))
 
 
