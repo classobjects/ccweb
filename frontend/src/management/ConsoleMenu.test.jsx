@@ -101,8 +101,8 @@ describe('ConsoleMenu', () => {
       await user.click(group(name))
       hrefs.push(...pages(name).map(([, href]) => href))
     }
-    expect(hrefs).toHaveLength(22)
-    expect(new Set(hrefs).size).toBe(22)
+    expect(hrefs).toHaveLength(23)
+    expect(new Set(hrefs).size).toBe(23)
   })
 
   it('the Selling menu links to Messages', async () => {
