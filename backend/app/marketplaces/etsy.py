@@ -40,8 +40,10 @@ from what the design and plan assumed, the document is followed:
   `is_enabled`, `readiness_state_id`) with the offering price as a number,
   so a price change reads the inventory and writes it back changed.
 - `deleteListing` (`DELETE /v3/application/listings/{listing_id}`) needs
-  the `listings_d` scope, which the design's scope list lacks; without it
-  the cleanup of a failed create is refused and the draft id is reported.
+  the `listings_d` scope (`app.marketplaces.oauth.SCOPES` asks for it);
+  should Etsy refuse it, the draft id is reported.
+- Signing in reads the shop with `getMe` (`/v3/application/users/me`,
+  `shop_id`) and `getShop` (`shop_name`).
 
 Unconfirmed: whether Etsy accepts inventory quantity 0 for a one-offering
 listing (the document calls a listing's quantity "positive non-zero"). The
@@ -419,6 +421,53 @@ class EtsyClient:
                 if len(found) == _CATEGORY_RESULTS:
                     break
         return found
+
+    # --- signing in -------------------------------------------------------------
+
+    def sign_in(self, code: str, verifier: str, redirect_uri: str) -> None:
+        """Trade Etsy's one-time code for tokens and read the seller's shop.
+
+        The tokens are sealed onto the connection, which is marked signed
+        in, with the shop's id and name from `getMe` and `getShop`. The
+        caller commits, or rolls back when this raises.
+        """
+        self._secrets.update({code, verifier})
+        request = self._http.build_request(
+            "POST",
+            TOKEN_URL,
+            headers={"x-api-key": self._api_key()},
+            data={
+                "grant_type": "authorization_code",
+                "client_id": self._config.etsy_api_key or "",
+                "redirect_uri": redirect_uri,
+                "code": code,
+                "code_verifier": verifier,
+            },
+        )
+        response = self._send(request, "sign-in")
+        self._check(response, "sign-in")
+        data = self._json(response, "sign-in")
+        access, refresh = data.get("access_token"), data.get("refresh_token")
+        if not isinstance(access, str) or not access:
+            raise MarketplaceError("Etsy sign-in answered without an access token")
+        if not isinstance(refresh, str) or not refresh:
+            raise MarketplaceError("Etsy sign-in answered without a refresh token")
+        try:
+            lifetime = int(data.get("expires_in") or 3600)
+        except (TypeError, ValueError):
+            lifetime = 3600
+        connection = self._connection
+        connection.access_token_enc = self._seal(access)
+        connection.refresh_token_enc = self._seal(refresh)
+        connection.access_expires_at = self._now() + timedelta(seconds=lifetime)
+        connection.signed_out = False
+        me = self._call("getMe", "GET", "/v3/application/users/me")
+        shop_id = str(me.get("shop_id") or "")
+        if not _ID.fullmatch(shop_id):
+            raise MarketplaceError("the Etsy account signed in has no shop")
+        shop = self._call("getShop", "GET", f"/v3/application/shops/{shop_id}")
+        connection.shop_id = shop_id
+        connection.shop_name = str(shop.get("shop_name") or "")[:255] or None
 
     # --- listings -------------------------------------------------------------
 

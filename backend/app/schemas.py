@@ -4620,3 +4620,111 @@ class ConsoleBuyerOfferOut(BuyerOfferOut):
     #: That item's kind code, which says whether the link is to Coins or
     #: Currency.
     item_kind: str | None
+
+
+# --- marketplaces (routers/marketplaces.py) ---------------------------------
+
+#: An id Etsy gives a shop's profile, policy or category: a positive whole
+#: number of at most twenty digits.
+MarketplaceChoiceId = Annotated[int, Field(gt=0, lt=10**20)]
+
+
+class MarketplaceCreate(BaseModel):
+    """Connect a platform to a marketplace account; it starts signed out."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sales_venue_id: int
+    provider: Literal["etsy"]
+
+
+class MarketplaceSettings(BaseModel):
+    """The shop's own choices a listing needs; null is not chosen yet.
+
+    The names are Etsy's: a shipping profile, a return policy, a processing
+    profile (`readiness_state_id`) and a category (`taxonomy_id`).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    shipping_profile_id: MarketplaceChoiceId | None = None
+    return_policy_id: MarketplaceChoiceId | None = None
+    readiness_state_id: MarketplaceChoiceId | None = None
+    taxonomy_id: MarketplaceChoiceId | None = None
+
+
+class MarketplaceUpdate(BaseModel):
+    """Turn a connection on or off, or change its choices.
+
+    Omitted fields are left alone; in `settings`, an omitted choice is left
+    alone and an explicit null clears it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_enabled: bool | None = None
+    settings: MarketplaceSettings | None = None
+    #: The version the page loaded; a mismatch is a 409.
+    version: int
+
+
+class MarketplaceOrderOut(BaseModel):
+    """An order a marketplace reported that the owner should look at."""
+
+    id: int
+    connection_id: int
+    external_order_id: str
+    external_status: str
+    listing_id: int | None
+    sales_order_id: int | None
+    tax_amount: Decimal | None
+    note: str | None
+    created_at: datetime
+
+
+class MarketplaceOut(BaseModel):
+    """One platform's marketplace connection; never a token."""
+
+    id: int
+    sales_venue_id: int
+    venue_code: str
+    venue_name: str
+    provider: str
+    shop_id: str | None
+    shop_name: str | None
+    is_enabled: bool
+    signed_out: bool
+    last_checked_at: datetime | None
+    last_error: str | None
+    settings: MarketplaceSettings
+    #: Orders that need a look and are not dismissed, oldest first.
+    attention: list[MarketplaceOrderOut]
+    version: int
+
+
+class AuthorizeOut(BaseModel):
+    """Where the browser goes to approve ccweb on the marketplace."""
+
+    authorize_url: str
+
+
+class MarketplaceChoice(BaseModel):
+    """One of the shop's own settings: its id on the marketplace and a label."""
+
+    id: str
+    label: str
+
+
+class MarketplaceChoicesOut(BaseModel):
+    """The shop's shipping profiles, return policies and processing profiles."""
+
+    shipping_profiles: list[MarketplaceChoice]
+    return_policies: list[MarketplaceChoice]
+    readiness_states: list[MarketplaceChoice]
+
+
+class MarketplaceCategoryOut(BaseModel):
+    """A marketplace category: its id and its full path of names."""
+
+    id: int
+    path: str

@@ -18,7 +18,7 @@
 - **No test calls the real Etsy.** Etsy is faked with `httpx.MockTransport`.
 - New settings follow the PayPal pattern: field in `backend/app/config.py` `Settings`, a commented line in `.env.example`, a row in `docs/settings.md` (a test compares them); secrets `Field(default=None, repr=False)`.
 - Settings: `ETSY_API_KEY`, `ETSY_SHARED_SECRET`, `MARKET_TOKEN_KEY` (secrets); `MARKET_PRICE_DIVISOR` default `0.85`, range 0.5 to 1; `MARKET_CHECK_MINUTES` default `5`, range 1 to 60.
-- Etsy scopes: `listings_r listings_w shops_r transactions_r`; PKCE S256; base URL `https://openapi.etsy.com`; header `x-api-key: <keystring>:<shared secret>`.
+- Etsy scopes: `listings_r listings_w listings_d shops_r transactions_r`; PKCE S256; base URL `https://openapi.etsy.com`; header `x-api-key: <keystring>:<shared secret>`.
 - Tokens never appear in logs, API responses, `last_error`, `sync_error` or exception text.
 - No marketplace call while a database row lock is held: calls run after commit.
 - `listing.end_reason` values: `sold`, `withdrawn`. `listing.sync_state` values: `ok`, `pending`, `failed`.

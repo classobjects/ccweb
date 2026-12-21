@@ -1,0 +1,523 @@
+# (c) Copyright 2026 Nathaniel Mills
+# Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+# SPDX-License-Identifier: Apache-2.0
+"""Marketplace connections: linking a sales platform to its Etsy shop.
+
+Administrator only, except Etsy's return to the callback, which is a plain
+browser navigation and names its administrator by the cookie `connect` set
+(`app.marketplaces.oauth`). The spec is *Connections*, *Secrets* and
+*Signing in (Etsy)* in `docs/specs/marketplace-listings-design.md`.
+
+A platform is connected only while it holds no listing recorded by hand:
+creating a connection, starting a sign-in, finishing one and turning the
+connection on are each refused while one is active, so every active listing
+on an enabled platform is one ccweb made and whose sale it will see. No
+token, verifier, code or shared secret is ever part of an answer, a log
+line or `last_error`.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable
+from typing import Annotated, Any
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..config import settings
+from ..deps import AdminUser, DbSession
+from ..marketplaces import oauth
+from ..marketplaces.base import MarketplaceError, RateLimited, SignedOut
+from ..marketplaces.etsy import EtsyClient
+from ..models import (
+    Listing,
+    ListingStatus,
+    MarketplaceConnection,
+    MarketplaceOrder,
+    SalesVenue,
+    User,
+    UserRole,
+    utcnow,
+)
+from ..schemas import (
+    AuthorizeOut,
+    MarketplaceCategoryOut,
+    MarketplaceChoice,
+    MarketplaceChoicesOut,
+    MarketplaceCreate,
+    MarketplaceOrderOut,
+    MarketplaceOut,
+    MarketplaceSettings,
+    MarketplaceUpdate,
+)
+from ._resolve import found_or_404, refuse_null_required, refuse_stale_version
+from ._tx import commit, commit_unique
+
+__all__ = ["etsy_transport", "orders_router", "router"]
+
+router = APIRouter(prefix="/marketplaces", tags=["selling"])
+orders_router = APIRouter(prefix="/marketplace-orders", tags=["selling"])
+
+_log = logging.getLogger(__name__)
+
+_STALE = (
+    "This marketplace connection was changed by someone else. "
+    "Reload and reapply your changes."
+)
+#: The shop choices a listing needs (`MarketplaceConnection.settings`).
+_CHOICES = tuple(MarketplaceSettings.model_fields)
+#: Where Etsy's return lands the browser; `etsy` says how it went.
+_PAGE = "/management/marketplaces"
+#: Etsy's `error` on a declined consent, kept only when it is a plain word.
+_ERROR_WORD = re.compile(r"[a-z_]{1,40}")
+
+
+def etsy_transport() -> httpx.BaseTransport | None:
+    """The transport Etsy calls use: the network (None); tests give a fake."""
+    return None
+
+
+EtsyTransport = Annotated[httpx.BaseTransport | None, Depends(etsy_transport)]
+
+
+# --- helpers -------------------------------------------------------------------
+
+
+def _found(db: Session, connection_id: int) -> MarketplaceConnection:
+    """The connection, or a 404."""
+    return found_or_404(
+        db.get(MarketplaceConnection, connection_id),
+        "No such marketplace connection",
+    )
+
+
+def _hand_listings(db: Session, venue_id: int) -> int:
+    """How many listings on the platform are on offer and not ccweb's own.
+
+    A listing ccweb sends has a `sync_state`; one recorded by hand has none.
+    Paused counts: it is still an offer.
+    """
+    count = db.scalar(
+        select(func.count(Listing.id)).where(
+            Listing.sales_venue_id == venue_id,
+            Listing.status != ListingStatus.ended,
+            Listing.sync_state.is_(None),
+        )
+    )
+    return int(count or 0)
+
+
+def _hand_listings_refusal(db: Session, venue_id: int) -> str | None:
+    """Why the platform cannot be connected now, or None when it can."""
+    count = _hand_listings(db, venue_id)
+    if not count:
+        return None
+    noun = "listing" if count == 1 else "listings"
+    return (
+        f"This platform has {count} active {noun} recorded by hand; "
+        "end its listings first"
+    )
+
+
+def _refuse_hand_listings(db: Session, venue_id: int) -> None:
+    """409 while the platform holds a listing recorded by hand."""
+    refusal = _hand_listings_refusal(db, venue_id)
+    if refusal:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refusal)
+
+
+def _require_keys() -> None:
+    """409 naming the Etsy and sealing keys `.env` lacks."""
+    missing = [
+        name
+        for name, value in (
+            ("ETSY_API_KEY", settings.etsy_api_key),
+            ("ETSY_SHARED_SECRET", settings.etsy_shared_secret),
+            ("MARKET_TOKEN_KEY", settings.market_token_key),
+        )
+        if not value
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{', '.join(missing)} not set on the server",
+        )
+
+
+def _require_signed_in(connection: MarketplaceConnection) -> None:
+    """409 until the connection has signed in to a shop."""
+    if connection.signed_out or not connection.shop_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Connect Etsy first: this platform is signed out",
+        )
+
+
+def _settings_out(chosen: dict[str, Any]) -> MarketplaceSettings:
+    """The four listing choices as stored; anything else is ignored."""
+    return MarketplaceSettings.model_validate(
+        {name: chosen.get(name) for name in _CHOICES}
+    )
+
+
+def _order_out(order: MarketplaceOrder) -> MarketplaceOrderOut:
+    """One marketplace order for the page."""
+    return MarketplaceOrderOut(
+        id=order.id,
+        connection_id=order.connection_id,
+        external_order_id=order.external_order_id,
+        external_status=order.external_status,
+        listing_id=order.listing_id,
+        sales_order_id=order.sales_order_id,
+        tax_amount=order.tax_amount,
+        note=order.note,
+        created_at=order.created_at,
+    )
+
+
+def _out(db: Session, connection: MarketplaceConnection) -> MarketplaceOut:
+    """One connection for the page: never a token."""
+    venue = db.get(SalesVenue, connection.sales_venue_id)
+    attention = db.scalars(
+        select(MarketplaceOrder)
+        .where(
+            MarketplaceOrder.connection_id == connection.id,
+            MarketplaceOrder.needs_attention.is_(True),
+            MarketplaceOrder.dismissed_at.is_(None),
+        )
+        .order_by(MarketplaceOrder.created_at, MarketplaceOrder.id)
+    ).all()
+    return MarketplaceOut(
+        id=connection.id,
+        sales_venue_id=connection.sales_venue_id,
+        venue_code=venue.code if venue is not None else "",
+        venue_name=venue.name if venue is not None else "",
+        provider=connection.provider,
+        shop_id=connection.shop_id,
+        shop_name=connection.shop_name,
+        is_enabled=connection.is_enabled,
+        signed_out=connection.signed_out,
+        last_checked_at=connection.last_checked_at,
+        last_error=connection.last_error,
+        settings=_settings_out(connection.settings or {}),
+        attention=[_order_out(order) for order in attention],
+        version=connection.version,
+    )
+
+
+def _with_etsy[T](
+    db: Session,
+    connection: MarketplaceConnection,
+    transport: httpx.BaseTransport | None,
+    call: Callable[[EtsyClient], T],
+) -> T:
+    """Run one Etsy call for the connection and keep what it changed.
+
+    The client may refresh the tokens, and Etsy renews the refresh token
+    on use, so the connection is committed whether the call succeeds or
+    not. A refused sign-in is a 409 and is kept in `last_error`; a rate
+    limit is a 429; any other refusal is a 502 with Etsy's safe text.
+    """
+    _require_keys()
+    try:
+        with EtsyClient(connection, transport=transport) as client:
+            result = call(client)
+    except SignedOut as exc:
+        connection.signed_out = True
+        connection.last_error = str(exc)
+        commit(db, _STALE)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from None
+    except RateLimited as exc:
+        commit(db, _STALE)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+            headers={"Retry-After": f"{exc.retry_after:.0f}"},
+        ) from None
+    except MarketplaceError as exc:
+        commit(db, _STALE)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
+        ) from None
+    commit(db, _STALE)
+    return result
+
+
+# --- connections ---------------------------------------------------------------
+
+
+@router.get("")
+def list_marketplaces(db: DbSession, _admin: AdminUser) -> list[MarketplaceOut]:
+    """Every marketplace connection, by platform name."""
+    connections = db.scalars(
+        select(MarketplaceConnection)
+        .join(SalesVenue, SalesVenue.id == MarketplaceConnection.sales_venue_id)
+        .order_by(SalesVenue.name, MarketplaceConnection.id)
+    ).all()
+    return [_out(db, connection) for connection in connections]
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_marketplace(
+    payload: MarketplaceCreate, db: DbSession, _admin: AdminUser
+) -> MarketplaceOut:
+    """Make a platform a marketplace connection: signed out, off, no choices."""
+    venue = db.get(SalesVenue, payload.sales_venue_id)
+    if venue is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"No platform with id {payload.sales_venue_id}",
+        )
+    if venue.is_own_store:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The web store is not a marketplace",
+        )
+    if not venue.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="That platform is retired",
+        )
+    if db.scalar(
+        select(MarketplaceConnection.id).where(
+            MarketplaceConnection.sales_venue_id == venue.id
+        )
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{venue.name} is already connected",
+        )
+    _refuse_hand_listings(db, venue.id)
+    connection = MarketplaceConnection(
+        sales_venue_id=venue.id, provider=payload.provider, settings={}
+    )
+    db.add(connection)
+    commit_unique(db, f"{venue.name} is already connected")
+    db.refresh(connection)
+    return _out(db, connection)
+
+
+@router.post("/{connection_id}/connect")
+def connect_marketplace(
+    connection_id: int, response: Response, db: DbSession, admin: AdminUser
+) -> AuthorizeOut:
+    """Start signing the platform in to Etsy: the consent page's address.
+
+    Also sets the cookie that names this administrator when Etsy sends the
+    browser back; it lives as long as the sign-in, on the callback's path.
+    """
+    connection = _found(db, connection_id)
+    _refuse_hand_listings(db, connection.sales_venue_id)
+    _require_keys()
+    now = utcnow()
+    try:
+        url = oauth.start(admin.id, connection.id, now=now)
+    except oauth.OAuthRefused as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from None
+    response.set_cookie(
+        oauth.COOKIE,
+        oauth.binding_token(admin.id, admin.token_version, now=now),
+        max_age=int(oauth.LIFETIME.total_seconds()),
+        path=oauth.callback_path(),
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    return AuthorizeOut(authorize_url=url)
+
+
+def _back(outcome: str) -> RedirectResponse:
+    """Back to the Marketplaces page, saying how the sign-in went."""
+    response = RedirectResponse(
+        f"{_PAGE}?etsy={outcome}", status_code=status.HTTP_303_SEE_OTHER
+    )
+    response.delete_cookie(
+        oauth.COOKIE,
+        path=oauth.callback_path(),
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
+
+
+def _bound_admin(db: Session, request: Request, state: str) -> tuple[int, str]:
+    """The connection and verifier for this return; `OAuthRefused` otherwise."""
+    user_id, token_version = oauth.bound_user(request.cookies.get(oauth.COOKIE))
+    found = oauth.finish(state, user_id, now=utcnow())
+    user = db.get(User, user_id)
+    if (
+        user is None
+        or not user.is_active
+        or user.role is not UserRole.manager
+        or user.token_version != token_version
+    ):
+        raise oauth.OAuthRefused("the administrator who started it cannot finish it")
+    return found
+
+
+@router.get("/etsy/callback", include_in_schema=False)
+def etsy_callback(
+    request: Request,
+    db: DbSession,
+    transport: EtsyTransport,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+) -> RedirectResponse:
+    """Etsy's return: trade the code, seal the tokens, read the shop.
+
+    Always a 303 to the Marketplaces page, with `etsy=connected`, `failed`
+    (the reason is in the connection's `last_error`) or `refused` (the
+    state or the browser did not match a sign-in this server started).
+    """
+    try:
+        connection_id, verifier = _bound_admin(db, request, state)
+    except oauth.OAuthRefused as exc:
+        _log.warning("Etsy sign-in refused: %s", exc)
+        return _back("refused")
+    connection = db.get(MarketplaceConnection, connection_id)
+    if connection is None:
+        return _back("refused")
+    reason: str | None = None
+    if error or not code:
+        word = error if _ERROR_WORD.fullmatch(error) else "no code"
+        reason = f"Etsy sign-in was not completed ({word})"
+    else:
+        reason = _hand_listings_refusal(db, connection.sales_venue_id)
+    if reason is None:
+        reason = _sign_in(db, connection, transport, code, verifier)
+    if reason is not None:
+        connection.last_error = reason
+        commit(db, _STALE)
+        return _back("failed")
+    return _back("connected")
+
+
+def _sign_in(
+    db: Session,
+    connection: MarketplaceConnection,
+    transport: httpx.BaseTransport | None,
+    code: str,
+    verifier: str,
+) -> str | None:
+    """Sign the connection in and commit; the safe reason when that fails.
+
+    Another shop than before forgets the choices, which were that shop's,
+    and turns the connection off until new ones are made.
+    """
+    previous_shop = connection.shop_id
+    try:
+        uri = oauth.redirect_uri()
+        if not settings.market_token_key or not settings.etsy_shared_secret:
+            return "ETSY_SHARED_SECRET or MARKET_TOKEN_KEY is not set on the server"
+        with EtsyClient(connection, transport=transport) as client:
+            client.sign_in(code, verifier, uri)
+    except (MarketplaceError, oauth.OAuthRefused) as exc:
+        db.rollback()
+        return str(exc)
+    if previous_shop and previous_shop != connection.shop_id:
+        connection.settings = {}
+        connection.is_enabled = False
+    connection.last_error = None
+    commit(db, _STALE)
+    return None
+
+
+@router.get("/{connection_id}/choices")
+def marketplace_choices(
+    connection_id: int, db: DbSession, _admin: AdminUser, transport: EtsyTransport
+) -> MarketplaceChoicesOut:
+    """The shop's shipping profiles, return policies and processing profiles."""
+    connection = _found(db, connection_id)
+    _require_signed_in(connection)
+    choices = _with_etsy(db, connection, transport, EtsyClient.shop_choices)
+
+    def listed(pairs: list[tuple[str, str]]) -> list[MarketplaceChoice]:
+        return [MarketplaceChoice(id=key, label=label) for key, label in pairs]
+
+    return MarketplaceChoicesOut(
+        shipping_profiles=listed(choices.shipping_profiles),
+        return_policies=listed(choices.return_policies),
+        readiness_states=listed(choices.readiness_states),
+    )
+
+
+@router.get("/{connection_id}/categories")
+def marketplace_categories(
+    connection_id: int,
+    db: DbSession,
+    _admin: AdminUser,
+    transport: EtsyTransport,
+    q: Annotated[str, Query(max_length=100)] = "",
+) -> list[MarketplaceCategoryOut]:
+    """Etsy's categories whose name holds every word of `q`, at most 50."""
+    connection = _found(db, connection_id)
+    found = _with_etsy(
+        db, connection, transport, lambda client: client.search_categories(q)
+    )
+    return [MarketplaceCategoryOut(id=key, path=path) for key, path in found]
+
+
+@router.patch("/{connection_id}")
+def update_marketplace(
+    connection_id: int, payload: MarketplaceUpdate, db: DbSession, _admin: AdminUser
+) -> MarketplaceOut:
+    """Turn the connection on or off, or change its listing choices.
+
+    On only when signed in, with every choice made, and with no listing
+    recorded by hand on the platform; a choice cannot be cleared while on.
+    """
+    connection = _found(db, connection_id)
+    data: dict[str, Any] = payload.model_dump(exclude_unset=True)
+    refuse_stale_version(data.pop("version", None), connection.version, _STALE)
+    refuse_null_required(data, ("is_enabled", "settings"))
+
+    chosen = dict(connection.settings or {})
+    if payload.settings is not None:
+        for name, value in payload.settings.model_dump(exclude_unset=True).items():
+            if value is None:
+                chosen.pop(name, None)
+            else:
+                chosen[name] = value
+    enabled = bool(data.get("is_enabled", connection.is_enabled))
+    if enabled:
+        _require_signed_in(connection)
+        missing = [name for name in _CHOICES if not chosen.get(name)]
+        if missing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Choose {', '.join(missing)} before turning this on",
+            )
+        if not connection.is_enabled:
+            _refuse_hand_listings(db, connection.sales_venue_id)
+    connection.settings = chosen
+    connection.is_enabled = enabled
+    commit(db, _STALE)
+    db.refresh(connection)
+    return _out(db, connection)
+
+
+# --- orders --------------------------------------------------------------------
+
+
+@orders_router.post("/{order_id}/dismiss")
+def dismiss_marketplace_order(
+    order_id: int, db: DbSession, _admin: AdminUser
+) -> MarketplaceOrderOut:
+    """The owner has looked at the order: it leaves the page's attention list."""
+    order = found_or_404(db.get(MarketplaceOrder, order_id), "No such order")
+    if order.dismissed_at is None:
+        order.dismissed_at = utcnow()
+        commit(db, "This order was changed by someone else. Reload.")
+        db.refresh(order)
+    return _order_out(order)

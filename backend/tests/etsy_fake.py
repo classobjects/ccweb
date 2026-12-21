@@ -14,12 +14,19 @@ Switches: `fail_next(operation, status, error)` refuses the next call of one
 operation, `rate_limit_next(retry_after)` answers the next call 429,
 `refuse_refresh` makes the token endpoint refuse the refresh token, and
 `refuse_zero_quantity` makes the inventory refuse a quantity of 0.
+
+Signing in: `authorize(challenge, redirect_uri)` is the seller approving the
+app on Etsy's consent page; it returns the one-time code the token endpoint
+trades, with the matching PKCE verifier, for new tokens. `getMe` and
+`getShop` then name the seller's shop.
 """
 
 from __future__ import annotations
 
+import base64
 import email.parser
 import email.policy
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -32,6 +39,7 @@ import httpx
 API_KEY = "fake-keystring"
 SHARED_SECRET = "fake-shared-secret-value"
 SHOP_ID = 5550001
+SHOP_NAME = "FakeCoinShop"
 USER_ID = 777
 
 _CREATE_REQUIRED = (
@@ -171,6 +179,9 @@ class FakeEtsy:
         self._next_listing = 900000001
         self._failures: dict[str, list[_Failure]] = {}
         self._rate_limit: float | None = None
+        # One-time codes: code -> (PKCE challenge, redirect URI).
+        self._codes: dict[str, tuple[str, str]] = {}
+        self._issued = 0
 
     # --- switches ---------------------------------------------------------
 
@@ -196,6 +207,13 @@ class FakeEtsy:
     def add_receipt(self, receipt: dict[str, Any]) -> None:
         """Add a ShopReceipt (Etsy's field names) to the shop."""
         self.receipts.append(receipt)
+
+    def authorize(self, challenge: str, redirect_uri: str) -> str:
+        """The seller approves the app: a one-time code for this challenge."""
+        self._issued += 1
+        code = f"fake-auth-code-{self._issued}"
+        self._codes[code] = (challenge, redirect_uri)
+        return code
 
     # --- routing ----------------------------------------------------------
 
@@ -259,6 +277,8 @@ class FakeEtsy:
             "getShopReadinessStateDefinitions",
         ),
         ("GET", r"/v3/application/seller-taxonomy/nodes", "getSellerTaxonomyNodes"),
+        ("GET", r"/v3/application/users/me", "getMe"),
+        ("GET", r"/v3/application/shops/(\d+)", "getShop"),
     )
 
     def _route(self, request: httpx.Request) -> tuple[str, tuple[int, ...]]:
@@ -323,12 +343,13 @@ class FakeEtsy:
     # --- operations -------------------------------------------------------
 
     def _token(self, request: httpx.Request) -> httpx.Response:
-        """The refresh_token grant."""
+        """The authorization_code and refresh_token grants."""
         form = self._form(request)
-        if (
-            form.get("grant_type") != "refresh_token"
-            or form.get("client_id") != API_KEY
-        ):
+        if form.get("client_id") != API_KEY:
+            return httpx.Response(400, json={"error": "invalid_request"})
+        if form.get("grant_type") == "authorization_code":
+            return self._code_grant(form)
+        if form.get("grant_type") != "refresh_token":
             return httpx.Response(400, json={"error": "invalid_request"})
         if self.refuse_refresh or form.get("refresh_token") != self.refresh_token:
             return httpx.Response(
@@ -341,6 +362,28 @@ class FakeEtsy:
         self.refresh_count += 1
         self.access_token = f"{USER_ID}.access-token-{self.refresh_count + 1}"
         self.refresh_token = f"{USER_ID}.refresh-token-{self.refresh_count + 1}"
+        return self._tokens()
+
+    def _code_grant(self, form: dict[str, str]) -> httpx.Response:
+        """Trade a one-time code and its PKCE verifier for new tokens."""
+        found = self._codes.pop(form.get("code", ""), None)
+        if found is None:
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        challenge, redirect_uri = found
+        verifier = form.get("code_verifier", "")
+        made = (
+            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+            .rstrip(b"=")
+            .decode()
+        )
+        if made != challenge or form.get("redirect_uri") != redirect_uri:
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        self.access_token = f"{USER_ID}.signed-in-access-{self._issued}"
+        self.refresh_token = f"{USER_ID}.signed-in-refresh-{self._issued}"
+        return self._tokens()
+
+    def _tokens(self) -> httpx.Response:
+        """The token endpoint's answer with the current tokens."""
         return httpx.Response(
             200,
             json={
@@ -349,6 +392,20 @@ class FakeEtsy:
                 "expires_in": 3600,
                 "refresh_token": self.refresh_token,
             },
+        )
+
+    def _op_get_me(self, request: httpx.Request) -> httpx.Response:
+        """Answer getMe: the signed-in seller and their shop."""
+        return httpx.Response(200, json={"user_id": USER_ID, "shop_id": SHOP_ID})
+
+    def _op_get_shop(self, request: httpx.Request, shop_id: int) -> httpx.Response:
+        """Answer getShop."""
+        missing = self._shop(shop_id)
+        if missing:
+            return missing
+        return httpx.Response(
+            200,
+            json={"shop_id": SHOP_ID, "shop_name": SHOP_NAME, "user_id": USER_ID},
         )
 
     def _op_create_draft_listing(

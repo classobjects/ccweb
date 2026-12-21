@@ -238,8 +238,14 @@ Each listing ccweb sends gets sync columns on `listing`: `external_id` and
    keystring and shared secret in `.env` on the server.
 2. On the console's **Marketplaces** page (Selling menu), **Connect Etsy**
    for a platform starts OAuth 2 with PKCE (S256), scopes `listings_r
-   listings_w shops_r transactions_r`. The state and verifier are kept
-   server-side for 10 minutes, bound to the signed-in administrator.
+   listings_w listings_d shops_r transactions_r` (`listings_d` lets ccweb
+   delete a draft a failed create leaves). The state and verifier are kept
+   in the API process's memory for 10 minutes, bound to the signed-in
+   administrator, and each state is used once. Etsy's return is a plain
+   browser navigation with no bearer token, so Connect also sets a
+   10-minute cookie, signed with the app's JWT key and good for nothing
+   else, on the callback's path only; the callback is refused unless it
+   names the administrator who started that state.
 3. The callback exchanges the code, stores the tokens encrypted, reads the
    shop (`shop_id`, name), and returns to the Marketplaces page.
 4. The page then offers the shop's shipping profiles, return policies and

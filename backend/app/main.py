@@ -31,6 +31,7 @@ from . import (
 from .config import settings
 from .database import get_db
 from .errors import ReferenceDataMissing
+from .marketplaces.oauth import AccessLogFilter
 from .routers import (
     account,
     acquisitions,
@@ -46,6 +47,7 @@ from .routers import (
     item_sets,
     labels,
     lots,
+    marketplaces,
     messages,
     metal_prices,
     ngc_certs,
@@ -67,6 +69,8 @@ from .routers import (
 )
 
 _log = logging.getLogger(__name__)
+# Etsy's return carries a one-time code in its query; keep it out of the log.
+logging.getLogger("uvicorn.access").addFilter(AccessLogFilter())
 
 
 @asynccontextmanager
@@ -169,6 +173,8 @@ app.include_router(acquisitions.storage_locations_router, prefix=settings.api_pr
 app.include_router(friedberg.friedberg_router, prefix=settings.api_prefix)
 app.include_router(friedberg.item_router, prefix=settings.api_prefix)
 app.include_router(sales_venues.router, prefix=settings.api_prefix)
+app.include_router(marketplaces.router, prefix=settings.api_prefix)
+app.include_router(marketplaces.orders_router, prefix=settings.api_prefix)
 app.include_router(metal_prices.router, prefix=settings.api_prefix)
 app.include_router(offers.router, prefix=settings.api_prefix)
 app.include_router(lots.router, prefix=settings.api_prefix)
