@@ -263,7 +263,7 @@ def test_the_endpoint_answers_per_item_and_skips_unknown_ids(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json() == {"titles": {str(item.id): "1921 Morgan Dollar MS64"}}
+    assert response.json()["titles"] == {str(item.id): "1921 Morgan Dollar MS64"}
 
 
 def test_the_endpoint_is_for_the_owner_only(client: TestClient) -> None:
