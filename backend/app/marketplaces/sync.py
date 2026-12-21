@@ -41,7 +41,10 @@ it is.
 A create the marketplace refuses (the client raises `Refused`: the
 listing's own content, or a 4xx answer to a listing call) ends that
 listing `withdrawn` through `offering_writes.end_offer`, the refusal kept
-in `sync_error`; the rest of its set stands. Any other failure -- keys,
+in `sync_error`; the rest of its set stands. The ended listing is settled
+(`ok`), not `failed`: nothing is on the marketplace to send to, so it must
+never hold a place among the retries. A listing with nothing to send (not
+on the marketplace, and not on sale) is settled the same way. Any other failure -- keys,
 sealed tokens, a refused token renewal, 401/403, 5xx, no answer -- marks
 the listing failed and leaves it active for a retry. A create that leaves
 an unpublished draft behind names the draft in `sync_error` on every path:
@@ -531,14 +534,14 @@ class _Sender:
             return PushResult(listing_id, False, stopped)
         snapshot = self._snapshot(listing)
         if snapshot.send is _Send.nothing:
-            if listing.sync_state is ListingSyncState.failed:
-                # A create refused and ended: nothing is on the marketplace,
-                # and the refusal stays for the owner to read.
-                error = listing.sync_error
-                db.commit()
-                return PushResult(listing_id, False, error)
+            # Nothing is on the marketplace and nothing need be: settled, so
+            # it leaves the retry queue. A failed one keeps its reason (a
+            # refusal, a draft left behind) for the owner to read.
+            failed = listing.sync_state is ListingSyncState.failed
             db.commit()
-            return self._settle(listing_id, snapshot.version, sent=False)
+            return self._settle(
+                listing_id, snapshot.version, sent=False, keep_error=failed
+            )
         db.commit()  # Ends the read: no lock, no transaction during the call.
         try:
             remote = self._call(self._client(connection), snapshot)
@@ -637,11 +640,13 @@ class _Sender:
         error: str | None = None,
         sent: bool = True,
         keep: bool = False,
+        keep_error: bool = False,
     ) -> PushResult:
         """Record the outcome, unless the listing moved since it was read.
 
         With `keep`, the error is written even when the listing moved: it
         names something left on the marketplace for the owner to remove.
+        With `keep_error`, a success leaves the earlier `sync_error` standing.
         """
         db = self._db
         listing = self._locked(listing_id)
@@ -661,7 +666,8 @@ class _Sender:
             return PushResult(listing_id, False, _MOVED)
         if error is None:
             listing.sync_state = ListingSyncState.ok
-            listing.sync_error = None
+            if not keep_error:
+                listing.sync_error = None
             if sent:
                 listing.synced_at = utcnow()
         else:
@@ -680,7 +686,12 @@ class _Sender:
         return PushResult(listing_id, False, error)
 
     def _end_refused(self, listing_id: int, exc: MarketplaceError) -> PushResult:
-        """End a listing whose create was refused, withdrawn, the refusal kept."""
+        """End a listing whose create was refused, withdrawn, the refusal kept.
+
+        Settled (`ok`): nothing is on the marketplace and nothing will be
+        sent, so it never takes a place in the retry queue. The refusal stays
+        in `sync_error` for the owner to read.
+        """
         db = self._db
         listing = db.get_one(Listing, listing_id)
         venue = listing.sales_venue.name
@@ -688,7 +699,7 @@ class _Sender:
         offering_writes.end_offer(
             db, listing, note=f"withdrawn: {venue} refused the listing"
         )
-        listing.sync_state = ListingSyncState.failed
+        listing.sync_state = ListingSyncState.ok
         listing.sync_error = error
         db.commit()
         return PushResult(listing_id, False, error)

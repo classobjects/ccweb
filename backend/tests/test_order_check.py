@@ -57,6 +57,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
+from tests.builders import ItemFactory
 from tests.etsy_fake import (
     API_KEY,
     SHARED_SECRET,
@@ -567,3 +568,183 @@ def test_check_now_while_a_check_runs(
     assert response.status_code == 409
     assert response.json()["detail"] == "A check is already running"
     assert _orders(rig.db, "51") == []
+
+
+def _offered_on_etsy(db: Session, etsy: SalesVenue, item: InventoryItem) -> Listing:
+    """The item offered on Etsy alone, committed."""
+    listing = offering_writes.offer(
+        db,
+        item=item,
+        venue=etsy,
+        listing_format=ListingFormat.fixed_price,
+        price=Decimal("50.00"),
+        title="A coin",
+        description="",
+        external_id=None,
+    )
+    db.commit()
+    return listing
+
+
+def test_ended_listings_never_block_a_live_send(
+    db: Session, fake: FakeEtsy, etsy: SalesVenue, make_item: ItemFactory
+) -> None:
+    """I1: 25 ended, failed listings never on Etsy do not hold the 20 places.
+
+    Rows as the old code left a refused create: ended and `failed`. The live
+    listing, newer than all of them, is sent on the next pass.
+    """
+    dead_ids = []
+    for _ in range(25):
+        dead = _offered_on_etsy(db, etsy, make_item())
+        offering_writes.end_offer(db, dead, note="withdrawn: Etsy refused the listing")
+        dead.sync_state = ListingSyncState.failed
+        dead.sync_error = "Etsy createDraftListing failed: HTTP 400 refused"
+        db.commit()
+        dead_ids.append(dead.id)
+    live = _offered_on_etsy(db, etsy, make_item())
+    live.external_id = str(ETSY_LISTING)
+    live.sync_state = ListingSyncState.pending
+    live.price = Decimal("60.00")
+    db.commit()
+    fake.listings[ETSY_LISTING] = FakeListing(
+        listing_id=ETSY_LISTING,
+        fields={},
+        price=Decimal("50.00"),
+        quantity=1,
+        state="active",
+        readiness_state_id=31,
+    )
+    connection_id = db.scalar(
+        select(MarketplaceConnection.id).where(
+            MarketplaceConnection.sales_venue_id == etsy.id
+        )
+    )
+    assert connection_id is not None
+    assert max(dead_ids) < live.id
+
+    result = check_once(
+        lambda: nullcontext(db),
+        connection_id,
+        client_for=sync.clients_over(fake.transport),
+        now=NOW,
+    )
+
+    assert result.retried == 1
+    assert fake.listings[ETSY_LISTING].price == Decimal("60.00")
+    db.expire_all()
+    assert db.get_one(Listing, live.id).sync_state is ListingSyncState.ok
+    # Nothing was sent for the ended ones; their reasons stay to be read.
+    assert "createDraftListing" not in fake.operations()
+    for dead_id in dead_ids:
+        assert db.get_one(Listing, dead_id).sync_error is not None
+
+
+def _signed_out_mails(db: Session) -> list[OutboundMail]:
+    """The owner's mails saying Etsy needs connecting again."""
+    return [mail for mail in _mails(db) if "needs connecting again" in mail.subject]
+
+
+def _refuse_sign_in(rig: Rig) -> None:
+    """Make the stored access token stale and Etsy refuse the refresh."""
+    connection = rig.db.get_one(MarketplaceConnection, rig.connection_id)
+    connection.access_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    rig.db.commit()
+    rig.fake.refuse_refresh = True
+
+
+def test_signed_out_mails_the_owner_once_per_spell(rig: Rig) -> None:
+    """I3: one mail across two failing passes; a reconnect starts a new spell."""
+    db = rig.db
+    fake = rig.fake
+    _refuse_sign_in(rig)
+
+    rig.check()
+    rig.check()
+
+    [mail] = _signed_out_mails(db)
+    assert mail.subject == "Etsy needs connecting again"
+    assert "1 listing is still for sale on Etsy" in mail.body
+    assert "/management/marketplaces" in mail.body
+    for token in (fake.access_token, fake.refresh_token):
+        assert token not in mail.body
+        assert token not in mail.subject
+
+    # Signed in again (the callback clears signed_out), then refused again.
+    connection = _connection(db, rig.connection_id)
+    connection.signed_out = False
+    connection.access_token_enc = sealing.seal(fake.access_token)
+    connection.refresh_token_enc = sealing.seal(fake.refresh_token)
+    connection.access_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    db.commit()
+    assert len(_signed_out_mails(db)) == 1
+
+    rig.check()
+
+    assert len(_signed_out_mails(db)) == 2
+
+
+def test_signed_out_during_a_send_mails_the_owner(rig: Rig) -> None:
+    """I3: a send that finds the sign-in refused mails once, too."""
+    db = rig.db
+    listing = db.get_one(Listing, rig.etsy_listing.id)
+    listing.price = Decimal("130.00")
+    listing.sync_state = ListingSyncState.pending
+    db.commit()
+    _refuse_sign_in(rig)
+
+    sync.push(db, [listing.id], client_for=sync.clients_over(rig.fake.transport))
+    sync.push(db, [listing.id], client_for=sync.clients_over(rig.fake.transport))
+
+    assert _connection(db, rig.connection_id).signed_out is True
+    assert len(_signed_out_mails(db)) == 1
+
+
+def test_turning_off_with_listings_for_sale_needs_confirming(
+    rig: Rig, client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    """I3: Off is refused while listings are for sale there, unless confirmed."""
+    path = f"/api/marketplaces/{rig.connection_id}"
+    version = _connection(rig.db, rig.connection_id).version
+
+    refused = client.patch(
+        path, json={"is_enabled": False, "version": version}, headers=admin_headers
+    )
+
+    assert refused.status_code == 409
+    assert refused.json() == {
+        "detail": "1 listing is still for sale on Etsy; "
+        "ccweb will stop finding their sales",
+        "still_for_sale": 1,
+    }
+    assert _connection(rig.db, rig.connection_id).is_enabled is True
+
+    confirmed = client.patch(
+        path,
+        json={"is_enabled": False, "confirm_active": True, "version": version},
+        headers=admin_headers,
+    )
+
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["is_enabled"] is False
+
+
+def test_turning_off_with_nothing_for_sale_needs_no_confirming(
+    etsy: SalesVenue, db: Session, client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    """No listing for sale there: Off goes through as asked."""
+    connection = db.scalar(
+        select(MarketplaceConnection).where(
+            MarketplaceConnection.sales_venue_id == etsy.id
+        )
+    )
+    assert connection is not None
+
+    response = client.patch(
+        f"/api/marketplaces/{connection.id}",
+        json={"is_enabled": False, "version": connection.version},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["is_enabled"] is False

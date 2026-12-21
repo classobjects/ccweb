@@ -197,7 +197,9 @@ export default function CoinDetail() {
         </section>
       )}
 
-      {(!user || user.role === 'customer') && (
+      {/* Questions are about something for sale: a sold entry has no thread
+        to open, so it offers none. */}
+      {(!user || user.role === 'customer') && !sold && (
         <div className="detail-actions">
           {/* A signed-out visitor returns to the question after signing in. */}
           <Link

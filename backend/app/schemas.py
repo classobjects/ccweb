@@ -4713,8 +4713,20 @@ class MarketplaceUpdate(BaseModel):
 
     is_enabled: bool | None = None
     settings: MarketplaceSettings | None = None
+    #: Turn it off even though ccweb's listings are still for sale there,
+    #: whose sales ccweb then stops finding. Without it that is a 409
+    #: (`MarketplaceStillForSaleOut`).
+    confirm_active: bool = False
     #: The version the page loaded; a mismatch is a 409.
     version: int
+
+
+class MarketplaceStillForSaleOut(BaseModel):
+    """The 409 body when turning a connection off would leave listings unwatched."""
+
+    detail: str
+    #: ccweb's listings still for sale on the marketplace.
+    still_for_sale: int
 
 
 class MarketplaceOrderOut(BaseModel):

@@ -2051,8 +2051,18 @@ To connect Etsy:
   withdrawn, noted "ended: deleted on Etsy"; the item's other listings
   stay. Every other event is acknowledged and changes nothing.
 - A connection that is signed out, or off, stops listing and checking
-  for that platform, and its events are ignored. **Check now** runs one
-  pass for one connection.
+  for that platform, and its events are ignored, while its listings
+  stay buyable on Etsy. So turning **Enabled** off while ccweb's
+  listings are still for sale there asks first (**Turn off anyway**),
+  and when Etsy refuses ccweb's sign-in the owner is mailed once,
+  with the number still for sale, to **Connect again**. **Check now**
+  runs one pass for one connection.
+- A listing Etsy refuses is ended in ccweb, withdrawn, with Etsy's
+  reason on the Listings page. If Etsy refuses the year period ccweb
+  sends (`when_made`; Etsy renames its newest period), the listing
+  instead stays for sale and failed with "Etsy's list of year periods
+  has changed; ccweb needs updating", and is sent once ccweb is
+  updated.
 
 ### Sales lots
 

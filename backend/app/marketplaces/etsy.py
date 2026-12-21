@@ -80,7 +80,14 @@ from .base import (
     Unreachable,
 )
 
-__all__ = ["TITLE_MAX", "TOKEN_URL", "EtsyClient", "when_made"]
+__all__ = [
+    "PERIODS_CHANGED",
+    "TITLE_MAX",
+    "TOKEN_URL",
+    "WHEN_MADE_PERIODS",
+    "EtsyClient",
+    "when_made",
+]
 
 BASE_URL = "https://openapi.etsy.com"
 TOKEN_URL = f"{BASE_URL}/v3/public/oauth/token"
@@ -110,25 +117,41 @@ _ID = re.compile(r"[1-9][0-9]{0,19}")
 _HIDDEN = "[hidden]"
 
 
-def when_made(year: int) -> str:
-    """Etsy's `when_made` period holding `year`; refused past the newest one."""
-    if year > 2026:
+#: Etsy's `when_made` periods ccweb sends, newest first: the first year each
+#: holds and Etsy's name for it. The newest runs to the current year,
+#: whatever its name says; a year before the last is `before_1700`. When
+#: Etsy renames a period, this table is what changes.
+WHEN_MADE_PERIODS: tuple[tuple[int, str], ...] = (
+    (2020, "2020_2026"),
+    (2010, "2010_2019"),
+    (2007, "2007_2009"),
+    (2000, "2000_2006"),
+    (1990, "1990s"),
+    (1980, "1980s"),
+    (1970, "1970s"),
+    (1960, "1960s"),
+    (1950, "1950s"),
+    (1940, "1940s"),
+    (1930, "1930s"),
+    (1920, "1920s"),
+    (1910, "1910s"),
+    (1900, "1900s"),
+    (1800, "1800s"),
+    (1700, "1700s"),
+)
+_BEFORE_PERIODS = "before_1700"
+#: Said when Etsy refuses the period ccweb sent: the table above is stale.
+PERIODS_CHANGED = "Etsy's list of year periods has changed; ccweb needs updating"
+
+
+def when_made(year: int, *, this_year: int) -> str:
+    """Etsy's `when_made` period holding `year`; refused after `this_year`."""
+    if year > this_year:
         raise MarketplaceError(f"Etsy has no when_made period for the year {year}")
-    if year >= 2020:
-        return "2020_2026"
-    if year >= 2010:
-        return "2010_2019"
-    if year >= 2007:
-        return "2007_2009"
-    if year >= 2000:
-        return "2000_2006"
-    if year >= 1900:
-        return f"{year // 10 * 10}s"
-    if year >= 1800:
-        return "1800s"
-    if year >= 1700:
-        return "1700s"
-    return "before_1700"
+    for first, name in WHEN_MADE_PERIODS:
+        if year >= first:
+            return name
+    return _BEFORE_PERIODS
 
 
 def _utc_now() -> datetime:
@@ -262,7 +285,9 @@ class EtsyClient:
         long or the item has no year Etsy takes or no photograph, and when
         Etsy answers a listing call with a 4xx. A missing shop choice or
         shop id, keys, tokens and Etsy's own failures are plain
-        `MarketplaceError`s.
+        `MarketplaceError`s -- and so is a draft refused over its `when_made`
+        period (`PERIODS_CHANGED`): that is ccweb's period table gone
+        stale, not the listing.
         """
         if len(payload.title) > TITLE_MAX:
             raise Refused(
@@ -274,27 +299,34 @@ class EtsyClient:
         if not payload.photos:
             raise Refused("Etsy needs at least one photograph")
         try:
-            period = when_made(payload.year)
+            period = when_made(payload.year, this_year=self._now().year)
         except MarketplaceError as exc:
             raise Refused(str(exc)) from None
         choices = self._listing_settings()
         shop = self._shop_id()
-        draft = self._call(
-            "createDraftListing",
-            "POST",
-            f"/v3/application/shops/{shop}/listings",
-            data={
-                "quantity": str(payload.quantity),
-                "title": payload.title,
-                "description": payload.description,
-                "price": f"{payload.price:.2f}",
-                "who_made": "someone_else",
-                "when_made": period,
-                **choices,
-                "type": "physical",
-            },
-            refusable=True,
-        )
+        try:
+            draft = self._call(
+                "createDraftListing",
+                "POST",
+                f"/v3/application/shops/{shop}/listings",
+                data={
+                    "quantity": str(payload.quantity),
+                    "title": payload.title,
+                    "description": payload.description,
+                    "price": f"{payload.price:.2f}",
+                    "who_made": "someone_else",
+                    "when_made": period,
+                    **choices,
+                    "type": "physical",
+                },
+                refusable=True,
+            )
+        except Refused as exc:
+            # ccweb's period table, not the listing, is wrong: worth a retry
+            # once ccweb is updated, so the listing is not ended.
+            if "when_made" in str(exc).casefold():
+                raise MarketplaceError(PERIODS_CHANGED, status=exc.status) from None
+            raise
         listing_id = self._listing_id(str(draft.get("listing_id", "")))
         try:
             for rank, photo in enumerate(payload.photos[:PHOTOS_MAX], start=1):

@@ -65,9 +65,11 @@ class MarketplaceConnection(VersionedMixin, TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
     #: True while there is no usable authorization: before the first sign-in
-    #: and after the platform refuses the refresh token.
+    #: and after the platform refuses the refresh token. `active_history`
+    #: keeps the value it had, so the change to signed out is seen
+    #: (`app.marketplaces.notices`) even when it was expired before the write.
     signed_out: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default=text("true")
+        Boolean, nullable=False, server_default=text("true"), active_history=True
     )
     #: Provider choices the owner makes (shipping profile, taxonomy, ...).
     settings: Mapped[dict[str, Any]] = mapped_column(

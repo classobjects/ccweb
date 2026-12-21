@@ -27,7 +27,7 @@ from app.marketplaces.base import (
     RemoteOrder,
     ShopChoices,
 )
-from app.marketplaces.etsy import EtsyClient
+from app.marketplaces.etsy import PERIODS_CHANGED, EtsyClient
 from app.marketplaces.text import plain_text
 from app.models import (
     Customer,
@@ -273,21 +273,78 @@ def test_create_refused_ends_etsy_listing_store_stands(
     on_etsy = _listing(db, etsy_id)
     assert on_etsy.status is ListingStatus.ended
     assert on_etsy.end_reason is ListingEndReason.withdrawn
-    assert on_etsy.sync_state is ListingSyncState.failed
+    # Settled, not failed: nothing is on Etsy to tell, so it never waits
+    # among the retries; the refusal stays for the owner to read.
+    assert on_etsy.sync_state is ListingSyncState.ok
     assert on_etsy.sync_error is not None
     assert "Invalid taxonomy_id" in on_etsy.sync_error
     assert on_etsy.external_id is None
     assert _listing(db, store_id).status is ListingStatus.active
     assert fake.listings == {}
 
-    # The order check's retry leaves it alone: nothing is on Etsy to tell,
-    # and the refusal stays for the owner to read.
     refusal = on_etsy.sync_error
     before = len(fake.requests)
-    again = sync.push(db, [etsy_id], client_for=_clients(fake))
-    assert [(row.ok, row.error) for row in again] == [(False, refusal)]
-    assert _listing(db, etsy_id).sync_state is ListingSyncState.failed
+    assert sync.push(db, [etsy_id], client_for=_clients(fake)) == []
+    assert _listing(db, etsy_id).sync_error == refusal
     assert fake.requests[before:] == []
+
+
+def test_ended_failed_listing_never_sent_is_settled_reason_kept(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """A row an older ccweb left `failed` after a refusal is settled when sent."""
+    fake.fail_next("createDraftListing", 400, "Invalid taxonomy_id")
+    _body, _store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+    old = _listing(db, etsy_id)
+    old.sync_state = ListingSyncState.failed
+    refusal = old.sync_error
+    db.commit()
+    before = len(fake.requests)
+
+    [result] = sync.push(db, [etsy_id], client_for=_clients(fake))
+
+    assert result.ok is True
+    settled = _listing(db, etsy_id)
+    assert settled.sync_state is ListingSyncState.ok
+    assert settled.sync_error == refusal
+    assert fake.requests[before:] == []
+
+
+def test_when_made_refused_leaves_the_listing_active_and_failed(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """I2: Etsy refusing the period is ccweb's table gone stale, not the listing."""
+    fake.fail_next(
+        "createDraftListing", 400, "when_made must be one of made_to_order, 2020_2027"
+    )
+
+    body, _store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+
+    [result] = body["sync"]
+    assert result["ok"] is False
+    assert result["error"] == PERIODS_CHANGED
+    on_etsy = _listing(db, etsy_id)
+    assert on_etsy.status is ListingStatus.active
+    assert on_etsy.end_reason is None
+    assert on_etsy.sync_state is ListingSyncState.failed
+    assert on_etsy.sync_error == PERIODS_CHANGED
+
+    # Once ccweb's table is right again, the retry sends it.
+    [again] = sync.push(db, [etsy_id], client_for=_clients(fake))
+    assert again.ok is True
+    assert _listing(db, etsy_id).external_id is not None
 
 
 def test_failed_price_then_new_price_retry_sends_current(

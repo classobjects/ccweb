@@ -80,6 +80,8 @@ function Connection({ connection, onSaved, onReload, onSay }) {
   const [query, setQuery] = useState('')
   const [categories, setCategories] = useState(null)
   const [busy, setBusy] = useState('')
+  // Why turning it off was refused: listings still for sale there.
+  const [stillForSale, setStillForSale] = useState('')
 
   // The shop's own profiles and policies, read from the marketplace while a
   // shop is signed in.
@@ -129,16 +131,30 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       },
     )
 
-  const enable = (on) =>
-    act(
-      'enable',
-      () =>
-        api.updateMarketplace(connection.id, {
+  // Off is refused while ccweb's listings are still for sale there (a 409
+  // carrying `still_for_sale`): the page says so and offers Turn off anyway,
+  // which sends `confirm_active`.
+  async function enable(on, confirmActive = false) {
+    setStillForSale('')
+    setBusy('enable')
+    try {
+      onSaved(
+        await api.updateMarketplace(connection.id, {
           is_enabled: on,
+          ...(confirmActive ? { confirm_active: true } : {}),
           version: connection.version,
         }),
-      onSaved,
-    )
+      )
+    } catch (err) {
+      if (!on && err.status === 409 && err.body?.still_for_sale) {
+        setStillForSale(err.message)
+      } else {
+        onSay(['error', err.message])
+      }
+    } finally {
+      setBusy('')
+    }
+  }
 
   // Each choice as a number, or null to clear it.
   const saveChoices = () =>
@@ -224,6 +240,18 @@ function Connection({ connection, onSaved, onReload, onSay }) {
           Enabled
         </label>
       </div>
+      {stillForSale && (
+        <div className="row">
+          <p className="error">{stillForSale}.</p>
+          <button
+            data-help="marketplace_off_anyway"
+            disabled={busy !== ''}
+            onClick={() => enable(false, true)}
+          >
+            Turn off anyway
+          </button>
+        </div>
+      )}
       {shop && choicesError && <p className="error">{choicesError}</p>}
       {shop && (
         <div className="filter-grid">

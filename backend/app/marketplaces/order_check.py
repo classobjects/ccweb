@@ -7,7 +7,8 @@ The spec's *The order check* and *A sale found on a marketplace*
 (`docs/specs/marketplace-listings-design.md`). One pass for one connection
 (`check_once`):
 
-1. send up to `PUSH_LIMIT` of its pending or failed listings (`sync.push`);
+1. send up to `PUSH_LIMIT` of its pending or failed listings, oldest
+   first, passing over an ended one never on the marketplace (`sync.push`);
 2. read the paid orders changed since `orders_checked_until`
    (`MarketplaceClient.orders_since`, oldest first);
 3. handle each order in its own transaction, then advance
@@ -65,7 +66,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import Connection, Engine, func, select
+from sqlalchemy import Connection, Engine, func, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
@@ -355,11 +356,18 @@ class _Check:
             db.commit()
             return CheckResult(error=f"{name} is signed out; connect it again")
         venue_id = connection.sales_venue_id
+        # Oldest first. An ended listing never on the marketplace has nothing
+        # to send, so it never takes one of the places, whatever its state.
         waiting = list(
             db.scalars(
                 select(Listing.id)
                 .where(
-                    Listing.sales_venue_id == venue_id, Listing.sync_state.in_(_TO_SEND)
+                    Listing.sales_venue_id == venue_id,
+                    Listing.sync_state.in_(_TO_SEND),
+                    or_(
+                        Listing.status != ListingStatus.ended,
+                        Listing.external_id.is_not(None),
+                    ),
                 )
                 .order_by(Listing.id)
                 .limit(PUSH_LIMIT)
@@ -578,8 +586,9 @@ class _Check:
                 settings.shop_owner_email,
                 f"{venue_name} order {seen.external_order_id} needs attention",
                 f"{venue_name} order {seen.external_order_id}: {note}.\n\n"
-                f"An order ccweb did not record is cancelled on {venue_name}; "
-                "a recorded one cancelled there is recorded in ccweb by hand. "
+                "Unless the note says to record it by hand, an order ccweb "
+                f"did not record is cancelled on {venue_name}; a recorded one "
+                "cancelled there is recorded in ccweb by hand. "
                 "Then dismiss it under Needs attention on the Marketplaces page:\n"
                 f"{shop_link('/management/marketplaces')}\n",
             )

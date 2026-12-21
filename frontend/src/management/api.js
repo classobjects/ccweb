@@ -296,6 +296,8 @@ export const api = {
   marketplaceCategories: (id, q) =>
     send(withQuery(`/api/marketplaces/${id}/categories`, { q })),
   // `is_enabled` and `settings` (ids as numbers), with the version loaded.
+  // Off while listings are still for sale there is a 409 carrying
+  // `still_for_sale` unless `confirm_active` is sent.
   updateMarketplace: (id, payload) =>
     send(`/api/marketplaces/${id}`, { method: 'PATCH', body: payload }),
   // Check now: one order check of the connection. Answers `{recorded,

@@ -17,7 +17,10 @@ signature instead. The spec is *Connections*, *Secrets*, *Signing in
 A platform is connected only while it holds no listing recorded by hand:
 creating a connection, starting a sign-in, finishing one and turning the
 connection on are each refused while one is active, so every active listing
-on an enabled platform is one ccweb made and whose sale it will see. No
+on an enabled platform is one ccweb made and whose sale it will see.
+Turning one off while ccweb's listings are still for sale there is
+refused unless the request confirms it (`confirm_active`): the order
+check would stop finding their sales (`app.marketplaces.notices`). No
 token, verifier, code or shared secret is ever part of an answer, a log
 line or `last_error`.
 """
@@ -43,13 +46,13 @@ from fastapi import (
     Response,
     status,
 )
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..deps import AdminUser, DbSession
-from ..marketplaces import events, oauth, order_check, sync
+from ..marketplaces import events, notices, oauth, order_check, sync
 from ..marketplaces.base import MarketplaceError, RateLimited, SignedOut
 from ..marketplaces.etsy import EtsyClient
 from ..models import (
@@ -72,6 +75,7 @@ from ..schemas import (
     MarketplaceOrderOut,
     MarketplaceOut,
     MarketplaceSettings,
+    MarketplaceStillForSaleOut,
     MarketplaceUpdate,
 )
 from ._body import capped_body
@@ -575,17 +579,26 @@ def marketplace_categories(
     return [MarketplaceCategoryOut(id=key, path=path) for key, path in found]
 
 
-@router.patch("/{connection_id}")
+@router.patch(
+    "/{connection_id}",
+    response_model=MarketplaceOut,
+    responses={status.HTTP_409_CONFLICT: {"model": MarketplaceStillForSaleOut}},
+)
 def update_marketplace(
     connection_id: int, payload: MarketplaceUpdate, db: DbSession, _admin: AdminUser
-) -> MarketplaceOut:
+) -> MarketplaceOut | JSONResponse:
     """Turn the connection on or off, or change its listing choices.
 
     On only when signed in, with every choice made, and with no listing
     recorded by hand on the platform; a choice cannot be cleared while on.
+    Off, while ccweb's listings are still for sale there, only with
+    `confirm_active`: otherwise a 409 naming how many
+    (`MarketplaceStillForSaleOut`), since the order check stops and
+    their sales would go unseen.
     """
     connection = _found(db, connection_id)
     data: dict[str, Any] = payload.model_dump(exclude_unset=True)
+    data.pop("confirm_active", None)
     refuse_stale_version(data.pop("version", None), connection.version, _STALE)
     refuse_null_required(data, ("is_enabled", "settings"))
 
@@ -607,6 +620,20 @@ def update_marketplace(
             )
         if not connection.is_enabled:
             _refuse_hand_listings(db, connection.sales_venue_id)
+    elif connection.is_enabled and not payload.confirm_active:
+        live = notices.still_for_sale(db, connection.sales_venue_id)
+        if live:
+            venue = db.get_one(SalesVenue, connection.sales_venue_id)
+            detail = (
+                f"{notices.still_for_sale_text(live, venue.name)}; "
+                "ccweb will stop finding their sales"
+            )
+            return JSONResponse(
+                status_code=status.HTTP_409_CONFLICT,
+                content=MarketplaceStillForSaleOut(
+                    detail=detail, still_for_sale=live
+                ).model_dump(mode="json"),
+            )
     connection.settings = chosen
     connection.is_enabled = enabled
     commit(db, _STALE)

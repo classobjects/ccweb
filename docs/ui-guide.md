@@ -1154,7 +1154,7 @@ make its four choices, then turn it on. The rules are in
 | **Platform**, **Add as an Etsy shop** | Adds a platform from the Platforms page as a marketplace. It must hold no active listing. |
 | **Connect** (**Connect again**) | Goes to the marketplace to approve ccweb's access, then returns here and says whether it worked. Works only over `https`. |
 | **Check now** | Looks for new orders at once, sends what is waiting, and says what it recorded and flagged. |
-| **Enabled** | Off stops listing and the order check without forgetting the sign-in. |
+| **Enabled** | Off stops listing and the order check without forgetting the sign-in. While listings ccweb sent are still for sale there, Off is refused and says how many; **Turn off anyway** turns it off regardless. |
 | **Shipping profile**, **Return policy**, **Processing profile** | The shop's own, chosen from what the marketplace offers. A listing is refused until each is chosen. |
 | **Find a category**, **Category** | Search the marketplace's categories by name, then choose one. |
 | **Save choices** | Keeps the four choices. |
@@ -1523,7 +1523,8 @@ link and its phone number as a call link, each where the installation sets
 it (`VITE_SHOP_EMAIL`, `VITE_SHOP_PHONE` in [settings.md](settings.md)), and
 points a question about an item to **Ask a question** on its page.
 
-**Ask a question**, on an item's page, opens Messages with that item named,
+**Ask a question**, on the page of an item for sale, opens Messages with
+that item named,
 and **Message the seller**, on an order in Orders, opens it with that order
 named. **Remove** beside "About" sends the message without naming it. The
 seller is mailed that a message came, not its text.

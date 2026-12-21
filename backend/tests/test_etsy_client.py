@@ -687,12 +687,52 @@ def test_unreachable_etsy_is_a_marketplace_error() -> None:
     ],
 )
 def test_when_made_buckets(year: int, bucket: str) -> None:
-    assert etsy.when_made(year) == bucket
+    assert etsy.when_made(year, this_year=2026) == bucket
 
 
-def test_when_made_refuses_a_year_past_the_newest_bucket() -> None:
+def test_when_made_refuses_a_year_past_the_current_one() -> None:
     with pytest.raises(MarketplaceError, match="2027"):
-        etsy.when_made(2027)
+        etsy.when_made(2027, this_year=2026)
+
+
+def test_when_made_newest_period_runs_to_the_current_year() -> None:
+    """In 2027 a 2027 coin is in the newest period, not refused before sending."""
+    newest = etsy.WHEN_MADE_PERIODS[0][1]
+
+    assert etsy.when_made(2026, this_year=2027) == newest
+    assert etsy.when_made(2027, this_year=2027) == newest
+
+
+def test_create_of_a_2027_coin_in_2027_is_sent() -> None:
+    fake = FakeEtsy()
+    config = _config()
+    connection = _connection(fake, config)
+    client = etsy.EtsyClient(
+        connection,
+        transport=fake.transport,
+        config=config,
+        now=lambda: datetime(2027, 1, 2, 12, 0, tzinfo=UTC),
+    )
+
+    remote = client.create(replace(_PAYLOAD, year=2027))
+
+    listing = fake.listings[int(remote.external_id)]
+    assert listing.fields["when_made"] == etsy.WHEN_MADE_PERIODS[0][1]
+
+
+def test_when_made_refused_by_etsy_is_not_a_refusal_of_the_listing() -> None:
+    """Etsy renaming a period is ccweb's table gone stale: retried, not ended."""
+    rig = _setup()
+    rig.fake.fail_next(
+        "createDraftListing", 400, "when_made must be one of made_to_order, 2020_2027"
+    )
+
+    with pytest.raises(MarketplaceError) as caught:
+        rig.client.create(_PAYLOAD)
+
+    assert not isinstance(caught.value, Refused)
+    assert str(caught.value) == etsy.PERIODS_CHANGED
+    assert rig.fake.listings == {}
 
 
 def test_plain_text() -> None:

@@ -1169,14 +1169,18 @@ export const FIELD_HELP = {
   },
   listing_title: {
     title: 'Title',
-    text: 'What a buyer sees it called.',
+    text:
+      'What a buyer sees it called. On a marketplace ccweb manages, the ' +
+      'title is sent when the listing is made there; a later change here ' +
+      'is not sent, so change it on the marketplace too.',
   },
   listing_description: {
     title: 'Description',
     text:
       "The wording that goes with the title. The store shows it on a lot's " +
       "page; a single item's page shows the item's Sales description instead, " +
-      'set in the item editor. It may be left empty.',
+      'set in the item editor. It may be left empty. Like the title, a ' +
+      'change is not sent to a marketplace the listing is already on.',
   },
   listing_number: {
     title: 'Listing number',
@@ -1198,7 +1202,9 @@ export const FIELD_HELP = {
       'How the marketplace has taken a listing ccweb sends there. OK: it shows ' +
       'what ccweb has. Pending: a change is waiting to be sent. Failed: the ' +
       'marketplace did not take it, with its reason; Retry, or the next order ' +
-      'check, sends it again. Blank for a listing ccweb does not send.',
+      'check, sends it again. OK with a reason under an ended listing: the ' +
+      'marketplace refused it, so ccweb ended it and nothing is there to ' +
+      'send. Blank for a listing ccweb does not send.',
   },
   listing_retry: {
     title: 'Retry',
@@ -1233,7 +1239,8 @@ export const FIELD_HELP = {
     text:
       'Goes to Etsy to sign in to the shop and let ccweb list there and read ' +
       'its sales. Etsy sends you back here, saying whether it worked. Connect ' +
-      'again when the page says the shop is signed out.',
+      'again when the page says the shop is signed out; ccweb mails the shop ' +
+      'owner once when the marketplace refuses its sign-in.',
   },
   marketplace_check: {
     title: 'Check now',
@@ -1247,7 +1254,18 @@ export const FIELD_HELP = {
     text:
       'On, ccweb lists items here and checks its sales every few minutes. Off ' +
       'stops both without signing out. Turning it on needs the shop signed in ' +
-      'and all four choices made.',
+      'and all four choices made. While listings ccweb sent are still for ' +
+      'sale there, Off asks first: they stay buyable on the marketplace, ' +
+      'and ccweb would not see their sales. End them everywhere first, or ' +
+      'use Turn off anyway.',
+  },
+  marketplace_off_anyway: {
+    title: 'Turn off anyway',
+    text:
+      'Turns the marketplace off although listings ccweb sent are still for ' +
+      'sale there. They stay buyable on the marketplace, and while it is off ' +
+      'ccweb neither sees their sales nor takes them off sale when the item ' +
+      'sells elsewhere: a coin could sell twice. Turn it on again to resume.',
   },
   marketplace_shipping_profile: {
     title: 'Shipping profile',

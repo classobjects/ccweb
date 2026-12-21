@@ -251,6 +251,36 @@ describe('Marketplaces', () => {
     )
   })
 
+  it('says how many listings are still for sale and turns off only when confirmed', async () => {
+    const user = userEvent.setup()
+    const message =
+      '12 listings are still for sale on Etsy; ccweb will stop finding their sales'
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    api.updateMarketplace
+      .mockRejectedValueOnce(
+        new ApiError(409, message, { detail: message, still_for_sale: 12 }),
+      )
+      .mockResolvedValueOnce({ ...SIGNED_IN, is_enabled: false, version: 4 })
+    renderPage()
+    const etsy = await section()
+    await user.click(within(etsy).getByRole('checkbox', { name: 'Enabled' }))
+
+    expect(await within(etsy).findByText(`${message}.`)).toBeInTheDocument()
+    expect(within(etsy).getByRole('checkbox', { name: 'Enabled' })).toBeChecked()
+
+    await user.click(within(etsy).getByRole('button', { name: 'Turn off anyway' }))
+
+    expect(api.updateMarketplace).toHaveBeenLastCalledWith(4, {
+      is_enabled: false,
+      confirm_active: true,
+      version: 3,
+    })
+    await waitFor(() =>
+      expect(within(etsy).getByRole('checkbox', { name: 'Enabled' })).not.toBeChecked(),
+    )
+    expect(within(etsy).queryByRole('button', { name: 'Turn off anyway' })).toBeNull()
+  })
+
   it('shows a refusal to turn on in place', async () => {
     const user = userEvent.setup()
     api.updateMarketplace.mockRejectedValue(

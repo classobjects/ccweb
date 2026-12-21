@@ -433,6 +433,19 @@ describe('a lot in the shop', () => {
     )
   })
 
+  it('offers no question on a sold entry', async () => {
+    api.getCatalogItem.mockResolvedValue({
+      ...COIN,
+      quantity_available: 0,
+      is_active: false,
+      is_sold: true,
+    })
+    show({ auth: customerAuth() })
+
+    expect(await screen.findByText('Sold', { selector: '.sold-band' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Ask a question' })).toBeNull()
+  })
+
   it('sends a signed-out visitor who asks a question to sign in', async () => {
     api.getCatalogItem.mockResolvedValue(COIN)
     show()

@@ -856,7 +856,7 @@ What is offered, where, and at what price.
 | `external_id`, `external_url` | the platform's listing number and page |
 | `end_reason` | `sold` \| `withdrawn`, null while the listing is active or paused; written with `ended_at`. The public shop shows an active listing, or an ended one with `end_reason = sold` |
 | `sync_state` | `ok` \| `pending` \| `failed`, null on a listing ccweb does not send to a marketplace (the store's, a hand-managed platform's). Whether the marketplace has what ccweb holds |
-| `sync_error` | text null: what the marketplace refused, or the draft a failed create left behind. Never holds a token |
+| `sync_error` | text null: what the marketplace refused, or the draft a failed create left behind; kept beside `ok` on a listing ended because the marketplace refused it. Never holds a token |
 | `synced_at` | timestamptz null: when the marketplace last accepted a send |
 | `paused_by_listing_id` | fk `listing`: the offer this store listing was set aside for; null unless paused |
 | `title`, `description` | public text; blank falls back to the item's |
@@ -916,8 +916,8 @@ row that is enabled and signed in
 |---|---|
 | `sales_venue_id` | fk `sales_venue`, unique: one connection per platform |
 | `provider` | `etsy` |
-| `is_enabled` | default false. Off stops listing and the order check, and keeps the tokens |
-| `signed_out` | default true: no usable authorization, before the first sign-in or after the marketplace refuses the refresh token |
+| `is_enabled` | default false. Off stops listing and the order check, and keeps the tokens; refused while ccweb's listings are still for sale there unless confirmed |
+| `signed_out` | default true: no usable authorization, before the first sign-in or after the marketplace refuses the refresh token. Its change to true mails the owner (`app.marketplaces.notices`) |
 | `shop_id`, `shop_name` | the marketplace's own shop, read at sign-in |
 | `refresh_token_enc`, `access_token_enc`, `access_expires_at` | the tokens, sealed with `MARKET_TOKEN_KEY` (`app.marketplaces.sealing`); never stored or returned in clear |
 | `settings` | jsonb, default `{}`: the owner's choices on the marketplace (Etsy: shipping profile, return policy, processing profile, category) |

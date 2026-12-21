@@ -168,7 +168,8 @@ The owner's own ending of a listing:
   is set; the shop's existing SOLD band and `isSold` treat an ended-sold
   listing as sold (quantity 0 is already shown that way).
 - A sold page shows the item, Sold and its price. It never shows the
-  buyer, the platform it sold on, or the date.
+  buyer, the platform it sold on, or the date. It offers no "Ask a
+  question": a question is about something for sale.
 
 ### A sale found on a marketplace
 
@@ -206,7 +207,7 @@ New table `marketplace_connection`, one row per connected platform:
 |---|---|
 | `sales_venue_id` | The platform (unique). The owner creates the platform first, as today, on the Platforms page. |
 | `provider` | `etsy`, later `ebay`, `whatnot`. |
-| `is_enabled` | Off stops listing and the order check without forgetting the tokens. |
+| `is_enabled` | Off stops listing and the order check without forgetting the tokens. Turning it off while ccweb's listings are still for sale there (on the marketplace and active, or with their ending not yet sent) is refused (409, "12 listings are still for sale on Etsy; ccweb will stop finding their sales", with `still_for_sale`) unless the request says `confirm_active: true`. |
 | `shop_id`, `shop_name` | The marketplace's own shop id and name, read at sign-in. |
 | `refresh_token_enc`, `access_token_enc`, `access_expires_at` | Tokens, encrypted (below). |
 | `settings` | JSON of the marketplace's own choices the owner made, e.g. Etsy's `shipping_profile_id`, `return_policy_id`, `readiness_state_id`, `taxonomy_id`. |
@@ -259,7 +260,14 @@ Each listing ccweb sends gets sync columns on `listing`: `external_id` and
 5. Access tokens last an hour and are refreshed when needed; the refresh
    token lasts 90 days and is renewed on use. A refused refresh marks the
    connection **signed out** and the page asks the owner to connect again;
-   listing and order checks stop for that platform until then.
+   listing and order checks stop for that platform until then. Becoming
+   signed out, on whichever path found the refusal (the order check, a
+   send, a page's call), mails `SHOP_OWNER_EMAIL` once per signed-out
+   spell -- not again until it has been signed in again: the platform
+   needs reconnecting on the Marketplaces page, and how many listings are
+   still for sale there. No token or error text is in the mail. The mail
+   is queued in the transaction that writes `signed_out`
+   (`app/marketplaces/notices.py`).
 
 Only an administrator sees the page or starts any of this.
 
@@ -268,9 +276,11 @@ Only an administrator sees the page or starts any of this.
 - **Create**: `createDraftListing` with quantity 1, the listing's title
   (Etsy's 140-character limit: longer titles are refused before sending,
   with the length shown), description, price, `who_made = someone_else`,
-  `when_made` = the bucket of Etsy's `when_made` list that holds the
+  `when_made` = the period of Etsy's `when_made` list that holds the
   item's year (`2020_2026`, `2010_2019`, ... `1800s`, `1700s`,
-  `before_1700`), refused when the item has no year, `taxonomy_id`, `shipping_profile_id`,
+  `before_1700`; one table in `etsy.py`, where the newest period runs to
+  the current year), refused before sending when the item has no year
+  or a year after the current one, `taxonomy_id`, `shipping_profile_id`,
   `return_policy_id`, `readiness_state_id`, `type = physical`. Then the
   photographs (below), then `updateListing state=active`.
 - **Description**: the item's `sales_description` HTML converted to plain
@@ -295,7 +305,12 @@ Only an administrator sees the page or starts any of this.
   one ccweb transaction with `sync_state = pending`; the calls follow. If
   Etsy refuses the listing -- its content, or a 4xx answer to a listing
   call itself -- the store listing stands and the Etsy listing row is ended
-  `withdrawn` with the refusal shown to the owner in the dialog's result.
+  `withdrawn` with the refusal shown to the owner in the dialog's result;
+  its `sync_state` is `ok` (nothing is on Etsy to send to) and the
+  refusal stays in `sync_error`. A draft Etsy refuses over its
+  `when_made` is not such a refusal: that is ccweb's period table gone
+  stale, so the listing stays active and `failed` with "Etsy's list of
+  year periods has changed; ccweb needs updating", and is retried.
   Anything else -- Etsy keys not set, tokens ccweb cannot read, a refused
   token renewal, a 401 or 403, a 5xx, no answer -- leaves the Etsy listing
   active and `failed`, for a retry. A failed create makes one attempt to
@@ -322,7 +337,9 @@ Only an administrator sees the page or starts any of this.
   checkout) send the item's other listings once their answer has gone, as
   a background task with a session of its own: a buyer never waits on a
   marketplace, and an unreachable one never fails or reverses an order.
-  Changes made by the background sweeps wait for the order check's pass.
+  Changes made by the background sweeps wait for the order check's pass,
+  as do endings from an item's own status: marking it missing or
+  damaged, a split, a take-out, removal from an auction.
 
 The provider code lives in `app/marketplaces/`: a `MarketplaceClient`
 protocol (`create`, `set_price`, `set_quantity`, `withdraw`,
@@ -341,7 +358,9 @@ when `MARKET_TOKEN_KEY` is set. Every `MARKET_CHECK_MINUTES`, for each
 enabled, signed-in connection:
 
 1. retry listings whose `sync_state` is `pending` or `failed` (at most 20 a
-   pass);
+   pass, oldest first). An ended listing that was never on the
+   marketplace has nothing to send and never takes a place, whatever its
+   state;
 2. fetch paid orders modified since `orders_checked_until` (Etsy:
    `getShopReceipts` with `was_paid=true`, `min_last_modified`, sorted by
    update time, paged by 100);
@@ -446,12 +465,14 @@ logged or stored; a log line names at most the event's type.
   connected platform, its shop, signed-in state, last check and error,
   the chosen shipping profile, return policy, processing profile and
   category, **Connect**, **Check now**, an **Enabled** switch, and
-  **Needs attention** orders.
+  **Needs attention** orders. Turning Enabled off while listings are
+  still for sale there shows the refusal and offers **Turn off anyway**.
 - **Offer dialog**: platforms become check boxes when the items can go to
   several (the store plus connected platforms); a hand-managed platform
   stays a single choice, as today. The price column shows the suggested
   price and what the owner keeps on each chosen platform.
-- **Listings page**: a sync column (ok, pending, failed with the reason)
+- **Listings page**: a sync column (ok, pending, failed with the reason;
+  ok with the reason on a listing ended because the marketplace refused it)
   and **Retry**; the item's other listings in its set are named on the
   row. Record sale stays hidden for connected platforms: ccweb records
   those.
@@ -491,7 +512,8 @@ and its own rules:
 ## Left to the builder
 
 - Exact Etsy request and response field names, checked against Etsy's
-  OpenAPI document; the `when_made` mapping table.
+  OpenAPI document; the `when_made` period table (check it against
+  Etsy's document each New Year).
 - The migration's numbering and the backfill of `end_reason`.
 - How the Marketplaces page lays out its choices, following the console's
   existing pages.
