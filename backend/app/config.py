@@ -185,9 +185,9 @@ class Settings(RuntimeFields):
     etsy_shared_secret: str | None = Field(default=None, repr=False)
     market_token_key: str | None = Field(default=None, repr=False)
     market_price_divisor: Decimal = Field(
-        default=Decimal("0.9"), ge=Decimal("0.5"), le=Decimal("1")
+        default=Decimal("0.85"), ge=Decimal("0.5"), le=Decimal("1")
     )
-    market_check_minutes: int = Field(default=15, ge=5, le=1440)
+    market_check_minutes: int = Field(default=5, ge=1, le=60)
 
     # --- messages --------------------------------------------------------------
     # The most messages one buyer may send the shop in any rolling 24 hours.

@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
+from cryptography.fernet import Fernet
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
@@ -65,6 +66,20 @@ def _check_etsy() -> None:
         )
 
 
+def _check_market_token_key() -> None:
+    """Refuse a MARKET_TOKEN_KEY that is not a Fernet key; never quote the key."""
+    if not settings.market_token_key:
+        return
+    try:
+        Fernet(settings.market_token_key.encode())
+    except ValueError:
+        raise RuntimeError(
+            "MARKET_TOKEN_KEY is not a valid Fernet key. Make one with: "
+            'python -c "from cryptography.fernet import Fernet; '
+            'print(Fernet.generate_key().decode())"'
+        ) from None
+
+
 def check_at_startup(provide: Callable[[], object]) -> None:
     """Check PayPal, Etsy and tax-exempt settings; raise `RuntimeError` on a bad one.
 
@@ -73,6 +88,7 @@ def check_at_startup(provide: Callable[[], object]) -> None:
     """
     _check_paypal()
     _check_etsy()
+    _check_market_token_key()
     wanted = settings.shop_tax_exempt_kinds
     if not wanted:
         return

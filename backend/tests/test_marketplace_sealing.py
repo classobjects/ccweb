@@ -16,7 +16,7 @@ from cryptography.fernet import Fernet
 
 def _config(
     market_token_key: str | None = None,
-    market_price_divisor: Decimal = Decimal("0.9"),
+    market_price_divisor: Decimal = Decimal("0.85"),
 ) -> Settings:
     """Settings that read no .env file."""
     return Settings(
@@ -67,8 +67,37 @@ def test_divisor_bounds() -> None:
     for bad in ("0.49", "1.01"):
         with pytest.raises(ValueError, match="market_price_divisor"):
             _config(market_price_divisor=Decimal(bad))
-    assert _config().market_price_divisor == Decimal("0.9")
-    assert _config(market_price_divisor=Decimal("1")).market_price_divisor == 1
+    assert _config().market_price_divisor == Decimal("0.85")
+    for good in ("0.5", "1"):
+        assert _config(
+            market_price_divisor=Decimal(good)
+        ).market_price_divisor == Decimal(good)
+
+
+def test_check_minutes_default_and_bounds(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MARKET_CHECK_MINUTES", raising=False)
+    assert _config().market_check_minutes == 5
+    for bad in ("0", "61"):
+        monkeypatch.setenv("MARKET_CHECK_MINUTES", bad)
+        with pytest.raises(ValueError, match="market_check_minutes"):
+            _config()
+    for good in ("1", "60"):
+        monkeypatch.setenv("MARKET_CHECK_MINUTES", good)
+        assert _config().market_check_minutes == int(good)
+
+
+def test_a_malformed_token_key_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        shop_settings_check.settings, "market_token_key", "bad-key-text"
+    )
+    with pytest.raises(RuntimeError, match="MARKET_TOKEN_KEY") as caught:
+        shop_settings_check.check_at_startup(lambda: None)
+    assert "bad-key-text" not in str(caught.value)
+
+
+def test_a_valid_token_key_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shop_settings_check.settings, "market_token_key", _key())
+    shop_settings_check.check_at_startup(lambda: None)
 
 
 def test_marketplaces_on_follows_the_key() -> None:
