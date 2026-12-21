@@ -434,7 +434,9 @@ def _sign_in(
     """Sign the connection in and commit; the safe reason when that fails.
 
     Another shop than before forgets the choices, which were that shop's,
-    and turns the connection off until new ones are made.
+    and turns the connection off until new ones are made. The first
+    sign-in sets `orders_checked_until` to now: the order check reads the
+    receipts changed from then on.
     """
     previous_shop = connection.shop_id
     try:
@@ -449,6 +451,10 @@ def _sign_in(
     if previous_shop and previous_shop != connection.shop_id:
         connection.settings = {}
         connection.is_enabled = False
+    if connection.orders_checked_until is None:
+        # The order check starts from the connection, not from the shop's
+        # whole receipt history.
+        connection.orders_checked_until = utcnow()
     connection.last_error = None
     commit(db, _STALE)
     return None

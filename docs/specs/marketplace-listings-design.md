@@ -186,10 +186,11 @@ by the marketplace, and the actual fees when the marketplace reports them
   existing mailer) and the order appears on the Marketplaces page under
   **Needs attention**, until the owner dismisses it after cancelling it on
   the marketplace.
-- An order for a listing ccweb did not make is ignored.
-- Each marketplace order seen is kept in a new table `marketplace_order`
-  (connection, `external_order_id` unique per connection, the marketplace's
-  status, the `sales_order` it became if any, `needs_attention`, a note,
+- An order for a listing ccweb did not make (one the owner made by hand
+  on the marketplace) is ignored and not stored.
+- Each marketplace order for a listing ccweb made is kept in a new table
+  `marketplace_order` (connection, `external_order_id` unique per
+  connection, the marketplace's status, the `sales_order` it became if any, `needs_attention`, a note,
   `dismissed_at`). An order is recorded at most once.
 - An order **cancelled on the marketplace after ccweb recorded it** comes
   back on a later check (it was modified); ccweb marks it Needs attention
@@ -339,6 +340,11 @@ enabled, signed-in connection:
    update time, paged by 100);
 3. handle each order in its own transaction (*A sale found on a
    marketplace*), then advance `orders_checked_until`.
+
+A connection's first sign-in sets `orders_checked_until` to that moment,
+so the first pass reads only receipts changed since the shop was
+connected, not the shop's whole history. A connection with none set
+reads every paid receipt.
 
 Errors are recorded on the connection and the pass moves on; a rate limit
 (429), a refused sign-in or no answer ends the pass for that connection,

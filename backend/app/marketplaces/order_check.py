@@ -13,7 +13,9 @@ The spec's *The order check* and *A sale found on a marketplace*
 3. handle each order in its own transaction, then advance
    `orders_checked_until` to the newest one handled.
 
-Each order is kept once in `marketplace_order`, however often it is read.
+Each order that names a listing ccweb made is kept once in
+`marketplace_order`, however often it is read; an order for listings the
+owner made by hand on the marketplace is not stored at all.
 A paid one for a listing ccweb made is recorded through
 `sales_writes.record_sale`, as the marketplace's undisclosed buyer and as
 no one (`recorded_by` None, the system, as `payment_sweep` acts): the item
@@ -30,8 +32,7 @@ mailed once, when its item already sold (the listing ended, or at quantity
 first), or when it names more than one listing ccweb made. An order
 cancelled or fully refunded before ccweb recorded it is kept and never
 recorded; one cancelled after ccweb recorded it goes to Needs attention,
-for the owner to record by hand -- ccweb never reverses a sale itself. An
-order for no listing ccweb made is kept and otherwise ignored.
+for the owner to record by hand -- ccweb never reverses a sale itself.
 
 No marketplace call is made while a row lock is held: each order's
 transaction holds only database work, and its sends follow its commit. A
@@ -422,13 +423,17 @@ class _Check:
             if order.listing_ids
             else []
         )
+        if not ours:
+            # Not ccweb's listing: nothing to act on, and nothing is kept.
+            db.commit()
+            return _Outcome.nothing
         seen = self._kept(order)
         if seen.sales_order_id is not None:
             if order.cancelled:
                 return self._attention(seen, venue_name, CANCELLED_AFTER_RECORDED)
             db.commit()
             return _Outcome.nothing
-        if seen.needs_attention or order.cancelled or not order.paid or not ours:
+        if seen.needs_attention or order.cancelled or not order.paid:
             db.commit()
             return _Outcome.nothing
         if len(ours) > 1:

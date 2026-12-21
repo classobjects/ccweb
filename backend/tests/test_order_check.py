@@ -392,7 +392,7 @@ def test_refunded_before_recorded_is_kept_not_recorded(rig: Rig) -> None:
 
 
 def test_unknown_listing_ignored(rig: Rig) -> None:
-    """An order for a listing ccweb did not make is kept and otherwise ignored."""
+    """A receipt for a listing the owner made by hand on Etsy is not stored."""
     db = rig.db
     rig.fake.add_receipt(
         _receipt(46, NOW - timedelta(minutes=5), transactions=[{"listing_id": 123}])
@@ -402,10 +402,12 @@ def test_unknown_listing_ignored(rig: Rig) -> None:
 
     assert result == CheckResult(error=None)
     assert _orders(db, "46") == []
-    seen = _seen(db, "46")
-    assert seen.listing_id is None
-    assert seen.needs_attention is False
+    db.expire_all()
+    assert db.scalars(select(MarketplaceOrder)).all() == []
     assert _mails(db) == []
+    # Still read past: the next check starts after it.
+    connection = _connection(db, rig.connection_id)
+    assert connection.orders_checked_until == NOW - timedelta(minutes=5)
 
 
 def test_signed_out_connection_skipped_no_exception(rig: Rig) -> None:

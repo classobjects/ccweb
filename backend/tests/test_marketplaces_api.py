@@ -31,6 +31,7 @@ from app.models import (
     SalesVenueKind,
     User,
     UserRole,
+    utcnow,
 )
 from app.references import require_code
 from app.routers import marketplaces as marketplaces_router
@@ -319,6 +320,37 @@ def test_callback_stores_sealed_tokens_and_shop(
     assert row["signed_out"] is False
     assert row["is_enabled"] is False
     assert "token" not in " ".join(row)
+
+
+def test_first_sign_in_starts_the_order_check_now(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    venue: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """A fresh connection reads receipts from its sign-in on; a later one keeps it."""
+    connection_id = _create(client, admin_headers, venue)
+    before = utcnow()
+    started = _connect(client, admin_headers, connection_id)
+    code = fake.authorize(started.challenge, started.redirect_uri)
+
+    assert _callback(client, code, started.state, started.cookie).status_code == 303
+
+    db.expire_all()
+    connection = db.get_one(MarketplaceConnection, connection_id)
+    first = connection.orders_checked_until
+    assert first is not None
+    assert before <= first <= utcnow()
+
+    again = _connect(client, admin_headers, connection_id)
+    code = fake.authorize(again.challenge, again.redirect_uri)
+    assert _callback(client, code, again.state, again.cookie).status_code == 303
+
+    db.expire_all()
+    assert (
+        db.get_one(MarketplaceConnection, connection_id).orders_checked_until == first
+    )
 
 
 def test_callback_wrong_user_or_stale_state_refused(
