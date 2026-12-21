@@ -249,7 +249,7 @@ Rules that hold across the API:
   more decimal places than its column holds is a 422, not a rounding.
 
 The rules every part of the system keeps are in
-docs/project-purpose.md: one active offer per item
+docs/project-purpose.md: one active offer per item per platform
 ([The rule that connects the channels](docs/project-purpose.md#the-rule-that-connects-the-channels)),
 and a permanent `item_code`, exact money, photographs stripped of metadata
 and what a customer may see

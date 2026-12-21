@@ -19,7 +19,8 @@ or a query against the database, or decides where a new fact belongs.
 - who changed what.
 
 Several guarantees live in the schema and in a handful of single-writer
-modules: an item is offered in only one place, cost basis (what was paid for
+modules: an item is offered at most once on each platform, and only on
+the web store and the platforms ccweb manages at the same time, cost basis (what was paid for
 an item, with tax and shipping) is never shown to a buyer, and history
 survives corrections. A change that goes around them loses them.
 
@@ -33,7 +34,7 @@ The sections follow the life of an item:
 | 6 | **Valuing** -- cost stored, worth computed | `composition`, `metal_price`, `valuation_snapshot` |
 | 7 | **Keeping track** -- status, location and who changed what | `item_status_history`, `storage_location`, `location_history`, `item_field_source`, `item_field_change` |
 | 8 | **Photographing** | `image`, `image_derivative`, `item_image`, `listing_image`, `shipment_image` |
-| 9 | **Selling** -- offers, lots, auctions, buyers, orders, shipping | `sales_venue`, `listing`, `listing_status_history`, `offer_claim`, `sales_lot`, `sales_lot_item`, `auction`, `auction_lot`, `customer`, `address`, `sales_order` and its children, `shipment` |
+| 9 | **Selling** -- offers, lots, auctions, buyers, orders, shipping | `sales_venue`, `listing`, `listing_status_history`, `offer_claim`, `marketplace_connection`, `marketplace_order`, `sales_lot`, `sales_lot_item`, `auction`, `auction_lot`, `customer`, `address`, `sales_order` and its children, `shipment` |
 | 10 | **Views** and the public boundary | `coin_inventory`, `currency_inventory`, `item_valuation`, `public_catalog` |
 | 11 | Conventions, constraints, indexes, locking, migrations | |
 | 12 | Shipped reference data | `backend/data/reference/*.json` |
@@ -853,6 +854,10 @@ What is offered, where, and at what price.
 | `status` | `active` \| `paused` \| `ended` |
 | `is_active` | **generated**: `status = 'active'`; cannot be written |
 | `external_id`, `external_url` | the platform's listing number and page |
+| `end_reason` | `sold` \| `withdrawn`, null while the listing is active or paused; written with `ended_at`. The public shop shows an active listing, or an ended one with `end_reason = sold` |
+| `sync_state` | `ok` \| `pending` \| `failed`, null on a listing ccweb does not send to a marketplace (the store's, a hand-managed platform's). Whether the marketplace has what ccweb holds |
+| `sync_error` | text null: what the marketplace refused, or the draft a failed create left behind. Never holds a token |
+| `synced_at` | timestamptz null: when the marketplace last accepted a send |
 | `paused_by_listing_id` | fk `listing`: the offer this store listing was set aside for; null unless paused |
 | `title`, `description` | public text; blank falls back to the item's |
 | `listed_at`, `ended_at`, `version` | |
@@ -868,7 +873,7 @@ What is offered, where, and at what price.
 resumption and ending. `note` says why in words ("sold", "withdrawn",
 "paused for listing #12"), which status alone cannot.
 
-### `offer_claim`: an item is offered in one place at a time
+### `offer_claim`: an item is offered once on each platform
 
 One row per listing that holds an item: an item listing has one claim, a
 lot listing one per member.
@@ -885,15 +890,51 @@ lot listing one per member.
 - Released claims accumulate as history.
 - Two active claims on one item on one platform are impossible. The index is
   the backstop if two requests race.
+- An item may hold an active claim on the web store and on each
+  connected platform (`marketplace_connection`) together. A platform
+  ccweb does not manage keeps the one-place rule: `app.offering_writes`
+  refuses it beside any other active claim, which the index alone cannot
+  say. A lot is offered on one platform.
 - A paused claim is a store listing set aside while the item is offered
-  elsewhere. It keeps its listing and price, and resumes if that offer ends
-  unsold.
+  on a hand-managed platform. It keeps its listing and price, and
+  resumes if that offer ends unsold. A marketplace listing is never
+  paused.
 
 **`app.offering_writes` is the only writer of `listing.status`,
 `listing.ended_at`, `offer_claim`, `listing_status_history`,
 `sales_lot.status`, `sales_lot_item.released_at` and the disposition changes
 they cause.** It writes each in the same transaction as the listing it
 mirrors. Demo seeding goes through it too.
+
+### `marketplace_connection` and `marketplace_order`
+
+A **connected** platform is a `sales_venue` with a `marketplace_connection`
+row that is enabled and signed in
+(`docs/specs/marketplace-listings-design.md`; `models/marketplaces.py`).
+
+| Column | Notes |
+|---|---|
+| `sales_venue_id` | fk `sales_venue`, unique: one connection per platform |
+| `provider` | `etsy` |
+| `is_enabled` | default false. Off stops listing and the order check, and keeps the tokens |
+| `signed_out` | default true: no usable authorization, before the first sign-in or after the marketplace refuses the refresh token |
+| `shop_id`, `shop_name` | the marketplace's own shop, read at sign-in |
+| `refresh_token_enc`, `access_token_enc`, `access_expires_at` | the tokens, sealed with `MARKET_TOKEN_KEY` (`app.marketplaces.sealing`); never stored or returned in clear |
+| `settings` | jsonb, default `{}`: the owner's choices on the marketplace (Etsy: shipping profile, return policy, processing profile, category) |
+| `orders_checked_until`, `last_checked_at`, `last_error` | how far the order check has read, when it last ran, and its last error (no token) |
+| `version` | optimistic lock |
+
+`marketplace_order` is each order a marketplace reported for a listing
+ccweb made, kept once however often it is read.
+
+| Column | Notes |
+|---|---|
+| `connection_id`, `external_order_id` | unique pair (`uq_marketplace_order_connection_external`): an order is acted on once |
+| `external_status` | the marketplace's own status word |
+| `listing_id` | fk `listing` null, `SET NULL`: the listing it was for |
+| `sales_order_id` | fk `sales_order` null, `SET NULL`: the order recorded for it, once there is one |
+| `tax_amount` | numeric(12,2) null: the tax the marketplace collected, as reported. The recorded order's own `tax_amount` stays 0 |
+| `needs_attention`, `note`, `dismissed_at`, `seen_at` | an order ccweb could not record without the owner, why, and when the owner dismissed it or first saw it |
 
 ### Sales lots
 
@@ -1076,6 +1117,8 @@ are reference tables (§4).
 | `shipment_image_kind` | packed, label, handover, damage | `shipment_image` |
 | `listing_format` | fixed_price, auction | `listing` |
 | `listing_status` | active, paused, ended | `listing`, `listing_status_history` |
+| `listing_end_reason` | sold, withdrawn | `listing` |
+| `listing_sync_state` | ok, pending, failed | `listing` |
 | `offer_claim_state` | active, paused, released | `offer_claim` |
 | `sales_lot_status` | assembling, offered, sold, dissolved | `sales_lot` |
 | `auction_status` | draft, scheduled, consigned, closed, settled, canceled | `auction` |
@@ -1131,6 +1174,7 @@ Seven short vocabularies are text columns with a check constraint instead:
 | Index | Guarantees |
 |---|---|
 | `uq_offer_claim_active_venue` | one active claim per item per platform |
+| `uq_marketplace_order_connection_external` | one row per marketplace order |
 | `uq_sales_lot_item_open` | one open lot per item |
 | `uq_item_image_primary` | one primary photograph per item |
 | `uq_sales_venue_own_store` | one own store |

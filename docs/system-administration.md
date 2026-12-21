@@ -1792,8 +1792,11 @@ This section covers how an owned item is put up for sale -- in the web store,
 on another platform, grouped into a sales lot, or in an auction -- and how a
 sale made elsewhere is recorded.
 
-**The rule underneath all of it: an item is offered in one place at a time,
-so it can never be sold twice.**
+**The rule underneath all of it: an item is offered once on each platform,
+and a sale anywhere ends it everywhere, so it can never be sold twice.**
+The web store and the marketplaces ccweb is connected to (*Connecting a
+marketplace*) may hold one item together, at one price. A platform that is
+not connected is hand-managed and holds the item alone.
 
 Under the hood: `app.offering_writes` is the only code that changes a
 listing's status, the claim recording where an item is offered, or a sales
@@ -1907,20 +1910,39 @@ in [ui-guide.md](ui-guide.md#listings).
 
 The panel hides **Offer for sale...** in two cases:
 
-- while the item is held -- active or paused -- by a listing on a platform
-  other than the web store;
+- while the item is held -- active or paused -- by a listing on a
+  hand-managed platform;
 - while it is in a sales lot that is on offer, on any platform.
 
-**Moving an item from the shop to another platform is one step.** Offering an
-item that is active in the web store pauses that store listing. The store
-listing resumes when the new offer ends.
+**Moving an item from the shop to a hand-managed platform is one step.**
+Offering an item that is active in the web store pauses that store listing.
+The store listing resumes when the new offer ends. A connected marketplace
+does not pause the store: the item is on both, and an item active on a
+connected platform cannot be offered on a hand-managed one until it is
+ended everywhere.
 
-**The offer dialog** takes one platform and one format. **Offer** submits the
-batch (`POST /api/offers`). If it is refused, nothing is written. The
+**One price everywhere.** Every active listing of an item has the same
+price. Offering an item already for sale takes its price, and the dialog
+shows it without letting it differ. Changing the price of one listing
+changes it on all, and the new price is sent to each connected marketplace.
+The store's discount, buy-now and minimum-offer fields stay the store's own.
+
+**The offer dialog** takes one format. Its platforms are check boxes when a
+marketplace is connected: the web store and each connected platform together,
+or one hand-managed platform alone. A sales lot goes to one platform. The
+suggested price is the item's target value / `MARKET_PRICE_DIVISOR`, so the
+highest-fee platform still leaves the target. **Offer** submits the batch
+(`POST /api/offers`). If it is refused, nothing is written. The
 refusal names every affected item inside the dialog, which stays open with
-the typed prices kept. Reasons for refusal: already offered
-on another platform or already in the shop; deleted; not received; split; or
-the platform retired.
+the typed prices kept. Reasons for refusal: already offered on that
+platform, or on a hand-managed one; deleted; not received; split; the
+platform retired; or a connected marketplace that cannot take it -- no
+shop signed in, a shipping profile, return policy, processing profile or
+category not chosen, a lot, no photograph, no year (Etsy needs one), or a
+title over the marketplace's limit. A marketplace that then refuses a
+listing's content ends that listing, and the dialog says why; the store
+listing stands. A marketplace that cannot be reached leaves its listing
+waiting, to be sent by the next order check or **Retry**.
 
 #### Listings
 
@@ -1939,12 +1961,25 @@ pause. It resumes on its own, at its old price, when that offer ends.
 and the Offers panel (active rows only) (`POST /api/listings/{id}/end`).
 Ending is a withdrawal: the listing is `ended`, and any store listing it
 paused resumes. Ending is not reversible; offering again makes a new
-listing.
+listing. **End everywhere** ends the item's whole set of listings, the
+marketplaces' included (Etsy: made inactive). Every ended listing records
+why: `sold`, or `withdrawn`.
+
+**A sold page stays up.** A store listing that ended sold is still shown
+to the public, marked Sold with its price and nothing about the buyer;
+the shop's **Hide sold items** filter hides it for anyone who wants that.
+A withdrawn or paused listing is not shown.
+
+**Sync.** The Listings page shows, for a listing ccweb sends to a
+marketplace, whether the marketplace has it: ok, pending or failed, with
+the reason. **Retry** sends what is waiting; the periodic order check does
+too.
 
 #### Recording a sale made elsewhere
 
-**Record sale...** enters a sale that happened on another platform. It is on
-active rows of any platform other than the web store. Its fields are in
+**Record sale...** enters a sale that happened on a hand-managed platform. It
+is on active rows of any platform other than the web store and the connected
+ones; ccweb records those itself (*Connecting a marketplace*). Its fields are in
 [ui-guide.md](ui-guide.md#listings); the fees are one row per kind, in the
 order a statement reads (commission, processing, listing, shipping label,
 promotion, other).
@@ -1957,6 +1992,54 @@ too, rather than resuming. The order appears on Sales already `paid`, or
 
 A shop item sells through checkout. An in-person sale of one is an order
 placed for the customer (*Sales*). **Record sale...** refuses store listings.
+
+### Connecting a marketplace
+
+A **connected** platform is one the owner has linked to its marketplace
+account on the **Marketplaces** page (`/management/marketplaces`, Selling
+menu; administrators only; the screen is in
+[ui-guide.md](ui-guide.md#marketplaces)). Etsy is the one built. ccweb then
+creates each listing there, keeps its price equal to the store's, and finds
+its sales by checking for orders every `MARKET_CHECK_MINUTES`
+([settings.md](settings.md)). The design is
+[specs/marketplace-listings-design.md](specs/marketplace-listings-design.md).
+
+To connect Etsy:
+
+1. Register a Seller App in Etsy's developer portal for the shop, with the
+   callback address `https://<site>/api/marketplaces/etsy/callback`, and put
+   its keystring and shared secret in `.env` as `ETSY_API_KEY` and
+   `ETSY_SHARED_SECRET`, with a `MARKET_TOKEN_KEY` of your own
+   ([deployment-windows.md](deployment-windows.md#marketplace-settings)
+   says how to make one and when to add them).
+2. Make the platform on the **Platforms** page, with its fee defaults. It
+   must hold no active listing: one with listings recorded by hand must end
+   them first.
+3. On **Marketplaces**, add it, then **Connect**. Etsy asks you to approve
+   the scopes `listings_r listings_w listings_d shops_r transactions_r`
+   (`listings_d` lets ccweb delete a draft a failed create leaves behind).
+   Connecting works only over `https`.
+4. Choose the shop's shipping profile, return policy, processing profile
+   and category, **Save choices**, and tick **Enabled**.
+
+**What ccweb does with the connection.**
+
+- A sale found on Etsy is recorded as a sale made elsewhere: one order
+  per Etsy receipt, the price and shipping as charged, an undisclosed
+  buyer, and fees estimated from the platform's rates. Etsy's tax (its tax
+  plus VAT) is kept on the marketplace order, never in ccweb's own sales
+  tax. The item's other listings end as sold through that one, and Etsy's
+  and the store's pages stay up.
+- A sale that cannot be recorded -- the item already sold elsewhere, a
+  store order came first, the receipt was cancelled after it was recorded,
+  or it names several listings -- goes to **Needs attention** on the
+  Marketplaces page, and the owner is mailed once. Cancel it on Etsy, then
+  dismiss it. ccweb never reverses a sale itself.
+- A store sale -- an order placed at checkout, before payment -- sets the
+  item's other listings to quantity 0 at once, and a cancelled order
+  returns them to 1.
+- A connection that is signed out, or off, stops listing and checking
+  for that platform. **Check now** runs one pass for one connection.
 
 ### Sales lots
 

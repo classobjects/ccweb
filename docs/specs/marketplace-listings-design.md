@@ -277,7 +277,10 @@ Only an administrator sees the page or starts any of this.
   `sort_order`, at most 10, uploaded as the bytes of each `web` derivative
   (1600 px). No public URL is needed.
 - **Price change**: the listing's inventory offering price is updated.
-- **Sold elsewhere**: inventory quantity set to 0 (sold out).
+- **Sold elsewhere**: inventory quantity set to 0 (sold out). Etsy's
+  documentation allows only a positive quantity, so when Etsy refuses 0
+  (a 400), ccweb makes the listing `inactive` instead; either way the page
+  stays. A quantity of 1 or more sets the listing active again.
 - **Stock back** (a store order cancelled): inventory quantity set to 1,
   and the listing made active again when Etsy had marked it sold out.
 - **Withdrawn**: `updateListing state=inactive`.
@@ -292,7 +295,8 @@ Only an administrator sees the page or starts any of this.
   `withdrawn` with the refusal shown to the owner in the dialog's result.
   Anything else -- Etsy keys not set, tokens ccweb cannot read, a refused
   token renewal, a 401 or 403, a 5xx, no answer -- leaves the Etsy listing
-  active and `failed`, for a retry. A draft a failed create could not
+  active and `failed`, for a retry. A failed create makes one attempt to
+  delete the draft it left (hence `listings_d`); a draft it could not
   delete is named in `sync_error` whichever way the create failed ("Etsy
   draft N was left behind; delete it on Etsy"); the next create makes a
   new one.

@@ -188,19 +188,22 @@ Metadata is stripped on the way in
 
 ### 6. Offer and sell
 
-*Purpose: sell each item in exactly one place at a time, and record every
+*Purpose: sell each item once, wherever it is offered, and record every
 sale with its buyer, price and fees.*
 
-An item must be `received` to be offered, and has at most one active offer
-at a time ([why](project-purpose.md#the-rule-that-connects-the-channels)).
+An item must be `received` to be offered. It has at most one active offer
+on each platform, and may be on the web store and the connected
+marketplaces together at one price; a platform ccweb is not connected to
+holds it alone ([why](project-purpose.md#the-rule-that-connects-the-channels)).
 
 | To | Use |
 |---|---|
-| Offer items on a platform (the store, eBay, Whatnot, an auction house) at a price | **Offer for sale...**, from the [bulk bar](ui-guide.md#the-bulk-bar) for a selection, or from the item editor's Offers panel |
+| Offer items on the store and the connected marketplaces together, or on one other platform (eBay, Whatnot, an auction house), at a price | **Offer for sale...**, from the [bulk bar](ui-guide.md#the-bulk-bar) for a selection, or from the item editor's Offers panel |
 | See every offer, edit or end it, and record a sale made on an outside platform | [Listings](ui-guide.md#listings) (`/management/listings`) |
 | Group items into a **sales lot** | [Lots](ui-guide.md#lots) (`/management/lots`) |
 | Assemble, schedule, consign, close and settle auctions | [Auctions](ui-guide.md#auctions) (`/management/auctions`) |
 | Keep the platforms themselves, with their default fees | [Platforms](ui-guide.md#platforms) (`/management/platforms`) |
+| Connect a platform to its marketplace, and see the sales ccweb found there | [Marketplaces](ui-guide.md#marketplaces) (`/management/marketplaces`) |
 | Work store sales, which arrive as orders, and place an order on a customer's behalf | [Sales](ui-guide.md#sales) (`/management/sales`) |
 
 [specs/selling-design.md](specs/selling-design.md) has the full model.

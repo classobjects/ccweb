@@ -431,6 +431,37 @@ An API already running read the old `.env` when it started, so restart it
 and every `python -m app...` command read `.env` each time they start, and
 need nothing more.
 
+### Marketplace settings
+
+Selling on Etsy adds five settings. They are optional: with `MARKET_TOKEN_KEY`
+unset, marketplaces are off.
+
+| Setting | On the server |
+|---|---|
+| `MARKET_TOKEN_KEY` | a key of your own that seals the stored sign-in tokens; make it below. Keep a copy: lose it and every marketplace must be connected again |
+| `ETSY_API_KEY`, `ETSY_SHARED_SECRET` | the Etsy app's keystring and shared secret, from etsy.com/developers under Your Apps; both or neither |
+| `MARKET_PRICE_DIVISOR`, `MARKET_CHECK_MINUTES` | optional: the price divisor (0.85) and the minutes between order checks (5) |
+
+To make `MARKET_TOKEN_KEY`:
+
+```console
+conda activate ccwebdb
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Three things to know:
+
+- **Add these keys only after the code that reads them is deployed**
+  (*An update*, under *Keeping it running*). The server's `.env` rejects a
+  key the running code does not know, and the API will not start.
+- **Run one API process.** The service's `uvicorn` must not be given
+  `--workers`: the Etsy sign-in keeps its state in the process's memory, and
+  the periodic order check runs inside it.
+- **Connecting works only over `https`.** The sign-in's cookie is marked
+  `Secure`, so a browser does not send it back over plain `http`. Register
+  this callback address in the Etsy app:
+  `https://YOUR_DOMAIN/api/marketplaces/etsy/callback`.
+
 ## 5. Build the frontend
 
 Set `VITE_DIGICERT_SEAL_ID` (step 4) before building. The build reads it

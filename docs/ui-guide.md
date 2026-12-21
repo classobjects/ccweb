@@ -853,7 +853,10 @@ open the purchase.
 
 ### Selling
 
-An item is offered in one place at a time, so it can never be sold twice.
+An item is offered once on each platform, and a sale anywhere ends it
+everywhere, so it can never be sold twice. The web store and the connected
+marketplaces hold an item together, at one price; any other platform holds
+it alone.
 
 #### Listings
 
@@ -869,8 +872,13 @@ behind offering are in
 - **Edit** changes the wording or price, a web store listing's sale, or
   whether a store listing accepts buyers' offers.
 - **End** withdraws the offer, after confirming, naming the listing, item and
-  platform.
-- **Record sale...** enters a sale made on another platform.
+  platform. The rest of the item's listings stay for sale.
+- **End everywhere** withdraws every listing of the item, the marketplaces'
+  included.
+- **Retry** is on a listing whose **Sync** says pending or failed: it sends
+  what the marketplace has not taken.
+- **Record sale...** enters a sale made on a hand-managed platform. It is
+  not offered for the store or a connected marketplace: ccweb records those.
 
 ![Listings across the web store, eBay and an auction house, first rows](images/ui-guide/listings_1.png)
 
@@ -883,7 +891,8 @@ The filters above the list, and the fields of **Edit**:
 | **Platform** | the filters | Shows only the offers on one platform, or on all of them. |
 | **Format** | the filters | Shows only fixed-price offers, or only auction listings, or both. |
 | **Status** | the filters | On offer shows what is active or paused: a paused store listing is one set aside while the item is offered elsewhere. Active, Paused and Ended show only that status; All, including ended, shows every offer ever made. |
-| **Price** | Edit | What it is offered for, as an amount like 189.00; on an auction, the starting bid. A change shows at once where the offer is listed in the web store; on another platform, change it there too. |
+| **Price** | Edit | What it is offered for, as an amount like 189.00; on an auction, the starting bid. A change shows at once where the offer is listed in the web store. An item on the store and connected marketplaces has one price: changing it here changes it on all of them. On a hand-managed platform, change it there too. |
+| **Sync** | the list | For a listing ccweb sends to a marketplace: ok, pending (waiting to be sent) or failed, with the marketplace's reason. Blank for the store and hand-managed platforms. |
 | **Buy It Now** | Edit, an auction | An auction's Buy It Now: the price at which a buyer can end it at once. Above the starting bid; empty for an auction by bidding only. Offered only on a platform marked Supports Buy It Now. |
 | **Minimum offer** | Edit, a fixed-price listing | The lowest offer you will accept on a fixed-price listing, below its price -- which may be set high to invite offers. Empty when no offer floor is set. |
 | **Discount price** | Edit, a fixed-price listing in the web store | A sale price in the web store: above zero, below the price, and above any minimum offer. The store sells at it from Sale starts to Sale ends and at the price on other days, showing the price struck through beside it. Empty when there is no sale; empty it to take a sale off. |
@@ -906,7 +915,9 @@ The offer dialog's fields:
 
 | Field | What it is |
 |---|---|
-| **Platform** | Where these are offered: the web store, or an outside platform. One platform for everything in this window. An item is offered in one place at a time: offering one that is in the web store pauses its store listing: it comes back if this offer ends unsold, and ends with it if the item sells. |
+| **Platform** | Where these are offered. Where a marketplace is connected, tick the web store and each connected platform to offer on all of them at one price, or choose one other platform alone. A lot goes to one platform. Offering on a hand-managed platform pauses the item's store listing: it comes back if this offer ends unsold, and ends with it if the item sells. A connected marketplace does not pause it. |
+| **Price (an item already for sale)** | The price it already has, shown and not asked for: every listing of an item has one price. Change it on the Listings page. |
+| **Suggested price** | The item's target value / the price divisor (`MARKET_PRICE_DIVISOR`, 0.85 unless set otherwise), to the cent, beside what you keep on each chosen platform after its recorded fees. |
 | **Format** | Fixed price, or Auction for a listing sold by bidding. The bidding is run where it is listed, never here. One format for everything in this window. |
 | **Margin after fees, %** | The share of the price to be left once the platform's recorded fees and the cost are taken out, as a percentage. Fill blank prices sets each empty price to the lowest that leaves it. A price already typed is not touched, and one with no cost recorded is left blank. |
 | **Price (each row)** | What it is offered for. On an auction, the starting bid. Beside it are the platform's recorded fees on that price, what is left after them, and the margin over cost. |
@@ -1130,6 +1141,24 @@ The fields of the page:
 |---|---|---|
 | **Show** | the filter | Open shows the offers still waiting on an answer, from you or the buyer, the soonest to run out first. Ended shows those accepted, declined, withdrawn or run out. All shows both, open ones first. |
 | **Your counter** | a counter | The price you would take instead, like 90.00: above the buyer's last offer and below your own last counter. The buyer is mailed, and has 48 hours to accept it, decline it or counter. Nothing is charged until an amount is accepted. |
+
+#### Marketplaces
+
+The platforms ccweb lists on and reads sales from (administrators only; Selling
+menu). Make the platform on the Platforms page first, add it here, connect it,
+make its four choices, then turn it on. The rules are in
+[system-administration.md](system-administration.md#connecting-a-marketplace).
+
+| Field | What it is |
+|---|---|
+| **Platform**, **Add as an Etsy shop** | Adds a platform from the Platforms page as a marketplace. It must hold no active listing. |
+| **Connect** (**Connect again**) | Goes to the marketplace to approve ccweb's access, then returns here and says whether it worked. Works only over `https`. |
+| **Check now** | Looks for new orders at once, sends what is waiting, and says what it recorded and flagged. |
+| **Enabled** | Off stops listing and the order check without forgetting the sign-in. |
+| **Shipping profile**, **Return policy**, **Processing profile** | The shop's own, chosen from what the marketplace offers. A listing is refused until each is chosen. |
+| **Find a category**, **Category** | Search the marketplace's categories by name, then choose one. |
+| **Save choices** | Keeps the four choices. |
+| **Needs attention** | Orders ccweb could not record without you: already sold elsewhere, refused because a store order came first, cancelled after it was recorded, or naming several listings. Cancel or settle it on the marketplace, then dismiss it. |
 
 #### Platforms
 

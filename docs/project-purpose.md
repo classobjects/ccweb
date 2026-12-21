@@ -48,15 +48,19 @@ winner. It runs the bidding, which this system does not
 
 ### The rule that connects the channels
 
-**An item has at most one active offer.** The database enforces it (the
-partial unique index `uq_offer_claim_active_venue` on `offer_claim`), so it holds
-however the item is offered: alone or in a lot, in the store, on a platform
-or in an auction. Every selling write locks its rows in one fixed order, so
+**An item has at most one active offer on each platform.** The database
+enforces it (the partial unique index `uq_offer_claim_active_venue` on
+`offer_claim`), so it holds however the item is offered: alone or in a
+lot, in the store, on a platform or in an auction. The web store and the
+marketplaces ccweb is connected to (Etsy) may hold one item together, at
+one price, and a sale on any of them ends the rest. A platform ccweb is
+not connected to keeps a stricter rule: the item is offered nowhere else. Every selling write locks its rows in one fixed order, so
 concurrent buyers neither oversell nor deadlock
 ([specs/lock-order-design.md](specs/lock-order-design.md)).
 In practice:
 
-- Offering an item elsewhere pauses its store listing.
+- Offering an item on a platform ccweb is not connected to pauses its
+  store listing.
 - An item in a pending auction cannot be bought from the store.
 - When an auction settles, an unsold item goes back to the store at its old
   price if it was there before, and otherwise to `held`.

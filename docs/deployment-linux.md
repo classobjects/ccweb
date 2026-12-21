@@ -184,6 +184,22 @@ step 4, with Linux values for the paths. The example's:
 | `CCWEB_BACKUP_DIR` | a folder that leaves the machine: a mounted network share, or one a sync client carries off |
 | `TIME_ZONE` | the business's zone (`America/New_York`) when the server's clock runs on UTC, as most servers' do |
 
+To sell on Etsy, the server's `.env` also takes the marketplace settings in
+[deployment-windows.md](deployment-windows.md#marketplace-settings), which
+say when to add them. Make `MARKET_TOKEN_KEY` in bash:
+
+```console
+conda activate ccwebdb
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Add the keys only after the code that reads them is deployed: the `.env`
+rejects an unknown key. The API unit must run one `uvicorn` process (no
+`--workers`), since the Etsy sign-in keeps its state in memory and the
+order check runs inside it. Connecting works only over `https` (its
+cookie is `Secure`), with the callback address
+`https://YOUR_DOMAIN/api/marketplaces/etsy/callback` registered with Etsy.
+
 Then change both database passwords, as
 [The database passwords](deployment-windows.md#the-database-passwords)
 says. The commands are the same in bash. Start from the repository:

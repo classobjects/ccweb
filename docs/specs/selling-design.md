@@ -47,8 +47,8 @@ only web-store, fixed-price, active listings.
 | Question | Rule |
 |---|---|
 | "Resellers" | The **platforms we sell through** (web store, eBay, Whatnot, auction houses selling through an agent), not dealers who buy from us. |
-| One item on several platforms at once | **Never.** At most one active offer per item, enforced by the database. |
-| Outside sales | **Entered by hand**, from the platform's own record of the sale. |
+| One item on several platforms at once | **Only the web store and the connected platforms** (Etsy), at one price: at most one active offer per item *per platform*, enforced by the database (`uq_offer_claim_active_venue`). A platform ccweb is not connected to keeps the one-place rule: the item is offered nowhere else, and its store listing is paused. [marketplace-listings-design.md](marketplace-listings-design.md) has the rules. |
+| Outside sales | On a hand-managed platform, **entered by hand**, from the platform's own record of the sale. On a connected platform, **recorded by ccweb** from the marketplace's orders, which ends the item's listings everywhere. |
 | Buyers on outside platforms | **Customer records marked by platform** (`whatnot:coinfan88`); one "undisclosed buyer" per platform that does not name buyers. |
 | Fees | **Defaults per platform for estimates; actual fees recorded per sale.** The actuals are what count for tax. |
 | An auction lot that does not sell | Its items **go back into the store** if they were there before, at their old price; otherwise to `held`. |
@@ -92,7 +92,9 @@ sales lot of one.
     - is already sold (`sold`, `shipped`, `delivered`) or held by an
       unshipped order;
     - is a member of an offered lot;
-    - is on offer on a **non-store** platform ("end it first").
+    - is on offer on a hand-managed platform ("end it first"), or is
+      offered on one while active on a connected platform;
+    - is already on offer on the platform asked for.
   - Also refused if the platform is retired.
   - An active **store** listing of an affected item is **paused**, with
     `paused_by_listing_id` set. The exception: offering an item on the store
@@ -294,15 +296,16 @@ status alone cannot tell a sale from a withdrawal.
   a claim covers a whole item. The same refusals as Offer apply (deleted,
   split, not received, already sold).
 
-### `offer_claim` -- the one-active-offer rule
+### `offer_claim` -- the one-active-offer-per-platform rule
 
-`offer_claim(inventory_item_id, listing_id, state)`, with `state` in
-`active` | `paused` | `released`.
+`offer_claim(inventory_item_id, listing_id, sales_venue_id, state)`, with
+`state` in `active` | `paused` | `released`.
 
 - An item listing has one claim; a lot listing has one per member.
-- **Partial unique index `uq_offer_claim_active` on `inventory_item_id`
-  where `state = 'active'`.** This is the database guarantee that no item is
-  offered twice. It lives here, not on `listing`, because a lot listing
+- **Partial unique index `uq_offer_claim_active_venue` on
+  `(inventory_item_id, sales_venue_id)` where `state = 'active'`.** This is
+  the database guarantee that no item is offered twice on one platform;
+  `offering_writes` keeps a hand-managed platform apart from every other. It lives here, not on `listing`, because a lot listing
   offers several items. An offer that loses a race to it is answered 409
   "was offered somewhere else a moment ago".
 - Claims are written only by `offering_writes`, in the same transaction as
@@ -660,8 +663,9 @@ Each rule is **one direction only**:
   ([Out of scope](reporting-design.md#out-of-scope) in the reports).
 - Customers registering interest in an item held by an auction; this needs
   email.
-- Pushing listings to platforms through their APIs. Offers record what the
-  owner listed by hand.
+- Pushing listings to eBay or Whatnot through their APIs. Offers on them
+  record what the owner listed by hand. Etsy is connected
+  ([marketplace-listings-design.md](marketplace-listings-design.md)).
 - Sales tax on outside sales. Marketplaces collect it as facilitators, so it
   is not part of the recorded total.
 - Price suggestions from a valuation feed.
