@@ -2022,9 +2022,11 @@ To connect Etsy:
    Connecting works only over `https`.
 4. Choose the shop's shipping profile, return policy, processing profile
    and category, **Save choices**, and tick **Enabled**.
-5. In Etsy's developer portal, register the events address
-   `https://<site>/api/marketplaces/etsy/events` for every event type,
-   and put the signing secret Etsy shows for it (it starts `whsec_`) in
+5. In Etsy's Webhook portal, register the events address
+   `https://<site>/api/marketplaces/etsy/events` for every event type.
+   The endpoint's signing secret is on that endpoint's details page in the
+   Webhook portal, hidden until you reveal it; it starts `whsec_`, and it
+   is not the app's shared secret (`ETSY_SHARED_SECRET`). Put it in
    `.env` as `ETSY_WEBHOOK_SECRET`, then restart the API. Until then the
    address answers 503 and sales are found by the periodic check alone.
 

@@ -262,7 +262,7 @@ def test_valid_signature_accepted(
     assert handled == [json.loads(body)]
 
 
-@pytest.mark.parametrize("fault", ["wrong", "missing", "stale"])
+@pytest.mark.parametrize("fault", ["wrong", "missing", "stale", "future"])
 def test_unverified_delivery_refused(
     rig: Rig,
     client: TestClient,
@@ -270,15 +270,17 @@ def test_unverified_delivery_refused(
     caplog: pytest.LogCaptureFixture,
     fault: str,
 ) -> None:
-    """A wrong signature, missing headers or a 301 s old one: 401, nothing run."""
+    """A wrong signature, missing headers, or 301 s old or ahead: 401, nothing run."""
     body = json.dumps(_order_event(71)).encode()
     if fault == "wrong":
         headers = _headers(body)
         headers["webhook-signature"] = "v1," + _signature(b"{}", "msg_2Kx9", "1")
     elif fault == "missing":
         headers = {"content-type": "application/json"}
-    else:
+    elif fault == "stale":
         headers = _headers(body, age=301)
+    else:
+        headers = _headers(body, age=-301)
 
     response = client.post(URL, content=body, headers=headers)
 
@@ -513,3 +515,24 @@ def test_listing_updated_changes_nothing(rig: Rig, client: TestClient) -> None:
     assert on_etsy.status is ListingStatus.active
     assert on_etsy.version == version
     assert rig.fake.requests == []
+
+
+def test_failure_logged_by_type_and_class_only(
+    rig: Rig,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A failure after the answer logs the event type and the exception's class."""
+
+    def broken(*_args: object) -> None:
+        """Fail quoting a value from the event."""
+        raise RuntimeError("receipts/79 from the event")
+
+    monkeypatch.setattr(events, "_handle", broken)
+
+    response = _post(client, _order_event(79))
+
+    assert response.status_code == 200
+    assert "Etsy event order.paid could not be handled: RuntimeError" in caplog.text
+    assert "receipts/79" not in caplog.text

@@ -54,6 +54,7 @@ from ..store_checkout import (
     record_capture,
     status_code_of,
 )
+from ._body import capped_body
 from ._resolve import found_or_404
 from .marketplaces import MarketClients
 from .orders import order_out
@@ -426,16 +427,8 @@ def abandon_checkout(
     sync.push_for_orders_later(background, db, [order_id], client_for=clients)
 
 
-async def _webhook_body(request: Request) -> bytes | None:
-    """The raw body, or None past `paypal.MAX_WEBHOOK_BODY`, read no further."""
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > paypal.MAX_WEBHOOK_BODY:
-            return None
-        chunks.append(chunk)
-    return b"".join(chunks)
+#: The raw body, or None past `paypal.MAX_WEBHOOK_BODY`, read no further.
+_webhook_body = capped_body(paypal.MAX_WEBHOOK_BODY)
 
 
 @webhook_router.post("/webhook", response_class=Response)

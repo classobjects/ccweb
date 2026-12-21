@@ -155,8 +155,10 @@ def handle(
     kind = event_type(event)
     try:
         _handle(bind, event, kind, client_for)
-    except Exception:
-        _log.exception("Etsy event %s could not be handled", kind)
+    except Exception as exc:
+        # The class only: an exception's text or traceback may quote the
+        # event's values.
+        _log.error("Etsy event %s could not be handled: %s", kind, type(exc).__name__)
 
 
 def _handle(

@@ -74,6 +74,7 @@ from ..schemas import (
     MarketplaceSettings,
     MarketplaceUpdate,
 )
+from ._body import capped_body
 from ._resolve import found_or_404, refuse_null_required, refuse_stale_version
 from ._tx import commit, commit_unique
 
@@ -476,16 +477,8 @@ def _sign_in(
 # --- Etsy's events -------------------------------------------------------------
 
 
-async def _event_body(request: Request) -> bytes | None:
-    """The raw body, or None past `events.MAX_BODY`, read no further."""
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > events.MAX_BODY:
-            return None
-        chunks.append(chunk)
-    return b"".join(chunks)
+#: The raw body, or None past `events.MAX_BODY`, read no further.
+_event_body = capped_body(events.MAX_BODY)
 
 
 @router.post("/etsy/events", include_in_schema=False, response_class=Response)

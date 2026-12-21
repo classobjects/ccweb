@@ -202,9 +202,10 @@ during a check is remembered there. Connecting works only over `https`
 (its cookie is `Secure`), with the callback address
 `https://YOUR_DOMAIN/api/marketplaces/etsy/callback` registered with Etsy.
 Etsy's events come to `https://YOUR_DOMAIN/api/marketplaces/etsy/events`:
-register it in Etsy's developer portal for every event type, copy the
-signing secret it shows (`whsec_...`) into `ETSY_WEBHOOK_SECRET`, and
-restart the API.
+register it in Etsy's Webhook portal for every event type, copy the
+endpoint's signing secret (`whsec_...`, on its details page there, hidden
+until revealed; not the app's shared secret) into `ETSY_WEBHOOK_SECRET`,
+and restart the API.
 
 Then change both database passwords, as
 [The database passwords](deployment-windows.md#the-database-passwords)
