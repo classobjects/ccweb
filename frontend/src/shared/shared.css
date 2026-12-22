@@ -301,6 +301,12 @@ table.stacks td {
       0.6rem 100% no-repeat scroll;
 }
 
+/* An empty cell has nothing to scroll: no covers, which would show as a
+   block of the surface colour on a different background. */
+.cell-scroll:empty {
+  background: none;
+}
+
 /* On a phone a table marked `stacks` lays each row out as a card, a line
    per cell under the column's name (its `data-label`). */
 @media (max-width: 40rem) {
