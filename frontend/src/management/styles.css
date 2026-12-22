@@ -1231,8 +1231,3 @@ output.serial-pair {
     width: 30%;
   }
 }
-
-/* The Platforms list spans the page, its columns spaced out across it. */
-table.platforms {
-  width: 100%;
-}

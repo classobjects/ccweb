@@ -140,6 +140,11 @@ class Demo:
         """The id of the item entered under `key`."""
         return int(self.items[key]["id"])
 
+    def venues(self, code: str) -> list[int]:
+        """The platform with this code, as an offer names it (`venue_ids`)."""
+        found = self.api.get("/sales-venues")["value"]
+        return [int(v["id"]) for v in found if v["code"] == code]
+
 
 # --- the made-up businesses, people and places ---------------------------------
 
@@ -1169,7 +1174,7 @@ def _offer(
     listing = demo.api.post(
         "/offers",
         {
-            "venue": venue,
+            "venue_ids": demo.venues(venue),
             "format": fmt,
             "items": [
                 {
@@ -1232,7 +1237,7 @@ def _selling(demo: Demo) -> None:
     api.post(
         "/offers",
         {
-            "venue": "store",
+            "venue_ids": demo.venues("store"),
             "lot_id": proofs,
             "price": "36.00",
             "title": "Three 1980s US Proof Sets",
@@ -1277,7 +1282,7 @@ def _selling(demo: Demo) -> None:
     sold = api.post(
         "/offers",
         {
-            "venue": "ebay",
+            "venue_ids": demo.venues("ebay"),
             "lot_id": halves,
             "price": "98.00",
             "title": "Walking Liberty + Franklin half lot",
@@ -1297,7 +1302,7 @@ def _selling(demo: Demo) -> None:
     ended = api.post(
         "/offers",
         {
-            "venue": "ebay",
+            "venue_ids": demo.venues("ebay"),
             "lot_id": cents,
             "price": "9.00",
             "title": "Two Indian Head cents",

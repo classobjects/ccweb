@@ -1146,7 +1146,7 @@ The fields of the page:
 
 The platforms ccweb lists on and reads sales from (administrators only; Selling
 menu). Make the platform on the Platforms page first, add it here, connect it,
-make its four choices, then turn it on. The rules are in
+make its choices, then turn it on. The rules are in
 [system-administration.md](system-administration.md#connecting-a-marketplace).
 
 | Field | What it is |
@@ -1156,14 +1156,15 @@ make its four choices, then turn it on. The rules are in
 | **Check now** | Looks for new orders at once, sends what is waiting, and says what it recorded and flagged. |
 | **Enabled** | Off stops listing and the order check without forgetting the sign-in. While listings ccweb sent are still for sale there, Off is refused and says how many; **Turn off anyway** turns it off regardless. |
 | **Shipping profile**, **Return policy**, **Processing profile** | The shop's own, chosen from what the marketplace offers. A listing is refused until each is chosen. |
-| **Find a category**, **Category** | Search the marketplace's categories by name, then choose one. The list stays empty until a search finds some. |
-| **Save choices** | Keeps the four choices. |
+| **Category by Type** | One box for each Type (Coin, Currency, Bullion and so on): type two letters or more, such as coins or paper money, and pick from the marketplace's categories that match. A listing goes into its item's Type category; an item whose Type has none is refused before it is offered. Turning the marketplace on needs at least one. |
+| **Save choices** | Keeps the shipping profile, return policy, processing profile and the category for each Type. |
 | **Needs attention** | Orders ccweb could not record without you: already sold elsewhere, refused because a store order came first, cancelled after it was recorded, or naming several listings. Cancel or settle it on the marketplace, then dismiss it. |
 
 #### Platforms
 
 Where items are sold: each platform's kind, the purchase source of the same
-name, your account there, its listing link and its default fees. Those fees
+name, your account there, its listing link, its default fees and, under them,
+what it takes (Buy It Now, Offers). Those fees
 are only for estimating a price. The software comes with none, so enter them
 from your own account, with the date you read them. A purchase source not
 yet recorded is added from its picker's "+ Add a vendor...". The rules are in

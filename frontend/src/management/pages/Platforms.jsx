@@ -451,7 +451,7 @@ export default function Platforms() {
       </p>
       <button onClick={() => setOpen('new')}>Add platform</button>
       {/* On a phone each row stacks into a card, a line per labeled cell. */}
-      <table className="stacks platforms">
+      <table className="table stacks">
         <thead>
           <tr>
             <th>Name</th>
