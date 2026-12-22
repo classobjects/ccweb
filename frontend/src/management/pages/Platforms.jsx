@@ -480,11 +480,15 @@ export default function Platforms() {
               <td data-label="Account">
                 <div className="cell-scroll">{v.account_handle ?? ''}</div>
               </td>
-              <td data-label="Default fees">{feeSummary(v)}</td>
+              <td data-label="Default fees">
+                <div className="cell-scroll">{feeSummary(v)}</div>
+              </td>
               <td data-label="Takes">
-                {[v.supports_buy_now && 'Buy It Now', v.supports_offers && 'Offers']
-                  .filter(Boolean)
-                  .join(', ')}
+                <div className="cell-scroll">
+                  {[v.supports_buy_now && 'Buy It Now', v.supports_offers && 'Offers']
+                    .filter(Boolean)
+                    .join(', ')}
+                </div>
               </td>
               <td data-label="Fees as of">{v.terms_as_of ?? ''}</td>
               <td>
