@@ -458,8 +458,7 @@ export default function Platforms() {
             <th>Kind</th>
             <th>Purchase source</th>
             <th>Account</th>
-            <th>Default fees</th>
-            <th>Takes</th>
+            <th>Default fees and takes</th>
             <th>Fees as of</th>
             <th />
           </tr>
@@ -480,14 +479,15 @@ export default function Platforms() {
               <td data-label="Account">
                 <div className="cell-scroll">{v.account_handle ?? ''}</div>
               </td>
-              <td data-label="Default fees">
-                <div className="cell-scroll">{feeSummary(v)}</div>
-              </td>
-              <td data-label="Takes">
-                <div className="cell-scroll">
-                  {[v.supports_buy_now && 'Buy It Now', v.supports_offers && 'Offers']
-                    .filter(Boolean)
-                    .join(', ')}
+              {/* Two lines: the fees, and under them what the platform takes. */}
+              <td data-label="Default fees and takes">
+                <div className="cell-stack">
+                  <div>{feeSummary(v)}</div>
+                  <div className="muted">
+                    {[v.supports_buy_now && 'Buy It Now', v.supports_offers && 'Offers']
+                      .filter(Boolean)
+                      .join(', ')}
+                  </div>
                 </div>
               </td>
               <td data-label="Fees as of">{v.terms_as_of ?? ''}</td>
