@@ -234,6 +234,7 @@ describe('Platforms', () => {
       terms_as_of: null,
       notes: null,
       supports_buy_now: false,
+      supports_offers: false,
     })
   })
 
@@ -375,6 +376,33 @@ describe('Platforms', () => {
     expect(api.updateSalesVenue).toHaveBeenCalledWith(
       'ebay',
       expect.objectContaining({ supports_buy_now: true }),
+    )
+  })
+
+  it('says whether a platform supports Make an offer', async () => {
+    const user = userEvent.setup()
+    api.updateSalesVenue.mockResolvedValue({
+      ...EBAY,
+      supports_offers: true,
+      version: 2,
+    })
+    renderPage()
+    const row = await screen.findByRole('row', { name: /eBay/ })
+    await user.click(within(row).getByRole('button', { name: 'Edit' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit eBay' })
+    const box = within(dialog).getByLabelText('Supports Make an offer')
+    expect(box).not.toBeChecked()
+    // Its box sits beside the text, like every other console check box.
+    expect(box.closest('label')).toHaveClass('checkbox')
+    expect(
+      within(dialog).getByLabelText('Supports Buy It Now').closest('label'),
+    ).toHaveClass('checkbox')
+    await user.click(box)
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(api.updateSalesVenue).toHaveBeenCalledWith(
+      'ebay',
+      expect.objectContaining({ supports_offers: true }),
     )
   })
 

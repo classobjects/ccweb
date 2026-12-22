@@ -49,7 +49,7 @@ const KEYS = {
   code: 'c',
   kind: 'k',
   vendor: 'p',
-  account: 'a',
+  account: 'u',
   template: 'l',
   commission: 'm',
   processing: 'r',
@@ -58,7 +58,8 @@ const KEYS = {
   termsAsOf: 'o',
   notes: 't',
   retired: 'i',
-  buyNow: 'u',
+  buyNow: 'b',
+  offers: 'a',
 }
 
 /** Whether a fee was given at all. A fee of zero was. */
@@ -97,6 +98,7 @@ const BLANK = {
   notes: '',
   is_active: true,
   supports_buy_now: false,
+  supports_offers: false,
 }
 
 /**
@@ -119,6 +121,7 @@ function toForm(v) {
     notes: v.notes ?? '',
     is_active: v.is_active,
     supports_buy_now: v.supports_buy_now ?? false,
+    supports_offers: v.supports_offers ?? false,
   }
 }
 
@@ -142,6 +145,7 @@ function toPayload(form) {
     notes: orNull(form.notes),
     is_active: form.is_active,
     supports_buy_now: form.supports_buy_now,
+    supports_offers: form.supports_offers,
   }
 }
 
@@ -202,6 +206,7 @@ function PlatformForm({
         delete payload.is_active
         // The web store sells at a fixed price only, so never by auction.
         delete payload.supports_buy_now
+        delete payload.supports_offers
       }
       return api.updateSalesVenue(venue.code, { ...payload, version: venue.version })
     })
@@ -333,7 +338,7 @@ function PlatformForm({
           </label>
           {/* Not for the web store, which sells at a fixed price only. */}
           {!isStore && (
-            <label data-help="platform_supports_buy_now">
+            <label className="checkbox" data-help="platform_supports_buy_now">
               <input
                 type="checkbox"
                 checked={form.supports_buy_now}
@@ -346,8 +351,22 @@ function PlatformForm({
               <AccessLabel text="Supports Buy It Now" accessKey={KEYS.buyNow} />
             </label>
           )}
+          {!isStore && (
+            <label className="checkbox" data-help="platform_supports_offers">
+              <input
+                type="checkbox"
+                checked={form.supports_offers}
+                onChange={(e) => {
+                  const checked = e.target.checked
+                  setForm((current) => ({ ...current, supports_offers: checked }))
+                }}
+                {...accel(KEYS.offers)}
+              />
+              <AccessLabel text="Supports Make an offer" accessKey={KEYS.offers} />
+            </label>
+          )}
           {!isStore && !adding && (
-            <label data-help="platform_retired">
+            <label className="checkbox" data-help="platform_retired">
               <input
                 type="checkbox"
                 checked={!form.is_active}
@@ -440,6 +459,7 @@ export default function Platforms() {
             <th>Purchase source</th>
             <th>Account</th>
             <th>Default fees</th>
+            <th>Takes</th>
             <th>Fees as of</th>
             <th />
           </tr>
@@ -461,6 +481,11 @@ export default function Platforms() {
                 <div className="cell-scroll">{v.account_handle ?? ''}</div>
               </td>
               <td data-label="Default fees">{feeSummary(v)}</td>
+              <td data-label="Takes">
+                {[v.supports_buy_now && 'Buy It Now', v.supports_offers && 'Offers']
+                  .filter(Boolean)
+                  .join(', ')}
+              </td>
               <td data-label="Fees as of">{v.terms_as_of ?? ''}</td>
               <td>
                 <button className="link" onClick={() => setOpen(v)}>

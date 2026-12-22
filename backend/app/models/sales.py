@@ -283,6 +283,11 @@ class SalesVenue(VersionedMixin, TimestampMixin, Base):
     supports_buy_now: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )
+    #: Whether the platform lets a buyer make an offer. A recorded term of
+    #: the platform only; ccweb's own Make an offer stays store-only.
+    supports_offers: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
 
     kind: Mapped[SalesVenueKind] = relationship()
     vendor: Mapped[Vendor | None] = relationship()

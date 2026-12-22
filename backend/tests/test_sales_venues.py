@@ -334,6 +334,27 @@ def test_edit_and_retire_a_platform(
     assert body["version"] == created["version"] + 1
 
 
+def test_a_platform_records_whether_it_takes_offers(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    """`supports_offers` is false by default, settable, and never null."""
+    created = _create(client, admin_headers)
+    assert created["supports_offers"] is False
+    response = client.patch(
+        f"{URL}/ebay",
+        json={"supports_offers": True, "version": created["version"]},
+        headers=admin_headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["supports_offers"] is True
+    cleared = client.patch(
+        f"{URL}/ebay",
+        json={"supports_offers": None, "version": response.json()["version"]},
+        headers=admin_headers,
+    )
+    assert cleared.status_code == 422
+
+
 def test_unlink_a_vendor_with_null(
     client: TestClient, admin_headers: dict[str, str], db: Session
 ) -> None:

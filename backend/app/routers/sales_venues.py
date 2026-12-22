@@ -63,6 +63,7 @@ def _out(db: Session, venue: SalesVenue) -> SalesVenueOut:
         notes=venue.notes,
         is_active=venue.is_active,
         supports_buy_now=venue.supports_buy_now,
+        supports_offers=venue.supports_offers,
         connection_id=connection.id if connection is not None else None,
         connected=listing_sets.is_connected(db, venue.id),
         version=venue.version,
@@ -87,7 +88,9 @@ def _kind_id(db: Session, code: str) -> int:
 #: Columns that are `NOT NULL` on `SalesVenue` but optional on `SalesVenueUpdate`
 #: -- omitting one leaves it alone, but an explicit null is a client mistake,
 #: not a request to clear a column that cannot be cleared.
-_REQUIRED_ON_UPDATE = frozenset({"name", "is_active", "supports_buy_now"})
+_REQUIRED_ON_UPDATE = frozenset(
+    {"name", "is_active", "supports_buy_now", "supports_offers"}
+)
 
 
 def _check_vendor(db: Session, vendor_id: int | None, venue_id: int | None) -> None:

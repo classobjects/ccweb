@@ -1643,6 +1643,10 @@ export const FIELD_HELP = {
     title: 'Supports Buy It Now',
     text: "Tick when this platform's auctions can carry a Buy It Now price, as eBay's can. Only then is a Buy It Now price asked for.",
   },
+  platform_supports_offers: {
+    title: 'Supports Make an offer',
+    text: 'Tick when buyers can make an offer on this platform, as on eBay. A note of its terms only: it changes nothing about how ccweb lists.',
+  },
   platform_retired: {
     title: 'Retired',
     text:

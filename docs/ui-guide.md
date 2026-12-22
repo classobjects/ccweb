@@ -1151,12 +1151,12 @@ make its four choices, then turn it on. The rules are in
 
 | Field | What it is |
 |---|---|
-| **Platform**, **Add as an Etsy shop** | Adds a platform from the Platforms page as a marketplace. It must hold no active listing. |
+| **Platform**, **Add as an Etsy shop** | Adds a platform from the Platforms page as a marketplace. Only an Etsy platform (code or name `etsy`) is offered; with none, the page says to make one on the Platforms page first. It must hold no active listing. |
 | **Connect** (**Connect again**) | Goes to the marketplace to approve ccweb's access, then returns here and says whether it worked. Works only over `https`. |
 | **Check now** | Looks for new orders at once, sends what is waiting, and says what it recorded and flagged. |
 | **Enabled** | Off stops listing and the order check without forgetting the sign-in. While listings ccweb sent are still for sale there, Off is refused and says how many; **Turn off anyway** turns it off regardless. |
 | **Shipping profile**, **Return policy**, **Processing profile** | The shop's own, chosen from what the marketplace offers. A listing is refused until each is chosen. |
-| **Find a category**, **Category** | Search the marketplace's categories by name, then choose one. |
+| **Find a category**, **Category** | Search the marketplace's categories by name, then choose one. The list stays empty until a search finds some. |
 | **Save choices** | Keeps the four choices. |
 | **Needs attention** | Orders ccweb could not record without you: already sold elsewhere, refused because a store order came first, cancelled after it was recorded, or naming several listings. Cancel or settle it on the marketplace, then dismiss it. |
 
@@ -1188,6 +1188,7 @@ The fields of **Add platform** and **Edit**:
 | **Fees as of** |  | The day you read these fees from your account. Terms change, so the Platforms page shows the date beside them. |
 | **Notes** |  | Anything about the platform or the account there. |
 | **Supports Buy It Now** | not the web store | Tick when this platform's auctions can carry a Buy It Now price, as eBay's can. Only then is a Buy It Now price asked for. |
+| **Supports Make an offer** | not the web store | Tick when buyers can make an offer on this platform, as on eBay. A note of the platform's terms only: it changes nothing about how ccweb lists. |
 | **Retired** | editing, not the web store | Tick when nothing more will be sold here. A retired platform is not offered for new offers or auctions; everything sold there stays on record. A platform is never deleted. |
 
 #### Spot prices

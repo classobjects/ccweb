@@ -55,6 +55,9 @@ added, both `numeric(12,2)` and nullable:
   is set on the Platforms page. A Buy It Now price is refused on a platform
   without it. Platforms are the owner's own records, not seeded, so every
   one starts false and the owner ticks it where it is true (eBay).
+- **`sales_venue.supports_offers`**, boolean, not null, default false, ticked
+  the same way: whether a buyer can make an offer on that platform. A recorded
+  term only; ccweb's own Make an offer stays store-only.
 - **Where the prices are typed:**
   - In the offer dialog, an Auction offer on a Buy It Now platform adds a
     **Buy It Now** column, and the Price column is headed **Starting bid**.

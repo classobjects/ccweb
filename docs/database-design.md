@@ -834,6 +834,7 @@ house. Its rows are installation data, not shipped reference data.
 | `terms_as_of` | date the default fees were read |
 | `notes`, `is_active`, `version` | |
 | `supports_buy_now` | boolean, default false: whether an auction here can carry a Buy It Now price. Set by the owner |
+| `supports_offers` | boolean, default false: whether a buyer can make an offer on this platform. A recorded term only; ccweb's own Make an offer stays store-only. Set by the owner |
 
 The fee columns are **defaults for estimating** a sale's net. They are
 never stored per sale; what was actually charged is in `sales_order_fee`.

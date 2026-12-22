@@ -2916,6 +2916,8 @@ class SalesVenueOut(BaseModel):
     is_active: bool
     #: Whether an auction here can carry a Buy It Now price.
     supports_buy_now: bool
+    #: Whether a buyer can make an offer there; a recorded term only.
+    supports_offers: bool
     #: Its marketplace connection (`routers.marketplaces`), if it has one.
     connection_id: int | None = None
     #: Whether ccweb manages it: a connection, enabled and signed in
@@ -2954,6 +2956,7 @@ class SalesVenueCreate(_SalesVenueFields):
     name: str = Field(min_length=1, max_length=255)
     kind: str = Field(min_length=1, max_length=64)
     supports_buy_now: bool = False
+    supports_offers: bool = False
 
 
 class SalesVenueUpdate(_SalesVenueFields):
@@ -2963,6 +2966,7 @@ class SalesVenueUpdate(_SalesVenueFields):
     kind: str | None = Field(default=None, min_length=1, max_length=64)
     is_active: bool | None = None
     supports_buy_now: bool | None = None
+    supports_offers: bool | None = None
     #: The version the form loaded; a mismatch is a 409. Required: an
     #: edit made against nothing would overwrite another's unseen.
     version: int
