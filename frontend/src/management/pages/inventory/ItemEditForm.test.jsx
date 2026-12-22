@@ -987,6 +987,35 @@ describe('Mint and variety', () => {
     )
   })
 
+  it('flags a piece for grading, and clears the flag as Not for grading', async () => {
+    const user = userEvent.setup()
+    await open({ item_kind: 'coin', grading_flag: 'send' })
+    const grading = screen.getByRole('combobox', { name: 'Grading' })
+    expect(grading).toHaveValue('send')
+
+    await user.selectOptions(grading, 'sent')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() =>
+      expect(api.updateInventoryItem).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({ grading_flag: 'sent' }),
+      ),
+    )
+  })
+
+  it('clears the grading flag to null, not an empty word', async () => {
+    const user = userEvent.setup()
+    await open({ item_kind: 'currency', grading_flag: 'sent' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Grading' }), '')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() =>
+      expect(api.updateInventoryItem).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({ grading_flag: null }),
+      ),
+    )
+  })
+
   it('does not offer a note a mint or variety', async () => {
     await open({ item_kind: 'currency' })
     expect(screen.queryByRole('combobox', { name: 'mint' })).toBeNull()

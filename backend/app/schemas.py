@@ -135,6 +135,10 @@ SalesDescription = Annotated[
 ]
 
 
+#: Where a piece stands for grading: to send, sent, or (null) not
+#: being considered. Null clears it.
+GradingFlag = Literal["send", "sent"] | None
+
 #: The owner's rating of the piece, in their own words; blank clears it.
 Rating = Annotated[str | None, Field(max_length=2000), AfterValidator(_strip_or_none)]
 
@@ -1526,6 +1530,9 @@ class ItemDetailOut(InventoryItemOut):
     sales_description: str = ""
     #: The owner's rating, in their own words; never shown to a buyer.
     rating: str | None = None
+    #: `send`, `sent`, or None when the piece is not being considered for
+    #: grading.
+    grading_flag: GradingFlag = None
     year_end: int | None = None
     #: The piece has no date at all, as distinct from a year not recorded.
     no_date: bool = False
@@ -2038,6 +2045,8 @@ class InventoryItemUpdate(BaseModel):
     #: The owner's own words about the piece. The search and the passes
     #: read it as evidence, so a wrong word here is corrected here.
     rating: Rating = None
+    #: To send for grading, sent, or null: not being considered.
+    grading_flag: GradingFlag = None
     #: The seller's id for the listing it was bought from -- eBay's item
     #: number. Text, as the seller prints it; blank clears it.
     sellers_item_id: SellersItemId = None

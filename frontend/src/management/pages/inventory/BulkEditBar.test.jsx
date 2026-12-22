@@ -332,6 +332,37 @@ describe('BulkEditBar', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('flags the selection for grading, and clears the flag as Not for grading', async () => {
+    const user = userEvent.setup()
+    api.bulkEditInventory.mockResolvedValue({ updated: 2 })
+    render(
+      <BulkEditBar
+        view="currency"
+        ids={[1, 2]}
+        onApplied={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    )
+    await user.selectOptions(screen.getByLabelText('Field to change'), 'grading_flag')
+    const apply = screen.getByRole('button', { name: 'Apply to 2' })
+
+    await user.click(apply)
+    expect(screen.getByText('Choose the new value first.')).toBeVisible()
+    expect(api.bulkEditInventory).not.toHaveBeenCalled()
+
+    await user.selectOptions(screen.getByLabelText('New value'), 'send')
+    await user.click(apply)
+    expect(api.bulkEditInventory).toHaveBeenLastCalledWith([1, 2], {
+      grading_flag: 'send',
+    })
+
+    await user.selectOptions(screen.getByLabelText('New value'), 'none')
+    await user.click(apply)
+    expect(api.bulkEditInventory).toHaveBeenLastCalledWith([1, 2], {
+      grading_flag: null,
+    })
+  })
+
   it('says a value is wanted when Apply is pressed with none, and sends nothing', async () => {
     const user = userEvent.setup()
     render(

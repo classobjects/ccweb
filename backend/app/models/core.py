@@ -523,6 +523,13 @@ class InventoryItem(VersionedMixin, TimestampMixin, Base):
     #: evidence by the search and the clean-up passes; never shown to a buyer.
     rating: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    #: Where the piece stands for grading: `send` (to go to a grading
+    #: service), `sent` (gone to one), or null (not being considered). The
+    #: Grading report lists the flagged pieces, those to send first.
+    grading_flag: Mapped[str | None] = mapped_column(
+        String(4), nullable=True, index=True
+    )
+
     # -- cost basis, fixed at purchase ------------------------------------
     #: What was paid for the item itself. Named `item_cost` rather than
     #: `price` because `listing.price` is what it is *offered* for, and one
@@ -665,6 +672,10 @@ class InventoryItem(VersionedMixin, TimestampMixin, Base):
         CheckConstraint(
             "fineness IS NULL OR (fineness > 0 AND fineness <= 1)",
             name="ck_inventory_item_fineness_fraction",
+        ),
+        CheckConstraint(
+            "grading_flag IS NULL OR grading_flag IN ('send', 'sent')",
+            name="ck_inventory_item_grading_flag",
         ),
         CheckConstraint(
             "gross_weight_ozt IS NULL OR gross_weight_ozt >= 0",

@@ -65,6 +65,8 @@ _ITEM_OWN = frozenset(
         "label_waiting_at",
         "label_waiting_text",
         "in_label_batch",
+        # Whether this piece goes for grading is decided on the piece in hand.
+        "grading_flag",
         "description",
         # A repeat order is bought from a listing of its own: the old one's
         # address and item id would match it to the wrong order

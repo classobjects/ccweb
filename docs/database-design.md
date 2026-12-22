@@ -172,6 +172,7 @@ thing.
 | `listing_url` | varchar(1000) null | the web address of the listing it was bought from; http(s) only when entered or edited |
 | `sellers_item_id` | varchar(64) null, indexed | the seller's own id for that listing (eBay's item number). Every piece of one listing carries it, and one listing can be bought in several orders, so it is **not unique** |
 | `rating` | text null | the owner's rating in their own words ("66EPQ Double Quad"). Searched and read as evidence; shown and corrected in the item editor; never shown to a buyer |
+| `grading_flag` | varchar(4) null | `send` (to go to a grading service) or `sent` (gone to one); null when the piece is not being considered for grading. A check constraint allows only the two words; indexed for the Grading report (`cb_grading`). Never shown to a buyer |
 | `weight_note` | text null | a weight as written where it is not a single number ("1 oz each") |
 | `item_cost`, `shipping_cost` | numeric(12,2) | cost basis inputs (§6) |
 | `tax_rate` | numeric(6,4) | stamped on insert (§6) |
@@ -1070,7 +1071,8 @@ statement of what each inventory and the public catalog contain.
 **`public_catalog` describes the authorization boundary; code enforces it.**
 
 - The view must never expose storage location, `local_catalog_number`,
-  cost basis, purchase details, the owner's `rating` or lineage.
+  cost basis, purchase details, the owner's `rating`, its `grading_flag` or
+  lineage.
   `test_public_catalog_never_exposes_private_columns` asserts its columns
   against `PUBLIC_CATALOG_FORBIDDEN_COLUMNS`. The view selects no image
   column.

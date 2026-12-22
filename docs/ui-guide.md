@@ -172,7 +172,7 @@ The bulk bar's fields:
 
 | Field | Shown | What it is |
 |---|---|---|
-| **Field to change** | Year and Metal on Coins only | Which one field to set on every selected item. The value beside it replaces what each item holds. All of them are changed or none: if any one is refused, nothing is. Grade is typed as on an item (65, MS65) and metal as its code; country and denomination are picked from their lists. |
+| **Field to change** | Year and Metal on Coins only | Which one field to set on every selected item. The value beside it replaces what each item holds. All of them are changed or none: if any one is refused, nothing is. Grade is typed as on an item (65, MS65) and metal as its code; country and denomination are picked from their lists; Grading is Send, Sent or Not for grading, which clears it. |
 | **New value: Year** | Coins | The date struck on the coin. |
 | **New value: Grade** |  | The condition, on the 1 to 70 scale graders use -- 70 is perfect. Coins and notes each have their own scale in this list. Each grade starts with its number (35 Choice Very Fine), so typing the number in the list finds it; descriptions and labels still write Choice Very Fine 35. |
 | **New value: Country** |  | As under *Search and filters (Coins and Currency)*. |
@@ -322,6 +322,7 @@ an order suited to each.
 | **An error's details** |  | A note on this error: where and how -- "Back to Front", "left margin", "3 o'clock, 4mm". Clearing it removes only the note; to remove the error, use its Remove button. |
 | **Description** |  | Anything else worth keeping about this item: the seller's full description, notes on condition or where it came from. |
 | **Rating** |  | Your own words about the piece: its condition, grade and what makes it special. Search reads it, and so do the rules that work out a design series or a note's class, so a word that is wrong here should be corrected here. A buyer never sees it. |
+| **Grading** |  | Whether the piece is going to a grading service: Send when it is to go, Sent once it has gone, or Not for grading (blank) when it is not being considered. The Grading report lists every flagged piece, those to send first. A buyer never sees it. |
 | **Storage location** |  | As under *The bulk bar*. |
 | **Photographs** |  | The item's pictures. Choose a file, drag one onto the box, or paste one with Ctrl+V to add it; say what each one shows (obverse, reverse, slab ...), make one the primary -- the one the shop shows first -- remove one, or move one to another item by its code. Nothing is filed or changed until the form's Save. |
 | **Move to item (a photograph)** | moving a photograph | The code of the item this photograph belongs on instead, as CC-000123. Type it and press Find or Enter, then choose the match. The move is made when the item is saved. |

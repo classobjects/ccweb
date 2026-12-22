@@ -62,6 +62,16 @@ const BULK_FIELDS = [
   //: Where the selection is kept: a storage location picked, or added, from
   //: the same picker the item editor uses. Each item's move is recorded.
   ['Storage location', 'storage_location_id', 'location'],
+  //: Send, Sent, or Not for grading, which clears the flag.
+  ['Grading', 'grading_flag', 'grading'],
+]
+
+//: The grading flag's choices in the bulk bar. "Not for grading" is a value
+//: of its own, sent as null, so that an empty value still means nothing chosen.
+const GRADING_CHOICES = [
+  ['send', 'Send'],
+  ['sent', 'Sent'],
+  ['none', 'Not for grading'],
 ]
 
 /**
@@ -285,7 +295,7 @@ export default function BulkEditBar({
       setError(
         type === 'location'
           ? 'Choose the location first.'
-          : type === 'reference'
+          : type === 'reference' || type === 'grading'
             ? 'Choose the new value first.'
             : 'Type the new value first.',
       )
@@ -296,7 +306,9 @@ export default function BulkEditBar({
       // A year and a location's id go as numbers; a code goes as typed.
       // A year and a location are numbers; a picked code and typed text are not.
       const numeric = type === 'number' || type === 'location'
-      const changes = { [field]: numeric ? Number(value) : value }
+      const sent =
+        type === 'grading' && value === 'none' ? null : numeric ? Number(value) : value
+      const changes = { [field]: sent }
       if (acknowledged) changes.acknowledge_for_sale = true
       await api.bulkEditInventory(ids, changes)
       setError('')
@@ -372,6 +384,20 @@ export default function BulkEditBar({
         <span data-help={topic}>
           <LocationSelect value={value} onChange={setValue} />
         </span>
+      ) : type === 'grading' ? (
+        <select
+          aria-label="New value"
+          data-help={topic}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        >
+          <option value="">Choose...</option>
+          {GRADING_CHOICES.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+        </select>
       ) : type === 'reference' ? (
         <span data-help={topic}>
           <ReferenceSelect

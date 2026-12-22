@@ -114,6 +114,15 @@ in and still has. It does not mean everything ever ordered or ever sold.
     then errors, each in its vocabulary's own order (then label).
   - Totals: none, since an item can carry several at once.
   - Drill: that view's search narrowed to the attribute or error type.
+- **`cb_grading` -- Grading.**
+  - Rows: every live item whose `grading_flag` is set -- `send`, to go to
+    a grading service, or `sent`, gone to one (`reports/grading.py`). A
+    piece not being considered has no flag and is not listed. Ordered by the
+    flag, alphabetically, so those to send come first, then by item code.
+  - Columns: item, grading (Send or Sent), description, kind, grade (with
+    its designation) and grading service.
+  - Totals: items, and how many to send and how many sent.
+  - Drill: a row opens the item's editor, where the flag is changed.
 - **`cb_id_numbers` -- Serial and certificate numbers.**
   - Rows: every live item holding a serial number -- a note's
     (`currency_detail`) or a bullion item's (`coin_detail`) -- or at least
@@ -491,8 +500,9 @@ are not part of a serial.
   - Group modules, each defining its own reports and registering them:
     `collection.py`, `data_quality.py`, `money.py`, `purchasing.py` and
     `selling.py`. Also `serials.py`, which holds the one Collection report
-    that matches its rows in Python (`cb_serials`), and `id_numbers.py`
-    (`cb_id_numbers`, the per-item list of serials and certificates).
+    that matches its rows in Python (`cb_serials`), `id_numbers.py`
+    (`cb_id_numbers`, the per-item list of serials and certificates) and
+    `grading.py` (`cb_grading`, the pieces flagged for grading).
   - Four small modules hold logic more than one group module shares, rather
     than each restating it:
     - `tables.py`: the `inventory_item`/`item_kind` aliases and the
@@ -789,7 +799,8 @@ on its own too.
   - `tests/test_reports_collection.py`, `_data_quality`, `_purchasing`,
     `_selling`, `_money`;
   - `sl_ready` in `_ready`; `cb_serials` in `_serials`; `cb_id_numbers` in
-    `_id_numbers`;
+    `_id_numbers`; `cb_grading`, with the flag itself, in
+    `tests/test_grading_flag.py`;
   - date ranges in `_dates`; period labels and bucketing in `_purchasing`;
   - the period-by-vendor table `pr_spend` and `mn_tax` share, in
     `test_period_by_vendor.py`;

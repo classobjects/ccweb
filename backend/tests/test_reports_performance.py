@@ -139,6 +139,8 @@ def _build_modest_collection(db: Session, tag: str = "") -> None:
             db,
             denomination_id=code_id(db, Denomination, denom),
             status_id=code_id(db, ItemStatus, status),
+            # `cb_grading` lists flagged pieces: some to send, some sent.
+            grading_flag=("send", "sent", None)[index % 3],
             item_cost=Decimal("25.00") + index,
             tax_rate=Decimal("0"),
             shipping_cost=Decimal("0"),

@@ -179,6 +179,23 @@ def test_a_clone_leaves_serials_and_certs_behind(
     assert detail.series_letter == "B"
 
 
+def test_a_clone_does_not_carry_the_grading_flag(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """Whether a piece goes for grading is decided on the piece in hand."""
+    order = _order(db)
+    coin_id = _coin(client, admin_headers, order.id)
+    coin = db.get(InventoryItem, coin_id)
+    assert coin is not None
+    coin.grading_flag = "send"
+    db.commit()
+
+    body = _clone(client, admin_headers, order.id)
+
+    (copy,) = _items_of(db, body["id"])
+    assert copy.grading_flag is None
+
+
 def test_a_clone_skips_deleted_and_split_items(
     client: TestClient, admin_headers: dict[str, str], db: Session
 ) -> None:

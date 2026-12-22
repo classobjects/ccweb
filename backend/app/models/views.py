@@ -62,6 +62,7 @@ PUBLIC_CATALOG_FORBIDDEN_COLUMNS: frozenset[str] = frozenset(
         "purchase_order_id",
         "vendor_id",
         "rating",
+        "grading_flag",
         "parent_item_id",
     }
 )

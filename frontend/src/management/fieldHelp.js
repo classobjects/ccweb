@@ -512,6 +512,15 @@ export const FIELD_HELP = {
       "series or a note's class, so a word that is wrong here should be " +
       'corrected here. A buyer never sees it.',
   },
+  grading_flag: {
+    title: 'Grading',
+    text:
+      'Whether the piece is going to a grading service: Send when it is to go, ' +
+      'Sent once it has gone, or blank when it is not being considered. The ' +
+      'Grading report (Collection) lists every flagged piece, those to send ' +
+      'first. Set it on many at once from the bulk bar; there, Not for grading ' +
+      'clears it. A buyer never sees it.',
+  },
   add_item: {
     title: 'Add item',
     text:
@@ -1043,7 +1052,7 @@ export const FIELD_HELP = {
       'replaces what each item holds. All of them are changed or none: if any ' +
       'one is refused, nothing is. Grade is typed as on an item (65, MS65) ' +
       'and metal as its code; country and denomination are picked from their ' +
-      'lists.',
+      'lists; Grading is Send, Sent or Not for grading.',
   },
   lot_target: {
     title: 'Lot',

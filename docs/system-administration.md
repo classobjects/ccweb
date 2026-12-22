@@ -926,7 +926,7 @@ each one follows.
 #### Editable fields
 
 **Editable scalars** (plain values): `source_title`, `description`, `rating`,
-`sellers_item_id`, `listing_url`, `year_start`, `year_end`, `fineness`,
+`grading_flag`, `sellers_item_id`, `listing_url`, `year_start`, `year_end`, `fineness`,
 `gross_weight_ozt`, `fine_weight_ozt`, `weight_note`, `piece_count`,
 `item_cost`, `shipping_cost`, `tax_rate`, `tax_includes_shipping`
 (`EDITABLE_SCALARS`, `routers/inventory.py`).
@@ -2192,6 +2192,7 @@ parameters and its table. Groups appear in the order the API lists them:
 | `cb_grades` | Collection | Grades | Grade band x strike type x grading service, across coins and currency, with items and total cost | Status, Disposition |
 | `cb_metal` | Collection | Precious metal | Metal x form, over items with a fine weight: items, ounces, cost, and melt value at the latest spot price | Status, Disposition |
 | `cb_attributes` | Collection | Attributes and errors | Every attribute and error type a live item carries, split by view, with items | Status, Disposition |
+| `cb_grading` | Collection | Grading | The pieces flagged for grading, those to send first and then those sent, each by item code: item, flag, description, kind, grade and grading service, with how many to send and how many sent. A row opens the item | Status, Disposition |
 | `cb_id_numbers` | Collection | Serial and certificate numbers | Every held item a number identifies -- a note's or a bullion item's serial, or a grading certificate: what it is, kind, metal, fine weight, serial, grading service, certificate numbers and whether it has a photo; the list for a theft report or an insurer. A row opens the item | Status, Disposition |
 | `cb_serials` | Collection | Matching serial numbers | Sets of notes whose serial numbers match one another, a row per set, which opens the list of its notes | Status, Disposition, Denomination (any, or must match), Letters (ignore, or must match), Star notes (match plain notes, or only other stars) |
 | `dq_issues` | Data quality | Open issues | Every named data-quality check, counted across coins and currency | none |

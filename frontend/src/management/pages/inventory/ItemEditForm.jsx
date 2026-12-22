@@ -1987,6 +1987,17 @@ export default function ItemEditForm({
           <input type="text" value={value('rating') || ''} onChange={set('rating')} />
         </label>
 
+        {/* Whether it is going for grading; blank, it is not being
+            considered. The Grading report lists the flagged pieces. */}
+        <label className="field" data-help="grading_flag">
+          <span>Grading</span>
+          <select value={value('grading_flag')} onChange={setOrClear('grading_flag')}>
+            <option value="">Not for grading</option>
+            <option value="send">Send</option>
+            <option value="sent">Sent</option>
+          </select>
+        </label>
+
         {/* What the store's page shows: the heading, which opens as a copy
             of the description to change, and the formatted text under it. */}
         <fieldset className="store-fields">
