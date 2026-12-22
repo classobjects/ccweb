@@ -133,7 +133,6 @@ _CHOICES = {
     "shipping_profile_id": "a shipping profile",
     "return_policy_id": "a return policy",
     "readiness_state_id": "a processing profile",
-    "taxonomy_id": "a category",
 }
 
 _BUSY = "being sent by another request; it is sent again on the next pass"
@@ -313,9 +312,10 @@ def _push_for_orders_detached(
 def not_ready(db: Session, venue_id: int) -> str | None:
     """Why a listing cannot be sent to this connected platform yet, or None.
 
-    Its connection needs a shop signed in and the four shop choices made on
-    the Marketplaces page. Asked before an offer writes anything, so an
-    offer is refused rather than made and then ended.
+    Its connection needs a shop signed in and the three shop choices made on
+    the Marketplaces page (the category is per item kind: `cannot_take`). Asked
+    before an offer writes anything, so an offer is refused rather than made and
+    then ended.
     """
     connection = db.scalar(
         select(MarketplaceConnection).where(
@@ -340,13 +340,26 @@ def not_ready(db: Session, venue_id: int) -> str | None:
 
 
 def cannot_take(
-    db: Session, venue_name: str, item: InventoryItem, title: str
+    db: Session, venue_id: int, venue_name: str, item: InventoryItem, title: str
 ) -> str | None:
     """Why the marketplace would refuse this item, or None; asked before an offer.
 
-    What `EtsyClient.create` refuses unsent: a title over its length, no
-    year, no photograph.
+    What `EtsyClient.create` refuses unsent: no category chosen for the
+    item's kind, a title over its length, no year, no photograph.
     """
+    connection = db.scalar(
+        select(MarketplaceConnection).where(
+            MarketplaceConnection.sales_venue_id == venue_id
+        )
+    )
+    categories = ((connection.settings if connection else None) or {}).get(
+        "categories"
+    ) or {}
+    if not categories.get(item.item_kind.code):
+        return (
+            f"Choose an {venue_name} category for {item.item_kind.label} "
+            "on the Marketplaces page"
+        )
     title = title or item_heading(item)
     if len(title) > TITLE_MAX:
         return f"its title has {len(title)} characters; {venue_name} allows {TITLE_MAX}"
@@ -448,6 +461,7 @@ def _payload(db: Session, listing: Listing) -> ListingPayload:
         quantity=listing.quantity_available,
         year=_year(item),
         photos=_photos(db, item),
+        kind=item.item_kind.code,
     )
 
 

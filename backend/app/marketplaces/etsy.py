@@ -107,7 +107,6 @@ _CANCELLED = frozenset({"canceled", "fully refunded"})
 _CATEGORY_RESULTS = 50
 #: Shop choices a listing needs, kept in `MarketplaceConnection.settings`.
 _LISTING_SETTINGS = (
-    "taxonomy_id",
     "shipping_profile_id",
     "return_policy_id",
     "readiness_state_id",
@@ -302,7 +301,7 @@ class EtsyClient:
             period = when_made(payload.year, this_year=self._now().year)
         except MarketplaceError as exc:
             raise Refused(str(exc)) from None
-        choices = self._listing_settings()
+        choices = self._listing_settings(payload.kind)
         shop = self._shop_id()
         try:
             draft = self._call(
@@ -464,8 +463,8 @@ class EtsyClient:
             auth=False,
         )
         found: list[tuple[int, str]] = []
-        for node_id, name, path in _taxonomy(nodes.get("results") or []):
-            if all(word in name.casefold() for word in words):
+        for node_id, _name, path in _taxonomy(nodes.get("results") or []):
+            if all(word in path.casefold() for word in words):
                 found.append((node_id, path))
                 if len(found) == _CATEGORY_RESULTS:
                     break
@@ -520,10 +519,16 @@ class EtsyClient:
 
     # --- listings -------------------------------------------------------------
 
-    def _listing_settings(self) -> dict[str, str]:
-        """The shop choices a listing needs, refused when any is missing."""
+    def _listing_settings(self, kind: str | None) -> dict[str, str]:
+        """The shop choices a listing needs, refused when any is missing.
+
+        The category is the one chosen for the item's `kind`
+        (`settings["categories"]`, by item kind code).
+        """
         chosen = self._connection.settings or {}
         values = {name: chosen.get(name) for name in _LISTING_SETTINGS}
+        categories = chosen.get("categories") or {}
+        values["taxonomy_id"] = categories.get(kind) if kind else None
         missing = [name for name, value in values.items() if not value]
         if missing:
             raise MarketplaceError(

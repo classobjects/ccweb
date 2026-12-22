@@ -57,7 +57,7 @@ def _connection(
         refresh_token_enc=sealing.seal(fake.refresh_token, config=config),
         access_expires_at=NOW + expires_in,
         settings={
-            "taxonomy_id": 3,
+            "categories": {"coin": 3},
             "shipping_profile_id": 11,
             "return_policy_id": 21,
             "readiness_state_id": 31,
@@ -95,6 +95,7 @@ _PAYLOAD = ListingPayload(
     quantity=1,
     year=1921,
     photos=[b"photo-%d" % n for n in range(12)],
+    kind="coin",
 )
 
 
@@ -241,7 +242,7 @@ def test_ccweb_side_create_failures_are_not_refusals() -> None:
         with pytest.raises(MarketplaceError) as caught:
             client.create(_PAYLOAD)
         assert not isinstance(caught.value, Refused)
-    rig.connection.settings = {"taxonomy_id": 3}
+    rig.connection.settings = {"categories": {"coin": 3}}
     with pytest.raises(MarketplaceError) as missing:
         rig.client.create(_PAYLOAD)
     assert not isinstance(missing.value, Refused)
@@ -253,7 +254,7 @@ def test_create_refused_without_shop_choices() -> None:
     fake = rig.fake
     connection = rig.connection
     client = rig.client
-    connection.settings = {"taxonomy_id": 3}
+    connection.settings = {"categories": {"coin": 3}}
 
     with pytest.raises(MarketplaceError, match="shipping_profile_id"):
         client.create(_PAYLOAD)
@@ -406,7 +407,7 @@ def test_inventory_write_without_a_processing_profile_is_refused() -> None:
     fake = rig.fake
     listing_id = rig.client.create(_PAYLOAD).external_id
     rig.client.withdraw(listing_id)
-    rig.connection.settings = {"taxonomy_id": 3}
+    rig.connection.settings = {"categories": {"coin": 3}}
     fake.requests.clear()
 
     with pytest.raises(MarketplaceError, match="processing profile") as caught:
@@ -539,12 +540,18 @@ def test_search_categories() -> None:
     assert client.search_categories("coin") == [
         (2, "Collectibles > Coins & Money"),
         (3, "Collectibles > Coins & Money > Coins"),
+        (4, "Collectibles > Coins & Money > Paper Money"),
     ]
     assert client.search_categories("paper MONEY") == [
         (4, "Collectibles > Coins & Money > Paper Money")
     ]
     assert client.search_categories("  ") == []
-    assert fake.operations() == ["getSellerTaxonomyNodes"] * 2
+    # Every word is matched against the full path, so a parent's name finds
+    # its children and a word from each level together finds the leaf.
+    assert client.search_categories("paper coins") == [
+        (4, "Collectibles > Coins & Money > Paper Money")
+    ]
+    assert fake.operations() == ["getSellerTaxonomyNodes"] * 3
 
 
 def test_refresh_on_expiry_reseals() -> None:

@@ -1285,25 +1285,19 @@ export const FIELD_HELP = {
       'How long the shop takes to send an order, as Etsy shows buyers. Made in ' +
       'the shop on Etsy.',
   },
-  marketplace_category_search: {
-    title: 'Find a category',
-    text:
-      "Words of a category's name, such as coins or paper money: Search " +
-      'categories lists those that hold every word, to choose from under ' +
-      'Category.',
-  },
   marketplace_category: {
-    title: 'Category',
+    title: 'Category by Type',
     text:
-      "Etsy's category every listing ccweb sends is filed under. Search for it " +
-      'by name above, choose it here, and save the choices.',
+      'The Etsy category a listing is filed under, chosen for each Type: ' +
+      'type words such as coins or paper money and pick from what Etsy lists, ' +
+      'then save the choices. An item whose Type has no category is not sent.',
   },
   marketplace_save_choices: {
     title: 'Save choices',
     text:
-      'Keeps the shipping profile, return policy, processing profile and ' +
-      'category for this marketplace. Listing here is refused until all four ' +
-      'are chosen, and none can be cleared while it is on.',
+      'Keeps the shipping profile, return policy, processing profile and the ' +
+      'category for each Type. Listing here is refused until the first three ' +
+      "and the item's Type category are chosen.",
   },
   marketplace_dismiss: {
     title: 'Dismiss',

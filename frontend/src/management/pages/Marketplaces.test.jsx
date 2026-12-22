@@ -25,7 +25,7 @@ import { api } from '../api'
 import { leaveFor } from '../leave'
 import Marketplaces from './Marketplaces'
 import { ApiError } from '../../shared/api'
-import { adminAuth, renderWithProviders } from '../../test/helpers'
+import { adminAuth, emptyReference, renderWithProviders } from '../../test/helpers'
 import { uncovered } from '../../test/helpCoverage'
 
 // A platform added here and never signed in: no shop, off, nothing chosen.
@@ -45,7 +45,7 @@ const SIGNED_OUT = {
     shipping_profile_id: null,
     return_policy_id: null,
     readiness_state_id: null,
-    taxonomy_id: null,
+    categories: {},
   },
   attention: [],
   version: 1,
@@ -63,7 +63,7 @@ const SIGNED_IN = {
     shipping_profile_id: 11,
     return_policy_id: 21,
     readiness_state_id: 31,
-    taxonomy_id: 1234,
+    categories: { coin: 1234 },
   },
   version: 3,
 }
@@ -103,7 +103,18 @@ function renderPage(route = '/marketplaces') {
         }
       />
     </Routes>,
-    { auth: adminAuth(), route },
+    {
+      auth: adminAuth(),
+      route,
+      reference: emptyReference({
+        tables: {
+          item_kind: [
+            { code: 'coin', label: 'Coin', is_active: true },
+            { code: 'currency', label: 'Currency', is_active: true },
+          ],
+        },
+      }),
+    },
   )
 }
 
@@ -196,7 +207,12 @@ describe('Marketplaces', () => {
     expect(within(etsy).getByLabelText('Processing profile')).toHaveDisplayValue(
       'Ships in 1 day',
     )
-    expect(within(etsy).getByLabelText('Category')).toHaveDisplayValue('Category 1234')
+    expect(within(etsy).getByRole('combobox', { name: 'Coin category' })).toHaveValue(
+      'Category 1234',
+    )
+    expect(
+      within(etsy).getByRole('combobox', { name: 'Currency category' }),
+    ).toHaveValue('')
     expect(within(etsy).getByRole('checkbox', { name: 'Enabled' })).toBeChecked()
   })
 
@@ -211,11 +227,14 @@ describe('Marketplaces', () => {
     const etsy = await section()
     await within(etsy).findByRole('option', { name: 'Priority' })
     await user.selectOptions(within(etsy).getByLabelText('Shipping profile'), '12')
-    await user.type(within(etsy).getByLabelText('Find a category'), 'coins')
-    await user.click(within(etsy).getByRole('button', { name: 'Search categories' }))
-    expect(api.marketplaceCategories).toHaveBeenCalledWith(4, 'coins')
-    await within(etsy).findByRole('option', { name: 'Coins & Money > Coins' })
-    await user.selectOptions(within(etsy).getByLabelText('Category'), '6789')
+    const currency = within(etsy).getByRole('combobox', { name: 'Currency category' })
+    await user.type(currency, 'coins')
+    await waitFor(() =>
+      expect(api.marketplaceCategories).toHaveBeenCalledWith(4, 'coins'),
+    )
+    await user.click(
+      await within(etsy).findByRole('option', { name: 'Coins & Money > Coins' }),
+    )
     await user.click(within(etsy).getByRole('button', { name: 'Save choices' }))
 
     expect(api.updateMarketplace).toHaveBeenCalledWith(4, {
@@ -223,7 +242,7 @@ describe('Marketplaces', () => {
         shipping_profile_id: 12,
         return_policy_id: 21,
         readiness_state_id: 31,
-        taxonomy_id: 6789,
+        categories: { coin: 1234, currency: 6789 },
       },
       version: 3,
     })
@@ -390,14 +409,17 @@ describe('Marketplaces', () => {
     expect(screen.queryByRole('button', { name: 'Add as an Etsy shop' })).toBeNull()
   })
 
-  it('hints to search while no category is listed', async () => {
+  it('says to type in each Type box, and sends no search for one letter', async () => {
+    const user = userEvent.setup()
     api.listMarketplaces.mockResolvedValue([{ ...SIGNED_IN, settings: {} }])
     renderPage()
     const etsy = await section()
+    const coin = await within(etsy).findByRole('combobox', { name: 'Coin category' })
 
-    expect(
-      await within(etsy).findByText('Search to list categories'),
-    ).toBeInTheDocument()
+    expect(coin).toHaveAttribute('placeholder', 'Type to search, e.g. coins')
+    await user.type(coin, 'c')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(api.marketplaceCategories).not.toHaveBeenCalled()
   })
 
   it('explains every field and button', async () => {
@@ -405,12 +427,7 @@ describe('Marketplaces', () => {
     renderPage()
     const etsy = await section()
     await within(etsy).findByRole('option', { name: 'Priority' })
-    for (const name of [
-      'Connect again',
-      'Check now',
-      'Save choices',
-      'Search categories',
-    ]) {
+    for (const name of ['Connect again', 'Check now', 'Save choices']) {
       expect(within(etsy).getByRole('button', { name })).toHaveAttribute('data-help')
     }
     expect(uncovered(document.body)).toEqual([])

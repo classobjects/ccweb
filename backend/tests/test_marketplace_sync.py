@@ -101,7 +101,7 @@ def etsy(db: Session, fake: FakeEtsy) -> SalesVenue:
             refresh_token_enc=sealing.seal(fake.refresh_token),
             access_expires_at=datetime.now(UTC) + timedelta(hours=1),
             settings={
-                "taxonomy_id": 3,
+                "categories": {"coin": 3},
                 "shipping_profile_id": 11,
                 "return_policy_id": 21,
                 "readiness_state_id": 31,
@@ -770,6 +770,33 @@ def test_offer_refused_until_shop_choices_made(
 
     assert refused["detail"] == (
         "Choose a shipping profile for Etsy on the Marketplaces page first"
+    )
+    assert _listings_of(db, coin) == 0
+    assert fake.requests == []
+
+
+def test_offer_refused_for_a_kind_with_no_category(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """An item whose kind has no category is refused up front, never misfiled."""
+    connection = _connection(db, etsy)
+    connection.settings = {**connection.settings, "categories": {"currency": 9}}
+    db.commit()
+
+    refused = _offer(
+        client,
+        admin_headers,
+        {"venue_ids": [etsy.id], "items": [{"item_id": coin.id, "price": "125.00"}]},
+    )
+
+    [entry] = refused["refused"]
+    assert (
+        "Choose an Etsy category for Coin on the Marketplaces page" in entry["reason"]
     )
     assert _listings_of(db, coin) == 0
     assert fake.requests == []

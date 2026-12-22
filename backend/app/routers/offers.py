@@ -564,7 +564,7 @@ def _refuse_for_marketplaces(
             if item is None:
                 # Refused by the batch itself, naming the id, as before.
                 continue
-            reason = sync.cannot_take(db, each.name, item, line.title)
+            reason = sync.cannot_take(db, each.id, each.name, item, line.title)
             if reason is not None:
                 refusals.append(
                     OfferRefusalOut(

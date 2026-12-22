@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -475,15 +476,15 @@ def test_enable_requires_all_choices(
         "shipping_profile_id": 11,
         "return_policy_id": 21,
         "readiness_state_id": 31,
-        "taxonomy_id": 3,
+        "categories": {"coin": 3},
     }
     labels = {
         "shipping_profile_id": "Shipping profile",
         "return_policy_id": "Return policy",
         "readiness_state_id": "Processing profile",
-        "taxonomy_id": "Category",
+        "categories": "Category for at least one Type",
     }
-    chosen: dict[str, int] = {}
+    chosen: dict[str, Any] = {}
     for name, value in choices.items():
         refused = client.patch(
             path,
@@ -522,14 +523,14 @@ def test_enable_requires_all_choices(
     # Clearing a choice while enabled is refused.
     cleared = client.patch(
         path,
-        json={"settings": {"taxonomy_id": None}, "version": body["version"]},
+        json={"settings": {"categories": {"coin": None}}, "version": body["version"]},
         headers=admin_headers,
     )
     assert cleared.status_code == 409
     db.expire_all()
     connection = db.get(MarketplaceConnection, connection_id)
     assert connection is not None
-    assert connection.settings["taxonomy_id"] == 3
+    assert connection.settings["categories"] == {"coin": 3}
 
 
 def test_settings_refuse_unknown_choices(
@@ -541,13 +542,48 @@ def test_settings_refuse_unknown_choices(
 ) -> None:
     """Only the four listing choices, each a positive id."""
     connection_id = _create(client, admin_headers, venue)
-    for settings_body in ({"colour": 1}, {"taxonomy_id": 0}):
+    for settings_body in (
+        {"colour": 1},
+        {"categories": {"coin": 0}},
+        {"taxonomy_id": 3},
+    ):
         response = client.patch(
             f"/api/marketplaces/{connection_id}",
             json={"settings": settings_body, "version": 1},
             headers=admin_headers,
         )
         assert response.status_code == 422
+
+
+def test_categories_are_chosen_per_item_kind(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    venue: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """Categories merge by item kind; a null clears one; an unknown kind is 422."""
+    connection_id = _create(client, admin_headers, venue)
+    path = f"/api/marketplaces/{connection_id}"
+
+    def patch(categories: dict[str, int | None]) -> Response:
+        return client.patch(
+            path,
+            json={
+                "settings": {"categories": categories},
+                "version": _version(client, admin_headers, connection_id),
+            },
+            headers=admin_headers,
+        )
+
+    assert patch({"coin": 3, "currency": 4}).json()["settings"]["categories"] == {
+        "coin": 3,
+        "currency": 4,
+    }
+    assert patch({"currency": None, "medal": 5}).json()["settings"]["categories"] == {
+        "coin": 3,
+        "medal": 5,
+    }
+    assert patch({"spaceship": 1}).status_code == 422
 
 
 def test_choices_and_categories(
@@ -586,6 +622,7 @@ def test_choices_and_categories(
     assert categories.json() == [
         {"id": 2, "path": "Collectibles > Coins & Money"},
         {"id": 3, "path": "Collectibles > Coins & Money > Coins"},
+        {"id": 4, "path": "Collectibles > Coins & Money > Paper Money"},
     ]
 
 

@@ -92,7 +92,7 @@ def make_venue(db: Session) -> VenueFactory:
                     # Ready to list: a shop and its four choices.
                     shop_id="5550001",
                     settings={
-                        "taxonomy_id": 3,
+                        "categories": {"coin": 3},
                         "shipping_profile_id": 11,
                         "return_policy_id": 21,
                         "readiness_state_id": 31,

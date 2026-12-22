@@ -4695,7 +4695,8 @@ class MarketplaceSettings(BaseModel):
     """The shop's own choices a listing needs; null is not chosen yet.
 
     The names are Etsy's: a shipping profile, a return policy, a processing
-    profile (`readiness_state_id`) and a category (`taxonomy_id`).
+    profile (`readiness_state_id`) and, per item kind code, a category
+    (`categories`, kind code to taxonomy id; in an update a null clears one).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -4703,7 +4704,7 @@ class MarketplaceSettings(BaseModel):
     shipping_profile_id: MarketplaceChoiceId | None = None
     return_policy_id: MarketplaceChoiceId | None = None
     readiness_state_id: MarketplaceChoiceId | None = None
-    taxonomy_id: MarketplaceChoiceId | None = None
+    categories: dict[str, MarketplaceChoiceId | None] | None = None
 
 
 class MarketplaceUpdate(BaseModel):

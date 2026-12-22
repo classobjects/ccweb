@@ -91,6 +91,8 @@ class ListingPayload:
     quantity: int
     year: int | None
     photos: list[bytes]
+    #: The item's kind code, which picks the marketplace category.
+    kind: str | None = None
 
 
 @dataclass(frozen=True)

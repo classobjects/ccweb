@@ -56,6 +56,7 @@ from ..marketplaces import events, notices, oauth, order_check, sync
 from ..marketplaces.base import MarketplaceError, RateLimited, SignedOut
 from ..marketplaces.etsy import EtsyClient
 from ..models import (
+    ItemKind,
     Listing,
     ListingStatus,
     MarketplaceConnection,
@@ -100,14 +101,16 @@ _STALE = (
     "Reload and reapply your changes."
 )
 #: The shop choices a listing needs (`MarketplaceConnection.settings`).
-_CHOICES = tuple(MarketplaceSettings.model_fields)
+#: The categories are a map by item kind and handled apart.
+_CHOICES = tuple(
+    name for name in MarketplaceSettings.model_fields if name != "categories"
+)
 
 #: Each choice as the Marketplaces page labels it, for the messages.
 _CHOICE_LABELS = {
     "shipping_profile_id": "Shipping profile",
     "return_policy_id": "Return policy",
     "readiness_state_id": "Processing profile",
-    "taxonomy_id": "Category",
 }
 #: Where Etsy's return lands the browser; `etsy` says how it went.
 _PAGE = "/management/marketplaces"
@@ -206,10 +209,35 @@ def _require_signed_in(connection: MarketplaceConnection) -> None:
 
 
 def _settings_out(chosen: dict[str, Any]) -> MarketplaceSettings:
-    """The four listing choices as stored; anything else is ignored."""
+    """The listing choices as stored; anything else is ignored."""
     return MarketplaceSettings.model_validate(
-        {name: chosen.get(name) for name in _CHOICES}
+        {
+            **{name: chosen.get(name) for name in _CHOICES},
+            "categories": chosen.get("categories") or {},
+        }
     )
+
+
+def _merge_categories(
+    db: Session, stored: object, changes: dict[str, int | None] | None
+) -> dict[str, int]:
+    """The categories by item kind code after `changes`; a null clears a kind.
+
+    A kind that is not an item kind is a 422.
+    """
+    merged: dict[str, int] = dict(stored) if isinstance(stored, dict) else {}
+    kinds = set(db.scalars(select(ItemKind.code)).all())
+    for code, value in (changes or {}).items():
+        if code not in kinds:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Unknown item kind: {code}",
+            )
+        if value is None:
+            merged.pop(code, None)
+        else:
+            merged[code] = value
+    return merged
 
 
 def _order_out(order: MarketplaceOrder) -> MarketplaceOrderOut:
@@ -619,7 +647,11 @@ def update_marketplace(
     chosen = dict(connection.settings or {})
     if payload.settings is not None:
         for name, value in payload.settings.model_dump(exclude_unset=True).items():
-            if value is None:
+            if name == "categories":
+                chosen["categories"] = _merge_categories(
+                    db, chosen.get("categories"), value
+                )
+            elif value is None:
                 chosen.pop(name, None)
             else:
                 chosen[name] = value
@@ -627,6 +659,8 @@ def update_marketplace(
     if enabled:
         _require_signed_in(connection)
         missing = [_CHOICE_LABELS[name] for name in _CHOICES if not chosen.get(name)]
+        if not chosen.get("categories"):
+            missing.append("a Category for at least one Type")
         if missing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

@@ -113,7 +113,7 @@ def rig(db: Session, fake: FakeEtsy, received_item: InventoryItem) -> Rig:
         refresh_token_enc=sealing.seal(fake.refresh_token),
         access_expires_at=datetime.now(UTC) + timedelta(hours=1),
         settings={
-            "taxonomy_id": 3,
+            "categories": {"coin": 3},
             "shipping_profile_id": 11,
             "return_policy_id": 21,
             "readiness_state_id": 31,

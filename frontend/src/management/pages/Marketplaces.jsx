@@ -1,13 +1,15 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { api } from '../api'
 import HelpScope from '../HelpScope'
 import { leaveFor } from '../leave'
 import { dateTime } from '../../shared/format'
+import { ReferenceCombobox } from '../../shared/reference-combobox'
+import { useReference } from '../../shared/reference-context'
 import { useSalesVenues } from '../useSalesVenues'
 
 /**
@@ -23,6 +25,10 @@ import { useSalesVenues } from '../useSalesVenues'
  * sign-in, and its answer is the marketplace's consent page, where the
  * browser then goes. The marketplace sends it back here with `?etsy=`
  * saying how it went; the page says so once and drops the query.
+ *
+ * The category is chosen per Type (item kind): one searchable box each,
+ * whose entries are Etsy's categories matching the words typed, read from
+ * the server as the owner types (`/categories?q=`).
  *
  * The shop's choices arrive with string ids (`MarketplaceChoice.id`) and
  * are saved as numbers (`MarketplaceSettings`): compared as strings, sent
@@ -54,6 +60,11 @@ const CHOICES = [
   ],
 ]
 
+//: Characters typed before a category search is sent, and the pause after
+//: the last key before it is.
+const SEARCH_FROM = 2
+const SEARCH_PAUSE_MS = 300
+
 /** A stored choice as the form holds it: a string, '' when none is made. */
 const asText = (value) => (value === null || value === undefined ? '' : String(value))
 
@@ -71,14 +82,23 @@ function Connection({ connection, onSaved, onReload, onSay }) {
   const shop = signedIn(connection)
   const [choices, setChoices] = useState(null)
   const [choicesError, setChoicesError] = useState('')
-  const [form, setForm] = useState(() => ({
-    ...Object.fromEntries(
-      CHOICES.map(([key]) => [key, asText(connection.settings[key])]),
+  const [form, setForm] = useState(() =>
+    Object.fromEntries(CHOICES.map(([key]) => [key, asText(connection.settings[key])])),
+  )
+  // The category chosen for each Type, by item kind code, as text.
+  const [chosenCategories, setChosenCategories] = useState(() =>
+    Object.fromEntries(
+      Object.entries(connection.settings.categories ?? {}).map(([code, id]) => [
+        code,
+        asText(id),
+      ]),
     ),
-    taxonomy_id: asText(connection.settings.taxonomy_id),
-  }))
-  const [query, setQuery] = useState('')
-  const [categories, setCategories] = useState(null)
+  )
+  // The categories the last search found, and every path seen, by id.
+  const [found, setFound] = useState([])
+  const [paths, setPaths] = useState({})
+  const searchTimer = useRef(null)
+  const kinds = useReference('item_kind') ?? []
   const [busy, setBusy] = useState('')
   // Why turning it off was refused: listings still for sale there.
   const [stillForSale, setStillForSale] = useState('')
@@ -156,18 +176,23 @@ function Connection({ connection, onSaved, onReload, onSay }) {
     }
   }
 
-  // Each choice as a number, or null to clear it.
+  const asNumber = (value) =>
+    value === '' || value === undefined ? null : Number(value)
+
+  // Each choice as a number, or null to clear it; a category per Type.
   const saveChoices = () =>
     act(
       'save',
       () =>
         api.updateMarketplace(connection.id, {
-          settings: Object.fromEntries(
-            Object.entries(form).map(([key, value]) => [
-              key,
-              value === '' ? null : Number(value),
-            ]),
-          ),
+          settings: {
+            ...Object.fromEntries(
+              Object.entries(form).map(([key, value]) => [key, asNumber(value)]),
+            ),
+            categories: Object.fromEntries(
+              kinds.map((kind) => [kind.code, asNumber(chosenCategories[kind.code])]),
+            ),
+          },
           version: connection.version,
         }),
       (saved) => {
@@ -176,12 +201,26 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       },
     )
 
-  const search = () =>
-    act(
-      'search',
-      () => api.marketplaceCategories(connection.id, query.trim()),
-      (found) => setCategories(found),
-    )
+  // Etsy's categories matching the words typed in a Type's box, asked for
+  // once the typing pauses.
+  const searchCategories = (text) => {
+    clearTimeout(searchTimer.current)
+    const words = text.trim()
+    if (words.length < SEARCH_FROM) return
+    searchTimer.current = setTimeout(() => {
+      api
+        .marketplaceCategories(connection.id, words)
+        .then((answer) => {
+          setFound(answer)
+          setPaths((known) => ({
+            ...known,
+            ...Object.fromEntries(answer.map((each) => [String(each.id), each.path])),
+          }))
+        })
+        .catch((err) => onSay(['error', err.message]))
+    }, SEARCH_PAUSE_MS)
+  }
+  useEffect(() => () => clearTimeout(searchTimer.current), [])
 
   const dismiss = (order) =>
     act(
@@ -190,16 +229,22 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       () => onReload(),
     )
 
-  // The chosen category stays a choice when a search does not list it.
-  const categoryOptions = [...(categories ?? [])]
-  if (
-    form.taxonomy_id !== '' &&
-    !categoryOptions.some((found) => String(found.id) === form.taxonomy_id)
-  ) {
-    categoryOptions.unshift({
-      id: form.taxonomy_id,
-      path: `Category ${form.taxonomy_id}`,
-    })
+  // A Type's box: the categories found, and the one chosen even when the
+  // last search did not list it.
+  const categoryEntries = (chosen) => {
+    const entries = found.map((each) => ({
+      code: String(each.id),
+      label: each.path,
+      is_active: true,
+    }))
+    if (chosen && !entries.some((entry) => entry.code === chosen)) {
+      entries.unshift({
+        code: chosen,
+        label: paths[chosen] ?? `Category ${chosen}`,
+        is_active: true,
+      })
+    }
+    return entries
   }
 
   return (
@@ -276,47 +321,37 @@ function Connection({ connection, onSaved, onReload, onSay }) {
               </select>
             </label>
           ))}
-          <label data-help="marketplace_category_search">
-            Find a category
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') search()
-              }}
-            />
-          </label>
-          <label data-help="marketplace_category">
-            Category
-            <select
-              value={form.taxonomy_id}
-              onChange={(e) => setForm({ ...form, taxonomy_id: e.target.value })}
-            >
-              <option value="">Not chosen</option>
-              {categoryOptions.map((found) => (
-                <option key={found.id} value={String(found.id)}>
-                  {found.path}
-                </option>
-              ))}
-            </select>
-          </label>
-          {categoryOptions.length === 0 && (
-            <span className="muted">Search to list categories</span>
-          )}
         </div>
       )}
       {shop && (
+        <>
+          <h3>Category by Type</h3>
+          <div className="filter-grid">
+            {kinds.map((kind) => (
+              <label key={kind.code} data-help="marketplace_category">
+                {kind.label}
+                <ReferenceCombobox
+                  table="marketplace_category"
+                  label={`${kind.label} category`}
+                  value={chosenCategories[kind.code] ?? ''}
+                  entries={categoryEntries(chosenCategories[kind.code])}
+                  allowBlank
+                  placeholder="Type to search, e.g. coins"
+                  onType={searchCategories}
+                  onPick={(code) =>
+                    setChosenCategories((current) => ({
+                      ...current,
+                      [kind.code]: code,
+                    }))
+                  }
+                />
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+      {shop && (
         <div className="row">
-          <button
-            data-help="marketplace_category_search"
-            disabled={busy !== ''}
-            onClick={search}
-          >
-            {busy === 'search' ? 'Searching...' : 'Search categories'}
-          </button>
-          {categories !== null && (
-            <span className="muted">{categories.length} found</span>
-          )}
           <button
             data-help="marketplace_save_choices"
             disabled={busy !== ''}

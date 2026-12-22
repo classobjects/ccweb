@@ -38,6 +38,8 @@ export function ReferenceCombobox({
   onPick,
   //: Opens the add form, "+ Add a new value..." having been chosen.
   onAdd,
+  //: Receives the text typed, for a parent that finds the entries itself.
+  onType,
 }) {
   const listId = useId()
   // The text typed since the box was last settled; null while it shows the
@@ -59,7 +61,13 @@ export function ReferenceCombobox({
     ? optionText(table, chosen.label) + (chosen.is_active === false ? ' (retired)' : '')
     : (value ?? '')
   const searching = typed !== null && typed.trim() !== ''
-  const matches = findEntries(entries, searching ? typed : '')
+  // With `onType` the parent finds the entries (a server search), so none is
+  // filtered out here.
+  const find = (text) =>
+    onType
+      ? entries.map((entry) => ({ entry, match: null }))
+      : findEntries(entries, text)
+  const matches = find(searching ? typed : '')
   // The rows of the list: blank and Add only while the whole list is shown.
   const rows = [
     ...(allowBlank && !searching ? [{ blank: true }] : []),
@@ -169,7 +177,8 @@ export function ReferenceCombobox({
           const text = e.target.value
           setTyped(text)
           setOpen(true)
-          const found = findEntries(entries, text)
+          const found = find(text)
+          onType?.(text)
           // The first match is highlighted, for Tab or Enter to take; with
           // the box emptied, nothing is, and leaving clears the value.
           setActive(text.trim() === '' || found.length === 0 ? -1 : 0)
