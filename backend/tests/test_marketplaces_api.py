@@ -272,6 +272,27 @@ def test_create_refuses_the_store_and_a_second_connection(
     assert again.status_code == 409
 
 
+def test_create_refuses_a_platform_that_is_not_etsy(
+    client: TestClient, db: Session, admin_headers: dict[str, str]
+) -> None:
+    """Only an Etsy platform can be added as an Etsy shop."""
+    ebay = SalesVenue(
+        code="ebay",
+        name="eBay",
+        sales_venue_kind_id=require_code(db, SalesVenueKind, "marketplace", "kind"),
+    )
+    db.add(ebay)
+    db.commit()
+    refused = client.post(
+        "/api/marketplaces",
+        json={"sales_venue_id": ebay.id, "provider": "etsy"},
+        headers=admin_headers,
+    )
+    assert refused.status_code == 422
+    assert "eBay" in refused.json()["detail"]
+    assert "Etsy" in refused.json()["detail"]
+
+
 def test_callback_stores_sealed_tokens_and_shop(
     client: TestClient,
     db: Session,
@@ -456,6 +477,12 @@ def test_enable_requires_all_choices(
         "readiness_state_id": 31,
         "taxonomy_id": 3,
     }
+    labels = {
+        "shipping_profile_id": "Shipping profile",
+        "return_policy_id": "Return policy",
+        "readiness_state_id": "Processing profile",
+        "taxonomy_id": "Category",
+    }
     chosen: dict[str, int] = {}
     for name, value in choices.items():
         refused = client.patch(
@@ -468,7 +495,8 @@ def test_enable_requires_all_choices(
             headers=admin_headers,
         )
         assert refused.status_code == 409, name
-        assert name in refused.json()["detail"]
+        assert labels[name] in refused.json()["detail"], name
+        assert name not in refused.json()["detail"]
         chosen[name] = value
 
     stale = client.patch(

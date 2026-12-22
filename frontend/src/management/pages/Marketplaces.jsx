@@ -300,6 +300,9 @@ function Connection({ connection, onSaved, onReload, onSay }) {
               ))}
             </select>
           </label>
+          {categoryOptions.length === 0 && (
+            <span className="muted">Search to list categories</span>
+          )}
         </div>
       )}
       {shop && (
@@ -409,9 +412,12 @@ export default function Marketplaces() {
       rows.map((row) => (row.id === connection.id ? connection : row)),
     )
 
-  // A platform that is not the store, not retired, and not connected yet.
+  // An Etsy platform that is not the store, not retired, and not connected yet.
+  const isEtsy = (v) => [v.code, v.name].some((s) => s?.trim().toLowerCase() === 'etsy')
+  const hasEtsy = venues.some((v) => isEtsy(v) && !v.is_own_store && v.is_active)
   const addable = venues.filter(
     (v) =>
+      isEtsy(v) &&
       !v.is_own_store &&
       v.is_active &&
       !(connections ?? []).some((row) => row.sales_venue_id === v.id),
@@ -446,22 +452,28 @@ export default function Marketplaces() {
       {loadError && <p className="error">{loadError}</p>}
       {said && <p className={said[0]}>{said[1]}</p>}
       <HelpScope>
-        <div className="row">
-          <label data-help="marketplace_add_platform">
-            Platform
-            <select value={adding} onChange={(e) => setAdding(e.target.value)}>
-              <option value="">Choose a platform</option>
-              {addable.map((v) => (
-                <option key={v.code} value={String(v.id)}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button data-help="marketplace_add" onClick={add}>
-            Add as an Etsy shop
-          </button>
-        </div>
+        {hasEtsy ? (
+          <div className="row">
+            <label data-help="marketplace_add_platform">
+              Platform
+              <select value={adding} onChange={(e) => setAdding(e.target.value)}>
+                <option value="">Choose a platform</option>
+                {addable.map((v) => (
+                  <option key={v.code} value={String(v.id)}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button data-help="marketplace_add" onClick={add}>
+              Add as an Etsy shop
+            </button>
+          </div>
+        ) : (
+          <p className="muted">
+            Make a platform named Etsy on the Platforms page first.
+          </p>
+        )}
         {connections.length === 0 && (
           <p className="muted">No platform is connected to a marketplace yet.</p>
         )}

@@ -367,11 +367,37 @@ describe('Marketplaces', () => {
     await screen.findByRole('option', { name: 'Etsy' })
     // Never the web store.
     expect(within(platform).queryByRole('option', { name: 'Web store' })).toBeNull()
+    // Nor a platform that is not Etsy.
+    expect(within(platform).queryByRole('option', { name: 'eBay' })).toBeNull()
     await user.selectOptions(platform, '3')
     await user.click(screen.getByRole('button', { name: 'Add as an Etsy shop' }))
 
     expect(api.createMarketplace).toHaveBeenCalledWith(3)
     expect(await section()).toBeInTheDocument()
+  })
+
+  it('says to make an Etsy platform first when there is none', async () => {
+    api.listMarketplaces.mockResolvedValue([])
+    api.listSalesVenues.mockResolvedValue(VENUES.filter((v) => v.code !== 'etsy'))
+    renderPage()
+
+    expect(
+      await screen.findByText(
+        'Make a platform named Etsy on the Platforms page first.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Platform')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add as an Etsy shop' })).toBeNull()
+  })
+
+  it('hints to search while no category is listed', async () => {
+    api.listMarketplaces.mockResolvedValue([{ ...SIGNED_IN, settings: {} }])
+    renderPage()
+    const etsy = await section()
+
+    expect(
+      await within(etsy).findByText('Search to list categories'),
+    ).toBeInTheDocument()
   })
 
   it('explains every field and button', async () => {

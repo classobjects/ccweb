@@ -101,6 +101,14 @@ _STALE = (
 )
 #: The shop choices a listing needs (`MarketplaceConnection.settings`).
 _CHOICES = tuple(MarketplaceSettings.model_fields)
+
+#: Each choice as the Marketplaces page labels it, for the messages.
+_CHOICE_LABELS = {
+    "shipping_profile_id": "Shipping profile",
+    "return_policy_id": "Return policy",
+    "readiness_state_id": "Processing profile",
+    "taxonomy_id": "Category",
+}
 #: Where Etsy's return lands the browser; `etsy` says how it went.
 _PAGE = "/management/marketplaces"
 #: Etsy's `error` on a declined consent, kept only when it is a plain word.
@@ -318,6 +326,12 @@ def create_marketplace(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="The web store is not a marketplace",
+        )
+    if "etsy" not in (venue.code.lower(), venue.name.strip().lower()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{venue.name} is not Etsy; only an Etsy platform can be "
+            "added as an Etsy shop",
         )
     if not venue.is_active:
         raise HTTPException(
@@ -612,7 +626,7 @@ def update_marketplace(
     enabled = bool(data.get("is_enabled", connection.is_enabled))
     if enabled:
         _require_signed_in(connection)
-        missing = [name for name in _CHOICES if not chosen.get(name)]
+        missing = [_CHOICE_LABELS[name] for name in _CHOICES if not chosen.get(name)]
         if missing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
