@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- (c) Copyright 2026 Nathaniel Mills
+     Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+     SPDX-License-Identifier: Apache-2.0 -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 1000px;
+        height: 1000px;
+        overflow: hidden;
+        background: transparent;
+      }
+      /* The avatar itself, cut to a circle: a change to it is a change here. */
+      iframe {
+        position: absolute;
+        inset: 0;
+        width: 1000px;
+        height: 1000px;
+        border: 0;
+        clip-path: circle(490px at 50% 50%);
+      }
+      /* The gold border, lit from the upper left as the coins are. It stops
+         short of the edge, so a site that crops to a circle leaves it whole. */
+      .ring {
+        position: absolute;
+        inset: 8px;
+        border-radius: 50%;
+        background: linear-gradient(
+          135deg,
+          #fbeebb 0%,
+          #f0d48a 25%,
+          #b8862b 55%,
+          #7d5714 78%,
+          #d9b055 100%
+        );
+        mask: radial-gradient(circle, transparent 475px, #000 476px);
+      }
+    </style>
+  </head>
+  <body>
+    <iframe src="avatar.html" title="The avatar"></iframe>
+    <div class="ring"></div>
+  </body>
+</html>
