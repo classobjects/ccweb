@@ -57,7 +57,7 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeEtsy]:
     monkeypatch.setattr(settings, "market_token_key", Fernet.generate_key().decode())
     monkeypatch.setattr(settings, "ccweb_site_domain", SITE)
     etsy = FakeEtsy()
-    app.dependency_overrides[marketplaces_router.etsy_transport] = lambda: (
+    app.dependency_overrides[marketplaces_router.market_transport] = lambda: (
         etsy.transport
     )
     oauth.clear()
@@ -418,12 +418,12 @@ def test_callback_wrong_user_or_stale_state_refused(
 
     # A state older than ten minutes.
     now = datetime.now(UTC)
-    oauth.start(1, connection_id, now=now)
+    oauth.start("etsy", 1, connection_id, now=now)
     state = next(iter(oauth._pending))
     with pytest.raises(oauth.OAuthRefused, match="10 minutes"):
-        oauth.finish(state, 1, now=now + oauth.LIFETIME + timedelta(seconds=1))
+        oauth.finish("etsy", state, 1, now=now + oauth.LIFETIME + timedelta(seconds=1))
     with pytest.raises(oauth.OAuthRefused):
-        oauth.finish(state, 1, now=now)
+        oauth.finish("etsy", state, 1, now=now)
 
 
 def test_callback_records_an_etsy_refusal(
@@ -518,7 +518,8 @@ def test_enable_requires_all_choices(
     assert enabled.status_code == 200, enabled.text
     body = enabled.json()
     assert body["is_enabled"] is True
-    assert body["settings"] == choices
+    made = {key: value for key, value in body["settings"].items() if value}
+    assert made == choices
 
     # Clearing a choice while enabled is refused.
     cleared = client.patch(
@@ -593,8 +594,12 @@ def test_choices_and_categories(
     venue: SalesVenue,
     fake: FakeEtsy,
 ) -> None:
-    """The shop's profiles and Etsy's categories, through the client."""
+    """The shop's profiles and Etsy's categories, the chosen one by its name."""
     connection_id = _create(client, admin_headers, venue)
+    db.get_one(MarketplaceConnection, connection_id).settings = {
+        "categories": {"coin": 3, "currency": 3, "bullion": 999}
+    }
+    db.commit()
     before = client.get(
         f"/api/marketplaces/{connection_id}/choices", headers=admin_headers
     )
@@ -612,6 +617,8 @@ def test_choices_and_categories(
             {"id": "22", "label": "No returns or exchanges"},
         ],
         "readiness_states": [{"id": "31", "label": "Ready to ship, 1-2 days"}],
+        "payment_policies": [],
+        "categories": [{"id": 3, "path": "Collectibles > Coins & Money > Coins"}],
     }
     categories = client.get(
         f"/api/marketplaces/{connection_id}/categories",

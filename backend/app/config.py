@@ -177,7 +177,10 @@ class Settings(RuntimeFields):
     # --- marketplaces ----------------------------------------------------------
     # Unset MARKET_TOKEN_KEY: marketplaces are off (`marketplaces_on`). It is a
     # Fernet key that seals the OAuth tokens stored in the database. The Etsy
-    # key and shared secret come as a pair (`app.shop_settings_check`).
+    # key and shared secret come as a pair, and eBay's client id, client secret
+    # and RuName together (`app.shop_settings_check`). EBAY_ENV picks the eBay
+    # those belong to. EBAY_VERIFICATION_TOKEN answers eBay's check of the
+    # account-deletion address (`app.routers.marketplaces`).
     # MARKET_PRICE_DIVISOR scales the shop price down to the marketplace price;
     # MARKET_CHECK_MINUTES is how often marketplace orders are checked.
     # ETSY_WEBHOOK_SECRET is the `whsec_` signing secret of Etsy's events;
@@ -185,6 +188,13 @@ class Settings(RuntimeFields):
     etsy_api_key: str | None = None
     etsy_shared_secret: str | None = Field(default=None, repr=False)
     etsy_webhook_secret: str | None = Field(default=None, repr=False)
+    ebay_env: Literal["sandbox", "live"] = "sandbox"
+    ebay_client_id: str | None = None
+    ebay_client_secret: str | None = Field(default=None, repr=False)
+    ebay_runame: str | None = None
+    ebay_verification_token: str | None = Field(
+        default=None, repr=False, pattern=r"^[A-Za-z0-9_-]{32,80}$"
+    )
     market_token_key: str | None = Field(default=None, repr=False)
     market_price_divisor: Decimal = Field(
         default=Decimal("0.85"), ge=Decimal("0.5"), le=Decimal("1")

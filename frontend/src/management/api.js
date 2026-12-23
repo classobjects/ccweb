@@ -279,18 +279,19 @@ export const api = {
   // marketplace connections (`routers/marketplaces.py`): a platform ccweb
   // lists on and reads sales from. No answer ever carries a token.
   listMarketplaces: () => send('/api/marketplaces'),
-  createMarketplace: (salesVenueId) =>
+  // `provider` is 'etsy' or 'ebay', the marketplace the platform is named for.
+  createMarketplace: (salesVenueId, provider) =>
     send('/api/marketplaces', {
       method: 'POST',
-      body: { sales_venue_id: salesVenueId, provider: 'etsy' },
+      body: { sales_venue_id: salesVenueId, provider },
     }),
-  // Starts signing in: answers `{authorize_url}`, Etsy's consent page. Sent
+  // Starts signing in: answers `{authorize_url}`, the consent page. Sent
   // from the page with the console's own sign-in, which a plain link to the
   // API would not carry; the page then goes to that address.
   connectMarketplace: (id) =>
     send(`/api/marketplaces/${id}/connect`, { method: 'POST' }),
-  // The shop's shipping profiles, return policies and processing profiles,
-  // each `[{id, label}]` with the id a string.
+  // The shop's profiles and policies, each `[{id, label}]` with the id a
+  // string, and the chosen `categories` by name, `[{id, path}]`.
   marketplaceChoices: (id) => send(`/api/marketplaces/${id}/choices`),
   // The marketplace's categories whose name holds every word of `q`.
   marketplaceCategories: (id, q) =>

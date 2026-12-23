@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 import pytest
 from app import shop_settings_check
-from app.config import Settings
+from app.config import Settings, settings
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -124,3 +124,21 @@ def test_every_shop_setting_defaults_to_charging_nothing() -> None:
     assert config.shop_tax_rate == 0
     assert config.shop_tax_exempt_kinds == []
     assert config.shop_owner_email is None
+
+
+@pytest.mark.parametrize("missing", ["client_id", "client_secret", "runame"])
+def test_ebay_settings_come_together(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    """Two of eBay's three settings stop the start, naming the third."""
+    for name in ("client_id", "client_secret", "runame"):
+        value = None if name == missing else "value"
+        monkeypatch.setattr(settings, f"ebay_{name}", value)
+    with pytest.raises(RuntimeError, match=f"EBAY_{missing.upper()} not set"):
+        shop_settings_check.check_at_startup(lambda: None)
+
+
+def test_ebay_verification_token_has_ebays_length() -> None:
+    """32 to 80 characters, as eBay requires."""
+    with pytest.raises(ValueError, match="ebay_verification_token"):
+        Settings(_env_file=None, jwt_secret="k" * 32, ebay_verification_token="short")

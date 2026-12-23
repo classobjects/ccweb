@@ -80,11 +80,11 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeEtsy]:
     monkeypatch.setattr(settings, "market_token_key", Fernet.generate_key().decode())
     monkeypatch.setattr(settings, "shop_owner_email", OWNER)
     etsy = FakeEtsy()
-    app.dependency_overrides[marketplaces_router.etsy_transport] = lambda: (
+    app.dependency_overrides[marketplaces_router.market_transport] = lambda: (
         etsy.transport
     )
     yield etsy
-    app.dependency_overrides.pop(marketplaces_router.etsy_transport, None)
+    app.dependency_overrides.pop(marketplaces_router.market_transport, None)
 
 
 @pytest.fixture

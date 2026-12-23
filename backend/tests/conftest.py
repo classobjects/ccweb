@@ -62,7 +62,7 @@ from app.models import (
 from app.models.views import CREATE_VIEWS
 from app.order_writes import customer_for_user
 from app.references import require_code
-from app.routers.marketplaces import etsy_transport
+from app.routers.marketplaces import market_transport
 from app.sales_venues import ensure_store_venue, store_venue_id
 from app.schemas import ShipToIn
 from app.security import hash_password
@@ -269,9 +269,9 @@ def _no_real_marketplace() -> Iterator[None]:
     A test of the marketplace sets its own transport (`etsy_fake.FakeEtsy`)
     over this one; autouse fixtures run first.
     """
-    app.dependency_overrides[etsy_transport] = unreachable_transport
+    app.dependency_overrides[market_transport] = unreachable_transport
     yield
-    app.dependency_overrides.pop(etsy_transport, None)
+    app.dependency_overrides.pop(market_transport, None)
 
 
 @pytest.fixture(autouse=True)

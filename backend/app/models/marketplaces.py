@@ -4,7 +4,7 @@
 """Marketplace connections and the orders ccweb has seen on them.
 
 A `MarketplaceConnection` is the owner's link from one `SalesVenue` to the
-platform's own account (today Etsy): whether ccweb talks to it, the shop it
+platform's own account (Etsy or eBay): whether ccweb talks to it, the shop it
 found, the sealed tokens (`app.marketplaces.sealing`) and how far its order
 check has read. A `MarketplaceOrder` is one order the platform reported, kept
 so each is acted on once and so the owner sees those that need a look.
@@ -49,7 +49,7 @@ class MarketplaceConnection(VersionedMixin, TimestampMixin, Base):
         unique=True,
         nullable=False,
     )
-    #: The platform: `etsy`.
+    #: The marketplace: a key of `app.marketplaces.providers.PROVIDERS`.
     provider: Mapped[str] = mapped_column(String(16), nullable=False)
     #: Whether ccweb sends listings and reads orders; off until the owner
     #: turns it on.

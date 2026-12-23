@@ -4694,7 +4694,7 @@ class ConsoleBuyerOfferOut(BuyerOfferOut):
 
 # --- marketplaces (routers/marketplaces.py) ---------------------------------
 
-#: An id Etsy gives a shop's profile, policy or category: a positive whole
+#: An id a marketplace gives a profile, policy or category: a positive whole
 #: number of at most twenty digits.
 MarketplaceChoiceId = Annotated[int, Field(gt=0, lt=10**20)]
 
@@ -4705,15 +4705,17 @@ class MarketplaceCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sales_venue_id: int
-    provider: Literal["etsy"]
+    provider: Literal["etsy", "ebay"]
 
 
 class MarketplaceSettings(BaseModel):
     """The shop's own choices a listing needs; null is not chosen yet.
 
-    The names are Etsy's: a shipping profile, a return policy, a processing
-    profile (`readiness_state_id`) and, per item kind code, a category
-    (`categories`, kind code to taxonomy id; in an update a null clears one).
+    Etsy needs a shipping profile, a return policy and a processing profile
+    (`readiness_state_id`); eBay the business policies for shipping
+    (`fulfillment_policy_id`), returns and payment, and the ZIP code items
+    ship from. Both need a category per item kind code (`categories`, kind
+    code to category id; in an update a null clears one).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -4721,6 +4723,9 @@ class MarketplaceSettings(BaseModel):
     shipping_profile_id: MarketplaceChoiceId | None = None
     return_policy_id: MarketplaceChoiceId | None = None
     readiness_state_id: MarketplaceChoiceId | None = None
+    fulfillment_policy_id: MarketplaceChoiceId | None = None
+    payment_policy_id: MarketplaceChoiceId | None = None
+    postal_code: Annotated[str, Field(pattern=r"^[0-9]{5}$")] | None = None
     categories: dict[str, MarketplaceChoiceId | None] | None = None
 
 
@@ -4811,16 +4816,20 @@ class MarketplaceChoice(BaseModel):
     label: str
 
 
-class MarketplaceChoicesOut(BaseModel):
-    """The shop's shipping profiles, return policies and processing profiles."""
-
-    shipping_profiles: list[MarketplaceChoice]
-    return_policies: list[MarketplaceChoice]
-    readiness_states: list[MarketplaceChoice]
-
-
 class MarketplaceCategoryOut(BaseModel):
     """A marketplace category: its id and its full path of names."""
 
     id: int
     path: str
+
+
+class MarketplaceChoicesOut(BaseModel):
+    """What the shop has to choose from; a list its marketplace lacks is empty."""
+
+    #: Etsy's shipping profiles, or eBay's shipping policies.
+    shipping_profiles: list[MarketplaceChoice]
+    return_policies: list[MarketplaceChoice]
+    readiness_states: list[MarketplaceChoice]
+    payment_policies: list[MarketplaceChoice]
+    #: The categories chosen now, by name; one the marketplace dropped is absent.
+    categories: list[MarketplaceCategoryOut]

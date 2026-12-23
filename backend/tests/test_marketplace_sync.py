@@ -72,11 +72,11 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeEtsy]:
     monkeypatch.setattr(settings, "etsy_shared_secret", SHARED_SECRET)
     monkeypatch.setattr(settings, "market_token_key", Fernet.generate_key().decode())
     etsy = FakeEtsy()
-    app.dependency_overrides[marketplaces_router.etsy_transport] = lambda: (
+    app.dependency_overrides[marketplaces_router.market_transport] = lambda: (
         etsy.transport
     )
     yield etsy
-    app.dependency_overrides.pop(marketplaces_router.etsy_transport, None)
+    app.dependency_overrides.pop(marketplaces_router.market_transport, None)
 
 
 @pytest.fixture
@@ -587,9 +587,10 @@ class _ChangesMidCall:
         )
         self.db.commit()
 
-    def set_quantity(self, external_id: str, quantity: int) -> None:
+    def set_quantity(self, external_id: str, quantity: int) -> RemoteListing | None:
         """Pass through."""
         self.inner.set_quantity(external_id, quantity)
+        return None
 
     def withdraw(self, external_id: str) -> None:
         """Pass through."""
@@ -606,6 +607,10 @@ class _ChangesMidCall:
     def search_categories(self, text: str) -> list[tuple[int, str]]:
         """Pass through."""
         return self.inner.search_categories(text)
+
+    def category_paths(self, ids: Sequence[int]) -> dict[int, str]:
+        """Pass through."""
+        return self.inner.category_paths(ids)
 
 
 def test_changed_during_send_stays_pending(

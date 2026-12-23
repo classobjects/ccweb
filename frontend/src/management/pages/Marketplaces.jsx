@@ -16,49 +16,99 @@ import { useSalesVenues } from '../useSalesVenues'
  * The Marketplaces page: the platforms ccweb lists on and reads sales from.
  *
  * Per connection (`routers/marketplaces.py`): its shop, whether it is signed
- * in, the last order check and its error, the four shop choices a listing
- * needs, Connect, Check now, the Enabled switch, and the orders the check
+ * in, the last order check and its error, the shop choices a listing needs,
+ * Connect, Check now, the Enabled switch, and the orders the check
  * set aside under Needs attention. A platform is made on the Platforms page
  * first, then added here.
  *
  * Connect is a request from this page, so it carries the console's own
  * sign-in, and its answer is the marketplace's consent page, where the
- * browser then goes. The marketplace sends it back here with `?etsy=`
- * saying how it went; the page says so once and drops the query.
+ * browser then goes. The marketplace sends it back here with `?etsy=` or
+ * `?ebay=` saying how it went; the page says so once and drops the query.
  *
  * The category is chosen per Type (item kind): one searchable box each,
- * whose entries are Etsy's categories matching the words typed, read from
- * the server as the owner types (`/categories?q=`).
+ * whose entries are the marketplace's categories matching the words typed,
+ * read from the server as the owner types (`/categories?q=`).
  *
  * The shop's choices arrive with string ids (`MarketplaceChoice.id`) and
  * are saved as numbers (`MarketplaceSettings`): compared as strings, sent
- * as numbers.
+ * as numbers. The page never shows an id: a choice whose name is not known
+ * says why instead (`unnamed`).
  */
 
-//: What `?etsy=` on the way back from Etsy means, and how it is shown.
-const ETSY_RETURN = {
-  connected: ['notice', 'Etsy is connected'],
-  failed: ['error', 'Connecting to Etsy failed; try again'],
-  refused: ['error', 'Etsy access was refused'],
+//: What differs between the marketplaces (`marketplaces/providers.py`), by
+//: provider code. `choices` are read from `/choices`: the setting each is
+//: saved as, the list it comes from, its label and its help topic.
+const PROVIDERS = {
+  etsy: {
+    name: 'Etsy',
+    choices: [
+      [
+        'shipping_profile_id',
+        'shipping_profiles',
+        'Shipping profile',
+        'marketplace_shipping_profile',
+      ],
+      [
+        'return_policy_id',
+        'return_policies',
+        'Return policy',
+        'marketplace_return_policy',
+      ],
+      [
+        'readiness_state_id',
+        'readiness_states',
+        'Processing profile',
+        'marketplace_processing_profile',
+      ],
+    ],
+    postalCode: false,
+  },
+  ebay: {
+    name: 'eBay',
+    choices: [
+      [
+        'fulfillment_policy_id',
+        'shipping_profiles',
+        'Shipping policy',
+        'marketplace_shipping_policy',
+      ],
+      [
+        'return_policy_id',
+        'return_policies',
+        'Return policy',
+        'marketplace_return_policy',
+      ],
+      [
+        'payment_policy_id',
+        'payment_policies',
+        'Payment policy',
+        'marketplace_payment_policy',
+      ],
+    ],
+    postalCode: true,
+  },
 }
 
-//: The three shop choices read from `/choices`: the setting each is saved
-//: as, the list it comes from, its label and its help topic.
-const CHOICES = [
-  [
-    'shipping_profile_id',
-    'shipping_profiles',
-    'Shipping profile',
-    'marketplace_shipping_profile',
-  ],
-  ['return_policy_id', 'return_policies', 'Return policy', 'marketplace_return_policy'],
-  [
-    'readiness_state_id',
-    'readiness_states',
-    'Processing profile',
-    'marketplace_processing_profile',
-  ],
-]
+/** The marketplace a platform belongs to, by its code or name; undefined for none. */
+const providerOf = (venue) =>
+  Object.keys(PROVIDERS).find((code) =>
+    [venue.code, venue.name].some((s) => s?.trim().toLowerCase() === code),
+  )
+
+/** How the return from a marketplace's sign-in went, as `[kind, text]`, or null. */
+function returnedFrom(params) {
+  const code = Object.keys(PROVIDERS).find((each) => params.has(each))
+  if (!code) return null
+  const { name } = PROVIDERS[code]
+  return (
+    {
+      connected: ['notice', `${name} is connected`],
+      failed: ['error', `Connecting to ${name} failed; try again`],
+      refused: ['error', `${name} access was refused`],
+    }[params.get(code)] ?? null
+  )
+}
 
 //: Characters typed before a category search is sent, and the pause after
 //: the last key before it is.
@@ -67,6 +117,10 @@ const SEARCH_PAUSE_MS = 300
 
 /** A stored choice as the form holds it: a string, '' when none is made. */
 const asText = (value) => (value === null || value === undefined ? '' : String(value))
+
+/** Category paths by id, from the API's `[{id, path}]`. */
+const pathsById = (categories) =>
+  Object.fromEntries(categories.map((each) => [String(each.id), each.path]))
 
 /** Whether the connection has a shop signed in. */
 const signedIn = (connection) => !connection.signed_out && Boolean(connection.shop_id)
@@ -80,11 +134,15 @@ const signedIn = (connection) => !connection.signed_out && Boolean(connection.sh
  */
 function Connection({ connection, onSaved, onReload, onSay }) {
   const shop = signedIn(connection)
+  const provider = PROVIDERS[connection.provider]
   const [choices, setChoices] = useState(null)
   const [choicesError, setChoicesError] = useState('')
   const [form, setForm] = useState(() =>
-    Object.fromEntries(CHOICES.map(([key]) => [key, asText(connection.settings[key])])),
+    Object.fromEntries(
+      provider.choices.map(([key]) => [key, asText(connection.settings[key])]),
+    ),
   )
+  const [postalCode, setPostalCode] = useState(connection.settings.postal_code ?? '')
   // The category chosen for each Type, by item kind code, as text.
   const [chosenCategories, setChosenCategories] = useState(() =>
     Object.fromEntries(
@@ -110,7 +168,11 @@ function Connection({ connection, onSaved, onReload, onSay }) {
     let canceled = false
     api
       .marketplaceChoices(connection.id)
-      .then((answer) => !canceled && setChoices(answer))
+      .then((answer) => {
+        if (canceled) return
+        setChoices(answer)
+        setPaths((known) => ({ ...known, ...pathsById(answer.categories) }))
+      })
       .catch((err) => !canceled && setChoicesError(err.message))
     return () => {
       canceled = true
@@ -189,6 +251,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
             ...Object.fromEntries(
               Object.entries(form).map(([key, value]) => [key, asNumber(value)]),
             ),
+            ...(provider.postalCode ? { postal_code: postalCode.trim() || null } : {}),
             categories: Object.fromEntries(
               kinds.map((kind) => [kind.code, asNumber(chosenCategories[kind.code])]),
             ),
@@ -201,7 +264,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       },
     )
 
-  // Etsy's categories matching the words typed in a Type's box, asked for
+  // The marketplace's categories matching the words typed in a Type's box, asked for
   // once the typing pauses.
   const searchCategories = (text) => {
     clearTimeout(searchTimer.current)
@@ -212,10 +275,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
         .marketplaceCategories(connection.id, words)
         .then((answer) => {
           setFound(answer)
-          setPaths((known) => ({
-            ...known,
-            ...Object.fromEntries(answer.map((each) => [String(each.id), each.path])),
-          }))
+          setPaths((known) => ({ ...known, ...pathsById(answer) }))
         })
         .catch((err) => onSay(['error', err.message]))
     }, SEARCH_PAUSE_MS)
@@ -229,6 +289,13 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       () => onReload(),
     )
 
+  // What stands for a stored choice whose name is not known: never its id.
+  const unnamed = choices
+    ? 'No longer offered: choose again'
+    : choicesError
+      ? 'Chosen; its name could not be read'
+      : 'Loading...'
+
   // A Type's box: the categories found, and the one chosen even when the
   // last search did not list it.
   const categoryEntries = (chosen) => {
@@ -240,7 +307,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
     if (chosen && !entries.some((entry) => entry.code === chosen)) {
       entries.unshift({
         code: chosen,
-        label: paths[chosen] ?? `Category ${chosen}`,
+        label: paths[chosen] ?? unnamed,
         is_active: true,
       })
     }
@@ -300,7 +367,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       {shop && choicesError && <p className="error">{choicesError}</p>}
       {shop && (
         <div className="filter-grid">
-          {CHOICES.map(([key, list, label, help]) => (
+          {provider.choices.map(([key, list, label, help]) => (
             <label key={key} data-help={help}>
               {label}
               <select
@@ -308,10 +375,10 @@ function Connection({ connection, onSaved, onReload, onSay }) {
                 onChange={(e) => setForm({ ...form, [key]: e.target.value })}
               >
                 <option value="">Not chosen</option>
-                {/* The stored id, kept when the shop's list has not come. */}
+                {/* The stored choice, kept when the shop's list does not name it. */}
                 {form[key] !== '' &&
                   !(choices?.[list] ?? []).some((each) => each.id === form[key]) && (
-                    <option value={form[key]}>{`${label} ${form[key]}`}</option>
+                    <option value={form[key]}>{unnamed}</option>
                   )}
                 {(choices?.[list] ?? []).map((each) => (
                   <option key={each.id} value={each.id}>
@@ -321,6 +388,17 @@ function Connection({ connection, onSaved, onReload, onSay }) {
               </select>
             </label>
           ))}
+          {provider.postalCode && (
+            <label data-help="marketplace_postal_code">
+              Ships from ZIP code
+              <input
+                value={postalCode}
+                inputMode="numeric"
+                maxLength={5}
+                onChange={(e) => setPostalCode(e.target.value)}
+              />
+            </label>
+          )}
         </div>
       )}
       {shop && (
@@ -412,8 +490,8 @@ function Connection({ connection, onSaved, onReload, onSay }) {
 /** The Marketplaces page. */
 export default function Marketplaces() {
   const [params, setParams] = useSearchParams()
-  // How the return from Etsy went, read once from the address.
-  const [said, setSaid] = useState(() => ETSY_RETURN[params.get('etsy')] ?? null)
+  // How the return from a marketplace went, read once from the address.
+  const [said, setSaid] = useState(() => returnedFrom(params))
   const [connections, setConnections] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [reloads, setReloads] = useState(0)
@@ -421,7 +499,7 @@ export default function Marketplaces() {
   const { venues, loaded: venuesLoaded, error: venuesError } = useSalesVenues()
 
   // The query is said above and dropped, so a reload does not say it again.
-  const returned = params.has('etsy')
+  const returned = Object.keys(PROVIDERS).some((code) => params.has(code))
   useEffect(() => {
     if (returned) setParams({}, { replace: true })
   }, [returned, setParams])
@@ -447,16 +525,18 @@ export default function Marketplaces() {
       rows.map((row) => (row.id === connection.id ? connection : row)),
     )
 
-  // An Etsy platform that is not the store, not retired, and not connected yet.
-  const isEtsy = (v) => [v.code, v.name].some((s) => s?.trim().toLowerCase() === 'etsy')
-  const hasEtsy = venues.some((v) => isEtsy(v) && !v.is_own_store && v.is_active)
-  const addable = venues.filter(
-    (v) =>
-      isEtsy(v) &&
-      !v.is_own_store &&
-      v.is_active &&
-      !(connections ?? []).some((row) => row.sales_venue_id === v.id),
+  // Platforms ccweb can connect: named for a marketplace, not the store, not
+  // retired. Those not connected yet can be added.
+  const connectable = venues.filter(
+    (v) => providerOf(v) && !v.is_own_store && v.is_active,
   )
+  const addable = connectable.filter(
+    (v) => !(connections ?? []).some((row) => row.sales_venue_id === v.id),
+  )
+  // The marketplaces no platform is named for yet.
+  const unmade = Object.entries(PROVIDERS)
+    .filter(([code]) => !connectable.some((v) => providerOf(v) === code))
+    .map(([, { name }]) => name)
 
   async function add() {
     if (adding === '') {
@@ -464,7 +544,8 @@ export default function Marketplaces() {
       return
     }
     try {
-      await api.createMarketplace(Number(adding))
+      const venue = addable.find((v) => String(v.id) === adding)
+      await api.createMarketplace(venue.id, providerOf(venue))
       setAdding('')
       setSaid(null)
       reload()
@@ -480,10 +561,9 @@ export default function Marketplaces() {
     <section>
       <h1>Marketplaces</h1>
       <p className="muted">
-        The platforms ccweb lists on and reads sales from. Make the platform on the
-        Platforms page first, add it here, connect it, make its four choices, then turn
-        it on. Etsy is the only marketplace that can be connected so far; for any other
-        platform, record its listings and sales by hand.
+        The platforms ccweb lists on and reads sales from: Etsy and eBay. Make the
+        platform on the Platforms page first, add it here, connect it, make its choices,
+        then turn it on. For any other platform, record its listings and sales by hand.
       </p>
       {loadError && <p className="error">{loadError}</p>}
       {venuesError && <p className="error">{venuesError}</p>}
@@ -503,16 +583,15 @@ export default function Marketplaces() {
               </select>
             </label>
             <button data-help="marketplace_add" onClick={add}>
-              Add as an Etsy shop
+              Add marketplace
             </button>
           </div>
         )}
-        {/* Nothing to add: said in words, never as an empty list. */}
-        {venuesLoaded && addable.length === 0 && (
+        {/* What cannot be added yet: said in words, never as an empty list. */}
+        {venuesLoaded && unmade.length > 0 && (
           <p className="muted">
-            {hasEtsy
-              ? 'Etsy is already added. Its settings are below.'
-              : 'Make a platform named Etsy on the Platforms page first.'}
+            To connect {unmade.join(' or ')}, first make a platform with that name on
+            the Platforms page.
           </p>
         )}
         {connections.length === 0 && (

@@ -52,7 +52,7 @@ winner. It runs the bidding, which this system does not
 enforces it (the partial unique index `uq_offer_claim_active_venue` on
 `offer_claim`), so it holds however the item is offered: alone or in a
 lot, in the store, on a platform or in an auction. The web store and the
-marketplaces ccweb is connected to (Etsy) may hold one item together, at
+marketplaces ccweb is connected to (Etsy, eBay) may hold one item together, at
 one price, and a sale on any of them ends the rest. A platform ccweb is
 not connected to keeps a stricter rule: the item is offered nowhere else. Every selling write locks its rows in one fixed order, so
 concurrent buyers neither oversell nor deadlock

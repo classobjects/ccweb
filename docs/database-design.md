@@ -917,12 +917,12 @@ row that is enabled and signed in
 | Column | Notes |
 |---|---|
 | `sales_venue_id` | fk `sales_venue`, unique: one connection per platform |
-| `provider` | `etsy` |
+| `provider` | `etsy` or `ebay` |
 | `is_enabled` | default false. Off stops listing and the order check, and keeps the tokens; refused while ccweb's listings are still for sale there unless confirmed |
 | `signed_out` | default true: no usable authorization, before the first sign-in or after the marketplace refuses the refresh token. Its change to true mails the owner (`app.marketplaces.notices`) |
 | `shop_id`, `shop_name` | the marketplace's own shop, read at sign-in |
 | `refresh_token_enc`, `access_token_enc`, `access_expires_at` | the tokens, sealed with `MARKET_TOKEN_KEY` (`app.marketplaces.sealing`); never stored or returned in clear |
-| `settings` | jsonb, default `{}`: the owner's choices on the marketplace (Etsy: shipping profile, return policy, processing profile, category) |
+| `settings` | jsonb, default `{}`: the owner's choices on the marketplace (Etsy: shipping profile, return policy, processing profile; eBay: shipping, return and payment policies, ZIP code; both: a category per item kind) |
 | `orders_checked_until`, `last_checked_at`, `last_error` | how far the order check has read, when it last ran, and its last error (no token) |
 | `version` | optimistic lock |
 

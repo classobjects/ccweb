@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What every marketplace client offers, and the errors and records it uses.
 
-A provider module (today `etsy`) implements `MarketplaceClient`. Its errors
+A provider module (`etsy`, `ebay`) implements `MarketplaceClient`. Its errors
 are `MarketplaceError`s whose text is safe to show the owner and to store in
 `last_error` or `sync_error`: no token, secret or Authorization header is ever
 part of it.
@@ -11,12 +11,14 @@ part of it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 
 __all__ = [
+    "ItemFacts",
     "ListingPayload",
     "MarketplaceClient",
     "MarketplaceError",
@@ -77,6 +79,27 @@ class RateLimited(MarketplaceError):
 
 
 @dataclass(frozen=True)
+class ItemFacts:
+    """What the item is, for a marketplace that asks for it field by field."""
+
+    year: int | None = None
+    #: The Sheldon number, or a note's; None for a grade with no number.
+    grade_number: int | None = None
+    grade_plus: bool = False
+    #: What stands before the number: MS, PR, AU, ...
+    grade_prefix: str = ""
+    #: The grading service's code, for an item in its holder; None ungraded.
+    grader: str | None = None
+    cert_number: str | None = None
+    country: str | None = None
+    denomination: str | None = None
+    mint: str | None = None
+    metal: str | None = None
+    fineness: str | None = None
+    strike: str | None = None
+
+
+@dataclass(frozen=True)
 class ListingPayload:
     """What ccweb sends to create a listing.
 
@@ -93,11 +116,14 @@ class ListingPayload:
     photos: list[bytes]
     #: The item's kind code, which picks the marketplace category.
     kind: str | None = None
+    #: ccweb's own listing id, for a marketplace that takes a seller's number.
+    reference: str = ""
+    facts: ItemFacts | None = None
 
 
 @dataclass(frozen=True)
 class RemoteListing:
-    """A listing the marketplace created: its own id and public address."""
+    """A listing on the marketplace: the id ccweb knows it by, and its address."""
 
     external_id: str
     url: str
@@ -130,6 +156,7 @@ class ShopChoices:
     shipping_profiles: list[tuple[str, str]]
     return_policies: list[tuple[str, str]]
     readiness_states: list[tuple[str, str]]
+    payment_policies: list[tuple[str, str]] = field(default_factory=list)
 
 
 class MarketplaceClient(Protocol):
@@ -143,8 +170,11 @@ class MarketplaceClient(Protocol):
         """Change a listing's price."""
         ...
 
-    def set_quantity(self, external_id: str, quantity: int) -> None:
-        """Set a listing's quantity; 0 is sold out, 1 is back on sale."""
+    def set_quantity(self, external_id: str, quantity: int) -> RemoteListing | None:
+        """Set a listing's quantity; 0 is sold out, 1 is back on sale.
+
+        A marketplace that had to list it afresh answers with its new address.
+        """
         ...
 
     def withdraw(self, external_id: str) -> None:
@@ -161,4 +191,8 @@ class MarketplaceClient(Protocol):
 
     def search_categories(self, text: str) -> list[tuple[int, str]]:
         """Categories whose name matches `text`, as (id, full path) pairs."""
+        ...
+
+    def category_paths(self, ids: Sequence[int]) -> dict[int, str]:
+        """The full path of each category id; an unknown one is left out."""
         ...

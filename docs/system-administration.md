@@ -2009,9 +2009,9 @@ placed for the customer (*Sales*). **Record sale...** refuses store listings.
 A **connected** platform is one the owner has linked to its marketplace
 account on the **Marketplaces** page (`/management/marketplaces`, Selling
 menu; administrators only; the screen is in
-[ui-guide.md](ui-guide.md#marketplaces)). Etsy is the one built. ccweb then
+[ui-guide.md](ui-guide.md#marketplaces)): Etsy or eBay. ccweb then
 creates each listing there, keeps its price equal to the store's, and finds
-its sales within seconds from Etsy's events, and in any case by checking
+its sales, from Etsy's events within seconds, and in any case by checking
 for orders every `MARKET_CHECK_MINUTES` ([settings.md](settings.md)). The
 design is
 [specs/marketplace-listings-design.md](specs/marketplace-listings-design.md).
@@ -2041,34 +2041,67 @@ To connect Etsy:
    `.env` as `ETSY_WEBHOOK_SECRET`, then restart the API. Until then the
    address answers 503 and sales are found by the periodic check alone.
 
+To connect eBay:
+
+1. Join eBay's developer program (developer.ebay.com) with the selling
+   account, and make an app's keys: one set for the **sandbox**, eBay's
+   practice site, and one for production. Try the sandbox first; it has its
+   own test seller accounts.
+2. Under **User Tokens**, add a RuName whose accept address is
+   `https://<site>/api/marketplaces/ebay/callback`.
+3. Put the keys in `.env` as `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` and
+   `EBAY_RUNAME`, with `EBAY_ENV=sandbox` or `live` to match, and
+   `EBAY_VERIFICATION_TOKEN`; restart the API
+   ([deployment-windows.md](deployment-windows.md#marketplace-settings)).
+4. eBay does not switch on production keys until the app answers its
+   account-deletion notices: under **Alerts and Notifications**, enter
+   `https://<site>/api/marketplaces/ebay/account-deletion` and the same token.
+   ccweb keeps nothing about an eBay buyer, so it acknowledges each notice and
+   has nothing to delete.
+5. On eBay, opt in to **business policies** and make one each for shipping,
+   returns and payment.
+6. Make a platform named **eBay** on the **Platforms** page, with no active
+   listing recorded by hand; on **Marketplaces**, add it, then **Connect**.
+7. Choose the three policies, the ZIP code items ship from and a category for
+   each Type, **Save choices**, and tick **Enabled**.
+
+What eBay asks of an item: a title of at most 80 characters, a photograph,
+and for a coin its condition. A coin in a grading service's holder is listed
+as Graded, with the service, the grade and the certificate number; any other,
+one you graded yourself included, as one of eBay's four ungraded conditions,
+taken from its grade. A coin with no grade is refused with that reason.
+
 **What ccweb does with the connection.**
 
-- A sale found on Etsy is recorded as a sale made elsewhere: one order
-  per Etsy receipt, the price and shipping as charged, an undisclosed
-  buyer, and fees estimated from the platform's rates. Etsy's tax (its tax
-  plus VAT) is kept on the marketplace order, never in ccweb's own sales
-  tax. The item's other listings end as sold through that one, and Etsy's
-  and the store's pages stay up.
+- A sale found on a marketplace is recorded as a sale made elsewhere: one
+  order per Etsy receipt or eBay order, the price and shipping as charged, an
+  undisclosed buyer, and the fees: eBay's own figure, or for Etsy an estimate
+  from the platform's rates. The marketplace's tax
+  is kept on the marketplace order, never in ccweb's own sales tax. The
+  item's other listings end as sold through that one, and every page stays
+  up, the store's included.
 - A sale that cannot be recorded -- the item already sold elsewhere, a
   store order came first, the receipt was cancelled after it was recorded,
   or it names several listings -- goes to **Needs attention** on the
-  Marketplaces page, and the owner is mailed once. Cancel it on Etsy, then
+  Marketplaces page, and the owner is mailed once. Cancel it there, then
   dismiss it. ccweb never reverses a sale itself.
 - A store sale -- an order placed at checkout, before payment -- sets the
   item's other listings to quantity 0 at once, and a cancelled order
-  returns them to 1.
+  returns them to 1. An eBay listing at 0 stays up, out of stock, and eBay
+  hides it from search; where eBay refuses 0 ccweb ends it, and lists it
+  again, at a new address, when stock returns.
 - Etsy's `order.paid` and `order.canceled` events run that shop's check
   at once. A listing ccweb made that is deleted on Etsy ends in ccweb as
   withdrawn, noted "ended: deleted on Etsy"; the item's other listings
   stay. Every other event is acknowledged and changes nothing.
 - A connection that is signed out, or off, stops listing and checking
   for that platform, and its events are ignored, while its listings
-  stay buyable on Etsy. So turning **Enabled** off while ccweb's
+  stay buyable there. So turning **Enabled** off while ccweb's
   listings are still for sale there asks first (**Turn off anyway**),
-  and when Etsy refuses ccweb's sign-in the owner is mailed once,
+  and when a marketplace refuses ccweb's sign-in the owner is mailed once,
   with the number still for sale, to **Connect again**. **Check now**
   runs one pass for one connection.
-- A listing Etsy refuses is ended in ccweb, withdrawn, with Etsy's
+- A listing a marketplace refuses is ended in ccweb, withdrawn, with its
   reason on the Listings page. If Etsy refuses the year period ccweb
   sends (`when_made`; Etsy renames its newest period), the listing
   instead stays for sale and failed with "Etsy's list of year periods

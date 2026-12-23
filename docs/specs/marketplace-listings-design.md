@@ -3,8 +3,8 @@
 Issue: classobjects/ccweb#30. Written 2026-12-20.
 
 The owner picks items in the console and offers each one, at one price, on
-the web store and on every **connected marketplace** at once: Etsy first,
-then eBay, then Whatnot. ccweb talks to each marketplace through its own
+the web store and on every **connected marketplace** at once: Etsy and eBay,
+with Whatnot to follow. ccweb talks to each marketplace through its own
 API: it creates the listing, keeps its price equal to the store's, and
 learns of a sale from the marketplace's events and by checking it for new
 orders. A sale
@@ -206,11 +206,11 @@ New table `marketplace_connection`, one row per connected platform:
 | Column | Meaning |
 |---|---|
 | `sales_venue_id` | The platform (unique). The owner creates the platform first, as today, on the Platforms page. |
-| `provider` | `etsy`, later `ebay`, `whatnot`. |
+| `provider` | `etsy` or `ebay`: a key of `marketplaces/providers.py`. |
 | `is_enabled` | Off stops listing and the order check without forgetting the tokens. Turning it off while ccweb's listings are still for sale there (on the marketplace and active, or with their ending not yet sent) is refused (409, "12 listings are still for sale on Etsy; ccweb will stop finding their sales", with `still_for_sale`) unless the request says `confirm_active: true`. |
 | `shop_id`, `shop_name` | The marketplace's own shop id and name, read at sign-in. |
 | `refresh_token_enc`, `access_token_enc`, `access_expires_at` | Tokens, encrypted (below). |
-| `settings` | JSON of the marketplace's own choices the owner made, e.g. Etsy's `shipping_profile_id`, `return_policy_id`, `readiness_state_id`, `taxonomy_id`. |
+| `settings` | JSON of the marketplace's own choices the owner made, Etsy's `shipping_profile_id`, `return_policy_id`, `readiness_state_id`; eBay's `fulfillment_policy_id`, `return_policy_id`, `payment_policy_id`, `postal_code`; and for both `categories`, item kind code to category id. |
 | `orders_checked_until` | The newest order time handled. |
 | `last_checked_at`, `last_error` | For the Marketplaces page. `last_error` never holds a token. |
 
@@ -224,7 +224,9 @@ Each listing ccweb sends gets sync columns on `listing`: `external_id` and
   PayPal pattern (`config.py`, `.env.example`, `docs/settings.md`,
   `shop_settings_check.py` pairing): `ETSY_API_KEY` (keystring),
   `ETSY_SHARED_SECRET`, `ETSY_WEBHOOK_SECRET` (the signing secret of
-  Etsy's events, *Events (Etsy)*), and `MARKET_TOKEN_KEY`, the key that
+  Etsy's events, *Events (Etsy)*), `EBAY_ENV`, `EBAY_CLIENT_ID`,
+  `EBAY_CLIENT_SECRET`, `EBAY_RUNAME`, `EBAY_VERIFICATION_TOKEN` (*eBay*),
+  and `MARKET_TOKEN_KEY`, the key that
   encrypts tokens in the database (Fernet, from `cryptography`). The
   secrets are `repr=False`.
 - Tokens are never logged, returned by the API, or put in an error.
@@ -343,13 +345,16 @@ Only an administrator sees the page or starts any of this.
 
 The provider code lives in `app/marketplaces/`: a `MarketplaceClient`
 protocol (`create`, `set_price`, `set_quantity`, `withdraw`,
-`orders_since`, `shop_choices`), `etsy.py`, and `sync.py`, which sends
-pending and failed listings (`push`).
+`orders_since`, `shop_choices`, `search_categories`, `category_paths`),
+`api_client.py` (HTTP, sealed tokens and safe errors, shared by the
+clients), `etsy.py`, `ebay.py` with `ebay_item.py`, `providers.py` (the one
+list of marketplaces: each one's client, settings, choices and limits), and
+`sync.py`, which sends pending and failed listings (`push`).
 
 A platform is connected only when it holds no active listing: one with
 listings recorded by hand must end them first, so every active listing on a
 connected platform is one ccweb made and whose sale it will see. (The
-owner's Etsy shop is new and holds none.) eBay and Whatnot add a module each.
+owner's Etsy shop is new and holds none.)
 
 ## The order check
 
@@ -463,8 +468,9 @@ logged or stored; a log line names at most the event's type.
 
 - **Marketplaces** page (`/management/marketplaces`, Selling menu): per
   connected platform, its shop, signed-in state, last check and error,
-  the chosen shipping profile, return policy, processing profile and
-  category, **Connect**, **Check now**, an **Enabled** switch, and
+  the choices its marketplace needs and the category per Type, each shown
+  by the marketplace's own name for it and never by its id (a name not
+  known says why: loading, not readable, or no longer offered), **Connect**, **Check now**, an **Enabled** switch, and
   **Needs attention** orders. Turning Enabled off while listings are
   still for sale there shows the refusal and offers **Turn off anyway**.
 - **Offer dialog**: platforms become check boxes when the items can go to
@@ -495,19 +501,69 @@ GDPR obligations of the web store itself (privacy notice, access and
 erasure for customer accounts, messages and offers, retention) are a
 separate piece of work: classobjects/ccweb#31.
 
-## eBay and Whatnot
+## eBay
 
-Each is its own module and plan on this foundation, with its own sign-in
-and its own rules:
+`marketplaces/ebay.py`, over eBay's REST APIs for the US site. `EBAY_ENV`
+picks the sandbox or the live eBay; the two never mix. Everything above holds
+for eBay as for Etsy except as said here.
 
-- **eBay**: Sell Inventory API (`createOrReplaceInventoryItem`,
-  `createOffer`, `publishOffer`, `withdrawOffer`), business policies and a
-  merchant location chosen at connection; sales from the Fulfillment API.
-  eBay requires structured coin condition (grader, grade, certification
-  number, or one of four ungraded conditions) from early 2027; ccweb holds
-  those facts.
-- **Whatnot**: whether a seller API exists is not yet known. If there is
-  none, Whatnot stays a hand-managed platform.
+**Signing in.** OAuth 2 with the app's own secret (eBay documents no PKCE);
+`redirect_uri` is the RuName, whose accept address in eBay's portal is
+`https://<site domain>/api/marketplaces/ebay/callback`. Scopes: the base
+scope, `sell.inventory`, `sell.account.readonly`,
+`sell.fulfillment.readonly`, `commerce.identity.readonly`. The access token
+lasts two hours; eBay does not replace the refresh token, so the owner
+connects again when it runs out. Only `invalid_grant` marks the connection
+signed out: a wrong app secret does not. Category calls use the app's own
+token.
+
+**A listing is known by its SKU**, `CCWEB` and the ccweb listing's id, kept as
+`external_id`; `external_url` is the item's page. The SKU outlives an item
+number, which changes when a listing is put up again, and makes a create safe
+to repeat: a create whose answer was lost finds its offer by SKU and carries
+on from it.
+
+- **Create**: the photographs (Media API, as bytes), `createOrReplaceInventoryItem`,
+  the ship-from location (`ccweb-<ZIP>`, made once), `createOffer`,
+  `publishOffer`. Fixed price, good till cancelled, dollars. The description is
+  the plain text escaped, with line breaks.
+- **Refused before sending**: a title over 80 characters, no photograph. A year
+  is not needed.
+- **Condition**: read from eBay's condition policy for the category. A coin a
+  grading service graded is Graded, with grader ("Other" where eBay does not
+  list it), letter, number and certificate number; any other, the owner's own
+  grade included, is Ungraded with one of eBay's four conditions, from its
+  grade number. Every id is matched **by eBay's name for it at the time**:
+  eBay's numbering is not kept in ccweb ([reference-data.md](../reference-data.md)).
+  A coin with no grade, or a required fact ccweb lacks, is refused naming it;
+  nothing is made up.
+- **Item specifics**: those the category lists and ccweb knows (year, grade,
+  certification, mint, metal, country, ...), in eBay's wording where it takes
+  only its own.
+- **A refused create** deletes the inventory item and its offer. One whose
+  answer never came deletes nothing, since the listing may be up.
+- **Sold elsewhere**: quantity 0, which keeps the listing up, out of stock and
+  out of search. Where eBay refuses 0, the listing is ended; stock coming back
+  publishes the offer again and `external_url` becomes the new page.
+- **Withdrawn**: `withdrawOffer`.
+- **Orders**: Fulfillment API, by last-modified time, at most two years back.
+  Paid, partly and fully refunded orders are read; a canceled or fully refunded
+  one counts as cancelled. Shipping and item price are after eBay's discounts,
+  the tax is what eBay collects and remits, and the fee is eBay's own
+  `totalMarketplaceFee`, recorded as the actual fee. The buyer is never read.
+- **No events**: the order check alone finds eBay's sales.
+
+**Account-deletion notices.** eBay switches on production keys only for an app
+that answers them, or that declares it keeps no eBay data; ccweb keeps order
+and item numbers, so it answers. `GET
+/api/marketplaces/ebay/account-deletion?challenge_code=` returns the SHA-256 of
+the code, `EBAY_VERIFICATION_TOKEN` and the address (503 with no token); `POST`
+is acknowledged unread, since ccweb holds nothing about an eBay buyer.
+
+## Whatnot
+
+Whether a seller API exists is not yet known. If there is none, Whatnot stays
+a hand-managed platform.
 
 ## Left to the builder
 
@@ -517,5 +573,5 @@ and its own rules:
 - The migration's numbering and the backfill of `end_reason`.
 - How the Marketplaces page lays out its choices, following the console's
   existing pages.
-- A fake Etsy server for tests (as `ngc_fake.py` was for NGC): no test calls
-  the real Etsy.
+- Fake Etsy and eBay servers for tests (`etsy_fake.py`, `ebay_fake.py`): no
+  test calls a real marketplace.

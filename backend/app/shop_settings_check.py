@@ -66,6 +66,21 @@ def _check_etsy() -> None:
         )
 
 
+def _check_ebay() -> None:
+    """Refuse part of an eBay login: its three settings come together."""
+    values = {
+        "EBAY_CLIENT_ID": settings.ebay_client_id,
+        "EBAY_CLIENT_SECRET": settings.ebay_client_secret,
+        "EBAY_RUNAME": settings.ebay_runame,
+    }
+    missing = [name for name, value in values.items() if not value]
+    if missing and len(missing) < len(values):
+        raise RuntimeError(
+            f"{', '.join(missing)} not set, while eBay's other settings are. Set "
+            "EBAY_CLIENT_ID, EBAY_CLIENT_SECRET and EBAY_RUNAME in .env, or none."
+        )
+
+
 def _check_market_token_key() -> None:
     """Refuse a MARKET_TOKEN_KEY that is not a Fernet key; never quote the key."""
     if not settings.market_token_key:
@@ -81,13 +96,15 @@ def _check_market_token_key() -> None:
 
 
 def check_at_startup(provide: Callable[[], object]) -> None:
-    """Check PayPal, Etsy and tax-exempt settings; raise `RuntimeError` on a bad one.
+    """Check the shop's and marketplaces' settings; `RuntimeError` on a bad one.
 
-    PayPal's id and secret come as a pair, as do Etsy's key and secret. An
+    PayPal's id and secret come as a pair, as do Etsy's key and secret;
+    eBay's three settings come together. An
     exempt kind code no `item_kind` row has is named in the error.
     """
     _check_paypal()
     _check_etsy()
+    _check_ebay()
     _check_market_token_key()
     wanted = settings.shop_tax_exempt_kinds
     if not wanted:

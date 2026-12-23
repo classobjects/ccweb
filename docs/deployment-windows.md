@@ -433,14 +433,17 @@ need nothing more.
 
 ### Marketplace settings
 
-Selling on Etsy adds six settings. They are optional: with `MARKET_TOKEN_KEY`
-unset, marketplaces are off.
+Selling on Etsy or eBay adds these settings. They are optional: with
+`MARKET_TOKEN_KEY` unset, marketplaces are off.
 
 | Setting | On the server |
 |---|---|
 | `MARKET_TOKEN_KEY` | a key of your own that seals the stored sign-in tokens; make it below. Keep a copy: lose it and every marketplace must be connected again |
 | `ETSY_API_KEY`, `ETSY_SHARED_SECRET` | the Etsy app's keystring and shared secret, from etsy.com/developers under Your Apps; both or neither |
 | `ETSY_WEBHOOK_SECRET` | the events endpoint's signing secret, starting `whsec_`: on the endpoint's details page in Etsy's Webhook portal once the events address below is registered, hidden until revealed. Not the app's shared secret. Unset, Etsy's events are refused and sales are found by the order check alone |
+| `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_RUNAME` | the eBay app's client id, client secret (Cert ID) and RuName, from developer.ebay.com; all three or none |
+| `EBAY_ENV` | the eBay those three belong to: `sandbox` (the default) or `live` |
+| `EBAY_VERIFICATION_TOKEN` | 32 to 80 letters, digits, `_` or `-` of your own, for eBay's account-deletion address below |
 | `MARKET_PRICE_DIVISOR`, `MARKET_CHECK_MINUTES` | optional: the price divisor (0.85) and the minutes between order checks (5) |
 
 To make `MARKET_TOKEN_KEY`:
@@ -450,7 +453,7 @@ conda activate ccwebdb
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Four things to know:
+What to know:
 
 - **Add these keys only after the code that reads them is deployed**
   (*An update*, under *Keeping it running*). The server's `.env` rejects a
@@ -458,7 +461,7 @@ Four things to know:
   holds for `ETSY_WEBHOOK_SECRET` too: put it in only once the code that
   receives Etsy's events is running on the server, then restart the API.
 - **Run one API process.** The service's `uvicorn` must not be given
-  `--workers`: the Etsy sign-in keeps its state in the process's memory,
+  `--workers`: a marketplace sign-in keeps its state in the process's memory,
   the periodic order check runs inside it, and an event that arrives while
   a check runs is remembered there.
 - **Connecting works only over `https`.** The sign-in's cookie is marked
@@ -471,6 +474,13 @@ Four things to know:
   revealed; it starts `whsec_` and is not the app's shared secret. Copy it
   into `ETSY_WEBHOOK_SECRET`, and restart the API. Until the secret is set, the address answers 503 and Etsy keeps
   retrying; the order check finds the sales meanwhile.
+- **eBay's two addresses.** In the RuName's settings in eBay's developer
+  portal, the accept address is
+  `https://YOUR_DOMAIN/api/marketplaces/ebay/callback`. Under Alerts and
+  Notifications, the account-deletion address is
+  `https://YOUR_DOMAIN/api/marketplaces/ebay/account-deletion`, with
+  `EBAY_VERIFICATION_TOKEN` as its token. eBay checks that address as you save
+  it, so set the token and restart the API first.
 
 ## 5. Build the frontend
 

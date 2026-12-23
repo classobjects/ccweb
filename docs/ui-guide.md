@@ -1147,20 +1147,21 @@ The fields of the page:
 
 The platforms ccweb lists on and reads sales from (administrators only; Selling
 menu). Make the platform on the Platforms page first, add it here, connect it,
-make its choices, then turn it on. Etsy is the only marketplace that can be
-connected so far; for any other platform, record its listings and sales by
-hand. The rules are in
+make its choices, then turn it on. ccweb connects to Etsy and eBay; for any other
+platform, record its listings and sales by hand. The rules are in
 [system-administration.md](system-administration.md#connecting-a-marketplace).
 
 | Field | What it is |
 |---|---|
-| **Platform**, **Add as an Etsy shop** | Adds a platform from the Platforms page as a marketplace. Only an Etsy platform (code or name `etsy`) is offered; with none, the page says to make one on the Platforms page first. It must hold no active listing. Not shown once every Etsy platform is added. |
+| **Platform**, **Add marketplace** | Adds a platform from the Platforms page as a marketplace. Only one whose code or name is Etsy or eBay is offered; while there is none for one of them, the page says to make it first. It must hold no active listing. Not shown once every such platform is added. |
 | **Connect** (**Connect again**) | Goes to the marketplace to approve ccweb's access, then returns here and says whether it worked. Works only over `https`. |
 | **Check now** | Looks for new orders at once, sends what is waiting, and says what it recorded and flagged. |
 | **Enabled** | Off stops listing and the order check without forgetting the sign-in. While listings ccweb sent are still for sale there, Off is refused and says how many; **Turn off anyway** turns it off regardless. |
-| **Shipping profile**, **Return policy**, **Processing profile** | The shop's own, chosen from what the marketplace offers. A listing is refused until each is chosen. |
+| **Shipping profile**, **Return policy**, **Processing profile** (Etsy) | The shop's own, chosen by name from what Etsy offers. A listing is refused until each is chosen. |
+| **Shipping policy**, **Return policy**, **Payment policy** (eBay) | Your eBay business policies, chosen by name. A listing is refused until each is chosen. |
+| **Ships from ZIP code** (eBay) | The five-digit ZIP code items are mailed from; eBay shows the area and works out delivery from it. |
 | **Category by Type** | One box for each Type (Coin, Currency, Bullion and so on): type two letters or more, such as coins or paper money, and pick from the marketplace's categories that match. A listing goes into its item's Type category; an item whose Type has none is refused before it is offered. Turning the marketplace on needs at least one. |
-| **Save choices** | Keeps the shipping profile, return policy, processing profile and the category for each Type. |
+| **Save choices** | Keeps every choice above and the category for each Type. |
 | **Needs attention** | Orders ccweb could not record without you: already sold elsewhere, refused because a store order came first, cancelled after it was recorded, or naming several listings. Cancel or settle it on the marketplace, then dismiss it. |
 
 #### Platforms

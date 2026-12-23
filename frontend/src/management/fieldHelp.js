@@ -1233,21 +1233,21 @@ export const FIELD_HELP = {
   marketplace_add_platform: {
     title: 'Platform',
     text:
-      'A platform made on the Platforms page, to connect to its Etsy shop. Not ' +
-      'the web store, nor a retired platform, nor one already here. A platform ' +
-      'with listings recorded by hand must end them first.',
+      'A platform made on the Platforms page and named Etsy or eBay, to connect ' +
+      'to its account there. Not a retired platform, nor one already here. A ' +
+      'platform with listings recorded by hand must end them first.',
   },
   marketplace_add: {
-    title: 'Add as an Etsy shop',
+    title: 'Add marketplace',
     text:
       'Adds the chosen platform here, signed out and off. Connect it next, then ' +
-      'make its four choices and turn it on.',
+      'make its choices and turn it on.',
   },
   marketplace_connect: {
     title: 'Connect',
     text:
-      'Goes to Etsy to sign in to the shop and let ccweb list there and read ' +
-      'its sales. Etsy sends you back here, saying whether it worked. Connect ' +
+      'Goes to the marketplace to sign in and let ccweb list there and read ' +
+      'its sales. It sends you back here, saying whether it worked. Connect ' +
       'again when the page says the shop is signed out; ccweb mails the shop ' +
       'owner once when the marketplace refuses its sign-in.',
   },
@@ -1263,7 +1263,7 @@ export const FIELD_HELP = {
     text:
       'On, ccweb lists items here and checks its sales every few minutes. Off ' +
       'stops both without signing out. Turning it on needs the shop signed in ' +
-      'and all four choices made. While listings ccweb sent are still for ' +
+      'and all its choices made. While listings ccweb sent are still for ' +
       'sale there, Off asks first: they stay buyable on the marketplace, ' +
       'and ccweb would not see their sales. End them everywhere first, or ' +
       'use Turn off anyway.',
@@ -1285,8 +1285,8 @@ export const FIELD_HELP = {
   marketplace_return_policy: {
     title: 'Return policy',
     text:
-      "The shop's return policy every listing ccweb sends carries. Etsy " +
-      'requires one on every listing. Made in the shop on Etsy.',
+      'The return policy every listing ccweb sends carries, which the ' +
+      'marketplace requires. Made in your account there.',
   },
   marketplace_processing_profile: {
     title: 'Processing profile',
@@ -1294,19 +1294,38 @@ export const FIELD_HELP = {
       'How long the shop takes to send an order, as Etsy shows buyers. Made in ' +
       'the shop on Etsy.',
   },
+  marketplace_shipping_policy: {
+    title: 'Shipping policy',
+    text:
+      'The eBay business policy for shipping that every listing ccweb sends ' +
+      'uses: postage, where it ships and how soon. Made on eBay, under ' +
+      'Account settings, Business policies.',
+  },
+  marketplace_payment_policy: {
+    title: 'Payment policy',
+    text:
+      'The eBay business policy for payment that every listing ccweb sends ' +
+      'uses. Made on eBay, under Account settings, Business policies.',
+  },
+  marketplace_postal_code: {
+    title: 'Ships from ZIP code',
+    text:
+      'The five-digit ZIP code your items are mailed from, like 06001. eBay ' +
+      'shows buyers the area and works out delivery dates and postage from it.',
+  },
   marketplace_category: {
     title: 'Category by Type',
     text:
-      'The Etsy category a listing is filed under, chosen for each Type: ' +
-      'type words such as coins or paper money and pick from what Etsy lists, ' +
-      'then save the choices. An item whose Type has no category is not sent.',
+      'The marketplace category a listing is filed under, chosen for each ' +
+      'Type: type words such as coins or paper money and pick from what the ' +
+      'marketplace lists, then save the choices. An item whose Type has no ' +
+      'category is not sent.',
   },
   marketplace_save_choices: {
     title: 'Save choices',
     text:
-      'Keeps the shipping profile, return policy, processing profile and the ' +
-      'category for each Type. Listing here is refused until the first three ' +
-      "and the item's Type category are chosen.",
+      'Keeps every choice above and the category for each Type. Listing here ' +
+      "is refused until they are all made, the item's Type category among them.",
   },
   marketplace_dismiss: {
     title: 'Dismiss',

@@ -47,7 +47,7 @@ only web-store, fixed-price, active listings.
 | Question | Rule |
 |---|---|
 | "Resellers" | The **platforms we sell through** (web store, eBay, Whatnot, auction houses selling through an agent), not dealers who buy from us. |
-| One item on several platforms at once | **Only the web store and the connected platforms** (Etsy), at one price: at most one active offer per item *per platform*, enforced by the database (`uq_offer_claim_active_venue`). A platform ccweb is not connected to keeps the one-place rule: the item is offered nowhere else, and its store listing is paused. [marketplace-listings-design.md](marketplace-listings-design.md) has the rules. |
+| One item on several platforms at once | **Only the web store and the connected platforms** (Etsy, eBay), at one price: at most one active offer per item *per platform*, enforced by the database (`uq_offer_claim_active_venue`). A platform ccweb is not connected to keeps the one-place rule: the item is offered nowhere else, and its store listing is paused. [marketplace-listings-design.md](marketplace-listings-design.md) has the rules. |
 | Outside sales | On a hand-managed platform, **entered by hand**, from the platform's own record of the sale. On a connected platform, **recorded by ccweb** from the marketplace's orders, which ends the item's listings everywhere. |
 | Buyers on outside platforms | **Customer records marked by platform** (`whatnot:coinfan88`); one "undisclosed buyer" per platform that does not name buyers. |
 | Fees | **Defaults per platform for estimates; actual fees recorded per sale.** The actuals are what count for tax. |

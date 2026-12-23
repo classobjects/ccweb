@@ -6,7 +6,7 @@
 ccweb never calls a marketplace inside the transaction that changes a
 listing: the change marks the listing `sync_state = pending`
 (`listing_sets.mark_pending`), the request commits, and then `push` sends it
-(spec, *Sending a listing (Etsy)*, `docs/specs/marketplace-listings-design.md`).
+(spec, *Sending a listing*, `docs/specs/marketplace-listings-design.md`).
 The Listings page's Retry and the order check's pass call `push` too, for
 `pending` and `failed` listings alike.
 
@@ -74,21 +74,25 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from .. import offering_writes
 from ..models import (
+    Composition,
     DerivativeKind,
     ImageDerivative,
     InventoryItem,
+    ItemCertification,
     ItemImage,
     Listing,
     ListingEndReason,
     ListingStatus,
     ListingSyncState,
     MarketplaceConnection,
+    Mint,
     SalesOrderItem,
     utcnow,
 )
 from ..storage import get_storage
 from ..store_text import item_heading
 from .base import (
+    ItemFacts,
     ListingPayload,
     MarketplaceClient,
     MarketplaceError,
@@ -98,7 +102,8 @@ from .base import (
     SignedOut,
     Unreachable,
 )
-from .etsy import TITLE_MAX, EtsyClient
+from .providers import client_for as provider_client
+from .providers import provider_of
 from .text import plain_text
 
 __all__ = [
@@ -128,12 +133,22 @@ _PHOTOS = 10
 #: The listings `push` sends; `ok` ones have nothing waiting.
 _TO_SEND = (ListingSyncState.pending, ListingSyncState.failed)
 
-#: The shop choices a listing needs, as the Marketplaces page names them.
-_CHOICES = {
-    "shipping_profile_id": "a shipping profile",
-    "return_policy_id": "a return policy",
-    "readiness_state_id": "a processing profile",
-}
+#: The grading service that is the owner's own opinion.
+_SELF = "SELF"
+
+#: The letters before a Sheldon number, by the lowest number each covers.
+_PREFIXES = (
+    (60, "MS"),
+    (50, "AU"),
+    (40, "XF"),
+    (20, "VF"),
+    (12, "F"),
+    (8, "VG"),
+    (4, "G"),
+    (3, "AG"),
+    (2, "FR"),
+    (1, "PO"),
+)
 
 _BUSY = "being sent by another request; it is sent again on the next pass"
 _MOVED = "changed while it was being sent; the change is sent next"
@@ -160,19 +175,11 @@ class _Send(enum.Enum):
 
 
 def clients_over(transport: httpx.BaseTransport | None) -> ClientFor:
-    """Clients for each connection's provider, over `transport` (None: the network).
-
-    Only Etsy is written; another provider's listing fails with a safe
-    message rather than being sent anywhere.
-    """
+    """Clients for each connection's provider, over `transport` (None: the network)."""
 
     def client_for(connection: MarketplaceConnection) -> MarketplaceClient:
         """The client for this connection's provider."""
-        if connection.provider != "etsy":
-            raise MarketplaceError(
-                f"ccweb cannot send listings to {connection.provider} yet"
-            )
-        return EtsyClient(connection, transport=transport)
+        return provider_client(connection, transport)
 
     return client_for
 
@@ -312,7 +319,7 @@ def _push_for_orders_detached(
 def not_ready(db: Session, venue_id: int) -> str | None:
     """Why a listing cannot be sent to this connected platform yet, or None.
 
-    Its connection needs a shop signed in and the three shop choices made on
+    Its connection needs a shop signed in and its marketplace's choices made on
     the Marketplaces page (the category is per item kind: `cannot_take`). Asked
     before an offer writes anything, so an offer is refused rather than made and
     then ended.
@@ -328,7 +335,11 @@ def not_ready(db: Session, venue_id: int) -> str | None:
     if not connection.shop_id:
         return f"Connect {name} to its shop on the Marketplaces page first"
     chosen = connection.settings or {}
-    missing = [label for key, label in _CHOICES.items() if not chosen.get(key)]
+    missing = [
+        choice.phrase
+        for choice in provider_of(connection).choices
+        if not chosen.get(choice.key)
+    ]
     if not missing:
         return None
     named = (
@@ -344,26 +355,31 @@ def cannot_take(
 ) -> str | None:
     """Why the marketplace would refuse this item, or None; asked before an offer.
 
-    What `EtsyClient.create` refuses unsent: no category chosen for the
-    item's kind, a title over its length, no year, no photograph.
+    What the provider's client refuses unsent: no category chosen for the
+    item's kind, a title over its length, no year where it needs one, no
+    photograph.
     """
     connection = db.scalar(
         select(MarketplaceConnection).where(
             MarketplaceConnection.sales_venue_id == venue_id
         )
     )
-    categories = ((connection.settings if connection else None) or {}).get(
-        "categories"
-    ) or {}
+    if connection is None:
+        return None
+    provider = provider_of(connection)
+    categories = (connection.settings or {}).get("categories") or {}
     if not categories.get(item.item_kind.code):
         return (
             f"Choose an {venue_name} category for {item.item_kind.label} "
             "on the Marketplaces page"
         )
     title = title or item_heading(item)
-    if len(title) > TITLE_MAX:
-        return f"its title has {len(title)} characters; {venue_name} allows {TITLE_MAX}"
-    if _year(item) is None:
+    if len(title) > provider.title_max:
+        return (
+            f"its title has {len(title)} characters; "
+            f"{venue_name} allows {provider.title_max}"
+        )
+    if provider.needs_year and _year(item) is None:
         return f"it has no year, which {venue_name} needs"
     photographed = db.scalar(
         select(ImageDerivative.id)
@@ -435,6 +451,60 @@ def _photos(db: Session, item: InventoryItem) -> list[bytes]:
     return photos
 
 
+def _facts(db: Session, item: InventoryItem) -> ItemFacts:
+    """What the item is, field by field, each as its label reads.
+
+    Graded means by a grading service: the owner's own grade is not one. The
+    letters before the number follow the strike, else the number itself.
+    """
+    number = item.grade.numeric_value if item.grade is not None else None
+    strike = item.strike_type
+    prefix = (strike.prefix if strike is not None else None) or (
+        "" if number is None or item.currency_detail is not None else _prefix(number)
+    )
+    mint_id = item.coin_detail.mint_id if item.coin_detail is not None else None
+    mint = db.get(Mint, mint_id) if mint_id is not None else None
+    composition = (
+        db.get(Composition, item.composition_id)
+        if item.composition_id is not None
+        else None
+    )
+    # The item's own metal, else what a coin of its kind is made of.
+    metal, fineness = item.metal, item.fineness
+    if composition is not None:
+        metal = metal or composition.metal
+        fineness = fineness or composition.fineness
+    service = item.grading_service
+    cert = db.scalar(
+        select(ItemCertification.cert_number)
+        .where(ItemCertification.inventory_item_id == item.id)
+        .order_by(ItemCertification.id)
+        .limit(1)
+    )
+    return ItemFacts(
+        year=_year(item),
+        grade_number=number,
+        grade_plus=item.grade is not None and item.grade.is_plus,
+        grade_prefix=prefix,
+        grader=service.code if service is not None and service.code != _SELF else None,
+        cert_number=cert,
+        country=item.country.label if item.country else None,
+        denomination=item.denomination.label if item.denomination else None,
+        mint=mint.label if mint is not None else None,
+        metal=metal.label if metal is not None else None,
+        fineness=f"{fineness.normalize():f}" if fineness else None,
+        strike=strike.label if strike is not None else None,
+    )
+
+
+def _prefix(number: int) -> str:
+    """The letters a business strike's number takes: MS from 60, AU from 50, ..."""
+    for low, letters in _PREFIXES:
+        if number >= low:
+            return letters
+    return ""
+
+
 def _payload(db: Session, listing: Listing) -> ListingPayload:
     """What a create sends: the listing's wording, price, stock, year, photos.
 
@@ -452,6 +522,7 @@ def _payload(db: Session, listing: Listing) -> ListingPayload:
             quantity=listing.quantity_available,
             year=None,
             photos=[],
+            reference=str(listing.id),
         )
     description = plain_text(item.sales_description) if item.sales_description else ""
     return ListingPayload(
@@ -462,6 +533,8 @@ def _payload(db: Session, listing: Listing) -> ListingPayload:
         year=_year(item),
         photos=_photos(db, item),
         kind=item.item_kind.code,
+        reference=str(listing.id),
+        facts=_facts(db, item),
     )
 
 
@@ -601,7 +674,7 @@ class _Sender:
 
     @staticmethod
     def _call(client: MarketplaceClient, snapshot: _Snapshot) -> RemoteListing | None:
-        """Make the calls the snapshot asks for; a create's new listing."""
+        """Make the calls the snapshot asks for; the listing when it is a new one."""
         if snapshot.send is _Send.create:
             assert snapshot.payload is not None
             return client.create(snapshot.payload)
@@ -609,11 +682,10 @@ class _Sender:
         assert external_id is not None
         if snapshot.send is _Send.update:
             client.set_price(external_id, snapshot.price)
-            client.set_quantity(external_id, snapshot.quantity)
-        elif snapshot.send is _Send.sold_out:
-            client.set_quantity(external_id, 0)
-        else:
-            client.withdraw(external_id)
+            return client.set_quantity(external_id, snapshot.quantity)
+        if snapshot.send is _Send.sold_out:
+            return client.set_quantity(external_id, 0)
+        client.withdraw(external_id)
         return None
 
     def _stop(self, connection: MarketplaceConnection, exc: MarketplaceError) -> None:

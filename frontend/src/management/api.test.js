@@ -519,11 +519,11 @@ describe('holder labels', () => {
 })
 
 describe('marketplaces', () => {
-  it('adds a platform as an Etsy shop, by its id', async () => {
+  it('adds a platform to its marketplace, by its id', async () => {
     saveTokens({ access_token: 'a', refresh_token: 'r' })
     const fetchMock = captureFetch()
 
-    await api.createMarketplace(3)
+    await api.createMarketplace(3, 'etsy')
 
     expect(fetchMock.mock.calls[0][0]).toBe('/api/marketplaces')
     expect(sentBody(fetchMock)).toEqual({ sales_venue_id: 3, provider: 'etsy' })

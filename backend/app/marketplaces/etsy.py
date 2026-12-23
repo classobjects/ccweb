@@ -55,29 +55,24 @@ listing active, which covers both outcomes.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import re
-from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 
-from ..config import Settings, settings
-from ..models.marketplaces import MarketplaceConnection
-from . import sealing
+from .api_client import ApiClient
 from .base import (
     ListingPayload,
     MarketplaceError,
-    RateLimited,
     Refused,
     RemoteListing,
     RemoteOrder,
     ShopChoices,
     SignedOut,
-    Unreachable,
 )
 
 __all__ = [
@@ -96,10 +91,6 @@ TITLE_MAX = 140
 #: Etsy keeps at most ten images per listing.
 PHOTOS_MAX = 10
 _PAGE = 100
-_TIMEOUT = 20.0
-_REFRESH_MARGIN = timedelta(seconds=60)
-_DEFAULT_RETRY_AFTER = 60.0
-_ERROR_TEXT_MAX = 200
 #: The earliest time `getShopReceipts` accepts for `min_last_modified`.
 _EARLIEST_RECEIPT = 946684800
 #: Receipt statuses whose sale did not stand (`RemoteOrder.cancelled`).
@@ -113,7 +104,6 @@ _LISTING_SETTINGS = (
 )
 _READINESS_NAMES = {"ready_to_ship": "Ready to ship", "made_to_order": "Made to order"}
 _ID = re.compile(r"[1-9][0-9]{0,19}")
-_HIDDEN = "[hidden]"
 
 
 #: Etsy's `when_made` periods ccweb sends, newest first: the first year each
@@ -151,11 +141,6 @@ def when_made(year: int, *, this_year: int) -> str:
         if year >= first:
             return name
     return _BEFORE_PERIODS
-
-
-def _utc_now() -> datetime:
-    """The current time, in UTC."""
-    return datetime.now(UTC)
 
 
 def _money(value: object) -> Decimal:
@@ -223,57 +208,20 @@ def _readiness_label(state: dict[str, Any]) -> str:
 
 def _taxonomy(
     nodes: list[Any], path: tuple[str, ...] = ()
-) -> Iterator[tuple[int, str, str]]:
-    """Every node of the taxonomy tree, parents first: id, name, full path."""
+) -> Iterator[tuple[int, str]]:
+    """Every node of the taxonomy tree, parents first: id and full path."""
     for node in nodes:
         if not isinstance(node, dict):
             continue
-        name = str(node.get("name") or "")
-        here = (*path, name)
-        yield int(node["id"]), name, " > ".join(here)
+        here = (*path, str(node.get("name") or ""))
+        yield int(node["id"]), " > ".join(here)
         yield from _taxonomy(node.get("children") or [], here)
 
 
-# 4xx answers about the sign-in, not the listing sent.
-_NOT_THE_LISTING = frozenset({401, 403})
-
-
-class EtsyClient:
+class EtsyClient(ApiClient):
     """Calls Etsy's Open API for one connected shop."""
 
-    def __init__(
-        self,
-        connection: MarketplaceConnection,
-        *,
-        transport: httpx.BaseTransport | None = None,
-        config: Settings = settings,
-        now: Callable[[], datetime] = _utc_now,
-    ) -> None:
-        """Use `connection`'s tokens and choices; tests pass a mock `transport`."""
-        self._connection = connection
-        self._config = config
-        self._now = now
-        self._http = httpx.Client(transport=transport, timeout=_TIMEOUT)
-        # Plain secrets seen by this client, removed from any error text.
-        self._secrets: set[str] = set()
-        if config.etsy_shared_secret:
-            self._secrets.add(config.etsy_shared_secret)
-
-    def __repr__(self) -> str:
-        """The shop only: never a token or key."""
-        return f"EtsyClient(shop_id={self._connection.shop_id!r})"
-
-    def __enter__(self) -> EtsyClient:
-        """Use as a context manager that closes the HTTP client."""
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        """Close the HTTP client."""
-        self.close()
-
-    def close(self) -> None:
-        """Release the HTTP connections."""
-        self._http.close()
+    NAME: ClassVar[str] = "Etsy"
 
     # --- the MarketplaceClient calls ----------------------------------------
 
@@ -456,19 +404,30 @@ class EtsyClient:
         words = text.casefold().split()
         if not words:
             return []
+        found: list[tuple[int, str]] = []
+        for node_id, path in self._categories():
+            if all(word in path.casefold() for word in words):
+                found.append((node_id, path))
+                if len(found) == _CATEGORY_RESULTS:
+                    break
+        return found
+
+    def category_paths(self, ids: Sequence[int]) -> dict[int, str]:
+        """The full path of each taxonomy id; one Etsy no longer has is left out."""
+        wanted = set(ids)
+        if not wanted:
+            return {}
+        return {key: path for key, path in self._categories() if key in wanted}
+
+    def _categories(self) -> Iterator[tuple[int, str]]:
+        """Every node of Etsy's seller taxonomy: id and full path."""
         nodes = self._call(
             "getSellerTaxonomyNodes",
             "GET",
             "/v3/application/seller-taxonomy/nodes",
             auth=False,
         )
-        found: list[tuple[int, str]] = []
-        for node_id, _name, path in _taxonomy(nodes.get("results") or []):
-            if all(word in path.casefold() for word in words):
-                found.append((node_id, path))
-                if len(found) == _CATEGORY_RESULTS:
-                    break
-        return found
+        return _taxonomy(nodes.get("results") or [])
 
     # --- signing in -------------------------------------------------------------
 
@@ -495,19 +454,8 @@ class EtsyClient:
         response = self._send(request, "sign-in")
         self._check(response, "sign-in")
         data = self._json(response, "sign-in")
-        access, refresh = data.get("access_token"), data.get("refresh_token")
-        if not isinstance(access, str) or not access:
-            raise MarketplaceError("Etsy sign-in answered without an access token")
-        if not isinstance(refresh, str) or not refresh:
-            raise MarketplaceError("Etsy sign-in answered without a refresh token")
-        try:
-            lifetime = int(data.get("expires_in") or 3600)
-        except (TypeError, ValueError):
-            lifetime = 3600
+        self._keep_tokens(data, "sign-in", new=True)
         connection = self._connection
-        connection.access_token_enc = self._seal(access)
-        connection.refresh_token_enc = self._seal(refresh)
-        connection.access_expires_at = self._now() + timedelta(seconds=lifetime)
         connection.signed_out = False
         me = self._call("getMe", "GET", "/v3/application/users/me")
         shop_id = str(me.get("shop_id") or "")
@@ -694,40 +642,6 @@ class EtsyClient:
             raise MarketplaceError("ETSY_API_KEY and ETSY_SHARED_SECRET are not set")
         return f"{key}:{secret}"
 
-    def _unseal(self, sealed: str) -> str:
-        """A stored token in clear, remembered so error text can hide it."""
-        try:
-            plain = sealing.unseal(sealed, config=self._config)
-        except sealing.SealError as exc:
-            raise MarketplaceError(str(exc)) from None
-        self._secrets.add(plain)
-        return plain
-
-    def _seal(self, plain: str) -> str:
-        """A token sealed for storage."""
-        self._secrets.add(plain)
-        try:
-            return sealing.seal(plain, config=self._config)
-        except sealing.SealError as exc:
-            raise MarketplaceError(str(exc)) from None
-
-    def _access_token(self, *, force_refresh: bool = False) -> str:
-        """A usable access token, refreshed when near expiry or forced."""
-        connection = self._connection
-        if connection.signed_out or not connection.refresh_token_enc:
-            raise SignedOut(
-                "Etsy is signed out; connect Etsy again on the Marketplaces page"
-            )
-        expires = connection.access_expires_at
-        if (
-            force_refresh
-            or not connection.access_token_enc
-            or expires is None
-            or expires - _REFRESH_MARGIN <= self._now()
-        ):
-            self._refresh()
-        return self._unseal(connection.access_token_enc or "")
-
     def _refresh(self) -> None:
         """Trade the refresh token for new tokens and seal them onto the connection."""
         connection = self._connection
@@ -754,20 +668,7 @@ class EtsyClient:
             )
         self._check(response, "token refresh")
         data = self._json(response, "token refresh")
-        access = data.get("access_token")
-        if not isinstance(access, str) or not access:
-            raise MarketplaceError(
-                "Etsy token refresh answered without an access token"
-            )
-        renewed = data.get("refresh_token")
-        try:
-            lifetime = int(data.get("expires_in") or 3600)
-        except (TypeError, ValueError):
-            lifetime = 3600
-        connection.access_token_enc = self._seal(access)
-        if isinstance(renewed, str) and renewed:
-            connection.refresh_token_enc = self._seal(renewed)
-        connection.access_expires_at = self._now() + timedelta(seconds=lifetime)
+        self._keep_tokens(data, "token refresh", new=False)
 
     # --- HTTP -------------------------------------------------------------------
 
@@ -816,41 +717,6 @@ class EtsyClient:
         self._check(response, operation, refusable=refusable)
         return self._json(response, operation)
 
-    def _send(self, request: httpx.Request, operation: str) -> httpx.Response:
-        """Send one request, mapping transport failures to `Unreachable`."""
-        try:
-            return self._http.send(request)
-        except httpx.HTTPError as exc:
-            raise Unreachable(
-                f"Etsy {operation} unreachable: {type(exc).__name__}"
-            ) from None
-
-    def _check(
-        self, response: httpx.Response, operation: str, *, refusable: bool = False
-    ) -> None:
-        """Raise for a failed call: RateLimited for 429, else MarketplaceError.
-
-        With `refusable`, a 4xx other than 401, 403 and 429 raises `Refused`.
-        """
-        if response.status_code == 429:
-            try:
-                wait = float(response.headers.get("retry-after", ""))
-            except ValueError:
-                wait = _DEFAULT_RETRY_AFTER
-            raise RateLimited(
-                f"Etsy {operation}: rate limited, retry after {wait:g} s",
-                retry_after=wait,
-            )
-        if response.status_code >= 400:
-            text = f"Etsy {operation} failed: HTTP {response.status_code}"
-            error = self._error_field(response)
-            if error:
-                text += f" {error}"
-            status = response.status_code
-            if refusable and status < 500 and status not in _NOT_THE_LISTING:
-                raise Refused(text, status=status)
-            raise MarketplaceError(text, status=status)
-
     def _error_field(self, response: httpx.Response) -> str:
         """Etsy's short `error` text, one line, secrets removed, bounded."""
         try:
@@ -860,35 +726,4 @@ class EtsyClient:
         error = data.get("error") if isinstance(data, dict) else None
         if not isinstance(error, str):
             return ""
-        return self._safe(" ".join(error.split()))[:_ERROR_TEXT_MAX]
-
-    def _safe(self, text: str) -> str:
-        """`text` with every secret this client knows replaced.
-
-        The stored tokens count even when this client has not used them yet.
-        """
-        for sealed in (
-            self._connection.access_token_enc,
-            self._connection.refresh_token_enc,
-        ):
-            if sealed:
-                # A token that cannot be unsealed cannot leak either.
-                with contextlib.suppress(sealing.SealError):
-                    self._secrets.add(sealing.unseal(sealed, config=self._config))
-        for secret in sorted(self._secrets, key=len, reverse=True):
-            if secret:
-                text = text.replace(secret, _HIDDEN)
-        return text
-
-    @staticmethod
-    def _json(response: httpx.Response, operation: str) -> dict[str, Any]:
-        """A successful response's JSON object; empty for no content (204)."""
-        if not response.content:
-            return {}
-        try:
-            data = response.json()
-        except ValueError:
-            raise MarketplaceError(f"Etsy {operation} answered with no JSON") from None
-        if not isinstance(data, dict):
-            raise MarketplaceError(f"Etsy {operation} answered with no JSON object")
-        return data
+        return self._short(error)

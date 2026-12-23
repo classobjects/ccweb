@@ -76,9 +76,37 @@ const CHOICES = {
   ],
   return_policies: [{ id: '21', label: '14 days' }],
   readiness_states: [{ id: '31', label: 'Ships in 1 day' }],
+  payment_policies: [],
+  categories: [{ id: 1234, path: 'Collectibles > Coins' }],
+}
+
+// An eBay platform signed in, and what its account offers.
+const EBAY = {
+  ...SIGNED_IN,
+  id: 5,
+  sales_venue_id: 2,
+  venue_code: 'ebay',
+  venue_name: 'eBay',
+  provider: 'ebay',
+  shop_name: 'coinseller',
+  settings: {
+    fulfillment_policy_id: 61,
+    return_policy_id: 62,
+    payment_policy_id: null,
+    postal_code: '06001',
+    categories: {},
+  },
+}
+const EBAY_CHOICES = {
+  shipping_profiles: [{ id: '61', label: 'Insured mail' }],
+  return_policies: [{ id: '62', label: '30 days' }],
+  readiness_states: [],
+  payment_policies: [{ id: '63', label: 'Pay at once' }],
+  categories: [],
 }
 
 const VENUES = [
+  { id: 7, code: 'whatnot', name: 'Whatnot', is_own_store: false, is_active: true },
   { id: 1, code: 'store', name: 'Web store', is_own_store: true, is_active: true },
   { id: 2, code: 'ebay', name: 'eBay', is_own_store: false, is_active: true },
   { id: 3, code: 'etsy', name: 'Etsy', is_own_store: false, is_active: true },
@@ -208,12 +236,86 @@ describe('Marketplaces', () => {
       'Ships in 1 day',
     )
     expect(within(etsy).getByRole('combobox', { name: 'Coin category' })).toHaveValue(
-      'Category 1234',
+      'Collectibles > Coins',
     )
     expect(
       within(etsy).getByRole('combobox', { name: 'Currency category' }),
     ).toHaveValue('')
     expect(within(etsy).getByRole('checkbox', { name: 'Enabled' })).toBeChecked()
+  })
+
+  it('never shows an id: it says why a choice has no name', async () => {
+    let answer
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    api.marketplaceChoices.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    renderPage()
+    const etsy = await section()
+    const shipping = within(etsy).getByLabelText('Shipping profile')
+    const coin = within(etsy).getByRole('combobox', { name: 'Coin category' })
+    expect(shipping).toHaveDisplayValue('Loading...')
+    expect(coin).toHaveValue('Loading...')
+
+    answer({ ...CHOICES, shipping_profiles: [], categories: [] })
+
+    await waitFor(() =>
+      expect(shipping).toHaveDisplayValue('No longer offered: choose again'),
+    )
+    expect(coin).toHaveValue('No longer offered: choose again')
+    expect(etsy).not.toHaveTextContent('1234')
+  })
+
+  it('keeps a choice whose name could not be read', async () => {
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    api.marketplaceChoices.mockRejectedValue(new ApiError(502, 'Etsy is down'))
+    renderPage()
+    const etsy = await section()
+    expect(await within(etsy).findByText('Etsy is down')).toBeInTheDocument()
+    const shipping = within(etsy).getByLabelText('Shipping profile')
+    expect(shipping).toHaveDisplayValue('Chosen; its name could not be read')
+    expect(shipping).toHaveValue('11')
+  })
+
+  it("makes eBay's own choices, the ZIP code among them", async () => {
+    const user = userEvent.setup()
+    api.listMarketplaces.mockResolvedValue([EBAY])
+    api.marketplaceChoices.mockResolvedValue(EBAY_CHOICES)
+    api.updateMarketplace.mockResolvedValue({ ...EBAY, version: 4 })
+    renderPage()
+    const ebay = await screen.findByRole('region', { name: 'eBay' })
+    await within(ebay).findByRole('option', { name: 'Pay at once' })
+    expect(within(ebay).getByLabelText('Shipping policy')).toHaveDisplayValue(
+      'Insured mail',
+    )
+    expect(within(ebay).queryByLabelText('Processing profile')).toBeNull()
+    expect(uncovered(document.body)).toEqual([])
+
+    await user.selectOptions(within(ebay).getByLabelText('Payment policy'), '63')
+    const zip = within(ebay).getByLabelText('Ships from ZIP code')
+    expect(zip).toHaveValue('06001')
+    await user.clear(zip)
+    await user.type(zip, '06103')
+    await user.click(within(ebay).getByRole('button', { name: 'Save choices' }))
+
+    expect(api.updateMarketplace).toHaveBeenCalledWith(5, {
+      settings: {
+        fulfillment_policy_id: 61,
+        return_policy_id: 62,
+        payment_policy_id: 63,
+        // Text, so its leading zero is kept.
+        postal_code: '06103',
+        categories: { coin: null, currency: null },
+      },
+      version: 3,
+    })
+  })
+
+  it('says how the return from eBay went', async () => {
+    renderPage('/marketplaces?ebay=connected')
+    expect(await screen.findByText('eBay is connected')).toBeInTheDocument()
   })
 
   it('saves the choices as numbers, with the version loaded', async () => {
@@ -386,36 +488,46 @@ describe('Marketplaces', () => {
     await screen.findByRole('option', { name: 'Etsy' })
     // Never the web store.
     expect(within(platform).queryByRole('option', { name: 'Web store' })).toBeNull()
-    // Nor a platform that is not Etsy.
-    expect(within(platform).queryByRole('option', { name: 'eBay' })).toBeNull()
+    // Nor a platform ccweb cannot connect.
+    expect(within(platform).queryByRole('option', { name: 'Whatnot' })).toBeNull()
     expect(uncovered(document.body)).toEqual([])
     await user.selectOptions(platform, '3')
-    await user.click(screen.getByRole('button', { name: 'Add as an Etsy shop' }))
+    await user.click(screen.getByRole('button', { name: 'Add marketplace' }))
 
-    expect(api.createMarketplace).toHaveBeenCalledWith(3)
+    expect(api.createMarketplace).toHaveBeenCalledWith(3, 'etsy')
     expect(await section()).toBeInTheDocument()
   })
 
-  it('says to make an Etsy platform first when there is none', async () => {
-    api.listMarketplaces.mockResolvedValue([])
-    api.listSalesVenues.mockResolvedValue(VENUES.filter((v) => v.code !== 'etsy'))
+  it('adds an eBay platform as eBay', async () => {
+    const user = userEvent.setup()
+    api.createMarketplace.mockResolvedValue(EBAY)
     renderPage()
-
-    expect(
-      await screen.findByText(
-        'Make a platform named Etsy on the Platforms page first.',
-      ),
-    ).toBeInTheDocument()
-    expect(screen.queryByLabelText('Platform')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add as an Etsy shop' })).toBeNull()
+    const platform = await screen.findByLabelText('Platform')
+    await user.selectOptions(platform, 'eBay')
+    await user.click(screen.getByRole('button', { name: 'Add marketplace' }))
+    expect(api.createMarketplace).toHaveBeenCalledWith(2, 'ebay')
   })
 
-  it('says Etsy is already added, with nothing to pick, once it is', async () => {
+  it('says to make the platform first when there is none', async () => {
+    api.listMarketplaces.mockResolvedValue([])
+    api.listSalesVenues.mockResolvedValue(
+      VENUES.filter((v) => !['etsy', 'ebay'].includes(v.code)),
+    )
     renderPage()
 
-    expect(await screen.findByText(/^Etsy is already added\./)).toBeInTheDocument()
+    expect(await screen.findByText(/^To connect Etsy or eBay, first/)).toBeVisible()
     expect(screen.queryByLabelText('Platform')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add as an Etsy shop' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add marketplace' })).toBeNull()
+  })
+
+  it('has nothing to pick once every platform is added', async () => {
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN, EBAY])
+    renderPage()
+
+    await screen.findByRole('region', { name: 'eBay' })
+    await waitFor(() => expect(api.listSalesVenues).toHaveBeenCalled())
+    expect(screen.queryByLabelText('Platform')).toBeNull()
+    expect(screen.queryByText(/^To connect/)).toBeNull()
   })
 
   it('offers a second Etsy platform when only the first is added', async () => {
@@ -429,8 +541,7 @@ describe('Marketplaces', () => {
     const values = within(platform)
       .getAllByRole('option')
       .map((option) => option.value)
-    expect(values).toEqual(['', '9'])
-    expect(screen.queryByText(/^Etsy is already added\./)).toBeNull()
+    expect(values).toEqual(['', '2', '9'])
   })
 
   it('says why the platforms could not be read, not that Etsy is missing', async () => {
@@ -438,7 +549,7 @@ describe('Marketplaces', () => {
     renderPage()
 
     expect(await screen.findByText('No platforms today')).toBeInTheDocument()
-    expect(screen.queryByText(/^Make a platform named Etsy/)).toBeNull()
+    expect(screen.queryByText(/^To connect/)).toBeNull()
   })
 
   it('says to type in each Type box, and sends no search for one letter', async () => {

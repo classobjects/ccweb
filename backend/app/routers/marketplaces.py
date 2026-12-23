@@ -1,18 +1,19 @@
 # (c) Copyright 2026 Nathaniel Mills
 # Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 # SPDX-License-Identifier: Apache-2.0
-"""Marketplace connections: linking a sales platform to its Etsy shop.
+"""Marketplace connections: linking a sales platform to its Etsy or eBay account.
 
 Also Check now (`POST /marketplaces/{id}/check`), one pass of the order
 check (`app.marketplaces.order_check`), dismissing an order the check
 sent to Needs attention, and Etsy's events (`POST
-/marketplaces/etsy/events`, `app.marketplaces.events`).
+/marketplaces/etsy/events`, `app.marketplaces.events`). What differs between
+the marketplaces is in `app.marketplaces.providers`.
 
-Administrator only, except Etsy's return to the callback, which is a plain
-browser navigation and names its administrator by the cookie `connect` set
-(`app.marketplaces.oauth`), and Etsy's events, which carry Etsy's
-signature instead. The spec is *Connections*, *Secrets*, *Signing in
-(Etsy)* and *Events* in `docs/specs/marketplace-listings-design.md`.
+Administrator only, except a marketplace's return to its callback, which is
+a plain browser navigation and names its administrator by the cookie
+`connect` set (`app.marketplaces.oauth`); Etsy's events, which carry Etsy's
+signature instead; and eBay's account-deletion notices, which change
+nothing. The spec is `docs/specs/marketplace-listings-design.md`.
 
 A platform is connected only while it holds no listing recorded by hand:
 creating a connection, starting a sign-in, finishing one and turning the
@@ -27,6 +28,7 @@ line or `last_error`.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import time
@@ -54,7 +56,13 @@ from ..config import settings
 from ..deps import AdminUser, DbSession
 from ..marketplaces import events, notices, oauth, order_check, sync
 from ..marketplaces.base import MarketplaceError, RateLimited, SignedOut
-from ..marketplaces.etsy import EtsyClient
+from ..marketplaces.providers import (
+    PROVIDERS,
+    AnyClient,
+    Provider,
+    client_for,
+    provider_of,
+)
 from ..models import (
     ItemKind,
     Listing,
@@ -85,8 +93,8 @@ from ._tx import commit, commit_unique
 
 __all__ = [
     "MarketClients",
-    "etsy_transport",
     "market_clients",
+    "market_transport",
     "orders_router",
     "router",
 ]
@@ -106,27 +114,21 @@ _CHOICES = tuple(
     name for name in MarketplaceSettings.model_fields if name != "categories"
 )
 
-#: Each choice as the Marketplaces page labels it, for the messages.
-_CHOICE_LABELS = {
-    "shipping_profile_id": "Shipping profile",
-    "return_policy_id": "Return policy",
-    "readiness_state_id": "Processing profile",
-}
-#: Where Etsy's return lands the browser; `etsy` says how it went.
+#: Where a return lands the browser; `etsy` or `ebay` says how it went.
 _PAGE = "/management/marketplaces"
-#: Etsy's `error` on a declined consent, kept only when it is a plain word.
+#: The `error` of a declined consent, kept only when it is a plain word.
 _ERROR_WORD = re.compile(r"[a-z_]{1,40}")
 
 
-def etsy_transport() -> httpx.BaseTransport | None:
-    """The transport Etsy calls use: the network (None); tests give a fake."""
+def market_transport() -> httpx.BaseTransport | None:
+    """The transport marketplace calls use: the network (None); tests give a fake."""
     return None
 
 
-EtsyTransport = Annotated[httpx.BaseTransport | None, Depends(etsy_transport)]
+MarketTransport = Annotated[httpx.BaseTransport | None, Depends(market_transport)]
 
 
-def market_clients(transport: EtsyTransport) -> sync.ClientFor:
+def market_clients(transport: MarketTransport) -> sync.ClientFor:
     """How a route reaches each connected marketplace once it has committed."""
     return sync.clients_over(transport)
 
@@ -181,17 +183,9 @@ def _refuse_hand_listings(db: Session, venue_id: int) -> None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refusal)
 
 
-def _require_keys() -> None:
-    """409 naming the Etsy and sealing keys `.env` lacks."""
-    missing = [
-        name
-        for name, value in (
-            ("ETSY_API_KEY", settings.etsy_api_key),
-            ("ETSY_SHARED_SECRET", settings.etsy_shared_secret),
-            ("MARKET_TOKEN_KEY", settings.market_token_key),
-        )
-        if not value
-    ]
+def _require_keys(provider: Provider) -> None:
+    """409 naming the marketplace and sealing keys `.env` lacks."""
+    missing = provider.missing_keys(settings)
     if missing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -204,7 +198,8 @@ def _require_signed_in(connection: MarketplaceConnection) -> None:
     if connection.signed_out or not connection.shop_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Connect Etsy first: this platform is signed out",
+            detail=f"Connect {provider_of(connection).name} first: "
+            "this platform is signed out",
         )
 
 
@@ -285,22 +280,22 @@ def _out(db: Session, connection: MarketplaceConnection) -> MarketplaceOut:
     )
 
 
-def _with_etsy[T](
+def _with_client[T](
     db: Session,
     connection: MarketplaceConnection,
     transport: httpx.BaseTransport | None,
-    call: Callable[[EtsyClient], T],
+    call: Callable[[AnyClient], T],
 ) -> T:
-    """Run one Etsy call for the connection and keep what it changed.
+    """Run marketplace calls for the connection and keep what they changed.
 
     The client may refresh the tokens, and Etsy renews the refresh token
     on use, so the connection is committed whether the call succeeds or
     not. A refused sign-in is a 409 and is kept in `last_error`; a rate
-    limit is a 429; any other refusal is a 502 with Etsy's safe text.
+    limit is a 429; any other refusal is a 502 with the client's safe text.
     """
-    _require_keys()
+    _require_keys(provider_of(connection))
     try:
-        with EtsyClient(connection, transport=transport) as client:
+        with client_for(connection, transport) as client:
             result = call(client)
     except SignedOut as exc:
         connection.signed_out = True
@@ -355,11 +350,12 @@ def create_marketplace(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="The web store is not a marketplace",
         )
-    if "etsy" not in (venue.code.lower(), venue.name.strip().lower()):
+    provider = PROVIDERS[payload.provider]
+    if provider.code not in (venue.code.lower(), venue.name.strip().lower()):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"{venue.name} is not Etsy; only an Etsy platform can be "
-            "added as an Etsy shop",
+            detail=f"{venue.name} is not {provider.name}; only a platform named "
+            f"{provider.name} can be connected to it",
         )
     if not venue.is_active:
         raise HTTPException(
@@ -389,17 +385,18 @@ def create_marketplace(
 def connect_marketplace(
     connection_id: int, response: Response, db: DbSession, admin: AdminUser
 ) -> AuthorizeOut:
-    """Start signing the platform in to Etsy: the consent page's address.
+    """Start signing the platform in: the marketplace's consent page.
 
-    Also sets the cookie that names this administrator when Etsy sends the
+    Also sets the cookie that names this administrator when it sends the
     browser back; it lives as long as the sign-in, on the callback's path.
     """
     connection = _found(db, connection_id)
     _refuse_hand_listings(db, connection.sales_venue_id)
-    _require_keys()
+    provider = provider_of(connection)
+    _require_keys(provider)
     now = utcnow()
     try:
-        url = oauth.start(admin.id, connection.id, now=now)
+        url = oauth.start(provider.code, admin.id, connection.id, now=now)
     except oauth.OAuthRefused as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(exc)
@@ -408,7 +405,7 @@ def connect_marketplace(
         oauth.COOKIE,
         oauth.binding_token(admin.id, admin.token_version, now=now),
         max_age=int(oauth.LIFETIME.total_seconds()),
-        path=oauth.callback_path(),
+        path=oauth.callback_path(provider.code),
         secure=True,
         httponly=True,
         samesite="lax",
@@ -416,14 +413,14 @@ def connect_marketplace(
     return AuthorizeOut(authorize_url=url)
 
 
-def _back(outcome: str) -> RedirectResponse:
+def _back(provider: str, outcome: str) -> RedirectResponse:
     """Back to the Marketplaces page, saying how the sign-in went."""
     response = RedirectResponse(
-        f"{_PAGE}?etsy={outcome}", status_code=status.HTTP_303_SEE_OTHER
+        f"{_PAGE}?{provider}={outcome}", status_code=status.HTTP_303_SEE_OTHER
     )
     response.delete_cookie(
         oauth.COOKIE,
-        path=oauth.callback_path(),
+        path=oauth.callback_path(provider),
         secure=True,
         httponly=True,
         samesite="lax",
@@ -431,10 +428,12 @@ def _back(outcome: str) -> RedirectResponse:
     return response
 
 
-def _bound_admin(db: Session, request: Request, state: str) -> tuple[int, str]:
+def _bound_admin(
+    db: Session, request: Request, provider: str, state: str
+) -> tuple[int, str]:
     """The connection and verifier for this return; `OAuthRefused` otherwise."""
     user_id, token_version = oauth.bound_user(request.cookies.get(oauth.COOKIE))
-    found = oauth.finish(state, user_id, now=utcnow())
+    found = oauth.finish(provider, state, user_id, now=utcnow())
     user = db.get(User, user_id)
     if (
         user is None
@@ -450,29 +449,57 @@ def _bound_admin(db: Session, request: Request, state: str) -> tuple[int, str]:
 def etsy_callback(
     request: Request,
     db: DbSession,
-    transport: EtsyTransport,
+    transport: MarketTransport,
     code: str = "",
     state: str = "",
     error: str = "",
 ) -> RedirectResponse:
-    """Etsy's return: trade the code, seal the tokens, read the shop.
+    """Etsy's return from its consent page (`_returned`)."""
+    return _returned(db, request, transport, "etsy", code, state, error)
 
-    Always a 303 to the Marketplaces page, with `etsy=connected`, `failed`
-    (the reason is in the connection's `last_error`) or `refused` (the
-    state or the browser did not match a sign-in this server started).
+
+@router.get("/ebay/callback", include_in_schema=False)
+def ebay_callback(
+    request: Request,
+    db: DbSession,
+    transport: MarketTransport,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+) -> RedirectResponse:
+    """EBay's return from its consent page (`_returned`)."""
+    return _returned(db, request, transport, "ebay", code, state, error)
+
+
+def _returned(
+    db: Session,
+    request: Request,
+    transport: httpx.BaseTransport | None,
+    provider: str,
+    code: str,
+    state: str,
+    error: str,
+) -> RedirectResponse:
+    """A marketplace's return: trade the code, seal the tokens, read the shop.
+
+    Always a 303 to the Marketplaces page, with the provider's name and
+    `connected`, `failed` (the reason is in the connection's `last_error`)
+    or `refused` (the state or the browser did not match a sign-in this
+    server started).
     """
+    name = PROVIDERS[provider].name
     try:
-        connection_id, verifier = _bound_admin(db, request, state)
+        connection_id, verifier = _bound_admin(db, request, provider, state)
     except oauth.OAuthRefused as exc:
-        _log.warning("Etsy sign-in refused: %s", exc)
-        return _back("refused")
+        _log.warning("%s sign-in refused: %s", name, exc)
+        return _back(provider, "refused")
     connection = db.get(MarketplaceConnection, connection_id)
     if connection is None:
-        return _back("refused")
+        return _back(provider, "refused")
     reason: str | None = None
     if error or not code:
         word = error if _ERROR_WORD.fullmatch(error) else "no code"
-        reason = f"Etsy sign-in was not completed ({word})"
+        reason = f"{name} sign-in was not completed ({word})"
     else:
         reason = _hand_listings_refusal(db, connection.sales_venue_id)
     if reason is None:
@@ -480,8 +507,8 @@ def etsy_callback(
     if reason is not None:
         connection.last_error = reason
         commit(db, _STALE)
-        return _back("failed")
-    return _back("connected")
+        return _back(provider, "failed")
+    return _back(provider, "connected")
 
 
 def _sign_in(
@@ -496,14 +523,15 @@ def _sign_in(
     Another shop than before forgets the choices, which were that shop's,
     and turns the connection off until new ones are made. The first
     sign-in sets `orders_checked_until` to now: the order check reads the
-    receipts changed from then on.
+    orders changed from then on.
     """
     previous_shop = connection.shop_id
     try:
-        uri = oauth.redirect_uri()
-        if not settings.market_token_key or not settings.etsy_shared_secret:
-            return "ETSY_SHARED_SECRET or MARKET_TOKEN_KEY is not set on the server"
-        with EtsyClient(connection, transport=transport) as client:
+        uri = oauth.redirect_uri(connection.provider)
+        missing = provider_of(connection).missing_keys(settings)
+        if missing:
+            return f"{', '.join(missing)} not set on the server"
+        with client_for(connection, transport) as client:
             client.sign_in(code, verifier, uri)
     except (MarketplaceError, oauth.OAuthRefused) as exc:
         db.rollback()
@@ -513,7 +541,7 @@ def _sign_in(
         connection.is_enabled = False
     if connection.orders_checked_until is None:
         # The order check starts from the connection, not from the shop's
-        # whole receipt history.
+        # whole order history.
         connection.orders_checked_until = utcnow()
     connection.last_error = None
     commit(db, _STALE)
@@ -586,14 +614,61 @@ def etsy_events(
     return Response(status_code=status.HTTP_200_OK)
 
 
+# --- eBay's account-deletion notices -------------------------------------------
+
+
+@router.get("/ebay/account-deletion", include_in_schema=False)
+def ebay_deletion_challenge(
+    challenge_code: Annotated[str, Query(max_length=500)],
+) -> dict[str, str]:
+    """Prove to eBay that this address is the app's own.
+
+    eBay asks once, when the address is saved in its developer portal: the
+    answer is the SHA-256 of its code, `EBAY_VERIFICATION_TOKEN` and the
+    address itself. 503 until the token is set.
+    """
+    token = settings.ebay_verification_token
+    if not token or not settings.ccweb_site_domain:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="eBay notices are not set up",
+        )
+    address = (
+        f"https://{settings.ccweb_site_domain}{settings.api_prefix}"
+        "/marketplaces/ebay/account-deletion"
+    )
+    proof = hashlib.sha256(f"{challenge_code}{token}{address}".encode())
+    return {"challengeResponse": proof.hexdigest()}
+
+
+@router.post("/ebay/account-deletion", include_in_schema=False, response_class=Response)
+def ebay_account_deleted() -> Response:
+    """Acknowledge that an eBay user closed their account.
+
+    ccweb keeps nothing about an eBay buyer (`marketplaces.ebay`), so there
+    is nothing to delete and the notice is not read: anyone may send one,
+    and none has any effect.
+    """
+    return Response(status_code=status.HTTP_200_OK)
+
+
 @router.get("/{connection_id}/choices")
 def marketplace_choices(
-    connection_id: int, db: DbSession, _admin: AdminUser, transport: EtsyTransport
+    connection_id: int, db: DbSession, _admin: AdminUser, transport: MarketTransport
 ) -> MarketplaceChoicesOut:
-    """The shop's shipping profiles, return policies and processing profiles."""
+    """What the shop's choices are made from, and the chosen categories by name."""
     connection = _found(db, connection_id)
     _require_signed_in(connection)
-    choices = _with_etsy(db, connection, transport, EtsyClient.shop_choices)
+    chosen = {
+        int(each)
+        for each in ((connection.settings or {}).get("categories") or {}).values()
+    }
+    choices, paths = _with_client(
+        db,
+        connection,
+        transport,
+        lambda client: (client.shop_choices(), client.category_paths(sorted(chosen))),
+    )
 
     def listed(pairs: list[tuple[str, str]]) -> list[MarketplaceChoice]:
         return [MarketplaceChoice(id=key, label=label) for key, label in pairs]
@@ -602,6 +677,10 @@ def marketplace_choices(
         shipping_profiles=listed(choices.shipping_profiles),
         return_policies=listed(choices.return_policies),
         readiness_states=listed(choices.readiness_states),
+        payment_policies=listed(choices.payment_policies),
+        categories=[
+            MarketplaceCategoryOut(id=key, path=path) for key, path in paths.items()
+        ],
     )
 
 
@@ -610,12 +689,12 @@ def marketplace_categories(
     connection_id: int,
     db: DbSession,
     _admin: AdminUser,
-    transport: EtsyTransport,
+    transport: MarketTransport,
     q: Annotated[str, Query(max_length=100)] = "",
 ) -> list[MarketplaceCategoryOut]:
-    """Etsy's categories whose name holds every word of `q`, at most 50."""
+    """The marketplace's categories whose name holds every word of `q`, at most 50."""
     connection = _found(db, connection_id)
-    found = _with_etsy(
+    found = _with_client(
         db, connection, transport, lambda client: client.search_categories(q)
     )
     return [MarketplaceCategoryOut(id=key, path=path) for key, path in found]
@@ -658,7 +737,11 @@ def update_marketplace(
     enabled = bool(data.get("is_enabled", connection.is_enabled))
     if enabled:
         _require_signed_in(connection)
-        missing = [_CHOICE_LABELS[name] for name in _CHOICES if not chosen.get(name)]
+        missing = [
+            choice.label
+            for choice in provider_of(connection).choices
+            if not chosen.get(choice.key)
+        ]
         if not chosen.get("categories"):
             missing.append("a Category for at least one Type")
         if missing:

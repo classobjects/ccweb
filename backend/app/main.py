@@ -70,7 +70,7 @@ from .routers import (
 )
 
 _log = logging.getLogger(__name__)
-# Etsy's return carries a one-time code in its query; keep it out of the log.
+# A marketplace's return carries a one-time code in its query; keep it out of the log.
 logging.getLogger("uvicorn.access").addFilter(AccessLogFilter())
 
 

@@ -21,7 +21,7 @@ A paid one for a listing ccweb made is recorded through
 `sales_writes.record_sale`, as the marketplace's undisclosed buyer and as
 no one (`recorded_by` None, the system, as `payment_sweep` acts): the item
 price, the shipping charged, and the platform's fees -- or, when it reports
-none (Etsy never does), the estimate from the platform's rates, so marked in
+none (Etsy never does; eBay does), the estimate from the platform's rates, so marked in
 the fee note. The tax the marketplace collected is kept on the
 `marketplace_order` row only: the marketplace collects and remits it, so it
 never enters ccweb's own sales tax. The sale ends the item's other listings,
@@ -108,7 +108,7 @@ CHECK_LOCK = 2026122102
 #: Pending or failed listings a pass sends, at most.
 PUSH_LIMIT = 20
 #: The note on a recorded order the marketplace cancelled afterwards.
-CANCELLED_AFTER_RECORDED = "cancelled on Etsy after it was recorded"
+CANCELLED_AFTER_RECORDED = "cancelled on the marketplace after it was recorded"
 
 #: A session to work in, opened and closed by the caller's context.
 DbFactory = Callable[[], AbstractContextManager[Session]]
