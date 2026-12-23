@@ -418,7 +418,7 @@ export default function Marketplaces() {
   const [loadError, setLoadError] = useState('')
   const [reloads, setReloads] = useState(0)
   const [adding, setAdding] = useState('')
-  const { venues } = useSalesVenues()
+  const { venues, loaded: venuesLoaded, error: venuesError } = useSalesVenues()
 
   // The query is said above and dropped, so a reload does not say it again.
   const returned = params.has('etsy')
@@ -482,12 +482,14 @@ export default function Marketplaces() {
       <p className="muted">
         The platforms ccweb lists on and reads sales from. Make the platform on the
         Platforms page first, add it here, connect it, make its four choices, then turn
-        it on.
+        it on. Etsy is the only marketplace that can be connected so far; for any other
+        platform, record its listings and sales by hand.
       </p>
       {loadError && <p className="error">{loadError}</p>}
+      {venuesError && <p className="error">{venuesError}</p>}
       {said && <p className={said[0]}>{said[1]}</p>}
       <HelpScope>
-        {hasEtsy ? (
+        {addable.length > 0 && (
           <div className="row">
             <label data-help="marketplace_add_platform">
               Platform
@@ -504,9 +506,13 @@ export default function Marketplaces() {
               Add as an Etsy shop
             </button>
           </div>
-        ) : (
+        )}
+        {/* Nothing to add: said in words, never as an empty list. */}
+        {venuesLoaded && addable.length === 0 && (
           <p className="muted">
-            Make a platform named Etsy on the Platforms page first.
+            {hasEtsy
+              ? 'Etsy is already added. Its settings are below.'
+              : 'Make a platform named Etsy on the Platforms page first.'}
           </p>
         )}
         {connections.length === 0 && (

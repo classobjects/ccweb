@@ -388,6 +388,7 @@ describe('Marketplaces', () => {
     expect(within(platform).queryByRole('option', { name: 'Web store' })).toBeNull()
     // Nor a platform that is not Etsy.
     expect(within(platform).queryByRole('option', { name: 'eBay' })).toBeNull()
+    expect(uncovered(document.body)).toEqual([])
     await user.selectOptions(platform, '3')
     await user.click(screen.getByRole('button', { name: 'Add as an Etsy shop' }))
 
@@ -407,6 +408,37 @@ describe('Marketplaces', () => {
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('Platform')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add as an Etsy shop' })).toBeNull()
+  })
+
+  it('says Etsy is already added, with nothing to pick, once it is', async () => {
+    renderPage()
+
+    expect(await screen.findByText(/^Etsy is already added\./)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Platform')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add as an Etsy shop' })).toBeNull()
+  })
+
+  it('offers a second Etsy platform when only the first is added', async () => {
+    api.listSalesVenues.mockResolvedValue([
+      ...VENUES,
+      { id: 9, code: 'etsy_2', name: 'Etsy', is_own_store: false, is_active: true },
+    ])
+    renderPage()
+
+    const platform = await screen.findByLabelText('Platform')
+    const values = within(platform)
+      .getAllByRole('option')
+      .map((option) => option.value)
+    expect(values).toEqual(['', '9'])
+    expect(screen.queryByText(/^Etsy is already added\./)).toBeNull()
+  })
+
+  it('says why the platforms could not be read, not that Etsy is missing', async () => {
+    api.listSalesVenues.mockRejectedValue(new ApiError(500, 'No platforms today'))
+    renderPage()
+
+    expect(await screen.findByText('No platforms today')).toBeInTheDocument()
+    expect(screen.queryByText(/^Make a platform named Etsy/)).toBeNull()
   })
 
   it('says to type in each Type box, and sends no search for one letter', async () => {

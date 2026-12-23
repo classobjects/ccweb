@@ -1147,12 +1147,14 @@ The fields of the page:
 
 The platforms ccweb lists on and reads sales from (administrators only; Selling
 menu). Make the platform on the Platforms page first, add it here, connect it,
-make its choices, then turn it on. The rules are in
+make its choices, then turn it on. Etsy is the only marketplace that can be
+connected so far; for any other platform, record its listings and sales by
+hand. The rules are in
 [system-administration.md](system-administration.md#connecting-a-marketplace).
 
 | Field | What it is |
 |---|---|
-| **Platform**, **Add as an Etsy shop** | Adds a platform from the Platforms page as a marketplace. Only an Etsy platform (code or name `etsy`) is offered; with none, the page says to make one on the Platforms page first. It must hold no active listing. |
+| **Platform**, **Add as an Etsy shop** | Adds a platform from the Platforms page as a marketplace. Only an Etsy platform (code or name `etsy`) is offered; with none, the page says to make one on the Platforms page first. It must hold no active listing. Not shown once every Etsy platform is added. |
 | **Connect** (**Connect again**) | Goes to the marketplace to approve ccweb's access, then returns here and says whether it worked. Works only over `https`. |
 | **Check now** | Looks for new orders at once, sends what is waiting, and says what it recorded and flagged. |
 | **Enabled** | Off stops listing and the order check without forgetting the sign-in. While listings ccweb sent are still for sale there, Off is refused and says how many; **Turn off anyway** turns it off regardless. |
