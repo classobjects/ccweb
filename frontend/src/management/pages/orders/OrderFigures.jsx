@@ -1,7 +1,10 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
+import { Fragment } from 'react'
+
 import { money } from '../../../shared/format'
+import { shippingLines } from '../../../shared/shipping-lines'
 
 /**
  * An order's saved subtotal, shipping, sales tax and total, and its ship-to
@@ -16,8 +19,14 @@ export default function OrderFigures({ order }) {
       <dl className="order-figures" data-help="order_figures">
         <dt>Subtotal</dt>
         <dd>{money(order.subtotal_amount)}</dd>
-        <dt>Shipping</dt>
-        <dd>{money(order.shipping_amount)}</dd>
+        {shippingLines(order.shipping_amount, order.insurance_amount).map(
+          ([label, value]) => (
+            <Fragment key={label}>
+              <dt>{label}</dt>
+              <dd>{money(value)}</dd>
+            </Fragment>
+          ),
+        )}
         <dt>Sales tax</dt>
         <dd>{money(order.tax_amount)}</dd>
         <dt>Total</dt>

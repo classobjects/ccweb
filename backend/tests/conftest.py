@@ -256,8 +256,7 @@ def _the_shop_charges_no_shipping_or_tax(monkeypatch: pytest.MonkeyPatch) -> Non
     or tax sets its own.
     """
     monkeypatch.setattr(settings, "shop_shipping_flat", Decimal("0"))
-    monkeypatch.setattr(settings, "shop_shipping_insured", Decimal("0"))
-    monkeypatch.setattr(settings, "shop_insured_above", None)
+    monkeypatch.setattr(settings, "shop_usps_insurance", False)
     monkeypatch.setattr(settings, "shop_tax_state", None)
     monkeypatch.setattr(settings, "shop_tax_rate", Decimal("0"))
     monkeypatch.setattr(settings, "shop_tax_exempt_kinds", [])

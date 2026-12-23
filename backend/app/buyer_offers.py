@@ -72,7 +72,7 @@ from .models import (
     User,
 )
 from .models.base import utcnow
-from .order_totals import Totals
+from .order_totals import Totals, too_large_to_cover
 from .order_writes import (
     Line,
     _change,
@@ -275,7 +275,12 @@ def _ship_to(db: Session, customer: Customer) -> Address:
 
 
 def _totals(db: Session, listing: Listing, amount: Decimal, address: Address) -> Totals:
-    """What one unit at `amount` costs the buyer shipped to `address`."""
+    """What one unit at `amount` costs the buyer shipped to `address`.
+
+    An amount too large to insure by mail is refused, 409, as checkout does.
+    """
+    if too_large := too_large_to_cover(amount):
+        raise OfferRefused(409, too_large)
     return totals_for(db, [(listing, amount)], address.region)
 
 
@@ -606,6 +611,7 @@ def _add_step(
         amount=amount,
         subtotal=figures.subtotal,
         shipping=figures.shipping,
+        insurance=figures.insurance,
         tax=figures.tax,
         total=figures.total,
         shipping_address_id=address.id,
@@ -893,6 +899,7 @@ def _place_accepted_order(
         raise OfferRefused(refused.status_code, str(refused.detail)) from None
     order.subtotal_amount = step.subtotal
     order.shipping_amount = step.shipping
+    order.insurance_amount = step.insurance
     order.tax_amount = step.tax
     order.total_amount = step.total
     db.add(

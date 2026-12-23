@@ -228,6 +228,16 @@ describe('Cart totals', () => {
     ])
   })
 
+  it('shows the insurance on its own line, taken out of the shipping', async () => {
+    api.quoteOrder.mockResolvedValue({ ...QUOTE, shipping: '9.55', insurance: '4.55' })
+    renderCart({ auth: customerAuth() })
+
+    const row = (label) => screen.getByRole('row', { name: new RegExp(`^${label}`) })
+    expect(await screen.findByText('Insurance')).toBeInTheDocument()
+    expect(row('Shipping')).toHaveTextContent('$5.00')
+    expect(row('Insurance')).toHaveTextContent('$4.55')
+  })
+
   it('asks for no quote of a visitor who is not signed in', () => {
     renderCart()
     expect(api.quoteOrder).not.toHaveBeenCalled()

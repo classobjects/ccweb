@@ -45,6 +45,7 @@ from .models import (
     User,
 )
 from .models.base import utcnow
+from .order_totals import too_large_to_cover
 from .order_writes import (
     Line,
     _change,
@@ -110,8 +111,9 @@ def place_checkout_order(
 
     Raises `CheckoutIncomplete` for an account that cannot check out yet, and
     HTTPException (after a rollback) for a cart the shop will not sell: too
-    many unpaid orders, a listing gone or repriced, too little stock, or a
-    total other than the one the buyer was shown.
+    many unpaid orders, a listing gone or repriced, too little stock, more
+    than can be insured by mail (`too_large_to_cover`), or a total other than
+    the one the buyer was shown.
     """
     # Asked before anything is written, so there is nothing to roll back.
     missing = missing_for_checkout(db, user)
@@ -129,6 +131,9 @@ def place_checkout_order(
         placed_by=user,
         ship_to=us_ship_to(db, customer),
     )
+    if too_large := too_large_to_cover(order.subtotal_amount):
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=too_large)
     # Compared on the order as priced under the row locks, so a total that
     # moved after the buyer's page loaded is refused rather than charged.
     if expected_total is not None and order.total_amount != expected_total:
@@ -324,9 +329,15 @@ def _keep_vaulted_quietly(
 
 def _queue_mails(db: Session, order: SalesOrder, hint: str) -> None:
     """The buyer's receipt, and a notice to the shop's owner when one is set."""
+    insurance = (
+        f"Insurance: {money(order.insurance_amount)}\n"
+        if order.insurance_amount
+        else ""
+    )
     figures = (
         f"Items: {money(order.subtotal_amount)}\n"
-        f"Shipping: {money(order.shipping_amount)}\n"
+        f"Shipping: {money(order.shipping_amount - order.insurance_amount)}\n"
+        f"{insurance}"
         f"Tax: {money(order.tax_amount)}\n"
         f"Total: {money(order.total_amount)}"
     )

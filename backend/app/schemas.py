@@ -897,6 +897,8 @@ class QuoteOut(BaseModel):
 
     subtotal: Decimal
     shipping: Decimal
+    #: How much of `shipping` is insurance; already in it.
+    insurance: Decimal
     tax: Decimal
     total: Decimal
     missing: list[Literal["email_verified", "phone", "shipping_address"]]
@@ -1016,6 +1018,8 @@ class OrderOut(BaseModel):
     #: What the total is made of: the lines, shipping, and sales tax.
     subtotal_amount: Decimal
     shipping_amount: Decimal
+    #: How much of `shipping_amount` is insurance; already in it.
+    insurance_amount: Decimal
     tax_amount: Decimal
     #: Where it ships, when the order was priced for an address.
     shipping_address: ShipToOut | None = None
@@ -4588,6 +4592,8 @@ class OfferQuoteOut(BaseModel):
 
     subtotal: Decimal
     shipping: Decimal
+    #: How much of `shipping` is insurance; already in it.
+    insurance: Decimal
     tax: Decimal
     total: Decimal
 
@@ -4625,6 +4631,8 @@ class BuyerOfferStepOut(BaseModel):
     amount: Decimal
     subtotal: Decimal
     shipping: Decimal
+    #: How much of `shipping` is insurance; already in it.
+    insurance: Decimal
     tax: Decimal
     total: Decimal
     from_owner: bool

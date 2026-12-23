@@ -167,6 +167,7 @@ def test_the_quote_matches_checkout(
     assert quoted.json() == {
         "subtotal": placed["subtotal_amount"],
         "shipping": placed["shipping_amount"],
+        "insurance": placed["insurance_amount"],
         "tax": placed["tax_amount"],
         "total": placed["total_amount"],
         "missing": [],

@@ -865,6 +865,13 @@ class SalesOrder(VersionedMixin, TimestampMixin, Base):
         server_default=text("0"),
         nullable=False,
     )
+    #: How much of `shipping_amount` is insurance; part of it, never added.
+    insurance_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default=text("0"),
+        nullable=False,
+    )
     tax_amount: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),
         default=Decimal("0.00"),
@@ -908,6 +915,10 @@ class SalesOrder(VersionedMixin, TimestampMixin, Base):
         CheckConstraint(
             "total_amount = subtotal_amount + shipping_amount + tax_amount",
             name="ck_sales_order_total_is_sum",
+        ),
+        CheckConstraint(
+            "insurance_amount >= 0 AND insurance_amount <= shipping_amount",
+            name="ck_sales_order_insurance_in_shipping",
         ),
     )
 
@@ -1460,6 +1471,13 @@ class BuyerOfferStep(Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     shipping: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    #: How much of `shipping` is insurance; part of it, never added.
+    insurance: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default=text("0"),
+        nullable=False,
+    )
     tax: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     shipping_address_id: Mapped[int] = mapped_column(
@@ -1484,6 +1502,10 @@ class BuyerOfferStep(Base):
 
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_buyer_offer_step_amount_positive"),
+        CheckConstraint(
+            "insurance >= 0 AND insurance <= shipping",
+            name="ck_buyer_offer_step_insurance_in_shipping",
+        ),
     )
 
 

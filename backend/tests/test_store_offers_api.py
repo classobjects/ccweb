@@ -231,6 +231,7 @@ def test_quote_equals_the_stored_step_figures(
     assert figures == {
         "subtotal": "70.00",
         "shipping": "5.00",
+        "insurance": "0.00",
         "tax": "0.00",
         "total": "75.00",
     }

@@ -130,8 +130,8 @@ class Settings(RuntimeFields):
     shop_open: bool = True
 
     # --- what a buyer pays beyond the items ----------------------------------
-    # Shipping is one flat charge per order, and a second, insured charge when
-    # the items cost more than SHOP_INSURED_ABOVE (unset: always the flat one).
+    # Shipping is one flat charge per order and, when SHOP_USPS_INSURANCE, the
+    # USPS fee to cover the items' value (`app.usps_fees`).
     # Sales tax is charged only on orders shipped to SHOP_TAX_STATE, at a
     # fraction (0.0635 is 6.35%), on everything but the item kinds named in
     # SHOP_TAX_EXEMPT_KINDS -- and on shipping too, when SHOP_TAX_SHIPPING.
@@ -139,8 +139,7 @@ class Settings(RuntimeFields):
     # database does not hold stops the API at start-up
     # (`app.shop_settings_check`).
     shop_shipping_flat: Decimal = Field(default=Decimal("0"), ge=0)
-    shop_shipping_insured: Decimal = Field(default=Decimal("0"), ge=0)
-    shop_insured_above: Decimal | None = Field(default=None, ge=0)
+    shop_usps_insurance: bool = False
     shop_tax_state: str | None = None
     shop_tax_rate: Decimal = Field(default=Decimal("0"), ge=0, le=1)
     shop_tax_shipping: bool = True

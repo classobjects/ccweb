@@ -93,9 +93,10 @@ describe('OrderEditor', () => {
     await setup({
       ...ORDER,
       subtotal_amount: '378.00',
-      shipping_amount: '8.50',
+      shipping_amount: '13.05',
+      insurance_amount: '4.55',
       tax_amount: '31.20',
-      total_amount: '417.70',
+      total_amount: '422.25',
       shipping_address: {
         line1: '1 Main St',
         line2: 'Apt 4',
@@ -108,8 +109,9 @@ describe('OrderEditor', () => {
     const figures = (label) => screen.getByText(label, { selector: 'dt' }).nextSibling
     expect(figures('Subtotal')).toHaveTextContent('$378.00')
     expect(figures('Shipping')).toHaveTextContent('$8.50')
+    expect(figures('Insurance')).toHaveTextContent('$4.55')
     expect(figures('Sales tax')).toHaveTextContent('$31.20')
-    expect(figures('Total')).toHaveTextContent('$417.70')
+    expect(figures('Total')).toHaveTextContent('$422.25')
     expect(screen.getByText('1 Main St')).toBeInTheDocument()
     expect(screen.getByText('Apt 4')).toBeInTheDocument()
     expect(screen.getByText('Springfield, IL 62701')).toBeInTheDocument()

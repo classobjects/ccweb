@@ -29,8 +29,6 @@ def _config(**overrides: object) -> Settings:
     """Shop settings for the arithmetic, the environment and .env ignored."""
     values: dict[str, object] = {
         "shop_shipping_flat": Decimal("5.00"),
-        "shop_shipping_insured": Decimal("12.00"),
-        "shop_insured_above": Decimal("500.00"),
         "shop_tax_state": "CT",
         "shop_tax_rate": Decimal("0.0635"),
         "shop_tax_shipping": True,
@@ -49,16 +47,27 @@ def test_no_lines_costs_nothing() -> None:
     assert compute([], "CT", config=_config()) == Totals(zero, zero, zero, zero)
 
 
-def test_flat_shipping_at_or_below_the_threshold() -> None:
+def test_flat_shipping_whatever_the_value_without_insurance() -> None:
     totals = compute([_line("500.00")], "NY", config=_config())
     assert totals.shipping == Decimal("5.00")
+    assert totals.insurance == Decimal("0.00")
     assert totals.tax == Decimal("0.00")
     assert totals.total == Decimal("505.00")
 
 
-def test_insured_shipping_above_the_threshold() -> None:
-    totals = compute([_line("500.01")], "NY", config=_config())
-    assert totals.shipping == Decimal("12.00")
+def test_insurance_is_part_of_the_shipping() -> None:
+    config = _config(shop_usps_insurance=True)
+    lines = [_line("300.00"), _line("200.00")]
+    totals = compute(lines, "NY", config=config)
+    assert totals.insurance == Decimal("7.55")  # USPS, for 500.00 in all
+    assert totals.shipping == Decimal("12.55")
+    assert totals.total == Decimal("512.55")
+
+
+def test_insurance_is_taxed_as_the_shipping_it_is_part_of() -> None:
+    config = _config(shop_usps_insurance=True)
+    totals = compute([_line("500.00")], "CT", config=config)
+    assert totals.tax == Decimal("32.55")  # 512.55 x 0.0635 = 32.5469
 
 
 def test_in_state_taxes_items_and_shipping() -> None:
@@ -99,17 +108,10 @@ def test_no_ship_to_state_means_no_tax() -> None:
     assert compute([_line("100.00")], None, config=_config()).tax == Decimal("0.00")
 
 
-def test_no_insured_threshold_means_flat_always() -> None:
-    config = _config(shop_insured_above=None)
-    totals = compute([_line("5000.00")], "NY", config=config)
-    assert totals.shipping == Decimal("5.00")
-
-
 def test_half_up_rounding() -> None:
     config = _config(
         shop_tax_rate=Decimal("0.05"),
         shop_shipping_flat=Decimal("0"),
-        shop_shipping_insured=Decimal("0"),
     )
     assert compute([_line("0.10")], "CT", config=config).tax == Decimal("0.01")
 

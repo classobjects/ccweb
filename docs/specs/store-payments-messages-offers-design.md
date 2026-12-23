@@ -110,8 +110,10 @@ offer is made was considered and dropped: PayPal guarantees a hold for only
 three days, and eBay itself charges only on acceptance. The saved method is
 charged then instead.
 
-**Shipping.** Flat rate per order, with an insured rate above a threshold,
-chosen by the owner over a price per listing and live carrier rates.
+**Shipping.** Flat rate per order plus USPS's published fee to cover the
+items' value, chosen by the owner over a price per listing and live carrier
+rates. The fees are kept in the code by effective date, not fetched: a slow
+or changed page must not block or misprice a sale.
 
 ## Release 1: buyer accounts and order totals
 
@@ -145,8 +147,7 @@ Settings, all with defaults that charge nothing:
 | Setting | Meaning |
 |---|---|
 | `SHOP_SHIPPING_FLAT` | the charge per order |
-| `SHOP_SHIPPING_INSURED` | the charge instead, when the items subtotal is above the threshold |
-| `SHOP_INSURED_ABOVE` | that threshold; unset means never |
+| `SHOP_USPS_INSURANCE` | whether USPS's fee to cover the items subtotal is added (`app/usps_fees.py`): none to $100, insurance to $2,200, Registered Mail above; over $50,000 the shop refuses the order |
 | `SHOP_TAX_STATE` | two-letter state whose shipping addresses are taxed; unset means no tax |
 | `SHOP_TAX_RATE` | a fraction (`0.0635`), bounded like `SALES_TAX_RATE` |
 | `SHOP_TAX_SHIPPING` | whether shipping is taxed |
@@ -162,7 +163,8 @@ is rounded half-up to the cent on the taxable sum, not per line.
 
 - `sales_order` gains `subtotal_amount`, `shipping_amount` and
   `tax_amount` (numeric(12,2)), with `total_amount` their sum
-  (a check). Existing orders migrate with subtotal = total and zeros;
+  (a check). `insurance_amount` says how much of the shipping is insurance.
+  Existing orders migrate with subtotal = total and zeros;
   orders recorded from other platforms keep zeros, as their fees and
   shipping are recorded separately today.
 - Checkout requires the account to be complete, sets the order's shipping
@@ -514,8 +516,8 @@ leaves an order with a payment `captured` or `created` to the payment sweep.
   counter). A partial unique index, `uq_buyer_offer_open`, allows one open
   offer per buyer per listing.
 - `buyer_offer_step`: the offer's steps, oldest first: `from_owner`,
-  `amount`, `subtotal`, `shipping`, `tax`, `total`, the `shipping_address_id`
-  they were computed for, `created_at`, `expires_at` and `made_by_id`.
+  `amount`, `subtotal`, `shipping`, `insurance` (part of the shipping), `tax`,
+  `total`, the `shipping_address_id` they were computed for, `created_at`, `expires_at` and `made_by_id`.
 - `listing.accepts_offers` and `message.buyer_offer_id`; a message names at
   most one of listing, order and offer (`ck_message_one_subject`).
 - The payment of a saved-method charge keeps the vault token it charged

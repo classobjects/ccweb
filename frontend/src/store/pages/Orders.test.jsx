@@ -75,6 +75,18 @@ describe('Orders', () => {
     expect(row('Total')).toHaveTextContent('$271.25')
   })
 
+  it('shows the insurance an order was charged on its own line', async () => {
+    api.listMyOrders.mockResolvedValue([
+      { ...ORDER, shipping_amount: '9.55', insurance_amount: '4.55' },
+    ])
+    renderWithProviders(<Orders />, { auth: customerAuth() })
+
+    const row = (label) => screen.getByRole('row', { name: new RegExp(`^${label}`) })
+    await screen.findByText(/order #42/i)
+    expect(row('Shipping')).toHaveTextContent('$5.00')
+    expect(row('Insurance')).toHaveTextContent('$4.55')
+  })
+
   it("is the shopper's own orders, and has no admin view even for an administrator", async () => {
     // Everyone's orders, and changing their status, live in the management console.
     api.listMyOrders.mockResolvedValue([ORDER])

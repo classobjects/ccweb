@@ -45,6 +45,7 @@ from ..models import (
     User,
     UserRole,
 )
+from ..order_totals import too_large_to_cover
 from ..order_writes import (
     ORDER_NOT_FOUND,
     Line,
@@ -230,6 +231,7 @@ def _order_out(
         total_amount=order.total_amount,
         subtotal_amount=order.subtotal_amount,
         shipping_amount=order.shipping_amount,
+        insurance_amount=order.insurance_amount,
         tax_amount=order.tax_amount,
         shipping_address=None if address is None else ship_to_out(db, address),
         placed_at=order.placed_at,
@@ -477,9 +479,12 @@ def quote(payload: OrderCreate, db: DbSession, user: CurrentUser) -> QuoteOut:
         ],
         None if ship_to is None else ship_to.region,
     )
+    if too_large := too_large_to_cover(totals.subtotal):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=too_large)
     return QuoteOut(
         subtotal=totals.subtotal,
         shipping=totals.shipping,
+        insurance=totals.insurance,
         tax=totals.tax,
         total=totals.total,
         missing=cast("list", missing_for_checkout(db, user)),

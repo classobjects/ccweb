@@ -250,8 +250,19 @@ The `SHOP_SHIPPING_*` and `SHOP_TAX_*` settings
 charges a buyer, which is a different matter from the tax paid on acquisitions
 above:
 
-- Shipping is one charge per order: `SHOP_SHIPPING_FLAT`, or
-  `SHOP_SHIPPING_INSURED` when the items cost more than `SHOP_INSURED_ABOVE`.
+- Shipping is one charge per order: `SHOP_SHIPPING_FLAT` and, with
+  `SHOP_USPS_INSURANCE` on, USPS's fee to cover what the items cost. Up to
+  $100 is covered at no charge; up to $2,200 the fee is USPS insurance's;
+  above that it is Registered Mail's, which costs less and covers up to
+  $50,000. **Send an order over $2,200 by Registered Mail**: that is what the
+  buyer paid for. A buyer sees the insurance on its own line. The shop refuses
+  an order or offer over $50,000 online and asks the buyer to write; one
+  entered in the console is taken.
+- The fees are USPS's published prices
+  ([Notice 123](https://pe.usps.com/text/dmm300/Notice123.htm), Insurance and
+  Registered Mail), kept in `backend/app/usps_fees.py` and never fetched. When
+  USPS changes them, add a schedule there with its effective date; it can be
+  added ahead of that day.
   An order with no shipping address (one from a platform, or entered in the
   console without one) carries no shipping and no tax.
 - Sales tax is charged only on an order shipped to `SHOP_TAX_STATE`, at

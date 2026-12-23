@@ -8,6 +8,7 @@ import { api } from '../../shared/api'
 import { useAuth } from '../../shared/auth-context'
 import { date, dateMinute, money } from '../../shared/format'
 import { useRequest } from '../../shared/useRequest'
+import { shippingLines } from '../../shared/shipping-lines'
 import PayPanel from '../PayPanel'
 
 /**
@@ -149,7 +150,11 @@ export default function Orders() {
             </tbody>
             <tfoot>
               <Figure label="Subtotal" value={order.subtotal_amount} />
-              <Figure label="Shipping" value={order.shipping_amount} />
+              {shippingLines(order.shipping_amount, order.insurance_amount).map(
+                ([label, value]) => (
+                  <Figure key={label} label={label} value={value} />
+                ),
+              )}
               <Figure label="Sales tax" value={order.tax_amount} />
               <Figure label="Total" value={order.total_amount} />
             </tfoot>

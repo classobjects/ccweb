@@ -167,6 +167,7 @@ def offers_out(
                             amount=step.amount,
                             subtotal=step.subtotal,
                             shipping=step.shipping,
+                            insurance=step.insurance,
                             tax=step.tax,
                             total=step.total,
                             from_owner=step.from_owner,
@@ -232,6 +233,7 @@ def quote_offer(
     return OfferQuoteOut(
         subtotal=totals.subtotal,
         shipping=totals.shipping,
+        insurance=totals.insurance,
         tax=totals.tax,
         total=totals.total,
     )

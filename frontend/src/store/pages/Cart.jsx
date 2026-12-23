@@ -10,6 +10,7 @@ import { lineCents, useCart } from '../cart-context'
 import { fromCents } from '../../shared/cents'
 import { money } from '../../shared/format'
 import { useRequest } from '../../shared/useRequest'
+import { shippingLines } from '../../shared/shipping-lines'
 import PayPanel from '../PayPanel'
 
 /** A line's amount, shown as the cart's total reckons it (`lineCents`). */
@@ -220,7 +221,11 @@ export default function Cart() {
           {quoted ? (
             <>
               <Figure label="Subtotal" value={quoted.subtotal} />
-              <Figure label="Shipping" value={quoted.shipping} />
+              {shippingLines(quoted.shipping, quoted.insurance).map(
+                ([label, value]) => (
+                  <Figure key={label} label={label} value={value} />
+                ),
+              )}
               <Figure label="Sales tax" value={quoted.tax} />
               <Figure label="Total" value={quoted.total} />
             </>

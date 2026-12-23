@@ -8,6 +8,7 @@ import { fromCents, isMoney, toCents } from '../shared/cents'
 import { money } from '../shared/format'
 import { useDebounced } from '../shared/useDebounced'
 import { useRequest } from '../shared/useRequest'
+import { shippingLines } from '../shared/shipping-lines'
 
 //: How long the box must sit still before the amount is quoted.
 const QUOTE_AFTER_MS = 300
@@ -113,7 +114,9 @@ export default function OfferAmount({
         <table className="offer-figures">
           <tbody>
             <Figure label="Item" value={quoted.subtotal} />
-            <Figure label="Shipping" value={quoted.shipping} />
+            {shippingLines(quoted.shipping, quoted.insurance).map(([label, value]) => (
+              <Figure key={label} label={label} value={value} />
+            ))}
             <Figure label="Sales tax" value={quoted.tax} />
             <Figure label="Total if accepted" value={quoted.total} />
           </tbody>

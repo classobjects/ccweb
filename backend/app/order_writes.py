@@ -690,6 +690,7 @@ def place_order(
         total_amount=totals.total,
         subtotal_amount=totals.subtotal,
         shipping_amount=totals.shipping,
+        insurance_amount=totals.insurance,
         tax_amount=totals.tax,
         shipping_address_id=None if charged_to is None else charged_to.id,
         external_order_id=external_order_id,
@@ -1299,8 +1300,8 @@ def revise_order(
         )
         # The total is the lines plus shipping and tax
         # (`ck_sales_order_total_is_sum`). An order shipped to an address is
-        # priced again from its new lines -- shipping can cross the insured
-        # threshold and tax follows the taxable lines. One with no address
+        # priced again from its new lines -- the insurance follows
+        # their value and the tax the taxable ones. One with no address
         # (an old order, an outside sale, a console order) keeps what it was
         # charged, and an edit moves only the lines. Agreed figures never move
         # when the shop's settings change, so a revision that changes no line
@@ -1317,8 +1318,10 @@ def revise_order(
             # customer's shipping and tax go with their address.
             unshipped = uncharged(new_subtotal)
             new_shipping, new_tax = unshipped.shipping, unshipped.tax
+            new_insurance = unshipped.insurance
         elif ship_to is None:
             new_shipping, new_tax = order.shipping_amount, order.tax_amount
+            new_insurance = order.insurance_amount
         else:
             repriced = totals_for(
                 db,
@@ -1330,11 +1333,13 @@ def revise_order(
             )
             new_subtotal = repriced.subtotal
             new_shipping, new_tax = repriced.shipping, repriced.tax
+            new_insurance = repriced.insurance
         new_total = new_subtotal + new_shipping + new_tax
         if new_total != old_total:
             record(SalesOrderChangeKind.total, None, money(old_total), money(new_total))
             order.subtotal_amount = new_subtotal
             order.shipping_amount = new_shipping
+            order.insurance_amount = new_insurance
             order.tax_amount = new_tax
             order.total_amount = new_total
 

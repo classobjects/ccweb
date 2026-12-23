@@ -1556,7 +1556,9 @@ export const FIELD_HELP = {
     title: 'Subtotal, Shipping, Sales tax and Total',
     text:
       'What the order was charged when last saved: the items, shipping, and ' +
-      'sales tax added to them. Saving a changed item list ' +
+      'sales tax added to them. Insurance has its own line when the items ' +
+      'are worth enough to need it: USPS insurance over $100, Registered ' +
+      'Mail over $2,200. Saving a changed item list ' +
       'works them out again. Shipping and tax are charged when the customer ' +
       'has a US shipping address on file, and not when there is none. An ' +
       'order recorded from another platform has neither.',

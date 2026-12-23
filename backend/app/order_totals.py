@@ -3,12 +3,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """What an order costs: items, shipping and sales tax.
 
-Shipping is one charge per order -- flat, or the insured charge when the items
-cost more than `SHOP_INSURED_ABOVE`. Tax is charged only on an order shipped to
-`SHOP_TAX_STATE`, on the taxable items and, when `SHOP_TAX_SHIPPING`, on the
-share of the shipping the taxable items bear. It is rounded half-up to the cent
-**once**, on the whole taxable sum, so adding a line never changes the tax on
-the others by a rounding of its own.
+Shipping is one charge per order: `SHOP_SHIPPING_FLAT` and, when
+`SHOP_USPS_INSURANCE`, the USPS fee to cover what the items cost
+(`app.usps_fees`). The insurance is part of the shipping in every figure, and
+is also named on its own so a buyer can be shown it. Tax is charged only on an
+order shipped to `SHOP_TAX_STATE`, on the taxable items and, when
+`SHOP_TAX_SHIPPING`, on the share of the shipping the taxable items bear. It is
+rounded half-up to the cent **once**, on the whole taxable sum, so adding a
+line never changes the tax on the others by a rounding of its own.
+
+USPS covers no parcel for more than `usps_fees.MOST_COVERED`, so with insurance
+on the shop takes no larger order online (`too_large_to_cover`). An order a
+manager enters is not refused.
 """
 
 from __future__ import annotations
@@ -20,10 +26,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .clock import local_today
 from .config import Settings, settings
 from .models import Listing, SalesLotItem
+from .usps_fees import MOST_COVERED, coverage_fee
 
-__all__ = ["Totals", "TotalsLine", "compute", "line_taxable"]
+__all__ = ["Totals", "TotalsLine", "compute", "line_taxable", "too_large_to_cover"]
 
 _CENT = Decimal("0.01")
 _ZERO = Decimal("0.00")
@@ -39,12 +47,16 @@ class TotalsLine:
 
 @dataclass(frozen=True)
 class Totals:
-    """What an order costs, each part to the cent."""
+    """What an order costs, each part to the cent.
+
+    `insurance` is how much of `shipping` is insurance, never added to it.
+    """
 
     subtotal: Decimal
     shipping: Decimal
     tax: Decimal
     total: Decimal
+    insurance: Decimal = _ZERO
 
 
 def _cents(value: Decimal) -> Decimal:
@@ -62,12 +74,10 @@ def compute(
     if not lines:
         return Totals(_ZERO, _ZERO, _ZERO, _ZERO)
     subtotal = sum((line.amount for line in lines), Decimal(0))
-    insured_above = config.shop_insured_above
-    shipping = (
-        config.shop_shipping_insured
-        if insured_above is not None and subtotal > insured_above
-        else config.shop_shipping_flat
+    insurance = (
+        coverage_fee(subtotal, local_today()) if config.shop_usps_insurance else _ZERO
     )
+    shipping = config.shop_shipping_flat + insurance
     taxable = sum((line.amount for line in lines if line.taxable), Decimal(0))
     tax = _ZERO
     in_state = (
@@ -82,7 +92,17 @@ def compute(
             base += shipping * taxable / subtotal
         tax = _cents(base * config.shop_tax_rate)
     subtotal, shipping = _cents(subtotal), _cents(shipping)
-    return Totals(subtotal, shipping, tax, subtotal + shipping + tax)
+    return Totals(subtotal, shipping, tax, subtotal + shipping + tax, insurance)
+
+
+def too_large_to_cover(subtotal: Decimal, *, config: Settings = settings) -> str | None:
+    """Why the shop takes no order of this size online, or None when it does."""
+    if not config.shop_usps_insurance or subtotal <= MOST_COVERED:
+        return None
+    return (
+        f"An order over ${MOST_COVERED:,.0f} cannot be insured by mail. "
+        "Message us to arrange it."
+    )
 
 
 def line_taxable(db: Session, listing: Listing, *, config: Settings = settings) -> bool:

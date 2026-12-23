@@ -376,6 +376,33 @@ def test_accept_uses_step_figures_and_address(
     assert pp.bodies()[0]["purchase_units"][0]["amount"]["value"] == "75.00"
 
 
+def test_accept_keeps_the_insurance_the_step_was_quoted(
+    db: Session,
+    buyer: User,
+    owner: User,
+    listing: Listing,
+    pp: FakePayPal,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "shop_shipping_flat", D("5.00"))
+    monkeypatch.setattr(settings, "shop_usps_insurance", True)
+    listing.price, listing.minimum_offer = D("300.00"), D("280.00")
+    db.commit()
+    offer = _offer(db, buyer, listing, "250.00", utcnow())
+    offer_id = offer.id
+    assert offer.steps[-1].insurance == D("4.55")
+    # Turned off after the step: what was agreed still stands.
+    monkeypatch.setattr(settings, "shop_usps_insurance", False)
+
+    _accept(db, offer_id, owner)
+
+    order = db.get_one(SalesOrder, db.get_one(BuyerOffer, offer_id).sales_order_id)
+    assert order.insurance_amount == D("4.55")
+    assert order.shipping_amount == D("9.55")
+    assert order.total_amount == D("259.55")
+    assert pp.bodies()[0]["purchase_units"][0]["amount"]["value"] == "259.55"
+
+
 def test_accept_declines_others_when_sold_out(
     db: Session, buyer: User, owner: User, listing: Listing, pp: FakePayPal
 ) -> None:

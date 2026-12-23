@@ -119,8 +119,7 @@ def test_a_missing_webhook_id_is_logged_not_fatal(
 def test_every_shop_setting_defaults_to_charging_nothing() -> None:
     config = Settings(_env_file=None, jwt_secret="k" * 32)
     assert config.shop_shipping_flat == 0
-    assert config.shop_shipping_insured == 0
-    assert config.shop_insured_above is None
+    assert config.shop_usps_insurance is False
     assert config.shop_tax_state is None
     assert config.shop_tax_rate == 0
     assert config.shop_tax_exempt_kinds == []
