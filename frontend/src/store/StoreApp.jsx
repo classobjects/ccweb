@@ -13,6 +13,7 @@ import { SHOP_NAME, SHOP_OWNER } from '../shared/site'
 import { useRequest } from '../shared/useRequest'
 import { useCart } from './cart-context'
 import DigiCertSeal from './DigiCertSeal'
+import About from './pages/About'
 import Account from './pages/Account'
 import Cart from './pages/Cart'
 import Catalog from './pages/Catalog'
@@ -82,13 +83,13 @@ function Brand() {
 /**
  * The footer every page of the shop ends with: the copyright line when the
  * owner's legal name is set (VITE_SHOP_OWNER), else just the shop's name;
- * then the privacy page, which the closed shop answers too.
+ * then the about and privacy pages, which the closed shop answers too.
  */
 function Footer() {
   return (
     <footer className="footer muted">
       {SHOP_OWNER ? `© ${new Date().getFullYear()} ${SHOP_OWNER}` : SHOP_NAME} ·{' '}
-      <Link to="/privacy">Privacy</Link>
+      <Link to="/about">About</Link> · <Link to="/privacy">Privacy</Link>
       <DigiCertSeal />
     </footer>
   )
@@ -109,7 +110,7 @@ function ComingSoon() {
 
 /**
  * The shop before opening day (SHOP_OPEN=false), for a visitor who is not
- * signed in: sign-in, the privacy page and the coming-soon page -- no
+ * signed in: sign-in, the about and privacy pages and the coming-soon page -- no
  * catalog, cart or registration, which the API refuses them anyway.
  */
 function ClosedShop() {
@@ -124,6 +125,7 @@ function ClosedShop() {
       <main className="content">
         <Routes>
           <Route path="/login" element={<Login canRegister={false} />} />
+          <Route path="/about" element={<About />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="*" element={<ComingSoon />} />
         </Routes>
@@ -207,6 +209,7 @@ export default function StoreApp() {
           <Route path="/register" element={<Register />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/about" element={<About />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route
             path="/orders"

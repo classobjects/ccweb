@@ -1530,6 +1530,11 @@ link and its phone number as a call link, each where the installation sets
 it (`VITE_SHOP_EMAIL`, `VITE_SHOP_PHONE` in [settings.md](settings.md)), and
 points a question about an item to **Ask a question** on its page.
 
+**About**, at the bottom of every page and at `/about`, says who the shop is,
+how it describes what it sells and how to reach it. It is shown while the
+shop is closed too. Its wording is in `frontend/src/store/pages/About.jsx`,
+for an installation to make its own.
+
 **Privacy**, at the bottom of every page and at `/privacy`, says what the
 shop keeps about a buyer, why, who else handles it, and how to ask for a
 copy or a deletion. It is shown while the shop is closed too. Its wording is
