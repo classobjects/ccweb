@@ -116,6 +116,8 @@ class ListingPayload:
     photos: list[bytes]
     #: The item's kind code, which picks the marketplace category.
     kind: str | None = None
+    #: Its group within the kind, whose own category wins (`categories.py`).
+    finer: str | None = None
     #: ccweb's own listing id, for a marketplace that takes a seller's number.
     reference: str = ""
     facts: ItemFacts | None = None

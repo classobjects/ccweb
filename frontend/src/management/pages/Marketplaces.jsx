@@ -118,6 +118,14 @@ const SEARCH_PAUSE_MS = 300
 /** A stored choice as the form holds it: a string, '' when none is made. */
 const asText = (value) => (value === null || value === undefined ? '' : String(value))
 
+//: The Types whose category can be chosen by group (`marketplaces/categories.py`):
+//: each one's vocabulary, what the menu calls it, and what one is called.
+const FINER = {
+  coin: ['series', 'A coin series', 'series'],
+  currency: ['note_type', 'A note type', 'note type'],
+  bullion: ['metal', 'A bullion metal', 'metal'],
+}
+
 /** Category paths by id, from the API's `[{id, path}]`. */
 const pathsById = (categories) =>
   Object.fromEntries(categories.map((each) => [String(each.id), each.path]))
@@ -157,6 +165,14 @@ function Connection({ connection, onSaved, onReload, onSay }) {
   const [paths, setPaths] = useState({})
   const searchTimer = useRef(null)
   const kinds = useReference('item_kind') ?? []
+  // With the retired ones, so a group chosen before is still named.
+  const groups = {
+    coin: useReference('series', { includeRetired: true }) ?? [],
+    currency: useReference('note_type', { includeRetired: true }) ?? [],
+    bullion: useReference('metal', { includeRetired: true }) ?? [],
+  }
+  // The Type a finer category is being added for, '' for none.
+  const [adding, setAdding] = useState('')
   const [busy, setBusy] = useState('')
   // Why turning it off was refused: listings still for sale there.
   const [stillForSale, setStillForSale] = useState('')
@@ -252,8 +268,15 @@ function Connection({ connection, onSaved, onReload, onSay }) {
               Object.entries(form).map(([key, value]) => [key, asNumber(value)]),
             ),
             ...(provider.postalCode ? { postal_code: postalCode.trim() || null } : {}),
+            // Every Type, every group shown, and a null for each group taken off.
             categories: Object.fromEntries(
-              kinds.map((kind) => [kind.code, asNumber(chosenCategories[kind.code])]),
+              [
+                ...new Set([
+                  ...kinds.map((kind) => kind.code),
+                  ...Object.keys(connection.settings.categories ?? {}),
+                  ...Object.keys(chosenCategories),
+                ]),
+              ].map((key) => [key, asNumber(chosenCategories[key])]),
             ),
           },
           version: connection.version,
@@ -295,6 +318,35 @@ function Connection({ connection, onSaved, onReload, onSay }) {
     : choicesError
       ? 'Chosen; its name could not be read'
       : 'Loading...'
+
+  const choose = (key, id) =>
+    setChosenCategories((current) => ({ ...current, [key]: id }))
+
+  // The groups with a category of their own, as `[key, name]`.
+  const finer = Object.keys(chosenCategories)
+    .filter((key) => key.includes('/'))
+    .map((key) => {
+      const [kind, code] = key.split('/')
+      return [
+        key,
+        groups[kind]?.find((each) => each.code === code)?.label ?? 'Loading...',
+      ]
+    })
+
+  // One category's search box, for a Type or a group in one.
+  const categoryBox = (key, name) => (
+    <ReferenceCombobox
+      table="marketplace_category"
+      rows={3}
+      label={`${name} category`}
+      value={chosenCategories[key] ?? ''}
+      entries={categoryEntries(chosenCategories[key])}
+      allowBlank
+      placeholder="Type to search, e.g. coins"
+      onType={searchCategories}
+      onPick={(id) => choose(key, id)}
+    />
+  )
 
   // A Type's box: the categories found, and the one chosen even when the
   // last search did not list it.
@@ -408,24 +460,73 @@ function Connection({ connection, onSaved, onReload, onSay }) {
             {kinds.map((kind) => (
               <label key={kind.code} data-help="marketplace_category">
                 {kind.label}
-                <ReferenceCombobox
-                  table="marketplace_category"
-                  rows={3}
-                  label={`${kind.label} category`}
-                  value={chosenCategories[kind.code] ?? ''}
-                  entries={categoryEntries(chosenCategories[kind.code])}
-                  allowBlank
-                  placeholder="Type to search, e.g. coins"
-                  onType={searchCategories}
-                  onPick={(code) =>
-                    setChosenCategories((current) => ({
-                      ...current,
-                      [kind.code]: code,
-                    }))
-                  }
-                />
+                {categoryBox(kind.code, kind.label)}
               </label>
             ))}
+          </div>
+          <h3>Finer categories</h3>
+          <p className="muted">
+            A coin series, a note type or a bullion metal can have a category of its
+            own. Everything else uses its Type&apos;s.
+          </p>
+          <div className="filter-grid category-grid">
+            {finer.map(([key, name]) => (
+              <div
+                key={key}
+                className="finer-category"
+                data-help="marketplace_finer_category"
+              >
+                <span>{name}</span>
+                {categoryBox(key, name)}
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={`Remove ${name}`}
+                  onClick={() =>
+                    setChosenCategories(({ [key]: _gone, ...rest }) => rest)
+                  }
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="row">
+            <label data-help="marketplace_finer_category">
+              A category of its own for{' '}
+              <select value={adding} onChange={(e) => setAdding(e.target.value)}>
+                <option value="">Choose...</option>
+                {Object.entries(FINER).map(([kind, [, text]]) => (
+                  <option key={kind} value={kind}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {adding !== '' && (
+              <label data-help="marketplace_finer_category">
+                Which {FINER[adding][2]}{' '}
+                <select
+                  value=""
+                  onChange={(e) => {
+                    choose(`${adding}/${e.target.value}`, '')
+                    setAdding('')
+                  }}
+                >
+                  <option value="">Choose...</option>
+                  {groups[adding]
+                    .filter(
+                      ({ code, is_active }) =>
+                        is_active && !(`${adding}/${code}` in chosenCategories),
+                    )
+                    .map(({ code, label }) => (
+                      <option key={code} value={code}>
+                        {label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
           </div>
         </>
       )}

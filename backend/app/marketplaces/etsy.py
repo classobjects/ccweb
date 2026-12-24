@@ -74,6 +74,7 @@ from .base import (
     ShopChoices,
     SignedOut,
 )
+from .categories import chosen_category
 
 __all__ = [
     "PERIODS_CHANGED",
@@ -249,7 +250,7 @@ class EtsyClient(ApiClient):
             period = when_made(payload.year, this_year=self._now().year)
         except MarketplaceError as exc:
             raise Refused(str(exc)) from None
-        choices = self._listing_settings(payload.kind)
+        choices = self._listing_settings(payload)
         shop = self._shop_id()
         try:
             draft = self._call(
@@ -467,16 +468,15 @@ class EtsyClient(ApiClient):
 
     # --- listings -------------------------------------------------------------
 
-    def _listing_settings(self, kind: str | None) -> dict[str, str]:
+    def _listing_settings(self, payload: ListingPayload) -> dict[str, str]:
         """The shop choices a listing needs, refused when any is missing.
 
-        The category is the one chosen for the item's `kind`
-        (`settings["categories"]`, by item kind code).
+        The category is the one chosen for the item's group in its kind, else
+        for its kind (`categories.chosen_category`).
         """
         chosen = self._connection.settings or {}
         values = {name: chosen.get(name) for name in _LISTING_SETTINGS}
-        categories = chosen.get("categories") or {}
-        values["taxonomy_id"] = categories.get(kind) if kind else None
+        values["taxonomy_id"] = chosen_category(chosen, payload.kind, payload.finer)
         missing = [name for name, value in values.items() if not value]
         if missing:
             raise MarketplaceError(

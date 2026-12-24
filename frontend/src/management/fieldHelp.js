@@ -1322,6 +1322,14 @@ export const FIELD_HELP = {
       'marketplace lists, then save the choices. An item whose Type has no ' +
       'category is not sent.',
   },
+  marketplace_finer_category: {
+    title: 'Finer categories',
+    text:
+      'A category for one group within a Type: a coin series such as Morgan ' +
+      'Dollar, a note type, or a bullion metal. An item in that group is filed ' +
+      'there; everything else keeps the category of its Type. Remove takes the ' +
+      'group off, and Save choices keeps the change.',
+  },
   marketplace_save_choices: {
     title: 'Save choices',
     text:

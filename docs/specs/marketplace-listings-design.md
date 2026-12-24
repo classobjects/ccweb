@@ -210,7 +210,7 @@ New table `marketplace_connection`, one row per connected platform:
 | `is_enabled` | Off stops listing and the order check without forgetting the tokens. Turning it off while ccweb's listings are still for sale there (on the marketplace and active, or with their ending not yet sent) is refused (409, "12 listings are still for sale on Etsy; ccweb will stop finding their sales", with `still_for_sale`) unless the request says `confirm_active: true`. |
 | `shop_id`, `shop_name` | The marketplace's own shop id and name, read at sign-in. |
 | `refresh_token_enc`, `access_token_enc`, `access_expires_at` | Tokens, encrypted (below). |
-| `settings` | JSON of the marketplace's own choices the owner made, Etsy's `shipping_profile_id`, `return_policy_id`, `readiness_state_id`; eBay's `fulfillment_policy_id`, `return_policy_id`, `payment_policy_id`, `postal_code`; and for both `categories`, item kind code to category id. |
+| `settings` | JSON of the marketplace's own choices the owner made, Etsy's `shipping_profile_id`, `return_policy_id`, `readiness_state_id`; eBay's `fulfillment_policy_id`, `return_policy_id`, `payment_policy_id`, `postal_code`; and for both `categories`, item kind code to category id, or a group within a kind: `coin/` and a series code, `currency/` and a note type code, `bullion/` and a metal code. The group's category wins over its kind's (`marketplaces/categories.py`). |
 | `orders_checked_until` | The newest order time handled. |
 | `last_checked_at`, `last_error` | For the Marketplaces page. `last_error` never holds a token. |
 

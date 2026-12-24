@@ -1161,7 +1161,8 @@ platform, record its listings and sales by hand. The rules are in
 | **Shipping policy**, **Return policy**, **Payment policy** (eBay) | Your eBay business policies, chosen by name. A listing is refused until each is chosen. |
 | **Ships from ZIP code** (eBay) | The five-digit ZIP code items are mailed from; eBay shows the area and works out delivery from it. |
 | **Category by Type** | One box for each Type (Coin, Currency, Bullion and so on): type two letters or more, such as coins or paper money, and pick from the marketplace's categories that match. A listing goes into its item's Type category; an item whose Type has none is refused before it is offered. Turning the marketplace on needs at least one. |
-| **Save choices** | Keeps every choice above and the category for each Type. |
+| **Finer categories** | A category for one group within a Type: a coin series, a note type or a bullion metal. Pick which at **A category of its own for**, then the series, note type or metal, and search for its category as above. An item in that group is filed there; everything else uses its Type's. **Remove** takes a group off. |
+| **Save choices** | Keeps every choice above and the category for each Type and group. |
 | **Needs attention** | Orders ccweb could not record without you: already sold elsewhere, refused because a store order came first, cancelled after it was recorded, or naming several listings. Cancel or settle it on the marketplace, then dismiss it. |
 
 #### Platforms

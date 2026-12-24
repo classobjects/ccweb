@@ -1249,3 +1249,12 @@ output.serial-pair {
     width: 30%;
   }
 }
+/* A group with a marketplace category of its own: name, box, Remove. */
+.finer-category {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.finer-category button.link {
+  align-self: flex-start;
+}

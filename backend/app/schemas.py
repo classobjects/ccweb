@@ -4720,7 +4720,8 @@ class MarketplaceSettings(BaseModel):
     (`readiness_state_id`); eBay the business policies for shipping
     (`fulfillment_policy_id`), returns and payment, and the ZIP code items
     ship from. Both need a category per item kind code (`categories`, kind
-    code to category id; in an update a null clears one).
+    code to category id; in an update a null clears one), and take one for a
+    group in a kind, keyed `coin/morgan_dollar` (`marketplaces.categories`).
     """
 
     model_config = ConfigDict(extra="forbid")

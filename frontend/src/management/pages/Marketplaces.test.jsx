@@ -140,6 +140,9 @@ function renderPage(route = '/marketplaces') {
             { code: 'coin', label: 'Coin', is_active: true },
             { code: 'currency', label: 'Currency', is_active: true },
           ],
+          series: [{ code: 'morgan_dollar', label: 'Morgan Dollar', is_active: true }],
+          note_type: [],
+          metal: [{ code: 'gold', label: 'Gold', is_active: true }],
         },
       }),
     },
@@ -322,6 +325,59 @@ describe('Marketplaces', () => {
         categories: { coin: null, currency: null },
       },
       version: 3,
+    })
+  })
+
+  it('files one series under a category of its own', async () => {
+    const user = userEvent.setup()
+    api.listMarketplaces.mockResolvedValue([
+      {
+        ...SIGNED_IN,
+        settings: {
+          ...SIGNED_IN.settings,
+          categories: { coin: 1234, 'bullion/gold': 55 },
+        },
+      },
+    ])
+    api.marketplaceChoices.mockResolvedValue({
+      ...CHOICES,
+      categories: [...CHOICES.categories, { id: 55, path: 'Bullion > Gold' }],
+    })
+    api.marketplaceCategories.mockResolvedValue([{ id: 77, path: 'Coins > Morgan' }])
+    api.updateMarketplace.mockResolvedValue(SIGNED_IN)
+    renderPage()
+    const etsy = await section()
+    // The one saved is named, and can be taken off.
+    await waitFor(() =>
+      expect(within(etsy).getByRole('combobox', { name: 'Gold category' })).toHaveValue(
+        'Bullion > Gold',
+      ),
+    )
+    await user.click(within(etsy).getByRole('button', { name: 'Remove Gold' }))
+    expect(within(etsy).queryByRole('combobox', { name: 'Gold category' })).toBeNull()
+
+    await user.selectOptions(
+      within(etsy).getByLabelText('A category of its own for'),
+      'coin',
+    )
+    await user.selectOptions(
+      within(etsy).getByLabelText('Which series'),
+      'morgan_dollar',
+    )
+    await user.type(
+      within(etsy).getByRole('combobox', { name: 'Morgan Dollar category' }),
+      'morgan',
+    )
+    await user.click(
+      await within(etsy).findByRole('option', { name: 'Coins > Morgan' }),
+    )
+    await user.click(within(etsy).getByRole('button', { name: 'Save choices' }))
+
+    expect(api.updateMarketplace.mock.calls[0][1].settings.categories).toEqual({
+      coin: 1234,
+      currency: null,
+      'bullion/gold': null,
+      'coin/morgan_dollar': 77,
     })
   })
 

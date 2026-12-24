@@ -56,6 +56,7 @@ from ..config import settings
 from ..deps import AdminUser, DbSession
 from ..marketplaces import events, notices, oauth, order_check, sync
 from ..marketplaces.base import MarketplaceError, RateLimited, SignedOut
+from ..marketplaces.categories import FINER
 from ..marketplaces.providers import (
     PROVIDERS,
     AnyClient,
@@ -216,17 +217,27 @@ def _settings_out(chosen: dict[str, Any]) -> MarketplaceSettings:
 def _merge_categories(
     db: Session, stored: object, changes: dict[str, int | None] | None
 ) -> dict[str, int]:
-    """The categories by item kind code after `changes`; a null clears a kind.
+    """The categories by key after `changes`; a null clears one.
 
-    A kind that is not an item kind is a 422.
+    A key is an item kind's code, or a kind and a group in it, as
+    `coin/morgan_dollar` (`marketplaces.categories`). Any other is a 422.
     """
     merged: dict[str, int] = dict(stored) if isinstance(stored, dict) else {}
     kinds = set(db.scalars(select(ItemKind.code)).all())
     for code, value in (changes or {}).items():
-        if code not in kinds:
+        kind, slash, finer = code.partition("/")
+        vocabulary = FINER.get(kind)
+        known = (
+            vocabulary is not None
+            and db.scalar(select(vocabulary.id).where(vocabulary.code == finer))
+            is not None
+            if slash
+            else kind in kinds
+        )
+        if not known:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Unknown item kind: {code}",
+                detail=f"Unknown item kind or group: {code}",
             )
         if value is None:
             merged.pop(code, None)

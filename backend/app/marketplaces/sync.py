@@ -103,6 +103,7 @@ from .base import (
     SignedOut,
     Unreachable,
 )
+from .categories import chosen_category, finer_code
 from .providers import client_for as provider_client
 from .providers import provider_of
 from .text import plain_text
@@ -357,7 +358,7 @@ def cannot_take(
     """Why the marketplace would refuse this item, or None; asked before an offer.
 
     What the provider's client refuses unsent: no category chosen for the
-    item's kind, a title over its length, no year where it needs one, no
+    item's kind or group in it, a title over its length, no year where it needs one, no
     photograph.
     """
     connection = db.scalar(
@@ -368,8 +369,9 @@ def cannot_take(
     if connection is None:
         return None
     provider = provider_of(connection)
-    categories = (connection.settings or {}).get("categories") or {}
-    if not categories.get(item.item_kind.code):
+    if not chosen_category(
+        connection.settings, item.item_kind.code, finer_code(db, item)
+    ):
         return (
             f"Choose an {venue_name} category for {item.item_kind.label} "
             "on the Marketplaces page"
@@ -538,6 +540,7 @@ def _payload(db: Session, listing: Listing) -> ListingPayload:
         year=_year(item),
         photos=_photos(db, item),
         kind=item.item_kind.code,
+        finer=finer_code(db, item),
         reference=str(listing.id),
         facts=_facts(db, item),
     )

@@ -44,6 +44,7 @@ from app.models import (
     SalesLotStatus,
     SalesVenue,
     SalesVenueKind,
+    Series,
     User,
 )
 from app.references import require_code
@@ -805,6 +806,32 @@ def test_offer_refused_for_a_kind_with_no_category(
     )
     assert _listings_of(db, coin) == 0
     assert fake.requests == []
+
+
+def test_the_category_of_its_series_wins(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    etsy: SalesVenue,
+    store: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """A series with its own category is filed there, even with none for Coin."""
+    connection = _connection(db, etsy)
+    series = db.scalars(select(Series).where(Series.code == "morgan_dollar")).one()
+    coin.series_id = series.id
+    connection.settings = {
+        **connection.settings,
+        "categories": {"coin/morgan_dollar": 77, "coin/peace_dollar": 88},
+    }
+    db.commit()
+
+    _body, _store_id, etsy_id = _offer_both(client, admin_headers, coin, store, etsy)
+
+    assert _listing(db, etsy_id).external_id is not None
+    [created] = [body for _, _, body in fake.requests if "taxonomy_id" in body]
+    assert "taxonomy_id=77&" in created
 
 
 def test_offer_refused_without_a_shop(

@@ -585,6 +585,19 @@ def test_categories_are_chosen_per_item_kind(
         "medal": 5,
     }
     assert patch({"spaceship": 1}).status_code == 422
+    # A group within a Type: a coin's series, a note's type, bullion's metal.
+    finer: dict[str, int | None] = {"coin/morgan_dollar": 6, "bullion/gold": 7}
+    assert patch(finer).json()["settings"]["categories"] == {
+        "coin": 3,
+        "medal": 5,
+        **finer,
+    }
+    assert (
+        "coin/morgan_dollar"
+        not in (patch({"coin/morgan_dollar": None}).json()["settings"]["categories"])
+    )
+    for unknown in ("coin/spaceship", "medal/gold", "coin/gold", "coin/"):
+        assert patch({unknown: 1}).status_code == 422, unknown
 
 
 def test_choices_and_categories(
