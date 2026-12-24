@@ -891,6 +891,10 @@ export default function ItemEditForm({
     }
     setDraft(next)
     setKindCleared(cleared)
+    // A number held for a note goes with it: Save could not attach it.
+    if (!isCurrencyKind(kind) && pendingFriedberg?.action === 'attach') {
+      setPendingFriedberg(null)
+    }
   }
 
   const kindLabel = (code) => kinds?.find((k) => k.code === code)?.label ?? code
@@ -1893,10 +1897,11 @@ export default function ItemEditForm({
 
         {/* With the other numbers that identify the piece, above the
             description, which Suggest writes from them. */}
-        {/* The saved kind: a Friedberg number hangs on the note's stored row,
-            so it can be looked up only once that row exists -- and cleared
-            before the note stops being one. */}
-        {item.item_kind === 'currency' && (
+        {/* The kind on screen: a bill entered as a coin takes its number in
+            the edit that makes it a note, since Save attaches the number
+            after the fields. A note that has a number keeps the panel when
+            its kind changes: the number is cleared there first. */}
+        {(isCurrencyKind(value('item_kind')) || item.friedberg_id != null) && (
           <FriedbergPanel
             // The note as the form shows it: the lookup narrows by its
             // series, seal, plates and the rest, and those are typed here

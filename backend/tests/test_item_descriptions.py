@@ -462,6 +462,36 @@ def test_the_editor_suggests_from_a_friedberg_number_held_for_save(
     assert detail.friedberg_id is None
 
 
+def test_a_coin_made_a_note_is_described_and_saved_with_its_friedberg_number(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """A bill entered as a coin: the kind and the number go in one edit."""
+    item = build_item(db, source_title="1957 $1 blue seal")
+    number = FriedbergNumber(fr_number="9902")
+    db.add(number)
+    db.commit()
+    url = f"/api/inventory/{item.id}"
+    changes = {"item_kind": "currency", "denomination": "usd_note_1"}
+    held = {"friedberg_id": number.id, "status": "proposed"}
+
+    suggested = client.post(
+        f"{url}/suggested-description",
+        headers=admin_headers,
+        json={"changes": changes, "friedberg": held},
+    )
+    assert suggested.status_code == 200, suggested.text
+    assert "Fr 9902" in suggested.json()["description"]
+
+    version = client.get(url, headers=admin_headers).json()["version"]
+    saved = client.patch(
+        url, headers=admin_headers, json={**changes, "version": version}
+    )
+    assert saved.status_code == 200, saved.text
+    attached = client.post(f"{url}/friedberg", headers=admin_headers, json=held)
+    assert attached.status_code == 200, attached.text
+    assert attached.json()["fr_number"] == "9902"
+
+
 def test_the_editor_suggests_without_a_friedberg_number_held_cleared(
     client: TestClient, admin_headers: dict[str, str], db: Session
 ) -> None:

@@ -1584,6 +1584,53 @@ describe('Changing the kind', () => {
     await expectSaveRefused(NOTHING_TO_SAVE)
   })
 
+  it('takes a Friedberg number as soon as the kind is a note, attached after the kind is saved', async () => {
+    const user = userEvent.setup()
+    api.createFriedbergNumber.mockResolvedValue({ id: 31, fr_number: '1536' })
+    api.attachFriedberg.mockResolvedValue({})
+    api.suggestDescriptionFromScreen = vi.fn().mockResolvedValue({ description: 'x' })
+    await open({ item_kind: 'coin' })
+    expect(screen.queryByLabelText(/fr\. number/i)).toBeNull()
+
+    await user.selectOptions(kindBox(), 'currency')
+    await user.type(screen.getByLabelText(/fr\. number/i), '1536')
+    await user.click(screen.getByRole('button', { name: /use as confirmed/i }))
+    await screen.findByText(/not saved yet/i)
+
+    // Before any save, the description already has both to write from.
+    await user.click(screen.getByRole('button', { name: 'Suggest description' }))
+    const [, body] = api.suggestDescriptionFromScreen.mock.calls[0]
+    expect(body.changes).toMatchObject({ item_kind: 'currency' })
+    expect(body.friedberg).toEqual({ friedberg_id: 31, status: 'confirmed' })
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.attachFriedberg).toHaveBeenCalledWith(12, {
+        friedberg_id: 31,
+        status: 'confirmed',
+      }),
+    )
+    // The number hangs on the note's row, which the kind's save creates.
+    expect(api.updateInventoryItem.mock.invocationCallOrder[0]).toBeLessThan(
+      api.attachFriedberg.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('drops a Friedberg number held for a note the item will not be', async () => {
+    const user = userEvent.setup()
+    api.createFriedbergNumber.mockResolvedValue({ id: 31, fr_number: '1536' })
+    await open({ item_kind: 'coin' })
+
+    await user.selectOptions(kindBox(), 'currency')
+    await user.type(screen.getByLabelText(/fr\. number/i), '1536')
+    await user.click(screen.getByRole('button', { name: /use as confirmed/i }))
+    await screen.findByText(/not saved yet/i)
+    await user.selectOptions(kindBox(), 'coin')
+
+    expect(screen.queryByLabelText(/fr\. number/i)).toBeNull()
+    await expectSaveRefused(NOTHING_TO_SAVE)
+  })
+
   it("clears a note's serial number when it stops being a note, and says so", async () => {
     const user = userEvent.setup()
     await open({ item_kind: 'currency', serial_number: 'F12344321R' })
