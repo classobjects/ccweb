@@ -35,6 +35,7 @@ from app.models import (
     SalesVenueKind,
     User,
 )
+from app.offer_titles import composed_title
 from app.offering_writes import OfferRefused
 from app.references import require_code
 from app.routers import marketplaces as marketplaces_router
@@ -704,6 +705,10 @@ def test_platform_list_says_which_platforms_are_connected(
     assert venues["etsy-two"]["id"] == signed_out.id
     assert venues["etsy-two"]["connected"] is False
     assert venues["etsy-two"]["connection_id"] is not None
+    # The longest title a connected marketplace takes; no other has one.
+    assert venues["etsy"]["title_max"] == 140
+    assert venues["store"]["title_max"] is None
+    assert venues["etsy-two"]["title_max"] is None
 
 
 def test_offer_titles_carry_the_price_divisor(
@@ -721,6 +726,25 @@ def test_offer_titles_carry_the_price_divisor(
     )
     assert response.status_code == 200, response.text
     assert response.json()["market_price_divisor"] == "0.85"
+
+
+def test_offer_titles_carry_a_short_title(
+    db: Session,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    received_item: InventoryItem,
+) -> None:
+    """The title built from the facts, for where the longer one does not fit."""
+    received_item.description = "The owner's own long wording. " * 5
+    db.commit()
+    answer = client.get(
+        "/api/offers/titles",
+        headers=admin_headers,
+        params={"item_ids": [received_item.id]},
+    ).json()
+    key = str(received_item.id)
+    assert answer["titles"][key] == received_item.description.strip()
+    assert answer["short_titles"][key] == composed_title(db, received_item)
 
 
 def test_offer_titles_carry_the_set_price_of_an_item_for_sale(

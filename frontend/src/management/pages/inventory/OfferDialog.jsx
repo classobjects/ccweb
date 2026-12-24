@@ -125,6 +125,9 @@ function subjectsFor(items, lot) {
  */
 const joins = (venue) => venue.is_own_store || venue.connected === true
 
+/** A title's length as the server counts it: characters, once trimmed. */
+const titleLength = (title) => [...title.trim()].length
+
 /**
  * What the form holds for one subject before anything is typed.
  *
@@ -176,6 +179,8 @@ export default function OfferDialog({
       subjectsFor(items, lot).map((subject) => [subject.key, draftFor(subject)]),
     ),
   )
+  // Per item id, the shorter title built from its facts (`short_titles`).
+  const [shortTitles, setShortTitles] = useState({})
   // The margin "Fill blank prices" works to, and what the last fill did.
   const [margin, setMargin] = useState('20')
   // A sale's first and last days, as `YYYY-MM-DD` or empty, for every row
@@ -210,8 +215,10 @@ export default function OfferDialog({
     let canceled = false
     api
       .getOfferTitles(itemIds.split(',').map(Number))
-      .then(({ titles, market_price_divisor: divisorSent, set_prices: sets }) => {
+      .then((answer) => {
         if (canceled) return
+        const { titles, market_price_divisor: divisorSent, set_prices: sets } = answer
+        setShortTitles(answer.short_titles ?? {})
         setDivisor(divisorSent ?? '')
         setSetPrices(sets ?? {})
         setRows((current) => {
@@ -248,6 +255,13 @@ export default function OfferDialog({
   // Accepts offers are the store's alone beside a marketplace
   // (`routers.offers._takes_store_only`) -- else the one chosen.
   const chosen = chosenVenues.find((v) => v.is_own_store) ?? chosenVenues[0] ?? null
+  // The chosen marketplace that takes the shortest title, if any has a limit
+  // (`SalesVenueOut.title_max`): a title that fits it fits them all.
+  const strictest = chosenVenues
+    .filter((v) => v.title_max)
+    .reduce((a, b) => (a && a.title_max <= b.title_max ? a : b), null)
+  const tooLong = (title) =>
+    strictest !== null && titleLength(title) > strictest.title_max
   // A listing number is one platform's own, so it is asked only for one.
   const onOne = chosenVenues.length <= 1
   // Ticking a hand-managed platform clears the rest; ticking the store or a
@@ -301,6 +315,9 @@ export default function OfferDialog({
       },
     }))
 
+  const setTitle = (subject, title) =>
+    set(subject, 'title')({ target: { value: title } })
+
   // Each blank price set to the lowest that leaves the margin asked for
   // after this platform's fees. A price already typed is never touched,
   // and an item with no cost recorded is left blank: there is nothing
@@ -353,6 +370,16 @@ export default function OfferDialog({
     if (unpriced.length > 0) {
       setOfferError(
         `${priceLabel(format)} must be an amount like 189.00: ${unpriced
+          .map((subject) => subject.label)
+          .join(', ')}`,
+      )
+      return
+    }
+    // The server refuses it too; said here before anything is sent.
+    const overlong = subjects.filter((subject) => tooLong(rowFor(subject).title))
+    if (overlong.length > 0) {
+      setOfferError(
+        `Shorten the title: ${strictest.name} allows ${strictest.title_max} characters: ${overlong
           .map((subject) => subject.label)
           .join(', ')}`,
       )
@@ -658,6 +685,8 @@ export default function OfferDialog({
             const draft = rowFor(subject)
             const inSet = forSale(subject)
             const price = priceOf(subject)
+            const overlong = tooLong(draft.title)
+            const shorter = lot ? '' : (shortTitles[subject.key] ?? '')
             const suggested = inSet ? '' : suggestedPrice(subject.value, divisor)
             // One figure for one platform; a line per platform, named, for
             // several -- each keeps a different share of the one price.
@@ -742,11 +771,40 @@ export default function OfferDialog({
                   </td>
                 )}
                 <td data-help="offer_title" data-label="Title">
-                  <input
-                    aria-label={`Title for ${subject.label}`}
-                    value={draft.title}
-                    onChange={set(subject, 'title')}
-                  />
+                  <div className="cell-stack">
+                    <textarea
+                      rows={2}
+                      aria-label={`Title for ${subject.label}`}
+                      value={draft.title}
+                      aria-invalid={overlong}
+                      aria-describedby={
+                        strictest ? `title-size-${subject.key}` : undefined
+                      }
+                      // One line of text, however many it is shown on.
+                      onChange={(e) =>
+                        setTitle(subject, e.target.value.replace(/[\r\n]+/g, ' '))
+                      }
+                    />
+                    {strictest && (
+                      <div
+                        id={`title-size-${subject.key}`}
+                        className={overlong ? 'error' : 'muted'}
+                      >
+                        {overlong
+                          ? `Too long: ${titleLength(draft.title)} characters. ${strictest.name} allows ${strictest.title_max}.`
+                          : `${titleLength(draft.title)} of ${strictest.title_max} characters (${strictest.name})`}
+                      </div>
+                    )}
+                    {overlong && shorter !== '' && !tooLong(shorter) && (
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => setTitle(subject, shorter)}
+                      >
+                        Use: {shorter}
+                      </button>
+                    )}
+                  </div>
                 </td>
                 <td data-help="offer_description" data-label="Description">
                   <textarea

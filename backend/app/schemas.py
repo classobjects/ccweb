@@ -2937,6 +2937,8 @@ class SalesVenueOut(BaseModel):
     #: (`listing_sets.is_connected`). Such a platform is offered on beside
     #: the store; any other alone.
     connected: bool = False
+    #: The longest title it takes, where ccweb manages it; None elsewhere.
+    title_max: int | None = None
     version: int
 
 
@@ -3253,6 +3255,9 @@ class OfferTitlesOut(BaseModel):
     """
 
     titles: dict[int, str]
+    #: The title built from the item's facts alone, usually shorter: what the
+    #: dialog offers when a marketplace does not take one as long as `titles`'.
+    short_titles: dict[int, str] = Field(default_factory=dict)
     #: `MARKET_PRICE_DIVISOR`: the dialog suggests an item's target price /
     #: this as its one price on every platform (spec, *One price*).
     market_price_divisor: Decimal

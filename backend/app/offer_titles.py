@@ -307,8 +307,10 @@ def suggested_title(db: Session, item: InventoryItem) -> str:
     return composed_title(db, item)
 
 
-def suggested_titles(db: Session, item_ids: Sequence[int]) -> dict[int, str]:
-    """`suggested_title` for each of these items that exists, keyed by id."""
+def suggested_titles(
+    db: Session, item_ids: Sequence[int]
+) -> dict[int, tuple[str, str]]:
+    """Each existing item's `suggested_title` and `composed_title`, by id."""
     items = db.scalars(
         select(InventoryItem)
         .where(InventoryItem.id.in_(item_ids))
@@ -319,4 +321,6 @@ def suggested_titles(db: Session, item_ids: Sequence[int]) -> dict[int, str]:
             selectinload(InventoryItem.currency_detail),
         )
     ).all()
-    return {item.id: suggested_title(db, item) for item in items}
+    return {
+        item.id: (suggested_title(db, item), composed_title(db, item)) for item in items
+    }

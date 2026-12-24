@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from .. import listing_sets
 from ..deps import AdminUser, DbSession
+from ..marketplaces.providers import PROVIDERS
 from ..models import MarketplaceConnection, SalesVenue, SalesVenueKind, Vendor
 from ..references import code_to_id
 from ..schemas import SalesVenueCreate, SalesVenueOut, SalesVenueUpdate
@@ -45,6 +46,12 @@ def _out(db: Session, venue: SalesVenue) -> SalesVenueOut:
             MarketplaceConnection.sales_venue_id == venue.id
         )
     )
+    connected = listing_sets.is_connected(db, venue.id)
+    provider = (
+        PROVIDERS.get(connection.provider)
+        if connection is not None and connected
+        else None
+    )
     return SalesVenueOut(
         id=venue.id,
         code=venue.code,
@@ -65,7 +72,8 @@ def _out(db: Session, venue: SalesVenue) -> SalesVenueOut:
         supports_buy_now=venue.supports_buy_now,
         supports_offers=venue.supports_offers,
         connection_id=connection.id if connection is not None else None,
-        connected=listing_sets.is_connected(db, venue.id),
+        connected=connected,
+        title_max=provider.title_max if provider is not None else None,
         version=venue.version,
     )
 

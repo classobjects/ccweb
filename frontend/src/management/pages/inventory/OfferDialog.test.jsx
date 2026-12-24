@@ -1028,6 +1028,76 @@ describe('OfferDialog: the store and connected platforms together', () => {
     expect(box('Web store')).toBeChecked()
   })
 
+  describe('a title too long for a marketplace', () => {
+    const LONG = 'A long title '.repeat(10).trim()
+    const title = () => screen.getByLabelText('Title for CC-000007')
+
+    beforeEach(() => {
+      api.listSalesVenues.mockResolvedValue([...VENUES, { ...ETSY, title_max: 80 }])
+      api.getOfferTitles.mockResolvedValue({
+        titles: { 7: LONG },
+        short_titles: { 7: '1881-S Morgan Dollar', 9: LONG },
+      })
+    })
+
+    it('warns at once, and only while that marketplace is chosen', async () => {
+      const user = userEvent.setup()
+      renderDialog()
+      await screen.findByRole('checkbox', { name: /^Etsy/ })
+      await waitFor(() => expect(title()).toHaveValue(LONG))
+      await user.click(box('Web store'))
+      expect(screen.queryByText(/characters/)).toBeNull()
+
+      await user.click(box('Etsy'))
+      const row = within(rowFor('CC-000007'))
+      expect(
+        row.getByText(`Too long: ${LONG.length} characters. Etsy allows 80.`),
+      ).toBeInTheDocument()
+      expect(title()).toBeInvalid()
+      expect(
+        within(rowFor('CC-000009')).getByText('17 of 80 characters (Etsy)'),
+      ).toBeInTheDocument()
+    })
+
+    it('offers the shorter title, and clears once it is used', async () => {
+      const user = userEvent.setup()
+      renderDialog()
+      await screen.findByRole('checkbox', { name: /^Etsy/ })
+      await user.click(box('Etsy'))
+      await user.click(
+        await screen.findByRole('button', { name: 'Use: 1881-S Morgan Dollar' }),
+      )
+      expect(title()).toHaveValue('1881-S Morgan Dollar')
+      expect(title()).toBeValid()
+      expect(screen.queryByText(/Too long/)).toBeNull()
+    })
+
+    it('offers no replacement that would not fit either', async () => {
+      const user = userEvent.setup()
+      renderDialog()
+      await screen.findByRole('checkbox', { name: /^Etsy/ })
+      await user.click(box('Etsy'))
+      const nine = screen.getByLabelText('Title for CC-000009')
+      await user.clear(nine)
+      await user.type(nine, LONG)
+      const row = within(rowFor('CC-000009'))
+      expect(row.getByText(/Too long/)).toBeInTheDocument()
+      expect(row.queryByRole('button', { name: /^Use:/ })).toBeNull()
+    })
+
+    it('sends nothing until it fits, naming the item', async () => {
+      const user = userEvent.setup()
+      renderDialog()
+      await waitFor(() => expect(title()).toHaveValue(LONG))
+      await pricedBoth(user)
+      await user.click(offerButton())
+      expect(
+        screen.getByText('Shorten the title: Etsy allows 80 characters: CC-000007'),
+      ).toBeInTheDocument()
+      expect(api.createOffers).not.toHaveBeenCalled()
+    })
+  })
+
   it('suggests the target / the divisor as the price', async () => {
     api.getOfferTitles.mockResolvedValue({ titles: {}, market_price_divisor: '0.85' })
     renderWithProviders(

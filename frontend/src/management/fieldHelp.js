@@ -1138,7 +1138,8 @@ export const FIELD_HELP = {
     text:
       'What a buyer sees it called. An item starts with a title written from ' +
       "its record, not the seller's wording from the purchase; a lot starts " +
-      'with its own. Change it here before offering.',
+      'with its own. Change it here before offering. Where a chosen ' +
+      'marketplace limits its length, the count is shown under it.',
   },
   offer_description: {
     title: 'Description',

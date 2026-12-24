@@ -471,6 +471,16 @@ fieldset.offer-platforms legend {
 .edit-dialog-wide {
   max-width: min(96rem, 95vw);
 }
+/* A title is read whole: its box grows with it where the browser can. */
+.offer-rows td[data-help='offer_title'] textarea {
+  box-sizing: border-box;
+  field-sizing: content;
+  min-height: 3.6em;
+  width: 100%;
+}
+.offer-rows td[data-help='offer_title'] button.link {
+  text-align: left;
+}
 /* The offer's table: the boxes people type words into get the room. Only
    where the table is a table: stacked on a phone, each cell is a row as wide
    as the screen, and a share of the table's width would shrink that row. */

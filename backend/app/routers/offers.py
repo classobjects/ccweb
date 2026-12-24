@@ -642,8 +642,10 @@ def offer_titles(
     the price of each item already for sale in a set (`set_prices`), which
     an offer joining that set takes.
     """
+    titles = offer_titles_module.suggested_titles(db, item_ids)
     return OfferTitlesOut(
-        titles=offer_titles_module.suggested_titles(db, item_ids),
+        titles={item_id: title for item_id, (title, _) in titles.items()},
+        short_titles={item_id: short for item_id, (_, short) in titles.items()},
         market_price_divisor=settings.market_price_divisor,
         set_prices={
             item_id: OfferSetOut(price=price, venue_names=names)
