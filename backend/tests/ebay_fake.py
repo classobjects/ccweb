@@ -233,7 +233,7 @@ class FakeEbay:
             "upload",
         ),
         ("GET", _API, r"/sell/account/v1/(\w+)_policy", "policies"),
-        ("GET", _APIZ, r"/sell/fulfillment/v1/order", "get_orders"),
+        ("GET", _API, r"/sell/fulfillment/v1/order", "get_orders"),
         (
             "GET",
             _API,

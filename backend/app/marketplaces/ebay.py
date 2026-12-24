@@ -114,7 +114,7 @@ class Hosts:
     authorize: str
     #: Most of the REST APIs, and the token endpoint.
     api: str
-    #: Orders and identity.
+    #: Identity.
     apiz: str
     #: Photographs.
     apim: str
@@ -297,7 +297,7 @@ class EbayClient(ApiClient):
             page = self._call(
                 "getOrders",
                 "GET",
-                f"{self._hosts.apiz}/sell/fulfillment/v1/order",
+                f"{self._hosts.api}/sell/fulfillment/v1/order",
                 params={**params, "offset": str(offset)},
             )
             results = page.get("orders") or []
