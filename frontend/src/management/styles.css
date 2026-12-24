@@ -114,6 +114,14 @@ td.item-code {
   font-size: 0.82rem;
   gap: 0.2rem;
 }
+/* A marketplace's categories, whose names are whole paths. */
+.category-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+/* The box is as tall as its text; its usual basis is a width, in a row. */
+.category-grid .reference-combo {
+  flex: none;
+}
 /* A radio or checkbox goes before its label, on the same line. The column
    above is for a caption over a text box; applied to a toggle it stacks the
    control above its own label. */

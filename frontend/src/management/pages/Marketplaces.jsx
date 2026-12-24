@@ -404,12 +404,13 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       {shop && (
         <>
           <h3>Category by Type</h3>
-          <div className="filter-grid">
+          <div className="filter-grid category-grid">
             {kinds.map((kind) => (
               <label key={kind.code} data-help="marketplace_category">
                 {kind.label}
                 <ReferenceCombobox
                   table="marketplace_category"
+                  rows={3}
                   label={`${kind.label} category`}
                   value={chosenCategories[kind.code] ?? ''}
                   entries={categoryEntries(chosenCategories[kind.code])}

@@ -502,6 +502,19 @@ button.link {
   box-sizing: border-box;
 }
 
+/* A box of several lines grows with its text where the browser can. */
+.reference-combo textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 4.6em;
+  field-sizing: content;
+  resize: none;
+  font: inherit;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .reference-combo-list {
   position: absolute;
   top: 100%;

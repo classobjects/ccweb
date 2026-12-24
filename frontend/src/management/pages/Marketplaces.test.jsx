@@ -244,6 +244,18 @@ describe('Marketplaces', () => {
     expect(within(etsy).getByRole('checkbox', { name: 'Enabled' })).toBeChecked()
   })
 
+  it('shows a category whole, on as many lines as it needs', async () => {
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    api.marketplaceChoices.mockResolvedValue(CHOICES)
+    renderPage()
+    const coin = within(await section()).getByRole('combobox', {
+      name: 'Coin category',
+    })
+    expect(coin.tagName).toBe('TEXTAREA')
+    expect(coin).toHaveAttribute('rows', '3')
+    await waitFor(() => expect(coin).toHaveValue('Collectibles > Coins'))
+  })
+
   it('never shows an id: it says why a choice has no name', async () => {
     let answer
     api.listMarketplaces.mockResolvedValue([SIGNED_IN])

@@ -19,6 +19,9 @@ import { findEntries, optionText } from './reference-match'
  * - A click or the down arrow opens the whole list, "--" and "+ Add a new
  *   value..." heading it as they head the select.
  *
+ * With `rows` the box is that many lines tall, and taller where the browser
+ * can fit it to its text, so a long name is read whole.
+ *
  * Enter never submits the form the box is in. The box is an ARIA combobox
  * over a listbox, the highlight its active descendant.
  */
@@ -40,7 +43,10 @@ export function ReferenceCombobox({
   onAdd,
   //: Receives the text typed, for a parent that finds the entries itself.
   onType,
+  //: Lines to show, for names too long for one; none is a one-line box.
+  rows: lines,
 }) {
+  const Box = lines ? 'textarea' : 'input'
   const listId = useId()
   // The text typed since the box was last settled; null while it shows the
   // value chosen.
@@ -149,8 +155,9 @@ export function ReferenceCombobox({
 
   return (
     <div className="reference-combo">
-      <input
+      <Box
         ref={box}
+        rows={lines}
         role="combobox"
         aria-label={label}
         aria-expanded={open}
@@ -174,7 +181,8 @@ export function ReferenceCombobox({
         onFocus={(e) => e.target.select()}
         onClick={openWhole}
         onChange={(e) => {
-          const text = e.target.value
+          // A name is one line of text, however many it is shown on.
+          const text = e.target.value.replace(/[\r\n]+/g, ' ')
           setTyped(text)
           setOpen(true)
           const found = find(text)
