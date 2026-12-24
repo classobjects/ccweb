@@ -539,13 +539,17 @@ on from it.
   nothing is made up.
 - **Item specifics**: those the category lists and ccweb knows (year, grade,
   certification, mint, metal, country, ...), in eBay's wording where it takes
-  only its own.
+  only its own. The token fineness of a coin with no precious metal
+  (`TOKEN_FINENESS`) is not sent.
 - **A refused create** deletes the inventory item and its offer. One whose
   answer never came deletes nothing, since the listing may be up.
 - **Sold elsewhere**: quantity 0, which keeps the listing up, out of stock and
   out of search. Where eBay refuses 0, the listing is ended; stock coming back
   publishes the offer again and `external_url` becomes the new page.
-- **Withdrawn**: `withdrawOffer`.
+- **Withdrawn**: `withdrawOffer`, then the offer is deleted and made again,
+  unpublished. eBay can go on answering that an ended listing's offer is
+  published; a resume would then change it, publish nothing and be told all
+  went well. The fresh offer is always published anew.
 - **Orders**: Fulfillment API, by last-modified time, at most two years back.
   Paid, partly and fully refunded orders are read; a canceled or fully refunded
   one counts as cancelled. Shipping and item price are after eBay's discounts,

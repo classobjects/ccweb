@@ -35,7 +35,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .base import Base, ProvenanceSource, TimestampMixin, enum_column, utcnow
 from .reference import Metal
 
-__all__ = ["Composition", "MetalPrice", "ValuationSnapshot"]
+__all__ = ["TOKEN_FINENESS", "Composition", "MetalPrice", "ValuationSnapshot"]
+
+#: The fineness of a coin with no precious metal: a stand-in, never a figure
+#: to show a buyer.
+TOKEN_FINENESS = Decimal("0.0001")
 
 
 class Composition(TimestampMixin, Base):

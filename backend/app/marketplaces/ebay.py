@@ -271,7 +271,12 @@ class EbayClient(ApiClient):
         return self._remote(external_id, self._publish(str(offer["offerId"])))
 
     def withdraw(self, external_id: str) -> None:
-        """End the listing; one that is not up is left as it is."""
+        """End the listing; one that is not up is left as it is.
+
+        Its offer is then replaced by an unpublished copy: eBay can go on
+        calling an ended listing's offer PUBLISHED, and such an offer takes
+        every later change and publishes nothing.
+        """
         offer = self._find_offer(external_id)
         if offer is None or not self._published(offer):
             return
@@ -279,6 +284,22 @@ class EbayClient(ApiClient):
             "withdrawOffer",
             "POST",
             f"{self._hosts.api}/sell/inventory/v1/offer/{offer['offerId']}/withdraw",
+        )
+        self._call(
+            "deleteOffer",
+            "DELETE",
+            f"{self._hosts.api}/sell/inventory/v1/offer/{offer['offerId']}",
+        )
+        self._call(
+            "createOffer",
+            "POST",
+            f"{self._hosts.api}/sell/inventory/v1/offer",
+            json_body={
+                "sku": external_id,
+                "marketplaceId": MARKETPLACE,
+                "format": "FIXED_PRICE",
+                **self._offer_fields(offer),
+            },
         )
 
     def orders_since(self, since: datetime | None) -> list[RemoteOrder]:
@@ -536,6 +557,11 @@ class EbayClient(ApiClient):
     # --- offers -------------------------------------------------------------------
 
     @staticmethod
+    def _offer_fields(offer: dict[str, Any]) -> dict[str, Any]:
+        """What an offer read from eBay says, as a create or update sends it."""
+        return {name: offer[name] for name in _OFFER_FIELDS if name in offer}
+
+    @staticmethod
     def _published(offer: dict[str, Any]) -> bool:
         """Whether the offer is a listing on eBay now."""
         return offer.get("status") == "PUBLISHED"
@@ -608,7 +634,7 @@ class EbayClient(ApiClient):
                 changed["price"] = self._price(price)
             request["offers"] = [changed]
         else:
-            body = {name: offer[name] for name in _OFFER_FIELDS if name in offer}
+            body = self._offer_fields(offer)
             if quantity is not None:
                 body["availableQuantity"] = quantity
             if price is not None:

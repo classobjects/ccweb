@@ -128,6 +128,8 @@ class FakeOffer:
     sku: str
     fields: dict[str, Any]
     listing_id: str | None = None
+    #: The ended listing eBay goes on calling PUBLISHED, where it does.
+    stuck: str | None = None
 
     @property
     def price(self) -> str:
@@ -153,6 +155,8 @@ class FakeEbay:
         self.refresh_count = 0
         self.refuse_refresh = False
         self.refuse_zero_quantity = False
+        #: Keep calling a withdrawn offer PUBLISHED, as eBay has been seen to.
+        self.stuck_on_withdraw = False
         self.items: dict[str, dict[str, Any]] = {}
         self.offers: dict[str, FakeOffer] = {}
         self.locations: dict[str, dict[str, Any]] = {}
@@ -223,6 +227,7 @@ class FakeEbay:
         ("GET", _API, r"/sell/inventory/v1/offer", "get_offers"),
         ("POST", _API, r"/sell/inventory/v1/offer", "create_offer"),
         ("PUT", _API, r"/sell/inventory/v1/offer/(\w+)", "update_offer"),
+        ("DELETE", _API, r"/sell/inventory/v1/offer/(\w+)", "delete_offer"),
         ("POST", _API, r"/sell/inventory/v1/offer/(\w+)/publish", "publish"),
         ("POST", _API, r"/sell/inventory/v1/offer/(\w+)/withdraw", "withdraw"),
         ("POST", _API, r"/sell/inventory/v1/bulk_update_price_quantity", "bulk"),
@@ -378,14 +383,15 @@ class FakeEbay:
     @staticmethod
     def _offer_json(offer: FakeOffer) -> dict[str, Any]:
         """An offer as eBay answers it."""
+        shown = offer.listing_id or offer.stuck
         body = {
             **offer.fields,
             "offerId": offer.offer_id,
             "sku": offer.sku,
-            "status": "PUBLISHED" if offer.listing_id else "UNPUBLISHED",
+            "status": "PUBLISHED" if shown else "UNPUBLISHED",
         }
-        if offer.listing_id:
-            body["listing"] = {"listingId": offer.listing_id, "listingStatus": "ACTIVE"}
+        if shown:
+            body["listing"] = {"listingId": shown, "listingStatus": "ACTIVE"}
         return body
 
     def _create_offer(self, request: httpx.Request) -> httpx.Response:
@@ -405,9 +411,16 @@ class FakeEbay:
         self.offers[offer_id].fields = json.loads(request.content)
         return httpx.Response(200, json={"offerId": offer_id})
 
+    def _delete_offer(self, _request: httpx.Request, offer_id: str) -> httpx.Response:
+        """Delete an offer, freeing its SKU for another."""
+        del self.offers[offer_id]
+        return httpx.Response(204)
+
     def _publish(self, _request: httpx.Request, offer_id: str) -> httpx.Response:
         """Turn an offer into a listing with a new item number."""
         offer = self.offers[offer_id]
+        if offer.stuck:
+            return httpx.Response(200, json={"listingId": offer.stuck})
         assert offer.fields.keys() >= _OFFER_REQUIRED, offer.fields.keys()
         assert offer.fields["merchantLocationKey"] in self.locations
         item = self.items[offer.sku]
@@ -423,6 +436,8 @@ class FakeEbay:
         if offer.listing_id is None:
             return self._error(400, "The offer is not published.")
         ended, offer.listing_id = offer.listing_id, None
+        if self.stuck_on_withdraw:
+            offer.stuck = ended
         return httpx.Response(200, json={"listingId": ended})
 
     def _bulk(self, request: httpx.Request) -> httpx.Response:
@@ -444,7 +459,9 @@ class FakeEbay:
             )
         for each in offers:
             offer = self.offers[each["offerId"]]
-            assert offer.listing_id, "only a published offer is changed in bulk"
+            assert offer.listing_id or offer.stuck, (
+                "only a published offer is changed in bulk"
+            )
             if "availableQuantity" in each:
                 offer.fields["availableQuantity"] = each["availableQuantity"]
             if "price" in each:

@@ -372,6 +372,29 @@ def test_offered_on_ebay(
     assert descriptors == {"g": "g1", "l": "l1", "n": "1064", "c": "0012345"}
 
 
+@pytest.mark.parametrize(("fineness", "sent"), [("0.0001", None), ("0.9000", ["0.9"])])
+def test_a_token_fineness_is_not_sent(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    coin: InventoryItem,
+    connected: SalesVenue,
+    fake: FakeEbay,
+    fineness: str,
+    sent: list[str] | None,
+) -> None:
+    """0.0001 stands for no precious metal, so eBay is told no fineness."""
+    fake.aspects = [{"localizedAspectName": "Fineness"}]
+    coin.fineness = Decimal(fineness)
+    db.commit()
+
+    response = _offer(client, admin_headers, coin, store_venue_id(db), connected.id)
+
+    assert response.status_code == 201, response.text
+    product = fake.items[fake.only_offer().sku]["product"]
+    assert product["aspects"].get("Fineness") == sent
+
+
 def test_a_self_graded_coin_is_ungraded(
     client: TestClient,
     db: Session,

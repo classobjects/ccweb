@@ -386,6 +386,38 @@ def test_withdraw_is_safe_to_repeat(client: EbayClient, fake: FakeEbay) -> None:
     assert fake.operations().count("withdraw") == 1
 
 
+@pytest.mark.parametrize("stuck", [False, True])
+def test_a_withdrawn_listing_can_be_listed_again(
+    client: EbayClient, fake: FakeEbay, stuck: bool
+) -> None:
+    """Resumed, it is published anew, even where eBay still calls it published."""
+    client.create(PAYLOAD)
+    first = fake.only_offer().listing_id
+    fake.stuck_on_withdraw = stuck
+
+    client.withdraw("CCWEB42")
+    client.set_price("CCWEB42", Decimal("77"))
+    remote = client.set_quantity("CCWEB42", 1)
+
+    offer = fake.only_offer()
+    assert offer.listing_id not in (None, first)
+    assert remote is not None
+    assert remote.url.endswith(f"/{offer.listing_id}")
+    assert (offer.price, offer.quantity) == ("77.00", 1)
+
+
+def test_a_withdrawal_cut_short_is_finished_by_the_next(
+    client: EbayClient, fake: FakeEbay
+) -> None:
+    """A failure after eBay ended the listing is an error; a repeat succeeds."""
+    client.create(PAYLOAD)
+    fake.fail_next("delete_offer", 500, "try later")
+    with pytest.raises(MarketplaceError, match="HTTP 500 try later"):
+        client.withdraw("CCWEB42")
+    client.withdraw("CCWEB42")
+    assert fake.only_offer().listing_id is None
+
+
 def test_changing_a_listing_ebay_lost_is_an_error(client: EbayClient) -> None:
     """A price for a listing removed on eBay says so."""
     with pytest.raises(MarketplaceError, match="removed there"):

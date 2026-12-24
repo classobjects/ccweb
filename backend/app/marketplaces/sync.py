@@ -89,6 +89,7 @@ from ..models import (
     SalesOrderItem,
     utcnow,
 )
+from ..models.valuation import TOKEN_FINENESS
 from ..storage import get_storage
 from ..store_text import item_heading
 from .base import (
@@ -492,7 +493,11 @@ def _facts(db: Session, item: InventoryItem) -> ItemFacts:
         denomination=item.denomination.label if item.denomination else None,
         mint=mint.label if mint is not None else None,
         metal=metal.label if metal is not None else None,
-        fineness=f"{fineness.normalize():f}" if fineness else None,
+        fineness=(
+            f"{fineness.normalize():f}"
+            if fineness and fineness > TOKEN_FINENESS
+            else None
+        ),
         strike=strike.label if strike is not None else None,
     )
 
