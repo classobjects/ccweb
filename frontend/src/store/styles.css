@@ -327,6 +327,15 @@
   overflow-wrap: anywhere;
 }
 
+/* A page of text: no wider than reads well. */
+.prose {
+  max-width: 44rem;
+}
+
+.prose li {
+  margin: 6px 0;
+}
+
 /* --- offers ------------------------------------------------------------- */
 /* A button that is not the page's main action: the accent as an outline. */
 button.secondary {

@@ -1530,6 +1530,12 @@ link and its phone number as a call link, each where the installation sets
 it (`VITE_SHOP_EMAIL`, `VITE_SHOP_PHONE` in [settings.md](settings.md)), and
 points a question about an item to **Ask a question** on its page.
 
+**Privacy**, at the bottom of every page and at `/privacy`, says what the
+shop keeps about a buyer, why, who else handles it, and how to ask for a
+copy or a deletion. It is shown while the shop is closed too. Its wording is
+in `frontend/src/store/pages/Privacy.jsx`; it changes with what the shop
+stores, and an installation with other practices edits it.
+
 **Ask a question**, on the page of an item for sale, opens Messages with
 that item named,
 and **Message the seller**, on an order in Orders, opens it with that order

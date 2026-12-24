@@ -22,6 +22,7 @@ import Login from './pages/Login'
 import Messages from './pages/Messages'
 import Offers from './pages/Offers'
 import Orders from './pages/Orders'
+import Privacy from './pages/Privacy'
 import Register from './pages/Register'
 import VerifyEmail from './pages/VerifyEmail'
 
@@ -80,12 +81,14 @@ function Brand() {
 
 /**
  * The footer every page of the shop ends with: the copyright line when the
- * owner's legal name is set (VITE_SHOP_OWNER), else just the shop's name.
+ * owner's legal name is set (VITE_SHOP_OWNER), else just the shop's name;
+ * then the privacy page, which the closed shop answers too.
  */
 function Footer() {
   return (
     <footer className="footer muted">
-      {SHOP_OWNER ? `© ${new Date().getFullYear()} ${SHOP_OWNER}` : SHOP_NAME}
+      {SHOP_OWNER ? `© ${new Date().getFullYear()} ${SHOP_OWNER}` : SHOP_NAME} ·{' '}
+      <Link to="/privacy">Privacy</Link>
       <DigiCertSeal />
     </footer>
   )
@@ -106,7 +109,7 @@ function ComingSoon() {
 
 /**
  * The shop before opening day (SHOP_OPEN=false), for a visitor who is not
- * signed in: sign-in and the coming-soon page, and nothing else -- no
+ * signed in: sign-in, the privacy page and the coming-soon page -- no
  * catalog, cart or registration, which the API refuses them anyway.
  */
 function ClosedShop() {
@@ -121,6 +124,7 @@ function ClosedShop() {
       <main className="content">
         <Routes>
           <Route path="/login" element={<Login canRegister={false} />} />
+          <Route path="/privacy" element={<Privacy />} />
           <Route path="*" element={<ComingSoon />} />
         </Routes>
       </main>
@@ -203,6 +207,7 @@ export default function StoreApp() {
           <Route path="/register" element={<Register />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/privacy" element={<Privacy />} />
           <Route
             path="/orders"
             element={

@@ -73,6 +73,11 @@ describe('shop shell', () => {
     expect(screen.getByRole('link', { name: /^cart$/i })).toBeInTheDocument()
   })
 
+  it('answers /privacy while the shop is open', async () => {
+    await renderShop(<StoreApp />, { route: '/privacy' })
+    expect(screen.getByRole('heading', { name: 'Privacy' })).toBeInTheDocument()
+  })
+
   it('hides Orders from an anonymous visitor', async () => {
     await renderShop(<StoreApp />)
     expect(screen.queryByRole('link', { name: /orders/i })).not.toBeInTheDocument()
@@ -188,6 +193,15 @@ describe('shop before opening day', () => {
       expect(api.listCatalog).not.toHaveBeenCalled()
     },
   )
+
+  it('shows a signed-out visitor the privacy page, linked from the footer', async () => {
+    await renderShop(<StoreApp />, { route: '/privacy' })
+    expect(screen.getByRole('heading', { name: 'Privacy' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
+      'href',
+      '/privacy',
+    )
+  })
 
   it('still lets a visitor sign in, with no offer to register', async () => {
     await renderShop(<StoreApp />, { route: '/login' })
@@ -309,7 +323,7 @@ describe("the shop's name and owner", () => {
   it('is a neutral name, with no copyright holder, when nothing is set', async () => {
     const footer = await renderBuiltWith({ VITE_SHOP_NAME: '', VITE_SHOP_OWNER: '' })
     expect(screen.getByRole('link', { name: /^Coin Shop/ })).toBeInTheDocument()
-    expect(footer).toHaveTextContent(/^Coin Shop$/)
+    expect(footer).toHaveTextContent(/^Coin Shop · Privacy$/)
   })
 
   it('names the shop on the coming-soon page', async () => {
