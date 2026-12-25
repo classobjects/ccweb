@@ -193,6 +193,13 @@ describe('SplitDialog', () => {
     expect(screen.getByText(/at least two pieces/)).toBeInTheDocument()
   })
 
+  it('says the lot can no longer be sold whole, naming it', () => {
+    open()
+    expect(
+      screen.getByText('Split only if CC-000041 will not be sold whole.'),
+    ).toBeInTheDocument()
+  })
+
   it('asks before splitting a listed lot, and says so to the server', async () => {
     const user = userEvent.setup()
     open({

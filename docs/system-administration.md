@@ -895,7 +895,9 @@ basis true while that happens.
 
 **Splitting a lot.** The children inherit the parent's claims and a share of
 its cost. The share is either `equal`, or `relative` to a value per piece.
-The parent gets `split_at` and drops out of every count.
+The parent gets `split_at` and drops out of every count and every search,
+and can no longer be offered. There is no operation that undoes a split, so
+split a set only when it will not be sold whole.
 
 In the console, use **Split into pieces...** in the item editor
 ([ui-guide.md](ui-guide.md#the-item-editor)).

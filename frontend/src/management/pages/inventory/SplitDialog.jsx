@@ -247,8 +247,12 @@ export default function SplitDialog({ item, onSplit, onClose }) {
         <h2>{label}</h2>
         <p className="muted">
           Each piece becomes an item of its own, with a share of the lot&apos;s cost.
-          The lot is kept, marked split, and is no longer counted. This cannot be
-          undone.
+          The lot is retired: its record is kept, but it is no longer counted, found by
+          a search or able to be offered for sale.
+        </p>
+        <p>
+          <strong>Split only if {item.item_code} will not be sold whole.</strong> This
+          cannot be undone.
         </p>
         {error && <p className="error">{error}</p>}
         <ForSaleNotice

@@ -314,7 +314,7 @@ an order suited to each.
 | **Web press (Friedberg lookup)** | a note | Printed on the Bureau of Engraving and Printing's experimental web press, from a roll of paper, instead of the usual sheet-fed press. Only some $1 notes of series 1988-A, 1993 and 1995 were. The two printings have different Friedberg numbers. Leave it as not known unless you can tell. |
 | **Star note (Friedberg lookup)** | a note | A replacement note: its serial carries a star in place of a letter. A star note has its own Friedberg number, ending in * (3007-B*), so the lookup offers only the kind this is. Filled from the note's serial; Not known offers both. |
 | **Mule (Friedberg lookup)** | a note | A note printed from a face plate and a back plate made for different series. A mule has its own Friedberg number, with an m (3007-Em), so Yes offers only mules and No leaves them out. Yes when the note carries the Mule attribute; Not known offers both. |
-| **Pieces** |  | How many pieces this one entry stands for: 1 for a single coin or note, more for a roll, a set or a lot bought as one. Split into pieces, below, makes each piece an item of its own; Take out makes some of them one, as they are used. |
+| **Pieces** |  | How many pieces this one entry stands for: 1 for a single coin or note, more for a roll, a set or a lot bought as one. A set that may be sold whole stays one item, with its count here. Split into pieces, below, retires it and makes each piece an item of its own; Take out makes some of them one, as they are used. |
 | **Attributes** |  | What makes this piece special beyond its grade: Star Note, Radar, First Strike, CAC and the like. Type in Find to narrow the list, choose one to add it, and use its x to remove it. Only those that fit the item's kind are offered. What the serial number earns -- Star Note, Radar, Binary, Trinary, Ladder, Scattered Ladder and the rest -- is added as the serial is typed, marked "read", before you save; one you remove stays removed. |
 | **Serial ZIP** | a serial with a ZIP code | The ZIP codes the serial starts or ends with, where each lies and its Reserve Bank district. One in the note's own district earns District ZIP Serial, which a description names; ZIP Code Serial alone it does not. Add to description writes the ZIP code and its county there. |
 | **Set** | a note | A currency set groups notes kept together -- a matched serial set, a sequential run. Each note stays its own item with its own price and label. Start a set with other notes by their item codes, or join the set of another note. Share price divides what notes from one purchase cost together evenly; change a share for a note of better or worse quality. Changes here save at once. |
@@ -338,7 +338,27 @@ It takes the place of ZIP Code Serial: a note has one or the other, never
 both.
 
 **Split into pieces...** turns a lot bought as one item into one item per
-piece. Each piece gets its share of the cost. A split cannot be undone.
+piece. Each piece gets its share of the cost.
+
+**Split only when the lot will not be sold whole.** ccweb counts either the
+lot or its pieces, never both, and a split cannot be undone here. While a set
+might still sell as a set, leave it one item: record how many coins it holds
+in **Pieces**, and offer the set itself. Split it once you have decided to
+sell or grade its coins one by one.
+
+After a split:
+
+- **The lot is retired.** It can no longer be offered for sale, and searching
+  for its item code finds nothing. Its record is kept, with its purchase and
+  what it cost. An offer it was in on its own is ended.
+- **Each piece is a new item with a new code**, headed "split from" and the
+  lot's code. To find the pieces, search for the lot's order number or its
+  seller's item id.
+- **A piece copies most of what the lot records**, its kind, metal, weight,
+  grade and strike included, so correct the lot before splitting it. The
+  pieces of a Set are recorded as sets until their kind is changed.
+- **A piece starts with no mint, variety, serial number or certificate**, and
+  no series unless one is picked in the dialog. Enter those on each piece.
 
 ![Splitting a lot of four coins, with the cost divided equally](images/ui-guide/split_dialog.png)
 

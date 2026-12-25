@@ -139,9 +139,10 @@ export const FIELD_HELP = {
     title: 'Pieces',
     text:
       'How many pieces this one entry stands for: 1 for a single coin or note, more ' +
-      'for a roll, a set or a lot bought as one. Split into pieces, below, makes ' +
-      'each piece an item of its own; Take out makes some of them one, as they ' +
-      'are used, and leaves the rest here.',
+      'for a roll, a set or a lot bought as one. A set that may be sold whole ' +
+      'stays one item, with its count here. Split into pieces, below, retires it ' +
+      'and makes each piece an item of its own; Take out makes some of them one, ' +
+      'as they are used, and leaves the rest here.',
   },
   take_out: {
     title: 'Take out',
