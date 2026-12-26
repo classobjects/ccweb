@@ -12,6 +12,13 @@
   text-transform: uppercase;
 }
 
+/* A scrolling cell is a grid, which would stretch a badge to the width of
+   the text above it: the badge keeps its own width, under the text's start. */
+.cell-scroll > .badge {
+  justify-self: start;
+  margin-left: 0;
+}
+
 /* --- typography --------------------------------------------------------- */
 .mono {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
