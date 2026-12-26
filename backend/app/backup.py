@@ -378,13 +378,16 @@ def resync_sequence(
     # The table name is interpolated because an identifier cannot be a bind
     # parameter. It comes from SQLAlchemy's own metadata, never from input,
     # and is quoted by the dialect's preparer so a reserved or mixed-case
-    # name survives. An empty table leaves the sequence uncalled, so its first
-    # row is given 1, not 2.
+    # name survives. A table with no id at or past the sequence's own start
+    # leaves it uncalled there, so an empty table's first row is given 1, not
+    # 2, and the first order `FIRST_ORDER_NUMBER`.
     quoted = dialect.identifier_preparer.quote(name)
     executor.execute(
         text(
-            "SELECT setval(:s, coalesce(highest, 1), highest IS NOT NULL) "
-            "FROM (SELECT max(id) FROM " + quoted + ") AS ids (highest)"
+            "SELECT setval(CAST(:s AS regclass), greatest(highest, seqstart), "
+            "coalesce(highest >= seqstart, false)) "
+            "FROM (SELECT max(id) FROM " + quoted + ") AS ids (highest), "
+            "pg_sequence WHERE seqrelid = CAST(:s AS regclass)"
         ),
         {"s": sequence},
     )

@@ -21,6 +21,7 @@ from app import backup
 from app.backup import database_url, generated_columns, timestamped_name
 from app.config import settings
 from app.models import Base
+from app.models.sales import FIRST_ORDER_NUMBER
 from app.models.views import ALL_VIEWS
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
@@ -319,3 +320,19 @@ def test_a_copy_holds_what_the_application_reads_beside_the_tables(
     assert views >= set(ALL_VIEWS)
     assert functions == 1
     assert distance == 1
+
+
+def test_a_copy_without_orders_still_numbers_the_first_10001(copy_url: str) -> None:
+    """Pointing the counter at an empty table must not send it back to 1."""
+    backup.run(copy_url)
+
+    copy = create_engine(copy_url)
+    try:
+        with copy.connect() as conn:
+            orders = conn.execute(text("SELECT count(*) FROM sales_order")).scalar()
+            number = conn.execute(text("SELECT nextval('sales_order_id_seq')")).scalar()
+    finally:
+        copy.dispose()
+
+    assert orders == 0
+    assert number == FIRST_ORDER_NUMBER

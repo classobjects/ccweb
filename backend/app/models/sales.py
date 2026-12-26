@@ -22,6 +22,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
+    DDL,
     Boolean,
     CheckConstraint,
     Computed,
@@ -34,6 +35,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -827,6 +829,11 @@ class Address(TimestampMixin, Base):
     )
 
 
+#: The first order's number. An order's number is its id, and the buyer sees
+#: it: counted from 1 it would tell them how many orders the shop has had.
+FIRST_ORDER_NUMBER = 10001
+
+
 class SalesOrder(VersionedMixin, TimestampMixin, Base):
     """A customer order. See the naming note at the top of this module."""
 
@@ -1569,3 +1576,14 @@ class Shipment(TimestampMixin, Base):
             name="ck_shipment_insured_value",
         ),
     )
+
+
+# The id column owns its counter, so its start is set once the table exists. A
+# migration does the same for a database built by `alembic upgrade`.
+event.listen(
+    SalesOrder.__table__,
+    "after_create",
+    DDL(
+        f"ALTER SEQUENCE sales_order_id_seq START WITH {FIRST_ORDER_NUMBER} RESTART"
+    ).execute_if(dialect="postgresql"),
+)

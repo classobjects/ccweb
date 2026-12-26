@@ -24,6 +24,7 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from app.config import settings
 from app.database import Base
+from app.models.sales import FIRST_ORDER_NUMBER
 from app.models.views import ALL_VIEWS
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
@@ -749,6 +750,34 @@ def test_store_accounts_upgrade_fills_subtotals(before_store_accounts: str) -> N
         "FROM sales_order",
     )
     assert [str(value) for value in row] == ["42.50", "0.00", "0.00", "42.50"]
+
+
+def test_orders_are_numbered_from_10001(before_store_accounts: str) -> None:
+    """The next order is 10001; one already placed keeps its number."""
+    upgrade(_config(before_store_accounts), "head")
+
+    row = _scalar_row(
+        before_store_accounts,
+        "SELECT max(id), nextval('sales_order_id_seq') FROM sales_order",
+    )
+    assert row == (1, FIRST_ORDER_NUMBER)
+
+
+def test_an_order_counter_past_10001_is_not_moved_back(
+    before_store_accounts: str,
+) -> None:
+    """Moved back, it would give a new order a number already used."""
+    engine = create_engine(before_store_accounts)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("SELECT setval('sales_order_id_seq', 20000)"))
+    finally:
+        engine.dispose()
+
+    upgrade(_config(before_store_accounts), "head")
+
+    row = _scalar_row(before_store_accounts, "SELECT nextval('sales_order_id_seq')")
+    assert row == (20001,)
 
 
 def test_the_total_must_be_the_sum(before_store_accounts: str) -> None:
