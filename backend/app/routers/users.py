@@ -8,9 +8,9 @@ account without ever buying, or a customer record without an account -- a sale
 recorded on an outside platform creates exactly that. Keeping them apart is
 why this module manages only credentials and rights.
 
-Accounts are never deleted, only deactivated. A user who has placed orders
-cannot be removed without breaking the history those orders belong to, and
-`is_active = false` achieves the same thing reversibly.
+This module only deactivates an account (`is_active = false`), which can be
+undone. An account is deleted only with the person's data, at their request
+(`app.customer_data`); their orders stay.
 """
 
 from __future__ import annotations

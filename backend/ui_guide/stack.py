@@ -146,6 +146,8 @@ def environment(guide: Guide) -> dict[str, str]:
         "SHOP_OWNER_EMAIL": "",
         "SHOP_PAYMENT_TIMEOUT": "30",
         "SHOP_MESSAGES_PER_DAY": "20",
+        "SHOP_ORDER_NAME_YEARS": "7",
+        "SHOP_MAIL_KEEP_DAYS": "90",
         "SMTP_HOST": "",
         "SMTP_PORT": "587",
         "SMTP_USERNAME": "",

@@ -738,6 +738,11 @@ def revise(
     order = _load(db, order_id)
     order = found_or_404(order, _ORDER_NOT_FOUND)
     customer = get_or_422(db, Customer, payload.customer_id, "No such customer")
+    if customer.erased_at is not None and customer.id != order.customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This customer's data was deleted.",
+        )
     earlier = sync.order_listing_ids(db, [order_id])
     revise_order(
         db,

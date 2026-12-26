@@ -107,10 +107,14 @@ export default function OrderEditor({ order, onSaved, onClose }) {
   }, [order])
 
   const options = [
-    ...(customers ?? []).map((c) => ({
-      key: `c:${c.id}`,
-      label: c.email ? `${c.display_name} (${c.email})` : c.display_name,
-    })),
+    ...(customers ?? [])
+      .map((c) => ({
+        key: `c:${c.id}`,
+        label: c.email ? `${c.display_name} (${c.email})` : c.display_name,
+        erased: Boolean(c.erased_at),
+      }))
+      // One whose data was deleted keeps the orders they have, and gets no more.
+      .filter((o) => !o.erased || o.key === customerKey),
     ...accounts.map((u) => ({
       key: `u:${u.id}`,
       label: `${u.full_name || u.email} (${u.email}), account, no orders yet`,

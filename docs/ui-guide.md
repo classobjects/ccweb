@@ -1323,12 +1323,23 @@ photograph, a grade or weight, a location and a cost.
 #### People
 
 **Accounts** are the people who can sign in, as a manager or a customer. An
-account is deactivated, never deleted. The rules for roles, passwords and
+account is deactivated here, which can be undone. **Customer record** goes to
+the person's row under Customers, made if there was none. The rules for roles, passwords and
 the last manager are in
 [system-administration.md](system-administration.md#accounts).
 
 **Customers** are the people who have bought, with their contact details and
 addresses. They include buyers recorded from other platforms.
+
+- **Download data** saves one file with everything held about the customer, to
+  send to someone who asks for a copy.
+- **Delete data** deletes the customer and their sign-in at their request, after
+  a question. It cannot be undone. Their orders stay, with the name and address
+  for the tax records until each order is old enough. It is refused while an
+  order is unfinished or a payment is in dispute. The row then reads *data
+  deleted* for as long as an order keeps the name.
+
+A buyer does both for themselves on the shop's Account page, under *Your data*.
 
 ![People: accounts](images/ui-guide/people.png)
 

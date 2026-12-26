@@ -250,6 +250,7 @@ def _notify(
             f"New message from {_one_line(customer.display_name)[:200]}",
             f"{customer.display_name} sent you a message.\n\n"
             f"Read it: {shop_link(f'/management/messages/{conversation.id}')}\n",
+            about_customer_id=customer.id,
         )
 
 

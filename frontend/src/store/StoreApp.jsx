@@ -15,6 +15,7 @@ import { useCart } from './cart-context'
 import DigiCertSeal from './DigiCertSeal'
 import About from './pages/About'
 import Account from './pages/Account'
+import AccountDeleted from './pages/AccountDeleted'
 import Cart from './pages/Cart'
 import Catalog from './pages/Catalog'
 import CoinDetail from './pages/CoinDetail'
@@ -127,6 +128,7 @@ function ClosedShop() {
           <Route path="/login" element={<Login canRegister={false} />} />
           <Route path="/about" element={<About />} />
           <Route path="/privacy" element={<Privacy />} />
+          <Route path="/account-deleted" element={<AccountDeleted />} />
           <Route path="*" element={<ComingSoon />} />
         </Routes>
       </main>
@@ -211,6 +213,7 @@ export default function StoreApp() {
           <Route path="/contact" element={<Contact />} />
           <Route path="/about" element={<About />} />
           <Route path="/privacy" element={<Privacy />} />
+          <Route path="/account-deleted" element={<AccountDeleted />} />
           <Route
             path="/orders"
             element={

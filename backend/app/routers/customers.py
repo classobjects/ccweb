@@ -15,17 +15,18 @@ row in place would quietly rewrite history.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from .. import messaging
+from .. import customer_data, messaging
 from ..account_state import add_address as record_address
 from ..account_state import us_ship_to
 from ..deps import AdminUser, DbSession
 from ..marketplaces import sync
 from ..messaging import MessageRefused
-from ..models import Customer
+from ..models import Customer, User
 from ..models.base import utcnow
 from ..order_writes import Line, place_order
 from ..schemas import (
@@ -35,9 +36,11 @@ from ..schemas import (
     ConversationRefOut,
     CustomerOut,
     CustomerUpdate,
+    DataDeletedOut,
     OrderOut,
 )
 from ._resolve import get_or_404, refuse_null_required
+from .account import data_file, erase_data
 from .marketplaces import MarketClients
 from .messages import refusal
 from .orders import order_out
@@ -47,12 +50,30 @@ router = APIRouter(prefix="/customers", tags=["customers"])
 _NO_SUCH_CUSTOMER = "No such customer"
 
 
+def _customer(db: DbSession, customer_id: int) -> Customer:
+    """The customer, or a 404; a 409 once their data is deleted.
+
+    What was deleted at the person's request is not to be filled in again.
+    """
+    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    if customer.erased_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This customer's data was deleted.",
+        )
+    return customer
+
+
 @router.get("", response_model=list[CustomerOut])
 def list_customers(db: DbSession, _: AdminUser) -> list[Customer]:
-    """Every customer, with their addresses."""
+    """Every customer, with their addresses.
+
+    One whose data was deleted is listed while their orders keep the name.
+    """
     return list(
         db.scalars(
             select(Customer)
+            .where(Customer.contact_removed_at.is_(None))
             .options(selectinload(Customer.addresses))
             .order_by(Customer.id)
         )
@@ -64,7 +85,7 @@ def update_customer(
     customer_id: int, update: CustomerUpdate, db: DbSession, _: AdminUser
 ) -> Customer:
     """Correct a customer's contact details."""
-    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    customer = _customer(db, customer_id)
 
     fields = update.model_dump(exclude_unset=True)
     # `display_name` is NOT NULL: an explicit null would reach the database
@@ -92,7 +113,7 @@ def add_address(
     so an order shipped to the previous address still resolves to where it
     actually went.
     """
-    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    customer = _customer(db, customer_id)
     record_address(
         db,
         customer,
@@ -110,6 +131,25 @@ def add_address(
     return customer
 
 
+@router.get("/{customer_id}/data")
+def download_customer_data(
+    customer_id: int, db: DbSession, _: AdminUser
+) -> JSONResponse:
+    """Everything held about one customer, as a file to send them."""
+    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    user = None if customer.user_id is None else db.get(User, customer.user_id)
+    return data_file(customer_data.export(db, user=user, customer=customer))
+
+
+@router.post("/{customer_id}/delete-data")
+def delete_customer_data(
+    customer_id: int, db: DbSession, _: AdminUser
+) -> DataDeletedOut:
+    """Delete a customer's data and their sign-in, at their request."""
+    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    return erase_data(db, user_id=customer.user_id, customer_id=customer.id)
+
+
 @router.post("/{customer_id}/conversation", response_model=ConversationRefOut)
 def open_conversation(
     customer_id: int, db: DbSession, _: AdminUser
@@ -118,7 +158,7 @@ def open_conversation(
 
     A customer with no store login has none (409): there is no one to read it.
     """
-    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    customer = _customer(db, customer_id)
     try:
         conversation = messaging.conversation_for(db, customer)
     except MessageRefused as exc:
@@ -133,7 +173,7 @@ def set_blocked(
     customer_id: int, body: BlockedIn, db: DbSession, _: AdminUser
 ) -> Response:
     """Turn this buyer's messages to the shop off or on; nothing else changes."""
-    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    customer = _customer(db, customer_id)
     if not body.blocked:
         customer.blocked_at = None
     elif customer.blocked_at is None:
@@ -157,7 +197,7 @@ def place_order_for_customer(
     sent to their marketplaces once the answer has gone
     (`sync.push_for_orders_later`).
     """
-    customer = get_or_404(db, Customer, customer_id, _NO_SUCH_CUSTOMER)
+    customer = _customer(db, customer_id)
     order = place_order(
         db,
         customer,

@@ -745,7 +745,11 @@ def test_customer_and_notes_changes_are_recorded(
     )
 
     assert _changes(db, order["id"])[1:] == [
-        ("customer", "Test Customer", "Grace Hopper"),
+        (
+            "customer",
+            f"#{order['customer_id']} Test Customer",
+            f"#{other.id} Grace Hopper",
+        ),
         ("notes", None, "deliver Friday"),
     ]
 

@@ -497,9 +497,9 @@ handled on the marketplace; the owner then records it in ccweb as today.
 
 Marketplace sales add no personal data to ccweb: the buyer is the
 platform's undisclosed buyer and the order number is the marketplace's.
-GDPR obligations of the web store itself (privacy notice, access and
-erasure for customer accounts, messages and offers, retention) are a
-separate piece of work: classobjects/ccweb#31.
+The web store's own duties (a copy of a customer's data, its deletion, and
+how long it is kept) are in
+[customer-data-design.md](customer-data-design.md).
 
 ## eBay
 

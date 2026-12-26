@@ -170,6 +170,15 @@ def _change(
     )
 
 
+def _numbered(customer: Customer) -> str:
+    """`#12 Ada Lovelace`: how an order's history names a customer.
+
+    The number is what `app.customer_data` finds the name by when the
+    customer's data is deleted; two customers may share a name.
+    """
+    return f"#{customer.id} {customer.display_name}"
+
+
 def customer_for_user(db: Session, user: User) -> Customer:
     """Find or create the customer record behind a login.
 
@@ -1278,8 +1287,8 @@ def revise_order(
             record(
                 SalesOrderChangeKind.customer,
                 None,
-                order.customer.display_name,
-                customer.display_name,
+                _numbered(order.customer),
+                _numbered(customer),
             )
             order.customer = customer
             # The address belongs to the customer it was entered for: the

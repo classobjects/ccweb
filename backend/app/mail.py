@@ -50,9 +50,25 @@ def shop_link(path: str) -> str:
     return f"{settings.cors_origins[0]}{path}"
 
 
-def queue_mail(db: Session, to: str, subject: str, body: str) -> OutboundMail:
-    """Add a message to the outbox. Never commits: the caller's transaction owns it."""
-    mail = OutboundMail(to_address=to, subject=subject, body=body)
+def queue_mail(
+    db: Session,
+    to: str,
+    subject: str,
+    body: str,
+    *,
+    about_customer_id: int | None = None,
+) -> OutboundMail:
+    """Add a message to the outbox. Never commits: the caller's transaction owns it.
+
+    `about_customer_id` is the customer a notice to the owner names; the
+    notice is deleted with that customer's data.
+    """
+    mail = OutboundMail(
+        to_address=to,
+        subject=subject,
+        body=body,
+        about_customer_id=about_customer_id,
+    )
     db.add(mail)
     return mail
 

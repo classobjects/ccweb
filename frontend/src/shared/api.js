@@ -398,6 +398,11 @@ export const api = {
   updateAccount: (changes) => send('/api/account', { method: 'PATCH', body: changes }),
   setShippingAddress: (address) =>
     send('/api/account/shipping-address', { method: 'PUT', body: address }),
+  // Everything held about the buyer, as `{blob, filename}`.
+  downloadMyData: () => send('/api/account/data', { binary: true }),
+  // Deletes the account; `{orders_kept, years}`. The session is dead after it.
+  deleteMyAccount: (password) =>
+    send('/api/account/delete', { method: 'POST', body: { password } }),
 
   // catalog
   //

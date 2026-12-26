@@ -1,11 +1,12 @@
 // (c) Copyright 2026 Nathaniel Mills
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { api } from '../../api'
 import { dateTime } from '../../../shared/format'
+import { useSaveFile } from '../../../shared/useSaveFile'
 import {
   ITEM_CODE_KEYS,
   ORDER_NUMBER_KEYS,
@@ -38,33 +39,17 @@ const PORTRAIT_COLUMNS = 6
 export default function ReportView({ report, result, sent, onOpenItem }) {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
-  const fileUrl = useRef(null)
+  const saveFile = useSaveFile()
   const rowCount = result.rows.length
   const rowsText = `${rowCount.toLocaleString('en-US')} ${rowCount === 1 ? 'row' : 'rows'}`
   const wide = result.columns.length > PORTRAIT_COLUMNS
-
-  // The last download's object URL, released on the next one or on leaving
-  // -- not at once, which some browsers do before the save has read it.
-  useEffect(
-    () => () => {
-      if (fileUrl.current) URL.revokeObjectURL(fileUrl.current)
-    },
-    [],
-  )
 
   async function exportWorkbook() {
     setExporting(true)
     setExportError('')
     try {
       const { blob, filename } = await api.downloadReportWorkbook(report.id, sent)
-      if (fileUrl.current) URL.revokeObjectURL(fileUrl.current)
-      fileUrl.current = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = fileUrl.current
-      link.download = filename ?? `${report.id}.xlsx`
-      document.body.append(link)
-      link.click()
-      link.remove()
+      saveFile(blob, filename ?? `${report.id}.xlsx`)
     } catch (err) {
       setExportError(err.message)
     } finally {

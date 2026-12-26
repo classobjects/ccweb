@@ -984,6 +984,7 @@ number and reserve.
 | `user_id` | fk `users` null, unique: a login has at most one customer |
 | `display_name`, `email`, `phone`, `notes` | |
 | `sales_venue_id`, `venue_username` | a buyer known on a platform; null for a store customer |
+| `erased_at`, `contact_removed_at` | when the person's data was deleted, and when the name their orders still needed went too (`docs/specs/customer-data-design.md`); null for everyone else |
 
 - `uq_customer_venue_username` is unique on `(sales_venue_id,
   lower(venue_username))`, because platforms display one account's name in
@@ -1442,7 +1443,9 @@ SET NULL`.
 `outbound_mail` (`models/mail.py`) is the mail outbox: a request that must
 tell someone something writes a row in the same transaction as the change it
 reports, and a sender in the API process mails it afterwards. Columns:
-`id`, `to_address`, `subject`, `body`, `created_at`, `next_attempt_at`
+`id`, `to_address`, `subject`, `body`, `about_customer_id`
+(fk `customer` null: whom a notice to the owner names), `created_at`,
+`next_attempt_at`
 (not before; pushed later after each failure), `attempts`, `sent_at` (null
 until the mail server accepts it) and `last_error`. `ix_outbound_mail_unsent`
 on `next_attempt_at` covers only unsent rows. Rows are kept after sending.

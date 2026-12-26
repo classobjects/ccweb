@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { SHOP_CONTACT, SHOP_NAME } from '../../shared/site'
 
 /** When the wording below last changed, as the page says it. */
-const UPDATED = 'December 24, 2026'
+const UPDATED = 'December 25, 2026'
 
 /**
  * What the shop keeps about a buyer, why, who else handles it, and what the
@@ -108,16 +108,26 @@ export default function Privacy({ contact = SHOP_CONTACT }) {
 
       <h2>How long we keep it</h2>
       <p>
-        We keep your account, messages and offers until you ask us to delete them. We
-        keep order and payment records for as long as tax and accounting rules require.
-        Deleted information can remain in our backups until those are replaced.
+        We keep your account, messages and offers until you delete them. Our own copies
+        of the emails we send are deleted after 90 days.
+      </p>
+      <p>
+        When you delete your account, your sign-in, phone number, messages, offers and
+        saved payment methods are deleted at once. The record of each purchase stays,
+        for our tax and accounting records. Your name and the address it was sent to
+        stay with it for seven years after the order, and are then removed. Deleted
+        information can remain in our backups until those are replaced.
       </p>
 
       <h2>Your choices</h2>
       <p>
         You can change your name, phone number and address, and remove saved payment
-        methods, on your <Link to="/account">Account</Link> page. You can also ask us
-        for a copy of what we hold about you, to correct it, or to delete it. We answer
+        methods, on your <Link to="/account">Account</Link> page. There you can also
+        download a copy of what we hold about you, and delete your account. An account
+        cannot be deleted while an order is unfinished or a payment is in dispute.
+      </p>
+      <p>
+        If you have no account here, or would rather we did it, write to us. We answer
         within one month, and we tell you if there is something we must keep.
       </p>
       <p>

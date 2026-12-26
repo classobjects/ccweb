@@ -738,6 +738,16 @@ class Customer(TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
 
+    #: When the person's data was deleted on request; the row stays only for
+    #: its orders (`app.customer_data`). Null for everyone else.
+    erased_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    #: When the name and addresses those orders needed were removed as well.
+    contact_removed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     addresses: Mapped[list[Address]] = relationship(
         back_populates="customer", cascade=_CASCADE_ALL_DELETE_ORPHAN
     )

@@ -636,6 +636,8 @@ class CustomerOut(BaseModel):
     email: EmailStr | None
     phone: str | None
     notes: str | None
+    #: When their data was deleted; the row then stands only for its orders.
+    erased_at: datetime | None
     addresses: list[AddressOut] = []
 
 
@@ -787,6 +789,22 @@ class AccountOut(BaseModel):
     phone: str | None
     shipping_address: ShipToOut | None
     missing: list[Literal["email_verified", "phone", "shipping_address"]]
+
+
+class AccountDeleteIn(BaseModel):
+    """The password, asked again before the account and its data are deleted."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(max_length=1024)
+
+
+class DataDeletedOut(BaseModel):
+    """What a deletion left: the orders that keep the name for the tax records."""
+
+    orders_kept: int
+    #: For how many years after each order.
+    years: int
 
 
 class SavedMethodOut(BaseModel):

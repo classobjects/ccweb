@@ -7,6 +7,7 @@ import { api } from '../../shared/api'
 import { useRequest } from '../../shared/useRequest'
 import { MISSING } from '../account'
 import PaymentMethods from '../PaymentMethods'
+import YourData from '../YourData'
 
 //: The 50 states and DC: the store ships to the US only.
 const STATES = [
@@ -83,8 +84,9 @@ function refusal(err) {
 }
 
 /**
- * The buyer's account: name and phone, the US shipping address, and what a
- * purchase still needs of them, which the cart turns into a gate.
+ * The buyer's account: name and phone, the US shipping address, what a
+ * purchase still needs of them, which the cart turns into a gate, and a copy
+ * or the deletion of all of it.
  *
  * What is shown after a save is what the server answered, which is the
  * account as checkout will see it.
@@ -123,6 +125,7 @@ export default function Account() {
       {shop.data?.paypal_client_id && (
         <PaymentMethods clientId={shop.data.paypal_client_id} />
       )}
+      <YourData />
     </section>
   )
 }

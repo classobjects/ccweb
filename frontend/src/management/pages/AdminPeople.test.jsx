@@ -16,6 +16,9 @@ vi.mock('../api', () => ({
     updateCustomer: vi.fn(),
     addCustomerAddress: vi.fn(),
     openCustomerConversation: vi.fn(),
+    customerForUser: vi.fn(),
+    downloadCustomerData: vi.fn(),
+    deleteCustomerData: vi.fn(),
   },
 }))
 
@@ -407,5 +410,75 @@ describe('AdminPeople: Messages', () => {
     expect(await screen.findByText('This customer has no store account')).toHaveClass(
       'error',
     )
+  })
+})
+
+describe('AdminPeople: a customer’s data', () => {
+  const show = () => {
+    renderWithProviders(<AdminPeople />, {
+      auth: adminAuth(),
+      route: '/people?tab=customers',
+    })
+    return userEvent.setup()
+  }
+
+  it('asks before deleting, and says what stayed', async () => {
+    const user = show()
+    await user.click(await screen.findByRole('button', { name: 'Delete data' }))
+    expect(
+      screen.getByRole('dialog', { name: 'Delete the data of Ada Lovelace?' }),
+    ).toBeVisible()
+    expect(api.deleteCustomerData).not.toHaveBeenCalled()
+
+    api.deleteCustomerData.mockResolvedValue({ orders_kept: 2, years: 7 })
+    await user.click(screen.getByRole('button', { name: 'Delete their data' }))
+    expect(api.deleteCustomerData).toHaveBeenCalledWith(5)
+    expect(await screen.findByText(/stays on 2 order/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows a refusal in the question, which stays open', async () => {
+    const user = show()
+    await user.click(await screen.findByRole('button', { name: 'Delete data' }))
+    api.deleteCustomerData.mockRejectedValue(new Error('Order #4 is not finished.'))
+    await user.click(screen.getByRole('button', { name: 'Delete their data' }))
+    expect(await screen.findByText('Order #4 is not finished.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeVisible()
+  })
+
+  it('offers only the download once the data is deleted', async () => {
+    api.listCustomers.mockResolvedValue([
+      {
+        id: 5,
+        display_name: 'Ada Lovelace',
+        email: null,
+        addresses: [],
+        erased_at: '2026-12-25T00:00:00Z',
+      },
+    ])
+    show()
+    expect(await screen.findByText('data deleted')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download data' })).toBeVisible()
+    for (const name of ['Edit', 'New address', 'Delete data']) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+  })
+
+  it('goes from a customer’s account to their record', async () => {
+    api.listUsers.mockResolvedValue([
+      {
+        id: 9,
+        email: 'ada@x.com',
+        full_name: 'Ada',
+        role: 'customer',
+        is_active: true,
+      },
+    ])
+    api.customerForUser.mockResolvedValue({ id: 5, display_name: 'Ada Lovelace' })
+    const user = userEvent.setup()
+    renderWithProviders(<AdminPeople />, { auth: adminAuth() })
+    await user.click(await screen.findByRole('button', { name: 'Customer record' }))
+    expect(api.customerForUser).toHaveBeenCalledWith(9)
+    expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
   })
 })

@@ -370,7 +370,7 @@ def _mail_buyer(
         queue_mail(db, user.email, subject, f"{body}\n\n{shop_link(path)}\n")
 
 
-def _mail_owner(db: Session, subject: str, body: str) -> None:
+def _mail_owner(db: Session, offer: BuyerOffer, subject: str, body: str) -> None:
     """Queue a notice to `SHOP_OWNER_EMAIL`; none when it is unset."""
     if settings.shop_owner_email:
         queue_mail(
@@ -378,6 +378,7 @@ def _mail_owner(db: Session, subject: str, body: str) -> None:
             settings.shop_owner_email,
             subject,
             f"{body}\n\n{shop_link('/management/buyer-offers')}\n",
+            about_customer_id=offer.customer_id,
         )
 
 
@@ -404,6 +405,7 @@ def _mail_step(db: Session, offer: BuyerOffer, step: BuyerOfferStep) -> None:
         customer = db.get_one(Customer, offer.customer_id)
         _mail_owner(
             db,
+            offer,
             _subject("An offer to answer", name),
             f"{_one_line(customer.display_name)} offered ${amount} for {name}. "
             f"With shipping and tax they would pay ${total}.\n{_answer_by(step)}",
@@ -425,7 +427,7 @@ def _mail_ending(db: Session, offer: BuyerOffer) -> None:
     )
     subject = _subject(f"Offer {offer.status.value}", name)
     _mail_buyer(db, offer, subject, body)
-    _mail_owner(db, subject, body)
+    _mail_owner(db, offer, subject, body)
 
 
 # --------------------------------------------------------------------------
@@ -926,7 +928,7 @@ def _mail_paid(db: Session, offer: BuyerOffer, order: SalesOrder, hint: str) -> 
         f"#{order.id}."
     )
     _mail_buyer(db, offer, subject, body, path="/orders")
-    _mail_owner(db, subject, body)
+    _mail_owner(db, offer, subject, body)
 
 
 def _mail_refused(
@@ -954,6 +956,7 @@ def _mail_refused(
         return
     _mail_owner(
         db,
+        offer,
         _subject("Offer accepted, not paid", name),
         f"The offer on {name} was accepted at ${amount}, but the charge of "
         f"${total} was refused: {why}. Order #{order_id} is pending; the buyer "
@@ -975,6 +978,7 @@ def _mail_unconfirmed(db: Session, offer: BuyerOffer, order_id: int) -> None:
     )
     _mail_owner(
         db,
+        offer,
         _subject("Offer accepted, charge not confirmed", name),
         f"The offer on {name} was accepted at ${amount}. PayPal did not confirm "
         f"the charge for order #{order_id}: check PayPal.",
@@ -1547,7 +1551,7 @@ def _mail_unpaid_canceled(
         f"was not paid within {PAY_HOURS} hours and has been canceled."
     )
     _mail_buyer(db, offer, subject, body, path="/orders")
-    _mail_owner(db, subject, f"{body} The item is back on sale.")
+    _mail_owner(db, offer, subject, f"{body} The item is back on sale.")
 
 
 def cancel_unpaid_order(

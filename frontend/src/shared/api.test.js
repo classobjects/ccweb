@@ -39,6 +39,8 @@ describe("the shop's api object", () => {
       'createOrder',
       'createSetupToken',
       'declineMyOffer',
+      'deleteMyAccount',
+      'downloadMyData',
       'getAccount',
       'getCatalogItem',
       'getPayPalIdToken',

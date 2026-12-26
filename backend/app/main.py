@@ -20,6 +20,7 @@ from sqlalchemy.exc import DataError
 
 from . import (
     auctions,
+    customer_data,
     default_kind_check,
     mail,
     media_check,
@@ -81,8 +82,9 @@ async def _lifespan(started: FastAPI) -> AsyncIterator[None]:
     The photograph folder (`app.media_check`) and the starting item kind
     (`app.default_kind_check`). Then starts the mail sender, with payments
     on the payment and offer sweeps, and with marketplaces on the
-    marketplace order check (`app.marketplaces.order_check`); all stop with
-    the app. The
+    marketplace order check (`app.marketplaces.order_check`), and always the
+    daily sweep of deleted customers' data (`app.customer_data`); all stop
+    with the app. The
     session comes through `get_db` as any
     request's does, overrides included, so a test client checks the test
     database, never live.
@@ -109,10 +111,11 @@ async def _lifespan(started: FastAPI) -> AsyncIterator[None]:
         if settings.marketplaces_on
         else None
     )
+    data_sweeper = asyncio.create_task(customer_data.run_sweeper(provide))
     try:
         yield
     finally:
-        for task in (sender, *sweepers, checker):
+        for task in (sender, *sweepers, checker, data_sweeper):
             if task is not None:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):

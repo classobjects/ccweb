@@ -117,6 +117,20 @@ issued to the account, on every device, just as a password change does
 separate bundle, is what controls access. Splitting the bundle removes an
 information leak; it does not enforce anything.
 
+### Deleting a customer's data
+
+A buyer deletes their own account on the shop's Account page. For someone who
+writes instead, use **People → Customers → Delete data** (first make sure the
+request comes from that person). What goes and what stays is in
+[specs/customer-data-design.md](specs/customer-data-design.md).
+
+- `SHOP_OWNER_EMAIL` receives a notice of each deletion, giving only the
+  customer's number. **Keep these notices.** Unset, none is sent.
+- **After restoring a backup**, delete again everyone whose notice is newer than
+  the backup: the restored database holds them as they were.
+- The API removes names and addresses that have reached their age, and old
+  copies of sent mail, once a day. Its log says `data sweep:` when it did.
+
 ### How accounts come to exist
 
 - **Self-service registration** always creates a `customer`. This is the
@@ -2977,6 +2991,8 @@ Then:
 2. Set `DATABASE_URL` in `.env` to the new database.
 3. Restart the servers (`.\scripts\ccweb_shutdown.cmd /keepdb`, then
    `.\scripts\ccweb_startup.cmd`).
+4. Delete again the customers whose data was deleted since the backup
+   (*Deleting a customer's data*, above).
 
 ### The workbook backup
 

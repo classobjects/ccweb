@@ -15,7 +15,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import paypal
+from .. import customer_data, paypal, throttle
 from ..account_state import (
     add_shipping_address,
     missing_for_purchase,
@@ -23,6 +23,7 @@ from ..account_state import (
     us_ship_to,
 )
 from ..config import settings
+from ..customer_data import ErasureRefused
 from ..deps import CurrentUser, DbSession
 from ..models import (
     Customer,
@@ -34,8 +35,10 @@ from ..models import (
 from ..order_writes import customer_for_user
 from ..paypal import PayPalError
 from ..schemas import (
+    AccountDeleteIn,
     AccountOut,
     AccountUpdate,
+    DataDeletedOut,
     SavedMethodDefaultIn,
     SavedMethodIn,
     SavedMethodOut,
@@ -43,6 +46,7 @@ from ..schemas import (
     SetupTokenOut,
     ShipToIn,
 )
+from ..security import verify_password
 from ..store_checkout import CheckoutIncomplete, incomplete_response
 
 _log = logging.getLogger(__name__)
@@ -60,6 +64,23 @@ def _buyer(user: CurrentUser) -> User:
 
 
 Buyer = Annotated[User, Depends(_buyer)]
+
+
+def _hold_buyer(db: Session, user_id: int) -> None:
+    """Lock the buyer's sign-in until the commit; a 401 if it is deleted.
+
+    A deletion takes the same row (`customer_data.erase`), so nothing is
+    written back for a buyer whose data was deleted while the request ran.
+    """
+    held = db.scalar(
+        select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+    )
+    if held is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This account was deleted",
+        )
 
 
 def _account_out(db: DbSession, user: User) -> AccountOut:
@@ -91,6 +112,7 @@ def update_account(body: AccountUpdate, db: DbSession, user: Buyer) -> AccountOu
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="full_name must not be null",
         )
+    _hold_buyer(db, user.id)
     customer = customer_for_user(db, user)
     if "full_name" in fields:
         user.full_name = fields["full_name"]
@@ -104,10 +126,67 @@ def update_account(body: AccountUpdate, db: DbSession, user: Buyer) -> AccountOu
 @router.put("/shipping-address", response_model=AccountOut)
 def put_shipping_address(body: ShipToIn, db: DbSession, user: Buyer) -> AccountOut:
     """Set the buyer's shipping address; the previous one is kept, closed."""
+    _hold_buyer(db, user.id)
     customer = customer_for_user(db, user)
     add_shipping_address(db, customer, body)
     db.commit()
     return _account_out(db, user)
+
+
+# --------------------------------------------------------------------------
+# The buyer's own data: a copy, and deletion
+# --------------------------------------------------------------------------
+
+
+@router.get("/data")
+def download_data(db: DbSession, user: Buyer) -> JSONResponse:
+    """Everything held about the buyer, as a file."""
+    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+    return data_file(customer_data.export(db, user=user, customer=customer))
+
+
+@router.post("/delete")
+def delete_account(body: AccountDeleteIn, db: DbSession, user: Buyer) -> DataDeletedOut:
+    """Delete the buyer's account and data, once their password proves right.
+
+    A wrong password is a 403, never a 401: the session itself is good, and
+    the browser would answer a 401 by trying to renew it.
+    """
+    key = str(user.id)
+    stamp = throttle.DELETE_FAILURES_BY_USER.take(key)
+    if not verify_password(body.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="That password is not right."
+        )
+    throttle.DELETE_FAILURES_BY_USER.give_back(stamp, key)
+    return erase_data(db, user_id=user.id, customer_id=None)
+
+
+def data_file(data: dict[str, object]) -> JSONResponse:
+    """A person's data as a file to save, named for nobody."""
+    return JSONResponse(
+        content=data,
+        headers={"Content-Disposition": 'attachment; filename="my-data.json"'},
+    )
+
+
+def erase_data(
+    db: Session, *, user_id: int | None, customer_id: int | None
+) -> DataDeletedOut:
+    """`customer_data.erase`, its refusals as a 409 and PayPal's as a 502."""
+    try:
+        kept = customer_data.erase(db, user_id=user_id, customer_id=customer_id)
+    except ErasureRefused as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+    except PayPalError as exc:
+        db.rollback()
+        raise _bad_gateway(
+            "delete token", "remove a saved payment method", exc
+        ) from None
+    return DataDeletedOut(orders_kept=kept, years=settings.shop_order_name_years)
 
 
 # --------------------------------------------------------------------------
@@ -252,7 +331,7 @@ def save_payment_method(
     customer = _vault_customer(db, user)
     if isinstance(customer, JSONResponse):
         return customer
-    customer_id = customer.id
+    customer_id, user_id = customer.id, user.id
     try:
         created = paypal.client().create_payment_token(
             body.setup_token_id,
@@ -263,6 +342,15 @@ def save_payment_method(
         paypal_customer = (created.get("customer") or {}).get("id")
     except (PayPalError, KeyError) as exc:
         raise _bad_gateway("payment token", "save that payment method", exc) from None
+    try:
+        _hold_buyer(db, user_id)
+    except HTTPException:
+        # Deleted while PayPal answered: the method must not outlive the account.
+        try:
+            paypal.client().delete_payment_token(token_id)
+        except PayPalError as exc:
+            _log.warning("a deleted buyer's method stays at PayPal: %s", exc.status)
+        raise
     existing = db.scalar(
         select(SavedPaymentMethod).where(SavedPaymentMethod.paypal_token_id == token_id)
     )

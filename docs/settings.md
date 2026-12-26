@@ -119,6 +119,8 @@ installation. Everything else may be left out.
 | `MARKET_PRICE_DIVISOR` | no | `0.85` | a number from 0.5 to 1: the shop price is divided by it to give a marketplace price, so `0.85` lists an $8.50 item at $10.00. `1` lists at the shop price. Outside 0.5-1 the API refuses to start<br><br>**Seen:** API restart |
 | `MARKET_CHECK_MINUTES` | no | `5` | whole minutes between checks for marketplace orders. From 1 to 60<br><br>**Seen:** API restart |
 | `SHOP_MESSAGES_PER_DAY` | no | `20` | the most messages one buyer may send the shop in any rolling 24 hours, counted from the messages stored. Past it the shop answers 429 and the buyer waits for the oldest to age out. The owner is not limited. From 1 to 1000<br><br>**Seen:** API restart |
+| `SHOP_ORDER_NAME_YEARS` | no | `7` | how many years after an order a deleted customer's name and address stay on it, for the tax records; then they are removed. The shop's Privacy page says seven years: change both. From 1 to 50<br><br>**Seen:** API restart |
+| `SHOP_MAIL_KEEP_DAYS` | no | `90` | how many days the shop keeps its own copies of the mail it sent. The shop's Privacy page says 90 days: change both. From 7 to 3650<br><br>**Seen:** API restart |
 | `SMTP_HOST` | no | empty: mail is queued, never sent | the mail server's name, which must be the name on its certificate (on classobjects, `mail.classobjects.com`), not `localhost`: the certificate is checked. Set, the API sends queued mail every 30 seconds over STARTTLS, and `MAIL_FROM` is required<br><br>**Seen:** API restart |
 | `SMTP_PORT` | no | `587` | the mail server's STARTTLS port<br><br>**Seen:** API restart |
 | `SMTP_USERNAME` | no | empty: no login | the login the mail server wants, if any<br><br>**Seen:** API restart |

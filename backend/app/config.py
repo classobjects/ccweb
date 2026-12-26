@@ -205,6 +205,13 @@ class Settings(RuntimeFields):
     # The most messages one buyer may send the shop in any rolling 24 hours.
     shop_messages_per_day: int = Field(default=20, ge=1, le=1000)
 
+    # --- customers' data -------------------------------------------------------
+    # How many years a deleted customer's name and address stay on their orders,
+    # for the tax records, and how many days the shop keeps its own copies of
+    # the mail it sent (`app.customer_data`).
+    shop_order_name_years: int = Field(default=7, ge=1, le=50)
+    shop_mail_keep_days: int = Field(default=90, ge=7, le=3650)
+
     # Seeded administrator, created by `python -m app.seed`. No default
     # password: `seed` refuses to create the account without a strong one.
     first_admin_email: str = "admin@example.com"

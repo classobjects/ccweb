@@ -261,6 +261,9 @@ Statements and `db.refresh(..., with_for_update=True)` calls alike:
 | `reference_merge._lock_items` | `inventory_item` | the items a merge moves, in id order, before any record under them is written -- an item edit holds or writes the item first too |
 | `routers.inventory._hold_item` | `inventory_item` | single kind: the item, before `set_item_errors` reads and rewrites its errors, and before an `update_item` that sets attributes (and holds no lock already) writes its links -- either would otherwise write the records before the item row, the inverse of a merge. Selects the id only, so the version column still refuses a save that landed in between |
 | `routers.customers.add_address` | `customer` | single kind: two default addresses added at once wait for each other rather than both inserting |
+| `customer_data._load` | `buyer_offer`, `users`, `customer` | the person whose data is deleted: their offers in id order, then the sign-in, then the customer, held while their orders are cleared. Offers come first because accepting one holds it while its order waits on the customer. No lot, item or listing row is taken |
+| `customer_data.sweep_once` | `customer` | single kind: a deleted customer, while their old orders are cleared |
+| `routers.account._hold_buyer` | `users` | the buyer's sign-in, before their account is written, so a deletion is waited for and noticed |
 
 Two transaction-scoped advisory locks sit beside them:
 

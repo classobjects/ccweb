@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { api } from '../api'
+import ConfirmDialog from '../ConfirmDialog'
 import HelpScope from '../HelpScope'
 import { useAuth } from '../../shared/auth-context'
+import { useSaveFile } from '../../shared/useSaveFile'
 import { PHONE_DEFAULT_CC } from '../phone'
 import { SaveButton, SaveShortcut } from '../SaveButton'
 
@@ -125,8 +127,11 @@ function NewAccountForm({ onCreated, onCancel }) {
  * new password signs that account out everywhere. `notify` takes the line
  * that says what was done. A refused change -- the last administrator cannot
  * be demoted or deactivated -- is shown above the table, which stays.
+ *
+ * `onCustomerRecord` runs once a customer's account is known to have a
+ * customer record, where their data is downloaded or deleted.
  */
-function Accounts({ notify }) {
+function Accounts({ notify, onCustomerRecord }) {
   const { user: me } = useAuth()
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
@@ -158,6 +163,16 @@ function Accounts({ notify }) {
     }
   }
 
+  /** Find the account's customer record, made if there was none, and go to it. */
+  async function openRecord(account) {
+    try {
+      const customer = await api.customerForUser(account.id)
+      onCustomerRecord(customer)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   async function savePassword(id) {
     try {
       await api.setUserPassword(id, pw)
@@ -180,8 +195,8 @@ function Accounts({ notify }) {
     <>
       {error && <p className="error">{error}</p>}
       <p className="muted">
-        Accounts are never deleted, only deactivated -- a person who has placed orders
-        cannot be removed without breaking that history.
+        To stop an account signing in, make it Disabled, which can be undone. To delete
+        a customer and their data at their request, open their customer record.
       </p>
       {adding ? (
         <NewAccountForm
@@ -209,6 +224,7 @@ function Accounts({ notify }) {
             <th>Role</th>
             <th>Active</th>
             <th>Password</th>
+            <th />
           </tr>
         </thead>
         <tbody>
@@ -281,6 +297,13 @@ function Accounts({ notify }) {
                     }}
                   >
                     Set password
+                  </button>
+                )}
+              </td>
+              <td>
+                {u.role === 'customer' && (
+                  <button className="link" onClick={() => openRecord(u)}>
+                    Customer record
                   </button>
                 )}
               </td>
@@ -376,6 +399,48 @@ function AddressForm({ customerId, onSaved, onCancel, notify, setError }) {
 }
 
 /**
+ * The question before a customer's data is deleted, saying what goes and what
+ * stays. A refusal -- an unfinished order, a dispute -- is shown in it.
+ */
+function DeleteDataDialog({ customer, onDeleted, onCancel }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function confirm() {
+    setBusy(true)
+    setError('')
+    try {
+      onDeleted(await api.deleteCustomerData(customer.id))
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ConfirmDialog
+      question={`Delete the data of ${customer.display_name}?`}
+      confirmLabel="Delete their data"
+      busyLabel="Deleting..."
+      cancelLabel="Keep it"
+      busy={busy}
+      onConfirm={confirm}
+      onCancel={onCancel}
+    >
+      <p>
+        This cannot be undone. It deletes their sign-in, email, phone, notes, messages,
+        offers and saved payment methods, and the addresses no order uses.
+      </p>
+      <p>
+        Their orders stay. Their name and address stay on those orders for the tax
+        records, and are removed automatically once each order is old enough.
+      </p>
+      {error && <p className="error">{error}</p>}
+    </ConfirmDialog>
+  )
+}
+
+/**
  * The customers tab: each customer's name, email, phone and default
  * shipping address, edited one row at a time.
  *
@@ -391,7 +456,20 @@ function Customers({ notify }) {
   const [draft, setDraft] = useState({})
   // True while a row's save is out, so Ctrl+S held down sends it once.
   const [saving, setSaving] = useState(false)
+  // The customer whose data is about to be deleted, while the question is up.
+  const [deleting, setDeleting] = useState(null)
+  const saveFile = useSaveFile()
   const navigate = useNavigate()
+
+  async function download(customer) {
+    setError('')
+    try {
+      const { blob } = await api.downloadCustomerData(customer.id)
+      saveFile(blob, `customer-${customer.id}-data.json`)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
 
   /** Open the customer's conversation, made if there was none, and go to it. */
   async function openMessages(customerId) {
@@ -456,6 +534,22 @@ function Customers({ notify }) {
   return (
     <>
       {error && <p className="error">{error}</p>}
+      {deleting && (
+        <DeleteDataDialog
+          customer={deleting}
+          onCancel={() => setDeleting(null)}
+          onDeleted={({ orders_kept: kept }) => {
+            notify(
+              `Deleted the data of customer #${deleting.id}. ` +
+                (kept > 0
+                  ? `Their name stays on ${kept} order(s) for the tax records.`
+                  : 'Nothing of theirs is left.'),
+            )
+            setDeleting(null)
+            load()
+          }}
+        />
+      )}
       {/* On a phone each row stacks into a card, a line per labeled cell. */}
       <table className="table stacks">
         <thead>
@@ -485,7 +579,10 @@ function Customers({ notify }) {
                       }
                     />
                   ) : (
-                    <div className="cell-scroll">{c.display_name}</div>
+                    <div className="cell-scroll">
+                      {c.display_name}
+                      {c.erased_at && <span className="badge">data deleted</span>}
+                    </div>
                   )}
                 </td>
                 <td className="mono" data-label="Email" data-help="customer_email">
@@ -524,7 +621,11 @@ function Customers({ notify }) {
                   )}
                 </td>
                 <td>
-                  {isEditing ? (
+                  {c.erased_at ? (
+                    <button className="link" onClick={() => download(c)}>
+                      Download data
+                    </button>
+                  ) : isEditing ? (
                     <span className="row">
                       <SaveButton
                         saving={saving}
@@ -556,6 +657,12 @@ function Customers({ notify }) {
                           Messages
                         </button>
                       )}
+                      <button className="link" onClick={() => download(c)}>
+                        Download data
+                      </button>
+                      <button className="link" onClick={() => setDeleting(c)}>
+                        Delete data
+                      </button>
                     </span>
                   )}
                   {addressFor === c.id && (
@@ -599,7 +706,13 @@ export default function AdminPeople() {
       {message && <p className="notice">{message}</p>}
       <HelpScope>
         {tab === 'accounts' ? (
-          <Accounts notify={setMessage} />
+          <Accounts
+            notify={setMessage}
+            onCustomerRecord={(customer) => {
+              setMessage(`${customer.display_name} is customer #${customer.id} below.`)
+              setTab('customers')
+            }}
+          />
         ) : (
           <Customers notify={setMessage} />
         )}

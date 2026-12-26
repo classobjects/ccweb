@@ -603,6 +603,11 @@ export const api = {
     send(`/api/customers/${id}`, { method: 'PATCH', body: payload }),
   addCustomerAddress: (id, payload) =>
     send(`/api/customers/${id}/addresses`, { method: 'POST', body: payload }),
+  // Everything held about one customer, as `{blob, filename}`.
+  downloadCustomerData: (id) => send(`/api/customers/${id}/data`, { binary: true }),
+  // Deletes the customer's data and sign-in; `{orders_kept, years}`.
+  deleteCustomerData: (id) =>
+    send(`/api/customers/${id}/delete-data`, { method: 'POST' }),
 
   // messages -- the buyers' conversations with the owner
   listConversations: () => send('/api/conversations'),

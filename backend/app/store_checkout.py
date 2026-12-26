@@ -358,6 +358,7 @@ def _queue_mails(db: Session, order: SalesOrder, hint: str) -> None:
             f"Order #{order.id} was paid",
             f"{order.customer.display_name} paid for order #{order.id} "
             f"through PayPal ({hint}).\n\n{figures}\n",
+            about_customer_id=order.customer_id,
         )
 
 

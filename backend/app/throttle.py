@@ -191,6 +191,10 @@ REGISTRATIONS_BY_ADDRESS = Limit(attempts=5, window_seconds=60 * 60)
 #: to whoever holds the address, so the count is the account's, not the caller's.
 VERIFICATION_MAILS_BY_USER = Limit(attempts=3, window_seconds=60 * 60)
 
+#: Wrong passwords typed to delete one account. Its own count, so someone
+#: holding a stolen session cannot guess the password here without limit.
+DELETE_FAILURES_BY_USER = Limit(attempts=5, window_seconds=15 * 60)
+
 #: PayPal webhooks from one address that failed verification. Each one costs
 #: a call to PayPal's verify endpoint, so a flood of forged deliveries is
 #: stopped here, before PayPal is asked. A verified delivery is never counted:
@@ -202,5 +206,6 @@ ALL_LIMITS = (
     SIGN_IN_FAILURES_BY_ACCOUNT,
     REGISTRATIONS_BY_ADDRESS,
     VERIFICATION_MAILS_BY_USER,
+    DELETE_FAILURES_BY_USER,
     WEBHOOK_FAILURES_BY_ADDRESS,
 )
