@@ -137,10 +137,10 @@ const signedIn = (connection) => !connection.signed_out && Boolean(connection.sh
  * One connection: what it is, its shop choices, and what can be done to it.
  *
  * `onSaved` takes the connection as the API answered it; `onReload` asks the
- * page to read every connection again; `onSay` puts `[kind, text]` above
- * the page.
+ * page to read every connection again. What came of a button is said beside
+ * it: the page is long, and a message at its top is off the screen.
  */
-function Connection({ connection, onSaved, onReload, onSay }) {
+function Connection({ connection, onSaved, onReload }) {
   const shop = signedIn(connection)
   const provider = PROVIDERS[connection.provider]
   const [choices, setChoices] = useState(null)
@@ -174,6 +174,9 @@ function Connection({ connection, onSaved, onReload, onSay }) {
   // The Type a finer category is being added for, '' for none.
   const [adding, setAdding] = useState('')
   const [busy, setBusy] = useState('')
+  // What the last button pressed came to, as `[place, kind, text]`: the place
+  // is 'top', 'save' or 'attention', whichever of them holds the button.
+  const [said, setSaid] = useState(null)
   // Why turning it off was refused: listings still for sale there.
   const [stillForSale, setStillForSale] = useState('')
 
@@ -195,13 +198,22 @@ function Connection({ connection, onSaved, onReload, onSay }) {
     }
   }, [connection.id, shop])
 
-  /** Run one request for this connection, saying a refusal above the page. */
-  async function act(name, request, done) {
+  /** What was said at one place on the section, or nothing. */
+  const sayingAt = (place) =>
+    said?.[0] === place && (
+      <p className={said[1]} role="status">
+        {said[2]}
+      </p>
+    )
+
+  /** Run one request for this connection, saying a refusal at `place`. */
+  async function act(name, request, done, place = 'top') {
     setBusy(name)
+    setSaid(null)
     try {
       done(await request())
     } catch (err) {
-      onSay(['error', err.message])
+      setSaid([place, 'error', err.message])
     } finally {
       setBusy('')
     }
@@ -219,7 +231,8 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       'check',
       () => api.checkMarketplace(connection.id),
       (done) => {
-        onSay([
+        setSaid([
+          'top',
           done.error ? 'error' : 'notice',
           `Checked ${connection.venue_name}: ${done.recorded} sale(s) recorded, ` +
             `${done.attention} order(s) need attention, ${done.retried} listing(s) sent again.` +
@@ -234,6 +247,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
   // which sends `confirm_active`.
   async function enable(on, confirmActive = false) {
     setStillForSale('')
+    setSaid(null)
     setBusy('enable')
     try {
       onSaved(
@@ -247,7 +261,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       if (!on && err.status === 409 && err.body?.still_for_sale) {
         setStillForSale(err.message)
       } else {
-        onSay(['error', err.message])
+        setSaid(['top', 'error', err.message])
       }
     } finally {
       setBusy('')
@@ -282,9 +296,10 @@ function Connection({ connection, onSaved, onReload, onSay }) {
           version: connection.version,
         }),
       (saved) => {
-        onSay(['notice', `Saved the choices for ${connection.venue_name}`])
+        setSaid(['save', 'notice', `Saved the choices for ${connection.venue_name}`])
         onSaved(saved)
       },
+      'save',
     )
 
   // The marketplace's categories matching the words typed in a Type's box, asked for
@@ -300,7 +315,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
           setFound(answer)
           setPaths((known) => ({ ...known, ...pathsById(answer) }))
         })
-        .catch((err) => onSay(['error', err.message]))
+        .catch((err) => setSaid(['save', 'error', err.message]))
     }, SEARCH_PAUSE_MS)
   }
   useEffect(() => () => clearTimeout(searchTimer.current), [])
@@ -310,6 +325,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       'dismiss',
       () => api.dismissMarketplaceOrder(order.id),
       () => onReload(),
+      'attention',
     )
 
   // What stands for a stored choice whose name is not known: never its id.
@@ -319,8 +335,10 @@ function Connection({ connection, onSaved, onReload, onSay }) {
       ? 'Chosen; its name could not be read'
       : 'Loading...'
 
-  const choose = (key, id) =>
+  const choose = (key, id) => {
+    setSaid(null)
     setChosenCategories((current) => ({ ...current, [key]: id }))
+  }
 
   // The groups with a category of their own, as `[key, name]`.
   const finer = Object.keys(chosenCategories)
@@ -404,6 +422,7 @@ function Connection({ connection, onSaved, onReload, onSay }) {
           Enabled
         </label>
       </div>
+      {sayingAt('top')}
       {stillForSale && (
         <div className="row">
           <p className="error">{stillForSale}.</p>
@@ -424,7 +443,10 @@ function Connection({ connection, onSaved, onReload, onSay }) {
               {label}
               <select
                 value={form[key]}
-                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                onChange={(e) => {
+                  setSaid(null)
+                  setForm({ ...form, [key]: e.target.value })
+                }}
               >
                 <option value="">Not chosen</option>
                 {/* The stored choice, kept when the shop's list does not name it. */}
@@ -447,7 +469,10 @@ function Connection({ connection, onSaved, onReload, onSay }) {
                 value={postalCode}
                 inputMode="numeric"
                 maxLength={5}
-                onChange={(e) => setPostalCode(e.target.value)}
+                onChange={(e) => {
+                  setSaid(null)
+                  setPostalCode(e.target.value)
+                }}
               />
             </label>
           )}
@@ -543,9 +568,11 @@ function Connection({ connection, onSaved, onReload, onSay }) {
           >
             {busy === 'save' ? 'Saving...' : 'Save choices'}
           </button>
+          {sayingAt('save')}
         </div>
       )}
       <h3>Needs attention</h3>
+      {sayingAt('attention')}
       {connection.attention.length === 0 ? (
         <p className="muted">Nothing needs attention.</p>
       ) : (
@@ -709,7 +736,6 @@ export default function Marketplaces() {
             connection={connection}
             onSaved={saved}
             onReload={reload}
-            onSay={setSaid}
           />
         ))}
       </HelpScope>

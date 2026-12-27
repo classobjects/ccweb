@@ -416,7 +416,26 @@ describe('Marketplaces', () => {
       },
       version: 3,
     })
-    expect(await screen.findByText('Saved the choices for Etsy')).toBeInTheDocument()
+    // Said beside the button: the top of the page is off the screen by then.
+    const said = await within(etsy).findByText('Saved the choices for Etsy')
+    const row = within(etsy).getByRole('button', { name: 'Save choices' }).parentElement
+    expect(row).toContainElement(said)
+    // A choice changed since is not saved, so the page stops saying it is.
+    await user.selectOptions(within(etsy).getByLabelText('Shipping profile'), '')
+    expect(screen.queryByText('Saved the choices for Etsy')).toBeNull()
+  })
+
+  it('says beside Save choices why they were refused', async () => {
+    const user = userEvent.setup()
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    api.updateMarketplace.mockRejectedValue(new Error('Changed by someone else'))
+    renderPage()
+    const etsy = await section()
+    const save = await within(etsy).findByRole('button', { name: 'Save choices' })
+    await user.click(save)
+    expect(save.parentElement).toContainElement(
+      await screen.findByText('Changed by someone else'),
+    )
   })
 
   it('turns a connection on and off with its version', async () => {
