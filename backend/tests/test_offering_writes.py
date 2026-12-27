@@ -1155,7 +1155,7 @@ def test_offering_a_lot_twice_is_refused_by_name(
     ebay_venue: SalesVenue,
     whatnot_venue: SalesVenue,
 ) -> None:
-    """The frozen-lot guard, which nothing else in the suite reaches.
+    """A lot on a hand-managed platform is offered nowhere else.
 
     Without it the second offer does not sail through -- each member is an
     open member of an offered lot, so `_refuse_grouped` fires -- but it fails
@@ -1177,7 +1177,7 @@ def test_offering_a_lot_twice_is_refused_by_name(
     )
 
     price = Decimal("900.00")
-    with pytest.raises(lot_writes.LotRefused, match="cannot be offered") as excinfo:
+    with pytest.raises(lot_writes.LotRefused, match="is not connected") as excinfo:
         offering_writes.offer(
             db,
             lot=lot_of_three,

@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from app import image_store, offering_writes
+from app import image_store, lot_writes, offering_writes
 from app.config import settings
 from app.main import app
 from app.marketplaces import sealing, sync
@@ -884,7 +884,18 @@ def test_item_without_photo_refused_whole(
     assert fake.requests == []
 
 
-def test_lot_refused_on_connected_platform(
+def _photograph_lot(db: Session, lot: SalesLot) -> list[int]:
+    """Two photographs of the lot's own, in order; their ids."""
+    ids = [
+        image_store.ingest(db, make_jpeg(color=color), "lot.jpg").id
+        for color in ((9, 99, 9), (99, 9, 99))
+    ]
+    lot_writes.set_photos(db, lot, ids)
+    db.commit()
+    return ids
+
+
+def test_a_lot_needs_what_etsy_needs(
     client: TestClient,
     db: Session,
     admin_headers: dict[str, str],
@@ -893,17 +904,20 @@ def test_lot_refused_on_connected_platform(
     etsy: SalesVenue,
     fake: FakeEtsy,
 ) -> None:
-    """A lot is never listed on Etsy, so never dissolved by a refusal there."""
-    lot = {"lot_id": lot_of_three.id, "price": "300.00", "title": "Lot"}
-    refused = _offer(client, admin_headers, {"venue_ids": [etsy.id], **lot})
-    assert refused["detail"].startswith("A lot cannot be listed on Etsy")
-    # With the store beside it, the request's own shape refuses it first.
-    both = client.post(
-        "/api/offers",
-        json={"venue_ids": [store.id, etsy.id], **lot},
-        headers=admin_headers,
-    )
-    assert both.status_code == 422, both.text
+    """No year, then no photograph: refused in words, and nothing is written."""
+    for row in lot_of_three.members:
+        row.item.year_start = row.item.year_end = None
+    db.commit()
+    lot = {
+        "venue_ids": [store.id, etsy.id],
+        "lot_id": lot_of_three.id,
+        "price": "300.00",
+        "title": "Lot",
+    }
+    assert "Year made" in _offer(client, admin_headers, lot)["detail"]
+    lot_of_three.year_made = 1921
+    db.commit()
+    assert "no photograph" in _offer(client, admin_headers, lot)["detail"]
 
     db.expire_all()
     assert lot_of_three.status is SalesLotStatus.assembling
@@ -916,6 +930,38 @@ def test_lot_refused_on_connected_platform(
         == 0
     )
     assert fake.requests == []
+
+
+def test_a_lot_is_listed_on_etsy(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot_of_three: SalesLot,
+    store: SalesVenue,
+    etsy: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """Its own text as plain text, its year, and its photographs in order."""
+    _photograph_lot(db, lot_of_three)
+    lot_of_three.sales_description = SALES_HTML
+    lot_of_three.year_made = 1921
+    db.commit()
+    response = client.post(
+        "/api/offers",
+        json={
+            "venue_ids": [store.id, etsy.id],
+            "lot_id": lot_of_three.id,
+            "price": "300.00",
+            "title": "Three dollars",
+        },
+        headers=admin_headers,
+    )
+    assert response.status_code == 201, response.text
+    [remote] = fake.listings.values()
+    assert remote.fields["title"] == "Three dollars"
+    assert remote.fields["description"] == plain_text(SALES_HTML)
+    assert remote.fields["when_made"] == "1920s"
+    assert len(remote.images) == 2
 
 
 def _left_for_retry(db: Session, body: dict[str, Any], etsy_id: int, says: str) -> None:

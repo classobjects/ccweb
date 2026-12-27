@@ -422,6 +422,14 @@ fieldset.offer-platforms legend {
 .photo-grid > li > .item-picker {
   flex: 1 1 100%;
 }
+/* A lot's window shows every photograph of every piece: smaller tiles. */
+.lot-photos .photo-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+}
+.lot-photos .photo-list img {
+  max-height: 9rem;
+  max-width: 100%;
+}
 /* The photo picker's own drop target (PhotosPanel, ReceiptPanel) -- dragging
    an image onto it, or pasting one with Ctrl+V while it has focus, adds it
    exactly as choosing it from the file box does. */

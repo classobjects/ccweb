@@ -40,7 +40,6 @@ sells, is slow and risks selling a one-of-a-kind coin twice.
 
 ## Non-goals
 
-- Lots on marketplaces. A sales lot is offered on one platform, as today.
 - Auctions on marketplaces. Marketplace listings are fixed price.
 - Shipping marketplace orders from ccweb, buying labels, or messaging
   marketplace buyers. The owner does those on the marketplace.
@@ -120,6 +119,30 @@ sells, is slow and risks selling a one-of-a-kind coin twice.
   shown beside the per-platform estimate of what the owner keeps
   (`platform-rates.js`, from each platform's fee fields). Division is
   written "/" in the console.
+
+### Sales lots
+
+A sales lot is listed as an item is, as one thing with a quantity of 1. Its
+listings are its set: the store and each connected platform together, at one
+price, a sale on any ending the rest and selling the lot. A platform can join
+a lot already on offer, at the set's price.
+
+- **What is sent is the lot's own**: the listing's title, the lot's sales
+  description, and its photographs in order, ten at most. eBay gets the
+  description as formatted HTML with links removed, since it refuses links
+  away from eBay; Etsy gets plain text.
+- **Year**: `sales_lot.year_made`, else the newest of its pieces' years where
+  every piece has one.
+- **Category** (`categories.lot_group`): the finer category of the group
+  every piece is in, where one is chosen -- coins and notes only when they
+  also share a grade, which the marketplace asks for there; else the one
+  chosen for **Sales lots** (key `sales_lot`); else the Type every piece has.
+- **Item specifics** are what is true of every piece. What differs is left
+  out, and a lot of several never carries a certificate number.
+- **Refused by the marketplace**, the listing ends as an item's does. A lot
+  no buyer ever saw then goes back to `assembling` with its pieces.
+- Ended on one platform, the lot stays offered on the others; members' store
+  listings it paused resume when the last one ends.
 
 ### Sold everywhere, pages kept
 
@@ -329,9 +352,8 @@ Only an administrator sees the page or starts any of this.
   written, the store's part of the same request with it, while that
   platform is not ready -- no shop signed in, or a shipping profile, return
   policy, processing profile or category not chosen -- and for anything it
-  cannot take: a lot, or an item with no year, no photograph or a title
-  over its limit. So nothing is made on Etsy only to be ended, and a lot is
-  never dissolved by a refusal there.
+  cannot take: an item or lot with no year, no photograph or a title over
+  its limit. So nothing is made on Etsy only to be ended.
 - The Offer, price edit, End, End everywhere and Record sale routes send
   during the request, after their commit, and report each listing in the
   answer's `sync`. The store's order routes (checkout, an order placed in

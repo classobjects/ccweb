@@ -63,16 +63,16 @@ from __future__ import annotations
 import enum
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 import httpx
 from fastapi import BackgroundTasks
-from sqlalchemy import Connection, Engine, func, select
+from sqlalchemy import Connection, Engine, func, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
-from .. import offering_writes
+from .. import lot_writes, offering_writes
 from ..models import (
     Composition,
     DerivativeKind,
@@ -86,6 +86,8 @@ from ..models import (
     ListingSyncState,
     MarketplaceConnection,
     Mint,
+    SalesLot,
+    SalesLotImage,
     SalesOrderItem,
     utcnow,
 )
@@ -103,7 +105,7 @@ from .base import (
     SignedOut,
     Unreachable,
 )
-from .categories import chosen_category, finer_code
+from .categories import chosen_category, finer_code, lot_group
 from .providers import client_for as provider_client
 from .providers import provider_of
 from .text import plain_text
@@ -113,6 +115,7 @@ __all__ = [
     "ClientFor",
     "PushResult",
     "cannot_take",
+    "cannot_take_lot",
     "clients_over",
     "not_ready",
     "order_listing_ids",
@@ -237,18 +240,24 @@ def order_listing_ids(db: Session, order_ids: Sequence[int]) -> list[int]:
 def pending_beside(db: Session, listing_ids: Sequence[int]) -> list[int]:
     """The pending listings that share an item with these listings.
 
-    A store order or its cancellation moves the stock of the item's whole
-    set (`order_writes._carry_set_with_store`); these are the listings it
-    marked to be told.
+    Or a lot. A store order or its cancellation moves the stock of the item's
+    whole set (`order_writes._carry_set_with_store`), and one that buys a lot
+    ends the lot's; these are the listings it marked to be told.
     """
     items = select(Listing.inventory_item_id).where(
         Listing.id.in_(listing_ids), Listing.inventory_item_id.is_not(None)
+    )
+    lots = select(Listing.sales_lot_id).where(
+        Listing.id.in_(listing_ids), Listing.sales_lot_id.is_not(None)
     )
     return list(
         db.scalars(
             select(Listing.id)
             .where(
-                Listing.inventory_item_id.in_(items),
+                or_(
+                    Listing.inventory_item_id.in_(items),
+                    Listing.sales_lot_id.in_(lots),
+                ),
                 Listing.sync_state == ListingSyncState.pending,
             )
             .order_by(Listing.id)
@@ -398,6 +407,52 @@ def cannot_take(
     return None
 
 
+def cannot_take_lot(
+    db: Session, venue_id: int, venue_name: str, lot: SalesLot, title: str
+) -> str | None:
+    """Why the marketplace would refuse this sales lot, or None: `cannot_take`."""
+    connection = _connection_of(db, venue_id)
+    if connection is None:
+        return None
+    provider = provider_of(connection)
+    items = [row.item for row in lot_writes.open_members(db, lot)]
+    if not items:
+        # Refused by the offer itself, which names the empty lot.
+        return None
+    kind, finer = lot_group(db, connection.settings, items)
+    if not chosen_category(connection.settings, kind, finer):
+        return (
+            f"choose an {venue_name} category for Sales lots on the Marketplaces page"
+        )
+    if not title.strip():
+        return f"it has no title, which {venue_name} needs"
+    if len(title) > provider.title_max:
+        return (
+            f"its title has {len(title)} characters; "
+            f"{venue_name} allows {provider.title_max}"
+        )
+    if provider.needs_year and _lot_year(lot, items) is None:
+        return (
+            f"{venue_name} needs the year its pieces were made; "
+            "fill in Year made on the Lots page"
+        )
+    if not _lot_photo_keys(db, lot):
+        return (
+            f"it has no photograph, which {venue_name} needs; "
+            "choose some on the Lots page"
+        )
+    return None
+
+
+def _connection_of(db: Session, venue_id: int) -> MarketplaceConnection | None:
+    """The platform's marketplace connection, if it has one."""
+    return db.scalar(
+        select(MarketplaceConnection).where(
+            MarketplaceConnection.sales_venue_id == venue_id
+        )
+    )
+
+
 def _what_to_send(listing: Listing) -> _Send:
     """What the listing's current state asks of its marketplace."""
     if listing.external_id is None:
@@ -444,13 +499,32 @@ def _photos(db: Session, item: InventoryItem) -> list[bytes]:
         .order_by(ItemImage.is_primary.desc(), ItemImage.sort_order, ItemImage.id)
         .limit(_PHOTOS)
     ).all()
+    return _read_photos(keys, f"item {item.id}")
+
+
+def _lot_photo_keys(db: Session, lot: SalesLot) -> Sequence[str]:
+    """Where the web renditions of the lot's photographs are, main one first."""
+    return db.scalars(
+        select(ImageDerivative.storage_key)
+        .join(SalesLotImage, SalesLotImage.image_id == ImageDerivative.image_id)
+        .where(
+            SalesLotImage.sales_lot_id == lot.id,
+            ImageDerivative.kind == DerivativeKind.web,
+        )
+        .order_by(SalesLotImage.sort_order, SalesLotImage.id)
+        .limit(_PHOTOS)
+    ).all()
+
+
+def _read_photos(keys: Sequence[str], whose: str) -> list[bytes]:
+    """The bytes behind the keys, leaving out and logging any unreadable one."""
     storage = get_storage()
     photos: list[bytes] = []
     for key in keys:
         try:
             photos.append(storage.get(key))
         except (OSError, ValueError):
-            _log.warning("Photograph %s of item %s could not be read", key, item.id)
+            _log.warning("Photograph %s of %s could not be read", key, whose)
     return photos
 
 
@@ -512,25 +586,76 @@ def _prefix(number: int) -> str:
     return ""
 
 
+def _lot_year(lot: SalesLot, items: Sequence[InventoryItem]) -> int | None:
+    """The year the lot is said to be made: its own, else its newest piece's.
+
+    None when the lot has none and a piece has none either: the newest of
+    the others would be a guess.
+    """
+    if lot.year_made is not None:
+        return lot.year_made
+    years = [_year(item) for item in items]
+    known = [year for year in years if year is not None]
+    return max(known) if known and len(known) == len(years) else None
+
+
+def _lot_facts(db: Session, items: Sequence[InventoryItem]) -> ItemFacts:
+    """What is true of every piece of the lot; what differs is left out.
+
+    A certificate names one piece, so a lot of several carries none.
+    """
+    each = [_facts(db, item) for item in items]
+    first = each[0]
+    if len(each) == 1:
+        return first
+    shared = {
+        name: value
+        for name, value in vars(first).items()
+        if all(getattr(other, name) == value for other in each)
+    }
+    grading = ("grade_number", "grade_plus", "grade_prefix", "grader")
+    alike = all(name in shared for name in grading)
+    if not alike:
+        for name in grading:
+            shared.pop(name, None)
+    return replace(ItemFacts(**shared), cert_number=None, mixed_grading=not alike)
+
+
+def _lot_payload(db: Session, listing: Listing, lot: SalesLot) -> ListingPayload:
+    """What a create sends for a sales lot: its own words and photographs."""
+    items = [row.item for row in lot_writes.members_held(lot)]
+    connection = _connection_of(db, listing.sales_venue_id)
+    settings = connection.settings if connection is not None else None
+    kind, finer = lot_group(db, settings, items)
+    text = plain_text(lot.sales_description)
+    return ListingPayload(
+        title=listing.title,
+        description=text or listing.description,
+        price=listing.price,
+        quantity=listing.quantity_available,
+        year=_lot_year(lot, items),
+        photos=_read_photos(_lot_photo_keys(db, lot), f"lot {lot.id}"),
+        kind=kind,
+        finer=finer,
+        reference=str(listing.id),
+        facts=_lot_facts(db, items),
+        description_html=lot.sales_description if text else "",
+    )
+
+
 def _payload(db: Session, listing: Listing) -> ListingPayload:
     """What a create sends: the listing's wording, price, stock, year, photos.
 
-    The year and photographs are the item's. The title is the listing's
+    A sales lot's are its own (`_lot_payload`). Otherwise the year and
+    photographs are the item's. The title is the listing's
     own, else the store's heading for the item. The description is the
     item's sales description as plain text, else the listing's
     description, else the item's.
     """
+    if listing.sales_lot is not None:
+        return _lot_payload(db, listing, listing.sales_lot)
     item = listing.inventory_item
-    if item is None:
-        return ListingPayload(
-            title=listing.title,
-            description=listing.description,
-            price=listing.price,
-            quantity=listing.quantity_available,
-            year=None,
-            photos=[],
-            reference=str(listing.id),
-        )
+    assert item is not None  # `ck_listing_item_xor_lot`
     description = plain_text(item.sales_description) if item.sales_description else ""
     return ListingPayload(
         title=listing.title or item_heading(item),
@@ -793,6 +918,9 @@ class _Sender:
         offering_writes.end_offer(
             db, listing, note=f"withdrawn: {venue} refused the listing"
         )
+        if listing.sales_lot is not None:
+            # Never shown to a buyer: it can be put right and offered again.
+            offering_writes.reopen_refused_lot(db, listing.sales_lot)
         listing.sync_state = ListingSyncState.ok
         listing.sync_error = error
         db.commit()

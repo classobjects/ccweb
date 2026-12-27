@@ -54,6 +54,7 @@ if TYPE_CHECKING:  # relationship targets only -- importing them at
     # runtime would make core and sales import each other in a cycle.
     from .auctions import AuctionLot
     from .core import InventoryItem, Vendor
+    from .images import Image
     from .reference import Currency, SalesVenueKind
     from .scaffold import User
 
@@ -83,6 +84,7 @@ __all__ = [
     "PaypalWebhookEvent",
     "SalesFeeKind",
     "SalesLot",
+    "SalesLotImage",
     "SalesLotItem",
     "SalesLotStatus",
     "SalesOrder",
@@ -649,6 +651,15 @@ class SalesLot(VersionedMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("''")
     )
+    #: The formatted text buyers read, as cleaned HTML (`app.store_text`).
+    sales_description: Mapped[str] = mapped_column(
+        Text, nullable=False, default="", server_default=text("''")
+    )
+    #: What the owner means to ask for the lot; an offer of it starts here.
+    asking_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    #: When the pieces were made, for a marketplace that asks. Null: the
+    #: newest of the pieces' own years, where every piece has one.
+    year_made: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[SalesLotStatus] = mapped_column(
         enum_column(SalesLotStatus, "sales_lot_status"),
         nullable=False,
@@ -657,6 +668,43 @@ class SalesLot(VersionedMixin, TimestampMixin, Base):
     )
     members: Mapped[list[SalesLotItem]] = relationship(
         back_populates="lot", cascade=_CASCADE_ALL_DELETE_ORPHAN
+    )
+    #: The photographs chosen for the lot, the main one first.
+    photos: Mapped[list[SalesLotImage]] = relationship(
+        cascade=_CASCADE_ALL_DELETE_ORPHAN,
+        order_by="(SalesLotImage.sort_order, SalesLotImage.id)",
+    )
+
+    __table_args__ = (
+        CheckConstraint("asking_price >= 0", name="ck_sales_lot_asking_price"),
+    )
+
+
+class SalesLotImage(Base):
+    """One photograph chosen for a lot: a piece's own, or one added to the lot.
+
+    The lowest `sort_order` is the main photograph. A photograph belongs to
+    the lot by being named here, whether or not it is filed on an item.
+    """
+
+    __tablename__ = "sales_lot_image"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    #: Not indexed alone: `uq_sales_lot_image_pair` leads with it.
+    sales_lot_id: Mapped[int] = mapped_column(
+        ForeignKey("sales_lot.id", ondelete="CASCADE"), nullable=False
+    )
+    image_id: Mapped[int] = mapped_column(
+        ForeignKey("image.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    sort_order: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+
+    image: Mapped[Image] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("sales_lot_id", "image_id", name="uq_sales_lot_image_pair"),
     )
 
 

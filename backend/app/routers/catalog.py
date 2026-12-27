@@ -49,6 +49,7 @@ from ..models import (
     ListingEndReason,
     Metal,
     SalesLot,
+    SalesLotImage,
     SalesLotItem,
     User,
     UserRole,
@@ -127,6 +128,9 @@ def _eager(stmt: Select[Any]) -> Select[Any]:
         .selectinload(SalesLot.members)
         .selectinload(SalesLotItem.item)
         .options(*_item_loads()),
+        selectinload(Listing.sales_lot)
+        .selectinload(SalesLot.photos)
+        .selectinload(SalesLotImage.image),
         selectinload(Listing.currency),
     )
 
@@ -282,9 +286,13 @@ def _lot_entry(listing: Listing) -> CatalogItemOut:
         if lot is None
         else [to_catalog_member(row.item) for row in members_held(lot)]
     )
+    photos = [] if lot is None else [image_urls(p.image.sha256) for p in lot.photos]
     return CatalogItemOut(
         id=listing.id,
         inventory_item_id=None,
+        thumbnail_url=photos[0]["thumbnail_url"] if photos else None,
+        image_url=photos[0]["image_url"] if photos else None,
+        lot_photo_urls=[urls["image_url"] for urls in photos],
         version=version_token(listing, None),
         item_code=None,
         piece_count=sum(member.piece_count for member in members),
@@ -295,6 +303,9 @@ def _lot_entry(listing: Listing) -> CatalogItemOut:
         # is neither offered nor edited untitled (`routers.offers`).
         title=listing.title,
         description=listing.description,
+        sales_description=(
+            "" if lot is None else clean_sales_html(lot.sales_description)
+        ),
         **_prices(listing),
         currency=id_to_code(listing.currency) or "USD",
         quantity_available=listing.quantity_available,

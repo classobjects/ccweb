@@ -936,7 +936,7 @@ The offer dialog's fields:
 
 | Field | What it is |
 |---|---|
-| **Platform** | Where these are offered. Where a marketplace is connected, tick the web store and each connected platform to offer on all of them at one price, or choose one other platform alone. A lot goes to one platform. Offering on a hand-managed platform pauses the item's store listing: it comes back if this offer ends unsold, and ends with it if the item sells. A connected marketplace does not pause it. |
+| **Platform** | Where these are offered. Where a marketplace is connected, tick the web store and each connected platform to offer on all of them at one price, or choose one other platform alone. Offering on a hand-managed platform pauses the item's store listing: it comes back if this offer ends unsold, and ends with it if the item sells. A connected marketplace does not pause it. |
 | **Price (an item already for sale)** | The price it already has, shown and not asked for: every listing of an item has one price. Change it on the Listings page. |
 | **Suggested price** | The item's target value / the price divisor (`MARKET_PRICE_DIVISOR`, 0.85 unless set otherwise), to the cent, beside what you keep on each chosen platform after its recorded fees. |
 | **Format** | Fixed price, or Auction for a listing sold by bidding. The bidding is run where it is listed, never here. One format for everything in this window. |
@@ -977,20 +977,28 @@ lot...**: start a new lot with a title, or add to one still assembling. They
 appear here to be worded and offered. Each assembling lot shows its items
 with their cost and value, and the group's running cost basis and value,
 saying how many items are **Not yet valued**; each item has **Remove**, and
-the lot **Edit wording...**, **Discard...** and **Offer for sale...**.
-Offering freezes the lot. Ending the offer dissolves it, and **Re-offer as a
-lot** starts it again.
+the lot **Edit lot...**, **Discard...** and **Offer for sale...**.
+Offering freezes the lot. **Offer elsewhere too...** adds a platform to a lot
+already on sale, at its price. Ending its last offer dissolves it, and
+**Re-offer as a lot** starts it again.
 
 ![An assembling lot, and the lots already offered, sold or dissolved, first rows](images/ui-guide/lots_1.png)
 
 ![An assembling lot, and the lots already offered, sold or dissolved, last rows](images/ui-guide/lots_2.png)
 
-**New lot...** and **Edit wording...** ask for the lot's wording:
+**New lot...** asks for a title and a description; **Edit lot...** also for
+what the lot is sold by:
+
+![Editing a lot: its price, sales description and photographs](images/ui-guide/lot_dialog.png)
 
 | Field | What it is |
 |---|---|
 | **Title** | What the lot is called: the Lots page lists it by this, and its offer starts from it. |
 | **Description** | The wording for the lot as a whole -- what it holds, why it goes together. Its offer starts from it, and it may be left empty. |
+| **Price** | What you mean to ask for the whole lot. Its offer starts from it. What its pieces cost together is shown below. |
+| **Year made** | For a marketplace that asks, as Etsy does. Blank uses the newest of the pieces' own years, when every piece has one. |
+| **Sales description** | Formatted text for buyers, edited as an item's is. The store shows it, eBay gets it formatted without its links, and Etsy gets it as plain text. |
+| **Photographs of the lot** | What buyers see, the main one first. Tick any of the pieces' own under **From its pieces**, and add others for the lot alone; **Make main**, **Earlier** and **Take off** arrange them. A marketplace is sent the first ten. |
 
 #### Auctions
 
@@ -1181,6 +1189,7 @@ platform, record its listings and sales by hand. The rules are in
 | **Shipping policy**, **Return policy**, **Payment policy** (eBay) | Your eBay business policies, chosen by name. A listing is refused until each is chosen. |
 | **Ships from ZIP code** (eBay) | The five-digit ZIP code items are mailed from; eBay shows the area and works out delivery from it. |
 | **Category by Type** | One box for each Type (Coin, Currency, Bullion and so on): type two letters or more, such as coins or paper money, and pick from the marketplace's categories that match. A listing goes into its item's Type category; an item whose Type has none is refused before it is offered. Turning the marketplace on needs at least one. |
+| **Sales lots** | The category for a sales lot whose pieces do not all fit one finer category below. Left blank, a lot of one Type uses that Type, and a mixed lot is not sent. |
 | **Finer categories** | A category for one group within a Type: a coin series, a note type or a bullion metal. Pick which at **A category of its own for**, then the series, note type or metal, and search for its category as above. An item in that group is filed there; everything else uses its Type's. **Remove** takes a group off. |
 | **Save choices** | Keeps every choice above and the category for each Type and group. |
 | **Needs attention** | Orders ccweb could not record without you: already sold elsewhere, refused because a store order came first, cancelled after it was recorded, or naming several listings. Cancel or settle it on the marketplace, then dismiss it. |

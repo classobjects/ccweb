@@ -1956,7 +1956,7 @@ The store's discount, buy-now and minimum-offer fields stay the store's own.
 
 **The offer dialog** takes one format. Its platforms are check boxes when a
 marketplace is connected: the web store and each connected platform together,
-or one hand-managed platform alone. A sales lot goes to one platform. The
+or one hand-managed platform alone, for items and sales lots alike. The
 suggested price is the item's target value / `MARKET_PRICE_DIVISOR`, so the
 highest-fee platform still leaves the target. **Offer** submits the batch
 (`POST /api/offers`). If it is refused, nothing is written. The
@@ -2139,27 +2139,47 @@ The **Lots** page (`/management/lots`) is walked through in
 in, including any part off the current page. The group's **value is a
 floor**: an unvalued coin contributes nothing.
 
+**What it is sold by.** **Edit lot...** holds the lot's own title,
+description, price, sales description (formatted, as an item's is), year made
+and photographs. The photographs are ticked from its pieces' own or added for
+the lot alone, in the order buyers see them. Its cost basis is always its
+pieces' costs added up. A photograph added to a lot does not appear under
+unfiled photographs, and one that is part of an assembling or offered lot
+cannot be deleted.
+
 **What cannot go in:** a coin that is deleted, split, not received, already
 sold or shipped, or already in another open lot. Nor a coin that is not a
 *whole* item to claim -- one with a listing offering more than one unit of
 it, or an unshipped order holding units. Each refusal names the coin.
 
 **Offering a lot** uses the same dialog as a single item, with one price for
-the group.
+the group. It goes on the web store and any connected marketplaces together,
+or on one hand-managed platform alone, and **Offer elsewhere too...** adds a
+platform later at the same price. Sold on one, it is ended on the rest.
 
 - Any coin that cannot be offered refuses the whole lot.
 - An empty lot cannot be offered.
-- Offering **freezes** the lot's title, description and membership.
+- Offering **freezes** the lot: its wording, price, photographs and
+  membership.
+- A connected marketplace needs a title it allows, a photograph, a category
+  (**Sales lots** on the Marketplaces page) and, on Etsy, a year. What is
+  missing is said before anything is offered.
 - Members' web store listings are paused, and come back if the lot is
   dissolved.
 - A coin in an offered lot cannot be offered on its own anywhere, the web
   store included. End the lot's offer first.
 
-**Ending a lot's offer dissolves the lot.** The listing ends, every coin is
-released, and paused store listings resume. Nothing brings a dissolved lot
-back. **Re-offer as a lot**, on a dissolved row, copies its title,
-description and coins into a new assembling lot. It says if a coin has since
-been offered on its own.
+**Ending a lot's last offer dissolves the lot.** Every coin is released, and
+paused store listings resume. Ended on one of several platforms, the lot is
+still offered on the others. Nothing brings a dissolved lot back. **Re-offer
+as a lot**, on a dissolved row, copies its wording, price, photographs and
+coins into a new assembling lot. It says if a coin has since been offered on
+its own.
+
+**A lot a marketplace refuses** was never seen by a buyer, so where that was
+its only offer it goes back to **Assembling** with its pieces, to be put
+right and offered again. Discarding such a lot dissolves it, which keeps the
+refused listing on record.
 
 **A sold lot** is one sold by **Record sale...** or a shop checkout. It:
 
@@ -2179,8 +2199,9 @@ never offered can be discarded. An order that bought a lot cannot be canceled
 them again.
 
 **In the shop**, a store lot is one card and one detail page, with one price
-and an **Add to cart** of one. Its page shows the listing's description, and
-each coin with its own store title and sales description.
+and an **Add to cart** of one. Its page shows the lot's photographs, the listing's
+description and the lot's sales description, then each coin with its own store
+title and sales description. A lot with no photograph shows one of its coins'.
 
 - It has no grade, year, country or metal, so filters on those never match
   it. Text search finds its title.

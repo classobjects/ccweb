@@ -112,7 +112,7 @@ sales lot of one.
 - **End** a listing.
   - The listing becomes `ended`, and its claims `released`.
   - Store listings it paused **resume**.
-  - A lot listing's lot **dissolves** (members released).
+  - A lot listing's lot **dissolves** with its last listing (members released).
   - Items nothing else offers go back to `held`.
   - Ending an ended listing changes nothing.
   - A listing that is a lot of an auction is refused: it ends only through
@@ -290,7 +290,14 @@ status alone cannot tell a sale from a withdrawal.
     (`offering_writes._refuse_grouped`), and cannot be split. The owner ends
     the lot's offer first.
   - A dissolved lot never comes back. Re-offering its coins starts a new
-    lot.
+    lot. A lot its marketplaces refused, never seen by a buyer, returns to
+    `assembling` instead.
+- A lot has its own asking price, formatted sales description, year and
+  photographs (`sales_lot_image`): its pieces' own, or ones added to it. A
+  piece taken out takes its photographs along. Its cost is its pieces' costs,
+  summed when read and never stored.
+- A lot is offered on several platforms together, as an item is
+  ([marketplace-listings-design.md](marketplace-listings-design.md#sales-lots)).
 - An item cannot join a lot while it is on an item listing with
   `quantity_available > 1`, or while an unshipped order holds units of it:
   a claim covers a whole item. The same refusals as Offer apply (deleted,

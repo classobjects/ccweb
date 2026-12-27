@@ -242,6 +242,12 @@ def _offer(s: Shooter) -> None:
     s.calm()
 
 
+def _edit_lot(s: Shooter) -> None:
+    s.click("text=Edit lot...")
+    s.page.wait_until_shown(OPEN_DIALOG)
+    s.calm()
+
+
 def _record_sale(s: Shooter) -> None:
     s.click("starts=Record sale")
     s.page.wait_until_shown(OPEN_DIALOG)
@@ -378,6 +384,7 @@ PICTURES: list[Picture] = [
         frame="last",
         rows="main.content section, main.content .card, main.content tbody tr",
     ),
+    Picture("lot_dialog", f"{M}/lots", _edit_lot, frame="dialog", width=1008),
     Picture("auctions", f"{M}/auctions"),
     Picture(
         "auction_draft", f"{M}/auctions", _view("Winter Signature Sale"), frame="whole"

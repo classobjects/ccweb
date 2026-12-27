@@ -100,6 +100,8 @@ function subjectsFor(items, lot) {
         title: lot.title,
         description: lot.description ?? '',
         cost: lot.cost_basis,
+        // What the owner means to ask, from the Lots page.
+        price: lot.asking_price ?? '',
         // A lot has no value of its own; its members' are on the Lots page.
         value: null,
       },
@@ -136,7 +138,7 @@ const titleLength = (title) => [...title.trim()].length
  * sent: the request body is built field by field below.
  */
 const draftFor = (subject) => ({
-  price: '',
+  price: subject.price ?? '',
   other: '',
   discount: '',
   title: subject.title,
@@ -245,8 +247,8 @@ export default function OfferDialog({
   useSaveShortcut(offer, !offering)
 
   // Check boxes while items could go to several platforms: some platform is
-  // connected. A lot goes to one, so it keeps the single choice.
-  const several = !lot && venues.some((v) => v.connected === true)
+  // connected.
+  const several = venues.some((v) => v.connected === true)
   const chosenVenues = picked
     .map((code) => venues.find((v) => v.code === code))
     .filter(Boolean)
@@ -300,7 +302,11 @@ export default function OfferDialog({
   const rowFor = (subject) => rows[subject.key] ?? draftFor(subject)
   // The set an item is already for sale in, or null: its price is the one
   // every listing of it carries (spec, *One price*), so it is not asked.
-  const forSale = (subject) => (lot ? null : (setPrices[subject.key] ?? null))
+  const forSale = (subject) => {
+    if (!lot) return setPrices[subject.key] ?? null
+    if ((lot.offered_on ?? []).length === 0) return null
+    return { price: lot.offered_price, venue_names: lot.offered_on }
+  }
   // What a subject is offered at: its set's price, else the price typed.
   const priceOf = (subject) => forSale(subject)?.price ?? rowFor(subject).price
   const set = (subject, key) => (e) =>
@@ -479,12 +485,12 @@ export default function OfferDialog({
               // A number, like `OfferIn.lot_id`: Pydantic v2 does not
               // coerce "7" and answers 422.
               lot_id: lot.id,
-              price: rowFor(subjects[0]).price.trim(),
+              price: String(priceOf(subjects[0])).trim(),
               ...otherOf(rowFor(subjects[0])),
               ...discountOf(rowFor(subjects[0])),
               title: rowFor(subjects[0]).title.trim(),
               description: rowFor(subjects[0]).description,
-              external_id: orNull(rowFor(subjects[0]).external_id),
+              external_id: onOne ? orNull(rowFor(subjects[0]).external_id) : null,
             }
           : {
               venue_ids,
@@ -878,6 +884,8 @@ export default function OfferDialog({
           Offered. These listings did not reach their marketplace; a refused one has
           ended, and any other is tried again by the next order check or Retry on the
           Listings page.
+          {lot &&
+            ' A lot refused everywhere it was offered is back under Assembling, to put right and offer again.'}
         </p>
         <ul className="error">
           {sent.failed.map((row) => (

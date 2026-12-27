@@ -463,6 +463,10 @@ function Connection({ connection, onSaved, onReload, onSay }) {
                 {categoryBox(kind.code, kind.label)}
               </label>
             ))}
+            <label data-help="marketplace_lot_category">
+              Sales lots
+              {categoryBox('sales_lot', 'Sales lots')}
+            </label>
           </div>
           <h3>Finer categories</h3>
           <p className="muted">

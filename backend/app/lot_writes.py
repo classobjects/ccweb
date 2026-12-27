@@ -22,9 +22,10 @@ as everywhere else in this codebase.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -32,8 +33,10 @@ from sqlalchemy.orm.attributes import flag_modified
 from . import offering_writes, sale_state
 from .models import (
     InventoryItem,
+    ItemImage,
     Listing,
     SalesLot,
+    SalesLotImage,
     SalesLotItem,
     SalesLotStatus,
 )
@@ -49,6 +52,8 @@ __all__ = [
     "members_held",
     "open_members",
     "remove_member",
+    "set_photos",
+    "set_sales_terms",
     "touch",
 ]
 
@@ -100,6 +105,67 @@ def edit_lot(
     db.flush()
 
 
+def set_sales_terms(
+    db: Session,
+    lot: SalesLot,
+    *,
+    sales_description: str,
+    asking_price: Decimal | None,
+    year_made: int | None,
+) -> None:
+    """Write what an offer of an assembling lot starts from, all three at once.
+
+    `sales_description` is HTML already cleaned (`store_text`). A caller
+    changing one of them passes the others as they stand.
+    """
+    _refuse_unless_assembling(db, lot)
+    lot.sales_description = sales_description
+    lot.asking_price = asking_price
+    lot.year_made = year_made
+    db.flush()
+
+
+def set_photos(db: Session, lot: SalesLot, image_ids: Sequence[int]) -> None:
+    """Make these the assembling lot's photographs, in this order, main first.
+
+    The caller has established that each id names a photograph. The rows are
+    replaced rather than reordered: nothing refers to one.
+    """
+    _refuse_unless_assembling(db, lot)
+    db.execute(delete(SalesLotImage).where(SalesLotImage.sales_lot_id == lot.id))
+    db.add_all(
+        SalesLotImage(sales_lot_id=lot.id, image_id=image_id, sort_order=place)
+        for place, image_id in enumerate(image_ids)
+    )
+    db.flush()
+    db.expire(lot, ["photos"])
+
+
+def _drop_photos_of(db: Session, lot: SalesLot, item: InventoryItem) -> None:
+    """Take the photographs of a piece that left the lot off the lot.
+
+    One filed on a piece still in the lot stays.
+    """
+    staying = select(ItemImage.image_id).where(
+        ItemImage.inventory_item_id.in_(
+            select(SalesLotItem.inventory_item_id).where(
+                SalesLotItem.sales_lot_id == lot.id,
+                SalesLotItem.released_at.is_(None),
+            )
+        )
+    )
+    db.execute(
+        delete(SalesLotImage).where(
+            SalesLotImage.sales_lot_id == lot.id,
+            SalesLotImage.image_id.in_(
+                select(ItemImage.image_id).where(ItemImage.inventory_item_id == item.id)
+            ),
+            SalesLotImage.image_id.not_in(staying),
+        )
+    )
+    db.expire(lot, ["photos"])
+
+
 def delete_lot(db: Session, lot: SalesLot) -> None:
     """Discard an assembling lot outright, memberships and all.
 
@@ -113,9 +179,18 @@ def delete_lot(db: Session, lot: SalesLot) -> None:
     `sales_lot_item` cascades from the parent row; `sales_lot_id` on
     `listing` is `ondelete="RESTRICT"`, so a lot that somehow reached this
     line with a listing would be refused by the database rather than taking
-    the listing's subject away with it.
+    the listing's subject away with it. The one assembling lot that has
+    listings is one whose marketplaces all refused it
+    (`offering_writes.reopen_refused_lot`): it is dissolved instead, and
+    its refused listings keep their subject.
     """
     _refuse_unless_assembling(db, lot)
+    refused = db.scalar(
+        select(Listing.id).where(Listing.sales_lot_id == lot.id).limit(1)
+    )
+    if refused is not None:
+        offering_writes.dissolve_unsold_lot(db, lot)
+        return
     db.delete(lot)
     db.flush()
 
@@ -414,3 +489,4 @@ def remove_member(db: Session, lot: SalesLot, item: InventoryItem) -> None:
         raise LotRefused(f"{item.item_code} is not in lot #{lot.id}")
     db.delete(row)
     db.flush()
+    _drop_photos_of(db, lot, item)

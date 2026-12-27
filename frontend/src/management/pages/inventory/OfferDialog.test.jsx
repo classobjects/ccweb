@@ -1226,15 +1226,27 @@ describe('OfferDialog: the store and connected platforms together', () => {
     expect(uncovered(screen.getByRole('dialog'))).toEqual([])
   })
 
-  it('keeps the single choice for a lot, which goes to one platform', async () => {
+  it('offers a lot on several platforms at once, from its own price', async () => {
+    const user = userEvent.setup()
+    api.createOffers.mockResolvedValue({ listings: [{ id: 1 }, { id: 2 }], sync: [] })
     renderWithProviders(
       <OfferDialog
-        lot={{ id: 3, title: 'Three Morgans', description: '', cost_basis: '600.00' }}
+        lot={{
+          id: 3,
+          title: 'Three Morgans',
+          description: '',
+          cost_basis: '600.00',
+          asking_price: '900.00',
+        }}
         onOffered={vi.fn()}
         onClose={vi.fn()}
       />,
     )
-    await screen.findByRole('option', { name: 'Etsy' })
-    expect(screen.queryByRole('checkbox', { name: /^Etsy/ })).toBeNull()
+    await user.click(await screen.findByRole('checkbox', { name: /^Etsy/ }))
+    await user.click(screen.getByRole('checkbox', { name: /^Web store/i }))
+    await user.click(screen.getByRole('button', { name: 'Offer the lot for sale' }))
+    const [body] = api.createOffers.mock.calls[0]
+    expect(body.venue_ids).toHaveLength(2)
+    expect(body).toMatchObject({ lot_id: 3, price: '900.00', external_id: null })
   })
 })

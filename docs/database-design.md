@@ -896,7 +896,7 @@ lot listing one per member.
   connected platform (`marketplace_connection`) together. A platform
   ccweb does not manage keeps the one-place rule: `app.offering_writes`
   refuses it beside any other active claim, which the index alone cannot
-  say. A lot is offered on one platform.
+  say. The members of a lot follow the same rule, together.
 - A paused claim is a store listing set aside while the item is offered
   on a hand-managed platform. It keeps its listing and price, and
   resumes if that offer ends unsold. A marketplace listing is never
@@ -946,7 +946,8 @@ members.
 
 | Table | Columns | Notes |
 |---|---|---|
-| `sales_lot` | `title`, `description`, `status` (`assembling` \| `offered` \| `sold` \| `dissolved`), `version` | editable only while `assembling`; never reopened, a re-offer is a new lot |
+| `sales_lot` | `title`, `description`, `sales_description` (cleaned HTML), `asking_price` (null, never negative), `year_made` (null), `status` (`assembling` \| `offered` \| `sold` \| `dissolved`), `version` | editable only while `assembling`; a re-offer is a new lot, except one its marketplaces refused, which reopens |
+| `sales_lot_image` | `sales_lot_id`, `image_id`, `sort_order` | unique pair; the lowest `sort_order` is the main photograph. A piece's own photograph, or one filed on no item |
 | `sales_lot_item` | `sales_lot_id`, `inventory_item_id`, `released_at`, `created_at`, `updated_at` | unique pair; `uq_sales_lot_item_open` on `inventory_item_id WHERE released_at IS NULL` keeps an item in one open lot |
 
 Membership is released, not deleted: which coins were in a lot that sold is

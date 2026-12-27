@@ -4,17 +4,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { AccessLabel } from '../AccessLabel'
 import { api } from '../api'
 import ConfirmDialog from '../ConfirmDialog'
-import HelpScope from '../HelpScope'
-import ModalDialog from '../ModalDialog'
+import EnlargeableImage from '../EnlargeableImage'
+import LotForm from './LotForm'
 import OfferDialog from './inventory/OfferDialog'
-import { accel, useSaveShortcut } from '../shortcuts'
 import { UNKNOWN } from './listing-labels'
 import { ASSEMBLING_LOTS } from './assembling-lots'
-import { useGuardedSave } from '../useGuardedSave'
-import { SaveButton } from '../SaveButton'
 
 /**
  * The Lots page: groups of coins being put together to sell as one thing.
@@ -51,98 +47,6 @@ const STATUS_LABEL = {
   offered: 'Offered',
   sold: 'Sold',
   dissolved: 'Dissolved',
-}
-
-/**
- * Alt+letter for the fields of the lot form, as every other console edit
- * window has (`docs/system-administration.md`). No letter is D, E or F:
- * Chrome and Edge keep those for the address bar and menus on Windows. Save
- * is Ctrl+S, not a letter (`SaveButton.jsx`).
- */
-const KEYS = {
-  title: 't',
-  description: 'i',
-}
-
-/**
- * The window that starts a lot, and the window that renames one.
- *
- * One component for both because the fields are the same two and the only
- * difference is which call they are sent to. A lot starts empty --
- * `SalesLotIn` takes a title and a description and nothing else, and
- * membership is a PATCH -- so there is nothing else this form could ask for.
- *
- * `onLateSaved` gets a save that lands after the window was closed
- * (`useGuardedSave`).
- */
-function LotForm({ lot, onSaved, onLateSaved, onClose }) {
-  const [form, setForm] = useState({
-    title: lot?.title ?? '',
-    description: lot?.description ?? '',
-  })
-  const { error, setError, saving, send } = useGuardedSave(onSaved, onLateSaved)
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
-
-  // `save` is a function declaration below, hoisted for the whole component
-  // scope. Disabled while a save is in flight, so holding Ctrl+S cannot start
-  // a second lot behind the first.
-  useSaveShortcut(save, !saving)
-
-  async function save() {
-    const title = form.title.trim()
-    if (title === '') {
-      // Said here rather than left to the API, whose refusal for a blank
-      // title is a schema complaint about `min_length` -- true, and no help
-      // to someone who cleared the field.
-      setError('A lot needs a title: it is what the offer and the shop call it.')
-      return
-    }
-    await send(() =>
-      lot
-        ? api.updateLot(lot.id, {
-            title,
-            // Sent as typed, including empty. `description` is NOT NULL on
-            // the row; an empty string is how the wording is cleared.
-            description: form.description,
-            // The version the form loaded, as a number: `SalesLotUpdate.version`
-            // is an `int` and Pydantic v2 does not coerce "3".
-            version: lot.version,
-          })
-        : api.createLot({ title, description: form.description }),
-    )
-  }
-
-  const label = lot ? `Edit the lot ${lot.title}` : 'Start a new lot'
-
-  return (
-    <ModalDialog label={label} onClose={onClose}>
-      <h2>{label}</h2>
-      {error && <p className="error">{error}</p>}
-      <HelpScope>
-        <div className="filter-grid">
-          <label data-help="lot_edit_title">
-            <AccessLabel text="Title" accessKey={KEYS.title} />
-            <input value={form.title} onChange={set('title')} {...accel(KEYS.title)} />
-          </label>
-          <label data-help="lot_description">
-            <AccessLabel text="Description" accessKey={KEYS.description} />
-            <textarea
-              rows={3}
-              value={form.description}
-              onChange={set('description')}
-              {...accel(KEYS.description)}
-            />
-          </label>
-        </div>
-      </HelpScope>
-      <div className="row">
-        <SaveButton saving={saving} disabled={saving} onClick={save} />
-        <button className="link" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    </ModalDialog>
-  )
 }
 
 /**
@@ -287,7 +191,8 @@ export default function Lots() {
   }
 
   /**
-   * Start a new lot from a dissolved one: the same wording, the same coins.
+   * Start a new lot from a dissolved one: the same wording, price,
+   * photographs and coins.
    *
    * Two calls rather than one, because that is what the API is: a lot starts
    * empty and membership is a PATCH. A dissolved lot is never revived --
@@ -305,11 +210,18 @@ export default function Lots() {
     setNotice('')
     let created = null
     try {
-      created = await api.createLot({ title: lot.title, description: lot.description })
+      created = await api.createLot({
+        title: lot.title,
+        description: lot.description,
+        sales_description: lot.sales_description,
+        asking_price: lot.asking_price,
+        year_made: lot.year_made,
+      })
       const ids = lot.members.map((member) => member.inventory_item_id)
       if (ids.length > 0) {
         await api.updateLot(created.id, {
           add_item_ids: ids,
+          image_ids: (lot.photos ?? []).map((photo) => photo.image_id),
           version: created.version,
         })
       }
@@ -363,6 +275,13 @@ export default function Lots() {
         <article key={lot.id} className="lot">
           <h3>{lot.title}</h3>
           {lot.description && <p>{lot.description}</p>}
+          {(lot.photos ?? []).length > 0 && (
+            <EnlargeableImage
+              src={lot.photos[0].thumbnail_url}
+              largeSrc={lot.photos[0].image_url}
+              alt={`The lot ${lot.title}`}
+            />
+          )}
           {/* `table`, the console's own class. `specs` is the SHOP's
               stylesheet (`store/styles.css`), which the console entry never
               loads -- the bundle split is the point of that file. */}
@@ -379,6 +298,14 @@ export default function Lots() {
               <tr>
                 <th>Value</th>
                 <td>{lot.value}</td>
+              </tr>
+              <tr>
+                <th>Price</th>
+                <td>{lot.asking_price ?? UNKNOWN}</td>
+              </tr>
+              <tr>
+                <th>Photographs</th>
+                <td>{(lot.photos ?? []).length}</td>
               </tr>
               {/* Only when there is one. A floor is not an estimate, and
                   which it is depends entirely on this number. */}
@@ -459,7 +386,7 @@ export default function Lots() {
                 setEditing({ lot })
               }}
             >
-              Edit wording...
+              Edit lot...
             </button>
             <button
               className="link"
@@ -507,7 +434,14 @@ export default function Lots() {
                 <td data-label="Lot">
                   <div className="cell-scroll">{lot.title}</div>
                 </td>
-                <td data-label="Status">{STATUS_LABEL[lot.status] ?? lot.status}</td>
+                <td data-label="Status">
+                  {STATUS_LABEL[lot.status] ?? lot.status}
+                  {(lot.offered_on ?? []).length > 0 && (
+                    <div className="muted">
+                      {lot.offered_on.join(', ')} at {lot.offered_price}
+                    </div>
+                  )}
+                </td>
                 {/* Every membership the lot ever held, which is what the API
                     sends for a lot past `assembling`: ending one releases its
                     memberships rather than deleting them, precisely so this
@@ -526,6 +460,19 @@ export default function Lots() {
                       onClick={() => reoffer(lot)}
                     >
                       Re-offer as a lot
+                    </button>
+                  )}
+                  {(lot.offered_on ?? []).length > 0 && (
+                    <button
+                      className="link"
+                      disabled={busy}
+                      onClick={() => {
+                        setRefusal('')
+                        setNotice('')
+                        setOffering(lot)
+                      }}
+                    >
+                      Offer elsewhere too...
                     </button>
                   )}
                 </td>

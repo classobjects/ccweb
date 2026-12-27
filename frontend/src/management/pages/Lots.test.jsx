@@ -16,6 +16,7 @@ vi.mock('../api', () => ({
     deleteLot: vi.fn(),
     listSalesVenues: vi.fn(),
     createOffers: vi.fn(),
+    uploadLotImage: vi.fn(),
   },
 }))
 
@@ -259,7 +260,7 @@ describe('Lots', () => {
     )
     renderWithProviders(<Lots />, { strict: true })
 
-    await user.click(await screen.findByRole('button', { name: 'Edit wording...' }))
+    await user.click(await screen.findByRole('button', { name: 'Edit lot...' }))
     const dialog = screen.getByRole('dialog', { name: 'Edit the lot Three Morgans' })
     await user.clear(within(dialog).getByLabelText('Title'))
     await user.type(within(dialog).getByLabelText('Title'), 'Four Morgans')
@@ -382,5 +383,80 @@ describe('Every field on the Lots page has help', () => {
     await user.click(await screen.findByRole('button', { name: 'New lot...' }))
     expect(screen.getByRole('dialog', { name: 'Start a new lot' })).toBeVisible()
     expect(uncovered(document.body)).toEqual([])
+  })
+
+  it('saves the price, year, text and photographs of a lot, uploading what was added', async () => {
+    const user = userEvent.setup()
+    const photo = (id) => ({
+      image_id: id,
+      thumbnail_url: `/t${id}`,
+      image_url: `/i${id}`,
+    })
+    const lot = {
+      ...assembling,
+      members: [{ ...MORGAN, photos: [photo(1), photo(2)] }],
+      photos: [photo(1)],
+      sales_description: '<p>Fine.</p>',
+      asking_price: null,
+      year_made: null,
+    }
+    api.listLots.mockResolvedValue({ lots: [lot] })
+    api.uploadLotImage.mockResolvedValue({
+      id: 8,
+      thumbnail_url: '/t8',
+      image_url: '/i8',
+    })
+    api.updateLot.mockResolvedValue({ ...lot, version: 2 })
+    renderWithProviders(<Lots />, { strict: true })
+
+    await user.click(await screen.findByRole('button', { name: 'Edit lot...' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(uncovered(screen.getByRole('dialog'))).toEqual([])
+    await user.type(dialog.getByLabelText('Price'), '1x')
+    await user.click(dialog.getByRole('button', { name: 'Save' }))
+    expect(dialog.getByText(/Price must be an amount/)).toBeVisible()
+    await user.clear(dialog.getByLabelText('Price'))
+    await user.type(dialog.getByLabelText('Price'), '95.00')
+    await user.type(dialog.getByLabelText('Year made'), '1921')
+    const boxes = dialog.getAllByRole('checkbox')
+    expect(boxes.map((box) => box.checked)).toEqual([true, false])
+    await user.click(boxes[1])
+    const file = new File(['x'], 'group.jpg', { type: 'image/jpeg' })
+    await user.upload(dialog.getByLabelText('Add photographs'), file)
+    expect(dialog.getByText('group.jpg -- not saved yet')).toBeVisible()
+    await user.click(dialog.getByRole('button', { name: 'Make main (photo 3)' }))
+    await user.click(dialog.getByRole('button', { name: 'Earlier (photo 3)' }))
+    await user.click(dialog.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(api.updateLot).toHaveBeenCalled())
+    expect(api.uploadLotImage).toHaveBeenCalledWith(file)
+    expect(api.updateLot).toHaveBeenCalledWith(1, {
+      title: 'Three Morgans',
+      description: 'A short date run.',
+      sales_description: '<p>Fine.</p>',
+      asking_price: '95.00',
+      year_made: 1921,
+      image_ids: [8, 2, 1],
+      version: 1,
+    })
+  })
+
+  it('offers a lot already on sale on another platform, at its price', async () => {
+    const user = userEvent.setup()
+    api.listLots.mockResolvedValue({
+      lots: [
+        {
+          ...assembling,
+          status: 'offered',
+          offered_on: ['Web store'],
+          offered_price: '900.00',
+        },
+      ],
+      total: 1,
+    })
+    renderWithProviders(<Lots />, { strict: true })
+    expect(await screen.findByText('Web store at 900.00')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Offer elsewhere too...' }))
+    expect(screen.getByText(/Already for sale at 900.00 on Web store/)).toBeVisible()
   })
 })

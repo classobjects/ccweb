@@ -203,7 +203,7 @@ def _known(facts: ItemFacts) -> dict[str, list[str]]:
     if number is not None:
         plus = "+" if facts.grade_plus else ""
         grade = [f"{facts.grade_prefix} {number}{plus}".strip(), str(number)]
-    elif not facts.grader:
+    elif not facts.grader and not facts.mixed_grading:
         grade = ["Ungraded"]
     circulated = (
         [] if number is None else ["Uncirculated" if number >= 60 else "Circulated"]
@@ -213,8 +213,9 @@ def _known(facts: ItemFacts) -> dict[str, list[str]]:
     if facts.country and _plain(facts.country) in {"us", "usa", "unitedstates"}:
         country = ["United States", "United States of America"]
     metal = [facts.metal] if facts.metal else []
+    certified = [facts.grader] if facts.grader else ["Uncertified"]
     known: dict[str, list[str]] = {
-        "Certification": [facts.grader] if facts.grader else ["Uncertified"],
+        "Certification": [] if facts.mixed_grading else certified,
         "Certification Number": [facts.cert_number] if facts.cert_number else [],
         "Circulated/Uncirculated": circulated,
         "Composition": metal,

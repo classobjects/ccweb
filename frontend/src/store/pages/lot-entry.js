@@ -9,8 +9,8 @@
  * item-describing field -- kind, grade, metal, year -- keeps its default,
  * because no single value of any of them describes a group. What a buyer
  * gets instead is `members`, and the shop has to read it: rendered as though
- * it were a coin, a lot is a bare title and a price, with no picture, no
- * specifications and no sign that it is several coins at all.
+ * it were a coin, a lot has no specifications and no sign that it is several
+ * coins at all.
  *
  * A plain module rather than exports from a page: a component module that
  * also exports something else breaks Fast Refresh
@@ -39,9 +39,8 @@ export function isLot(entry) {
 /**
  * A picture for the entry, with alt text that does not lie about it.
  *
- * A lot has no photograph of its own -- the API sends null for both
- * renditions, deliberately, because "its members carry theirs" -- so the
- * only picture available is of one coin in the group. It is shown, because a
+ * A lot's own main photograph where one was chosen. Without one, the only
+ * picture available is of one coin in the group. It is shown, because a
  * card with no image at all is how the whole lot reads as broken, and the
  * alt text says which coin it is and that there are others. Inventing a
  * caption that called it a photograph of the lot would be the lie.

@@ -23,6 +23,7 @@ successful rows of a doomed request to discard.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Annotated
 
@@ -32,8 +33,20 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import lot_writes
 from ..deps import AdminUser, DbSession
-from ..models import SalesLot, SalesLotItem, SalesLotStatus
+from ..models import (
+    Image,
+    InventoryItem,
+    ItemImage,
+    Listing,
+    ListingStatus,
+    SalesLot,
+    SalesLotImage,
+    SalesLotItem,
+    SalesLotStatus,
+    SalesVenue,
+)
 from ..schemas import (
+    LotPhotoOut,
     SalesLotIn,
     SalesLotListOut,
     SalesLotMemberOut,
@@ -42,6 +55,7 @@ from ..schemas import (
 )
 from ._resolve import enum_member, found_or_404, item_by_id, refuse_stale_version
 from ._tx import committing
+from .images import image_urls
 
 router = APIRouter(prefix="/sales-lots", tags=["selling"])
 
@@ -58,7 +72,13 @@ _ZERO = Decimal("0.00")
 
 def _eager(stmt: Select[tuple[SalesLot]]) -> Select[tuple[SalesLot]]:
     """Load what `_out` reads, so a list of lots is not two queries per row."""
-    return stmt.options(selectinload(SalesLot.members).selectinload(SalesLotItem.item))
+    return stmt.options(
+        selectinload(SalesLot.members)
+        .selectinload(SalesLotItem.item)
+        .selectinload(InventoryItem.images)
+        .selectinload(ItemImage.image),
+        selectinload(SalesLot.photos).selectinload(SalesLotImage.image),
+    )
 
 
 def _get_lot(db: Session, lot_id: int) -> SalesLot:
@@ -74,7 +94,39 @@ def _get_lot(db: Session, lot_id: int) -> SalesLot:
 # --------------------------------------------------------------------------
 
 
-def _out(lot: SalesLot) -> SalesLotOut:
+def _photo(image: Image) -> LotPhotoOut:
+    """One photograph, by the addresses of its renditions."""
+    return LotPhotoOut(image_id=image.id, **image_urls(image.sha256))
+
+
+#: Where each lot is on sale now: its platforms' names, and their one price.
+type _OnSale = dict[int, tuple[list[str], Decimal]]
+
+
+def _on_sale(db: Session, lots: Sequence[SalesLot]) -> _OnSale:
+    """The platforms each of these lots is active on, in one query."""
+    found: _OnSale = {}
+    rows = db.execute(
+        select(Listing.sales_lot_id, SalesVenue.name, Listing.price)
+        .join(SalesVenue, SalesVenue.id == Listing.sales_venue_id)
+        .where(
+            Listing.sales_lot_id.in_([lot.id for lot in lots]),
+            Listing.status == ListingStatus.active,
+        )
+        .order_by(Listing.id)
+    ).all()
+    for lot_id, name, price in rows:
+        found.setdefault(lot_id, ([], price))[0].append(name)
+    return found
+
+
+def _read_back(db: Session, lot_id: int) -> SalesLotOut:
+    """One lot as the console is answered with it."""
+    lot = _get_lot(db, lot_id)
+    return _out(lot, _on_sale(db, [lot]))
+
+
+def _out(lot: SalesLot, on_sale: _OnSale) -> SalesLotOut:
     """Shape one lot for the console, with its coins and its running totals.
 
     **Every membership row, not just the open ones.** `lot_writes` deletes a
@@ -94,10 +146,17 @@ def _out(lot: SalesLot) -> SalesLotOut:
     """
     members = lot_writes.members_held(lot)
     values = [row.item.numismatic_value for row in members]
+    offered_on, offered_price = on_sale.get(lot.id, ([], None))
     return SalesLotOut(
         id=lot.id,
         title=lot.title,
         description=lot.description,
+        sales_description=lot.sales_description,
+        asking_price=lot.asking_price,
+        year_made=lot.year_made,
+        photos=[_photo(row.image) for row in lot.photos],
+        offered_on=offered_on,
+        offered_price=offered_price,
         status=lot.status.value,
         version=lot.version,
         members=[
@@ -107,6 +166,7 @@ def _out(lot: SalesLot) -> SalesLotOut:
                 title=row.item.source_title,
                 cost_basis=row.item.total_cost,
                 value=row.item.numismatic_value,
+                photos=[_photo(link.image) for link in row.item.images],
             )
             for row in members
         ],
@@ -147,13 +207,14 @@ def list_sales_lots(
     rows = db.scalars(
         _eager(stmt).order_by(SalesLot.id.desc()).limit(limit).offset(offset)
     ).all()
-    return SalesLotListOut(lots=[_out(row) for row in rows], total=total)
+    on_sale = _on_sale(db, rows)
+    return SalesLotListOut(lots=[_out(row, on_sale) for row in rows], total=total)
 
 
 @router.get("/{lot_id}")
 def get_sales_lot(lot_id: int, db: DbSession, _admin: AdminUser) -> SalesLotOut:
     """One lot with its coins, whatever state it is in."""
-    return _out(_get_lot(db, lot_id))
+    return _read_back(db, lot_id)
 
 
 # --------------------------------------------------------------------------
@@ -176,8 +237,15 @@ def create_sales_lot(
     lot = lot_writes.create_lot(
         db, title=payload.title, description=payload.description
     )
+    lot_writes.set_sales_terms(
+        db,
+        lot,
+        sales_description=payload.sales_description or "",
+        asking_price=payload.asking_price,
+        year_made=payload.year_made,
+    )
     db.commit()
-    return _out(_get_lot(db, lot.id))
+    return _read_back(db, lot.id)
 
 
 def _refuse_overlap(added: list[int], removed: list[int]) -> None:
@@ -196,6 +264,36 @@ def _refuse_overlap(added: list[int], removed: list[int]) -> None:
                 "sent as both an addition and a removal"
             ),
         )
+
+
+def _photo_ids(db: Session, image_ids: list[int]) -> list[int]:
+    """The photographs named, once each and in order; 422 for one not there."""
+    wanted = list(dict.fromkeys(image_ids))
+    known = set(db.scalars(select(Image.id).where(Image.id.in_(wanted))).all())
+    missing = [image_id for image_id in wanted if image_id not in known]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unknown image_id: {missing[0]}",
+        )
+    return wanted
+
+
+def _write_terms(db: Session, lot: SalesLot, payload: SalesLotUpdate) -> None:
+    """Write the sales text, price and year that were sent; keep the others."""
+    sent = payload.model_fields_set
+    if not sent & {"sales_description", "asking_price", "year_made"}:
+        return
+    text = payload.sales_description
+    lot_writes.set_sales_terms(
+        db,
+        lot,
+        sales_description=lot.sales_description if text is None else text,
+        asking_price=(
+            payload.asking_price if "asking_price" in sent else lot.asking_price
+        ),
+        year_made=payload.year_made if "year_made" in sent else lot.year_made,
+    )
 
 
 @router.patch("/{lot_id}")
@@ -241,8 +339,7 @@ def update_sales_lot(
     added = sorted(set(payload.add_item_ids))
     removed = sorted(set(payload.remove_item_ids))
     _refuse_overlap(added, removed)
-    changed = bool(added or removed) or payload.title is not None
-    changed = changed or payload.description is not None
+    changed = bool(payload.model_fields_set - {"version"})
 
     try:
         with committing(db, _STALE):
@@ -263,6 +360,10 @@ def update_sales_lot(
                 lot_writes.remove_member(db, lot, item_by_id(db, item_id))
             for item_id in added:
                 lot_writes.add_member(db, lot, item_by_id(db, item_id))
+            _write_terms(db, lot, payload)
+            # After the pieces, whose leaving takes their photographs along.
+            if payload.image_ids is not None:
+                lot_writes.set_photos(db, lot, _photo_ids(db, payload.image_ids))
             if changed:
                 lot_writes.touch(db, lot)
     # `EmptyLot` has no clause here, and adding a dead one would be worse
@@ -278,7 +379,7 @@ def update_sales_lot(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(refused)
         ) from refused
-    return _out(_get_lot(db, lot_id))
+    return _read_back(db, lot_id)
 
 
 @router.delete("/{lot_id}", status_code=status.HTTP_204_NO_CONTENT)

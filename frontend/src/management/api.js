@@ -320,7 +320,7 @@ export const api = {
   // above with `lot_id` instead of `items`, because offering is
   // `offering_writes`' decision and a lot is just another thing to offer.
   //
-  // `createLot` takes a title and a description and nothing else --
+  // `createLot` takes a lot's wording, price and year and no coins --
   // `SalesLotIn` is `extra="forbid"` and a lot "begins assembling and empty;
   // members are a PATCH". A caller that wants a lot with coins in it makes
   // both calls; sending `add_item_ids` here is a 422.
@@ -425,6 +425,13 @@ export const api = {
     if (imageRole) form.append('image_role', imageRole)
     form.append('is_primary', String(isPrimary))
     form.append('acknowledge_for_sale', String(acknowledgeForSale))
+    return send('/api/images', { method: 'POST', body: form })
+  },
+  // A photograph for a sales lot, filed on no item; the lot's own save names
+  // it (`image_ids`).
+  uploadLotImage: (file) => {
+    const form = new FormData()
+    form.append('file', file)
     return send('/api/images', { method: 'POST', body: form })
   },
   // The server fetches the address, converts the picture and names it for

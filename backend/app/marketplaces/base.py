@@ -97,6 +97,8 @@ class ItemFacts:
     metal: str | None = None
     fineness: str | None = None
     strike: str | None = None
+    #: A lot whose pieces are graded differently: nothing is said of grading.
+    mixed_grading: bool = False
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,9 @@ class ListingPayload:
     #: ccweb's own listing id, for a marketplace that takes a seller's number.
     reference: str = ""
     facts: ItemFacts | None = None
+    #: The description as cleaned HTML, for a marketplace that shows markup;
+    #: empty where there is only plain text.
+    description_html: str = ""
 
 
 @dataclass(frozen=True)

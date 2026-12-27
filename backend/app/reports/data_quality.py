@@ -70,6 +70,7 @@ from ..models import (
     ProvenanceSource,
     PurchaseOrder,
     ReferenceMixin,
+    SalesLotImage,
     Series,
     StorageLocation,
     Vendor,
@@ -381,14 +382,20 @@ def _dq_photos(db: Session, _params: DqPhotosParams) -> ReportResult:
         drills.append(_photo_drill(row["kind_code"], row["status_code"]))
 
     # An image counts as unfiled when no `item_image` row links it to an
-    # item -- `inventory_item_id IS NOT NULL` -- the exact predicate
+    # item -- `inventory_item_id IS NOT NULL` -- and no sales lot has it: the
+    # exact predicate
     # `list_images(unattached=True)` runs, so this row's count is what
     # `/photos` shows, not a restatement that could drift from it.
     linked_images = select(ItemImage.image_id).where(
         ItemImage.inventory_item_id.is_not(None)
     )
     unfiled = db.execute(
-        select(func.count()).select_from(Image).where(Image.id.not_in(linked_images))
+        select(func.count())
+        .select_from(Image)
+        .where(
+            Image.id.not_in(linked_images),
+            Image.id.not_in(select(SalesLotImage.image_id)),
+        )
     ).scalar_one()
     rows.append({"kind": "Unfiled photographs", "status": None, "items": unfiled})
     drills.append("/photos")

@@ -29,7 +29,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
@@ -250,35 +250,45 @@ def listing_out(listing: Listing, set_venue_names: Sequence[str] = ()) -> Listin
 def listings_out(db: Session, rows: Sequence[Listing]) -> list[ListingOut]:
     """Shape offers for the console, each naming the rest of its listing set.
 
-    The set is the item's active listings (`listing_sets.set_of`); a listing
-    that is not active, or a lot's, is in none. Read in one query for every
-    row rather than one per row.
+    The set is the item's or lot's active listings (`listing_sets.set_of`); a
+    listing that is not active is in none. Read in one query for every row
+    rather than one per row.
     """
-    item_ids = {
-        row.inventory_item_id
-        for row in rows
-        if row.inventory_item_id is not None and row.status is ListingStatus.active
-    }
-    members: dict[int, list[tuple[int, str]]] = {}
-    if item_ids:
+    active = [row for row in rows if row.status is ListingStatus.active]
+    # One of the two ids is null on every listing, so the pair names one thing.
+    members: dict[tuple[int | None, int | None], list[tuple[int, str]]] = {}
+    if active:
         found = db.execute(
-            select(Listing.inventory_item_id, Listing.id, SalesVenue.name)
+            select(
+                Listing.inventory_item_id,
+                Listing.sales_lot_id,
+                Listing.id,
+                SalesVenue.name,
+            )
             .join(SalesVenue, SalesVenue.id == Listing.sales_venue_id)
             .where(
-                Listing.inventory_item_id.in_(item_ids),
+                or_(
+                    Listing.inventory_item_id.in_(
+                        {row.inventory_item_id for row in active} - {None}
+                    ),
+                    Listing.sales_lot_id.in_(
+                        {row.sales_lot_id for row in active} - {None}
+                    ),
+                ),
                 Listing.status == ListingStatus.active,
             )
             .order_by(Listing.id)
         ).all()
-        for item_id, listing_id, name in found:
-            members.setdefault(item_id, []).append((listing_id, name))
+        for item_id, lot_id, listing_id, name in found:
+            members.setdefault((item_id, lot_id), []).append((listing_id, name))
     out: list[ListingOut] = []
     for row in rows:
         others: list[str] = []
-        if row.inventory_item_id is not None and row.status is ListingStatus.active:
+        if row.status is ListingStatus.active:
+            subject = (row.inventory_item_id, row.sales_lot_id)
             others = [
                 name
-                for listing_id, name in members.get(row.inventory_item_id, [])
+                for listing_id, name in members.get(subject, [])
                 if listing_id != row.id
             ]
         out.append(listing_out(row, others))
@@ -352,10 +362,12 @@ def _offer_lot(
     payload: OfferIn,
     *,
     lot_id: int,
-    venue: SalesVenue,
+    venues: list[SalesVenue],
     listing_format: ListingFormat,
-) -> Listing:
-    """Offer one assembled lot as one thing. Raises; `create_offers` catches.
+) -> list[int]:
+    """Offer one lot as one thing on each platform; the listing ids written.
+
+    Raises; `create_offers` catches, and the request writes nothing.
 
     Every refusal is left to rise: `EmptyLot`, `LotRefused` and
     `OfferRefused` are each mapped to a status by the caller, in one place,
@@ -376,21 +388,27 @@ def _offer_lot(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="price is required when offering a lot",
         )
-    return offering_writes.offer(
-        db,
-        lot=lot,
-        venue=venue,
-        listing_format=listing_format,
-        price=price,
-        buy_now_price=payload.buy_now_price,
-        minimum_offer=payload.minimum_offer,
-        discount_price=payload.discount_price,
-        discount_starts=payload.discount_starts,
-        discount_ends=payload.discount_ends,
-        title=payload.title,
-        description=payload.description,
-        external_id=payload.external_id,
-    )
+    written: list[int] = []
+    for venue in venues:
+        store_only = _takes_store_only(venue, venues)
+        listing = offering_writes.offer(
+            db,
+            lot=lot,
+            venue=venue,
+            listing_format=listing_format,
+            price=price,
+            buy_now_price=payload.buy_now_price if store_only else None,
+            minimum_offer=payload.minimum_offer if store_only else None,
+            discount_price=payload.discount_price if store_only else None,
+            discount_starts=payload.discount_starts if store_only else None,
+            discount_ends=payload.discount_ends if store_only else None,
+            title=payload.title,
+            description=payload.description,
+            external_id=payload.external_id,
+        )
+        listing.accepts_offers = payload.accepts_offers and store_only
+        written.append(listing.id)
+    return written
 
 
 def _venues_of(db: Session, payload: OfferIn) -> list[SalesVenue]:
@@ -418,7 +436,9 @@ def _venues_of(db: Session, payload: OfferIn) -> list[SalesVenue]:
                         "with other platforms"
                     ),
                 )
-        if any(line.external_id is not None for line in payload.items):
+        if payload.external_id is not None or any(
+            line.external_id is not None for line in payload.items
+        ):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=(
@@ -537,11 +557,11 @@ def _refuse_for_marketplaces(
     """The 409 for a batch a connected platform cannot take, before any write.
 
     Each connected platform must be ready -- a shop signed in, its four shop
-    choices made (`sync.not_ready`) -- and able to take every entry: never a
-    lot, and only an item with a year, a photograph and a title it allows
-    (`sync.cannot_take`). Refused whole, the store's part with it, so
-    nothing is made on the marketplace only to be ended there, and a lot is
-    never dissolved by a refusal after the fact.
+    choices made (`sync.not_ready`) -- and able to take every entry: only an
+    item or a lot with a year, a photograph and a title it allows
+    (`sync.cannot_take`, `sync.cannot_take_lot`). Refused whole, the store's
+    part with it, so nothing is made on the marketplace only to be ended
+    there.
     """
     connected = [
         each
@@ -553,10 +573,12 @@ def _refuse_for_marketplaces(
         if not_ready is not None:
             return _refused(not_ready, [])
         if payload.lot_id is not None:
-            return _refused(
-                f"A lot cannot be listed on {each.name}: offer its coins one at a time",
-                [],
-            )
+            lot = lot_by_id(db, payload.lot_id)
+            reason = sync.cannot_take_lot(db, each.id, each.name, lot, payload.title)
+            if reason is not None:
+                return _refused(
+                    f"The lot cannot be listed on {each.name}: {reason}", []
+                )
     refusals: list[OfferRefusalOut] = []
     for each in connected:
         for line in payload.items:
@@ -665,7 +687,7 @@ def create_offers(
 ) -> OfferBatchOut | JSONResponse:
     """Offer items, or one lot, on its platforms. All of them or none of them.
 
-    Several platforms (`venue_ids`) offer each item on every one, the store
+    Several platforms (`venue_ids`) offer each item, or the lot, on every one, the store
     first, as one listing set at one price (`_venues_of`, `app.listing_sets`).
     After the commit each connected listing is sent to its marketplace
     (`app.marketplaces.sync.push`) and the answer says how each went in
@@ -690,7 +712,6 @@ def create_offers(
     than on the status alone, which pydantic would produce anyway.
     """
     venues = _venues_of(db, payload)
-    venue = venues[0]
     listing_format = enum_member(ListingFormat, payload.format, "format")
     for each in venues:
         _refuse_unlistable(
@@ -706,11 +727,11 @@ def create_offers(
     try:
         if payload.lot_id is not None:
             try:
-                listing = _offer_lot(
+                listing_ids = _offer_lot(
                     db,
                     payload,
                     lot_id=payload.lot_id,
-                    venue=venue,
+                    venues=venues,
                     listing_format=listing_format,
                 )
             except ListingPricesRefused as bad:
@@ -731,8 +752,6 @@ def create_offers(
                         )
                     ],
                 )
-            listing.accepts_offers = payload.accepts_offers
-            listing_ids.append(listing.id)
         # Every item of the batch in one ascending statement, before the
         # first offer: `offer` locks only the item it is given, so a batch
         # taken one item at a time, in the order it was typed, can hold one
@@ -1122,10 +1141,10 @@ def end_listing(
 def end_listing_everywhere(
     listing_id: int, db: DbSession, admin: AdminUser, clients: MarketClients
 ) -> ListingSentOut:
-    """End the listing's whole set: every active listing of its item, withdrawn.
+    """End the listing's whole set: every active listing of its item or lot, withdrawn.
 
     The owner's End everywhere (`listing_sets.end_everywhere`); for a lot
-    listing, whose set is itself, the same as End. Refuses what End refuses,
+    listing, every active listing of the lot. Refuses what End refuses,
     for each listing it ends: an auction's lot, and stock an open order
     holds. Answers with the listing it was given, as End does, and how each
     connected marketplace took it in `sync` (Etsy: inactive).

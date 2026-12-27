@@ -164,6 +164,25 @@
   border-radius: 4px;
 }
 
+/* A lot's photographs after its main one, in as many columns as fit. */
+.lot-photos {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  list-style: none;
+  margin: 0.6rem 0;
+  padding: 0;
+}
+
+.lot-photos img {
+  aspect-ratio: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  object-fit: contain;
+  width: 100%;
+}
+
 /* What is in a lot: one row per coin, each with its own photograph.
    A fixed thumbnail box for the same reason the catalog grid has one --
    mixed portrait and landscape photographs still line up, and the rows do

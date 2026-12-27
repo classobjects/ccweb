@@ -498,11 +498,10 @@ class CatalogItemOut(CatalogDescription):
     item_code: str | None = None
     title: str
     #: The listing's own wording; for an item listing, the item's
-    #: description when the listing has none. The store shows it for a
-    #: lot, which has no sales description of its own.
+    #: description when the listing has none.
     description: str
-    #: The item's sales description, as cleaned HTML: the store's text
-    #: under the heading. Empty on a lot listing and for an item with none.
+    #: The item's or lot's sales description, as cleaned HTML: the store's
+    #: text under the heading. Empty when it has none.
     sales_description: str = ""
     #: How many objects this entry is: the item's own count for a coin, and
     #: the **sum** of its members' for a lot. Summed rather than counted
@@ -528,10 +527,12 @@ class CatalogItemOut(CatalogDescription):
 
     #: Renditions of the item's primary photograph. Null when it has none --
     #: most of a real collection is unphotographed, and the UI has to cope.
-    #: Null on a lot listing too: a lot has no photograph of its own, and its
-    #: members carry theirs.
+    #: A lot listing's are the lot's main photograph, null when none was
+    #: chosen; its members carry theirs.
     thumbnail_url: str | None = None
     image_url: str | None = None
+    #: Every photograph chosen for a lot, the main one first; empty for an item.
+    lot_photo_urls: list[str] = Field(default_factory=list)
 
     #: The coins the lot is made of, in item id order -- the one order every
     #: lot reader uses. Empty for a listing that offers a single item, so a
@@ -3121,8 +3122,6 @@ class OfferIn(BaseModel):
         """
         if len(set(self.venue_ids)) != len(self.venue_ids):
             raise ValueError("venue_ids names a platform more than once")
-        if self.lot_id is not None and len(self.venue_ids) > 1:
-            raise ValueError("a lot is offered on one platform")
         if self.lot_id is not None and self.items:
             raise ValueError("Offer items or a lot, not both")
         if self.lot_id is None and not self.items:
@@ -3331,6 +3330,10 @@ class SalesLotIn(BaseModel):
 
     title: str = Field(min_length=1, max_length=255)
     description: str = ""
+    #: The text buyers read, as HTML; cleaned on arrival, as an item's is.
+    sales_description: SalesDescription = None
+    asking_price: Money | None = None
+    year_made: int | None = Field(default=None, ge=1, le=2200)
 
 
 class SalesLotUpdate(BaseModel):
@@ -3345,6 +3348,13 @@ class SalesLotUpdate(BaseModel):
 
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
+    sales_description: SalesDescription = None
+    #: Null clears it; omitted leaves it. So does `year_made`.
+    asking_price: Money | None = None
+    year_made: int | None = Field(default=None, ge=1, le=2200)
+    #: Every photograph of the lot, in order, the main one first; omitted
+    #: leaves them as they are.
+    image_ids: list[int] | None = Field(default=None, max_length=50)
     #: Capped for the reason `OfferIn.items` is: one request is one
     #: transaction holding one row lock per item named here.
     add_item_ids: list[int] = Field(default_factory=list, max_length=200)
@@ -3352,6 +3362,14 @@ class SalesLotUpdate(BaseModel):
     #: The version the form loaded; a mismatch is a 409. Required, as a
     #: platform's is.
     version: int
+
+
+class LotPhotoOut(BaseModel):
+    """A photograph a lot has, or could take from one of its pieces."""
+
+    image_id: int
+    thumbnail_url: str
+    image_url: str
 
 
 class SalesLotMemberOut(BaseModel):
@@ -3366,6 +3384,8 @@ class SalesLotMemberOut(BaseModel):
     #: `inventory_item.numismatic_value`, the hand-entered collector premium.
     #: Null when nobody has valued this coin yet.
     value: Decimal | None = None
+    #: The piece's own photographs, primary first, to choose the lot's from.
+    photos: list[LotPhotoOut] = Field(default_factory=list)
 
 
 class SalesLotOut(BaseModel):
@@ -3379,6 +3399,15 @@ class SalesLotOut(BaseModel):
     id: int
     title: str
     description: str
+    sales_description: str
+    asking_price: Decimal | None = None
+    year_made: int | None = None
+    #: The lot's photographs, the main one first.
+    photos: list[LotPhotoOut] = Field(default_factory=list)
+    #: The platforms the lot is on sale on now, and the one price they share;
+    #: empty and null while it is on none.
+    offered_on: list[str] = Field(default_factory=list)
+    offered_price: Decimal | None = None
     #: `assembling`, `offered`, `sold` or `dissolved`.
     status: str
     version: int
@@ -4739,7 +4768,8 @@ class MarketplaceSettings(BaseModel):
     (`fulfillment_policy_id`), returns and payment, and the ZIP code items
     ship from. Both need a category per item kind code (`categories`, kind
     code to category id; in an update a null clears one), and take one for a
-    group in a kind, keyed `coin/morgan_dollar` (`marketplaces.categories`).
+    group in a kind, keyed `coin/morgan_dollar`, and for sales lots, keyed
+    `sales_lot` (`marketplaces.categories`).
     """
 
     model_config = ConfigDict(extra="forbid")

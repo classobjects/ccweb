@@ -56,7 +56,7 @@ from ..config import settings
 from ..deps import AdminUser, DbSession
 from ..marketplaces import events, notices, oauth, order_check, sync
 from ..marketplaces.base import MarketplaceError, RateLimited, SignedOut
-from ..marketplaces.categories import FINER
+from ..marketplaces.categories import FINER, SALES_LOT
 from ..marketplaces.providers import (
     PROVIDERS,
     AnyClient,
@@ -220,7 +220,8 @@ def _merge_categories(
     """The categories by key after `changes`; a null clears one.
 
     A key is an item kind's code, or a kind and a group in it, as
-    `coin/morgan_dollar` (`marketplaces.categories`). Any other is a 422.
+    `coin/morgan_dollar`, or `sales_lot` (`marketplaces.categories`). Any
+    other is a 422.
     """
     merged: dict[str, int] = dict(stored) if isinstance(stored, dict) else {}
     kinds = set(db.scalars(select(ItemKind.code)).all())
@@ -232,7 +233,7 @@ def _merge_categories(
             and db.scalar(select(vocabulary.id).where(vocabulary.code == finer))
             is not None
             if slash
-            else kind in kinds
+            else kind in kinds or kind == SALES_LOT
         )
         if not known:
             raise HTTPException(

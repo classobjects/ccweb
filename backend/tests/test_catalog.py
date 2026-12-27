@@ -477,6 +477,7 @@ def test_a_public_query_is_bounded(
 #: moment and the test would stay green.
 EXPECTED_PUBLIC_FIELDS = {
     "id",
+    "lot_photo_urls",
     "inventory_item_id",
     "version",
     "item_code",

@@ -1269,12 +1269,26 @@ def _selling(demo: Demo) -> None:
     )
 
     # Lots: one assembling, one offered in the store, one sold, one dissolved.
-    _lot(
+    dollars = _lot(
         demo,
         "dollars",
         "Classic silver dollar pair",
         ["m1893", "p1925"],
         "An 1893 Morgan and a 1925 Peace dollar, both circulated.",
+    )
+    pair = api.get(f"/sales-lots/{dollars}")
+    api.patch(
+        f"/sales-lots/{dollars}",
+        {
+            "asking_price": "425.00",
+            "sales_description": "<p>Two <strong>classic</strong> silver dollars.</p>",
+            "image_ids": [
+                photo["image_id"]
+                for member in pair["members"]
+                for photo in member["photos"][:1]
+            ],
+            "version": pair["version"],
+        },
     )
     halves = _lot(
         demo, "halves", "Two Walking Liberty halves", ["wlh1943", "franklin"], ""

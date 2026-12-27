@@ -18,7 +18,7 @@ from decimal import Decimal
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from app import image_store
+from app import image_store, lot_writes, offering_writes
 from app.config import settings
 from app.main import app
 from app.marketplaces import ebay, oauth, sealing, sync
@@ -34,6 +34,8 @@ from app.models import (
     ListingStatus,
     ListingSyncState,
     MarketplaceConnection,
+    SalesLot,
+    SalesLotStatus,
     SalesOrder,
     SalesVenue,
     SalesVenueKind,
@@ -508,6 +510,287 @@ def test_a_sale_on_ebay_is_recorded(
     assert [fee.amount for fee in sale.fees] == [Decimal("17.25")]
     for listing_id in ids.values():
         assert db.get_one(Listing, listing_id).status is ListingStatus.ended
+
+
+# --- sales lots ---------------------------------------------------------------------
+
+LOT_HTML = (
+    '<p>Three <strong>Morgans</strong>, <a href="https://example.com/">more</a>.</p>'
+)
+
+
+@pytest.fixture
+def lot(db: Session, lot_of_three: SalesLot, venue: SalesVenue) -> SalesLot:
+    """Three MS64 coins with one photograph, a text and a price of the lot's own."""
+    grade_id = db.scalars(
+        select(Grade.id).where(Grade.numeric_value == 64, Grade.is_plus.is_(False))
+    ).first()
+    for row in lot_of_three.members:
+        row.item.grade_id = grade_id
+    image = image_store.ingest(db, make_jpeg(color=(1, 2, 200)), "lot.jpg")
+    lot_writes.set_photos(db, lot_of_three, [image.id])
+    lot_of_three.sales_description = LOT_HTML
+    db.commit()
+    return lot_of_three
+
+
+def _offer_lot(
+    client: TestClient, headers: dict[str, str], lot: SalesLot, *venue_ids: int
+) -> Response:
+    """Offer the lot on these platforms at 900.00; the response."""
+    return client.post(
+        "/api/offers",
+        json={
+            "venue_ids": list(venue_ids),
+            "lot_id": lot.id,
+            "price": "900.00",
+            "title": "Three Morgan Dollars",
+        },
+        headers=headers,
+    )
+
+
+def test_a_lot_on_the_store_and_ebay(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot: SalesLot,
+    connected: SalesVenue,
+    fake: FakeEbay,
+) -> None:
+    """One price on two platforms: eBay gets the lot's formatted text and photo."""
+    response = _offer_lot(client, admin_headers, lot, store_venue_id(db), connected.id)
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert [row["ok"] for row in body["sync"]] == [True]
+    assert [row["set_venue_names"] for row in body["listings"]] == [
+        ["eBay"],
+        [body["listings"][0]["venue_name"]],
+    ]
+    offer = fake.only_offer()
+    assert (offer.price, offer.quantity) == ("900.00", 1)
+    assert offer.fields["listingDescription"] == (
+        "<p>Three <strong>Morgans</strong>, more.</p>"
+    )
+    product = fake.items[offer.sku]["product"]
+    assert product["title"] == "Three Morgan Dollars"
+    assert product["description"] == "Three Morgans, more."
+    assert len(product["imageUrls"]) == len(fake.photos) == 1
+
+    shown = client.get(f"/api/sales-lots/{lot.id}", headers=admin_headers).json()
+    assert shown["status"] == "offered"
+    assert len(shown["offered_on"]) == 2
+    assert shown["offered_price"] == "900.00"
+
+
+def test_a_lot_joins_a_second_platform_at_its_price(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot: SalesLot,
+    connected: SalesVenue,
+    fake: FakeEbay,
+) -> None:
+    """Offered in the store first, then eBay; the same platform twice is refused."""
+    store_id = store_venue_id(db)
+    assert _offer_lot(client, admin_headers, lot, store_id).status_code == 201
+    joined = client.post(
+        "/api/offers",
+        json={
+            "venue_ids": [connected.id],
+            "lot_id": lot.id,
+            "price": "1.00",
+            "title": "Three Morgan Dollars",
+        },
+        headers=admin_headers,
+    )
+    assert joined.status_code == 201, joined.text
+    assert fake.only_offer().price == "900.00"
+
+    again = _offer_lot(client, admin_headers, lot, store_id)
+    assert again.status_code == 409
+    assert "already offered" in again.json()["detail"]
+
+
+def test_a_price_change_reaches_every_platform_of_a_lot(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot: SalesLot,
+    connected: SalesVenue,
+    fake: FakeEbay,
+) -> None:
+    """The store's price is changed and eBay's follows."""
+    body = _offer_lot(
+        client, admin_headers, lot, store_venue_id(db), connected.id
+    ).json()
+    listing = body["listings"][0]
+    changed = client.patch(
+        f"/api/listings/{listing['id']}",
+        json={"price": "850.00", "version": listing["version"]},
+        headers=admin_headers,
+    )
+    assert changed.status_code == 200, changed.text
+    assert fake.only_offer().price == "850.00"
+
+
+def test_a_lot_dissolves_with_its_last_listing(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot: SalesLot,
+    connected: SalesVenue,
+) -> None:
+    """Ended on one platform it is still on offer; a piece's own listing waits."""
+    alone = client.post(
+        "/api/offers",
+        json={
+            "venue_ids": [store_venue_id(db)],
+            "items": [
+                {
+                    "item_id": lot.members[0].inventory_item_id,
+                    "price": "400.00",
+                    "title": "One coin",
+                }
+            ],
+        },
+        headers=admin_headers,
+    ).json()["listings"][0]["id"]
+    body = _offer_lot(
+        client, admin_headers, lot, store_venue_id(db), connected.id
+    ).json()
+    first, second = (row["id"] for row in body["listings"])
+
+    assert client.post(f"/api/listings/{first}/end", headers=admin_headers).is_success
+    db.expire_all()
+    assert lot.status.value == "offered"
+    paused = db.get_one(Listing, alone)
+    assert paused.status is ListingStatus.paused
+    assert paused.paused_by_listing_id == second
+
+    assert client.post(f"/api/listings/{second}/end", headers=admin_headers).is_success
+    db.expire_all()
+    assert lot.status is SalesLotStatus.dissolved
+    assert db.get_one(Listing, alone).status is ListingStatus.active
+
+
+def test_a_lot_ebay_refuses_can_be_offered_again(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot: SalesLot,
+    connected: SalesVenue,
+    fake: FakeEbay,
+) -> None:
+    """No buyer saw it, so it goes back to assembling with its pieces."""
+    fake.fail_next("publish", 400, "This category is closed.")
+    [sent] = _offer_lot(client, admin_headers, lot, connected.id).json()["sync"]
+    assert sent["ok"] is False
+
+    shown = client.get(f"/api/sales-lots/{lot.id}", headers=admin_headers).json()
+    assert shown["status"] == "assembling"
+    assert len(shown["members"]) == 3
+    assert _offer_lot(client, admin_headers, lot, connected.id).json()["sync"][0]["ok"]
+
+
+def test_a_refused_lot_is_dissolved_not_deleted(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot: SalesLot,
+    connected: SalesVenue,
+    fake: FakeEbay,
+) -> None:
+    """Discarding it frees its pieces and keeps the record of the refusal."""
+    fake.fail_next("publish", 400, "This category is closed.")
+    _offer_lot(client, admin_headers, lot, connected.id)
+    gone = client.delete(f"/api/sales-lots/{lot.id}", headers=admin_headers)
+    assert gone.status_code == 204, gone.text
+    db.expire_all()
+    assert lot.status is SalesLotStatus.dissolved
+    assert all(row.released_at is not None for row in lot.members)
+
+
+def test_a_mixed_lot_uses_the_sales_lot_category(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot: SalesLot,
+    connected: SalesVenue,
+    fake: FakeEbay,
+) -> None:
+    """The category chosen for sales lots, and nothing said of a shared grade."""
+    lot.members[0].item.grade_id = None
+    connection = _connection(db, connected)
+    version = connection.version
+    saved = client.patch(
+        f"/api/marketplaces/{connection.id}",
+        json={"version": version, "settings": {"categories": {"sales_lot": 777}}},
+        headers=admin_headers,
+    )
+    assert saved.status_code == 200, saved.text
+    lot.members[0].item.grade_id = None
+    db.commit()
+    fake.conditions = []
+    fake.aspects = [
+        {"localizedAspectName": "Certification"},
+        {"localizedAspectName": "Grade"},
+    ]
+    response = _offer_lot(client, admin_headers, lot, connected.id)
+    assert response.json()["sync"][0]["ok"], response.text
+    offer = fake.only_offer()
+    assert offer.fields["categoryId"] == "777"
+    assert fake.items[offer.sku]["product"]["aspects"] == {}
+
+
+def test_a_lot_sold_on_ebay_ends_everywhere(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    lot: SalesLot,
+    connected: SalesVenue,
+    fake: FakeEbay,
+) -> None:
+    """The sale is recorded, and the store's listing and the lot are sold with it."""
+    body = _offer_lot(
+        client, admin_headers, lot, store_venue_id(db), connected.id
+    ).json()
+    ids = {row["venue"]: row["id"] for row in body["listings"]}
+    fake.orders = [order("27-9", f"CCWEB{ids['ebay']}")]
+
+    result = check_once(
+        lambda: nullcontext(db),
+        _connection(db, connected).id,
+        client_for=sync.clients_over(fake.transport),
+        now=datetime(2026, 12, 21, tzinfo=UTC),
+    )
+
+    assert (result.recorded, result.attention, result.error) == (1, 0, None)
+    db.expire_all()
+    assert lot.status is SalesLotStatus.sold
+    for listing_id in ids.values():
+        assert db.get_one(Listing, listing_id).end_reason is ListingEndReason.sold
+
+
+def test_a_lot_bought_in_the_store_leaves_ebay(
+    db: Session,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    lot: SalesLot,
+    connected: SalesVenue,
+    fake: FakeEbay,
+) -> None:
+    """Ending the store's listing as sold marks eBay's to be told."""
+    body = _offer_lot(
+        client, admin_headers, lot, store_venue_id(db), connected.id
+    ).json()
+    in_store, on_ebay = (row["id"] for row in body["listings"])
+    offering_writes.end_offer(db, db.get_one(Listing, in_store), sold=True)
+    db.commit()
+    assert sync.pending_beside(db, [in_store]) == [on_ebay]
+    [sent] = sync.push(db, [on_ebay], client_for=sync.clients_over(fake.transport))
+    assert sent.ok
 
 
 # --- eBay's account-deletion notices ---

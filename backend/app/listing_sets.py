@@ -1,16 +1,17 @@
 # (c) Copyright 2026 Nathaniel Mills
 # Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 # SPDX-License-Identifier: Apache-2.0
-"""An item's listing set: the store and its connected platforms, at one price.
+"""A listing set: the store and its connected platforms, at one price.
 
-An **item** (never a lot) may be active on the web store and on each
+An item, or a sales lot, may be active on the web store and on each
 *connected* platform at once (spec, *Several platforms at once*,
-`docs/specs/marketplace-listings-design.md`). The listings of one item that
-are active together are its **set**; nothing names the set, it is simply the
-item's active listings. Every listing in a set has the same price (*One
-price*), and a sale on any of them ends the rest as sold through it (*Sold
-everywhere, pages kept*) -- that half lives in `offering_writes.end_offer`,
-because it is an ending, and endings are that module's.
+`docs/specs/marketplace-listings-design.md`). The listings of one item, or
+of one lot, that are active together are its **set**; nothing names the set,
+it is simply the item's or the lot's active listings.
+Every listing in a set has the same price (*One price*), and a sale on any of
+them ends the rest as sold through it (*Sold everywhere, pages kept*) -- that
+half lives in `offering_writes.end_offer`, because it is an ending, and
+endings are that module's.
 
 This module adds the set's own reads and writes: whether a platform is
 connected, which listings make up a set, a price change across it, and the
@@ -136,22 +137,26 @@ def _sent_to_marketplace(db: Session, listing: Listing) -> bool:
 
 
 def set_of(db: Session, listing: Listing) -> list[Listing]:
-    """The item's active listings, this one included, in id order.
+    """The item's or lot's active listings, this one included, in id order.
 
-    A lot listing's set is itself: a lot is offered on one platform. So is a
-    listing that is not active -- paused for a hand-managed offer, or ended
-    -- because it belongs to no set: the item's active listings are some
-    other offer's, and a price edit or an End everywhere on this row must
-    never reach them. (`lock_for_sale` derives no items from such a row, so
-    it would not even hold them.)
+    The set of a listing that is not active is itself -- paused for a
+    hand-managed offer, or ended -- because it belongs to no set: the active
+    listings are some other offer's, and a price edit or an End everywhere
+    on this row must never reach them. (`lock_for_sale` derives no items
+    from such a row, so it would not even hold them.)
     """
-    if listing.inventory_item_id is None or listing.status is not ListingStatus.active:
+    if listing.status is not ListingStatus.active:
         return [listing]
+    same_subject = (
+        Listing.sales_lot_id == listing.sales_lot_id
+        if listing.sales_lot_id is not None
+        else Listing.inventory_item_id == listing.inventory_item_id
+    )
     return list(
         db.scalars(
             select(Listing)
             .where(
-                Listing.inventory_item_id == listing.inventory_item_id,
+                same_subject,
                 Listing.status == ListingStatus.active,
             )
             .order_by(Listing.id)
@@ -226,9 +231,8 @@ def end_everywhere(db: Session, listing: Listing, *, by: User) -> list[Listing]:
     active listing of the item, each through `offering_writes.end_offer`
     with `sold=False`, so each gets `end_reason = withdrawn`, each connected
     one is marked pending to be taken down on its marketplace, and the item
-    goes back to `held` once nothing offers it. A lot listing's set is
-    itself, so this ends the lot's listing and dissolves the lot, as End
-    does.
+    goes back to `held` once nothing offers it. A lot dissolves with the
+    last of its listings.
 
     `by` is the administrator who asked; the route passes the signed-in
     user. Nothing records it yet: the status history has no column for a

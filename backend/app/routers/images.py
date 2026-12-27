@@ -32,6 +32,9 @@ from ..models import (
     ImageRole,
     InventoryItem,
     ItemImage,
+    SalesLot,
+    SalesLotImage,
+    SalesLotStatus,
 )
 from ..references import code_to_id
 from ..schemas import ImageFromUrl, ImageLinkIn, ImageLinkOut, ImageOut
@@ -381,7 +384,11 @@ def list_images(
         )
         rows = db.scalars(
             select(Image)
-            .where(Image.id.not_in(linked))
+            .where(
+                Image.id.not_in(linked),
+                # One added to a sales lot has its place already.
+                Image.id.not_in(select(SalesLotImage.image_id)),
+            )
             .order_by(Image.captured_at.desc().nullslast(), Image.id)
         ).all()
         return [
@@ -468,6 +475,21 @@ def delete_image(
     (`routers.catalog`), so deleting one changes what a buyer is looking at.
     """
     image = get_or_404(db, Image, image_id, _IMAGE_NOT_FOUND)
+    in_lot = db.scalar(
+        select(SalesLotImage.sales_lot_id)
+        .join(SalesLot, SalesLot.id == SalesLotImage.sales_lot_id)
+        .where(
+            SalesLotImage.image_id == image.id,
+            SalesLot.status.in_((SalesLotStatus.assembling, SalesLotStatus.offered)),
+        )
+        .order_by(SalesLotImage.sales_lot_id)
+        .limit(1)
+    )
+    if in_lot is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"This photograph is one of sales lot #{in_lot}'s",
+        )
 
     # This endpoint is given only an image id. The items it is attached to are
     # what the for-sale rule is about, so they are read before anything is

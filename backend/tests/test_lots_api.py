@@ -9,12 +9,13 @@ from collections.abc import Callable
 
 import httpx
 import pytest
-from app.models import Listing, SalesLot, SalesLotItem, SalesVenue
+from app import image_store
+from app.models import ItemImage, Listing, SalesLot, SalesLotItem, SalesVenue
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from tests.builders import ItemFactory, offer_venue_id
+from tests.builders import ItemFactory, make_jpeg, offer_venue_id
 
 
 def test_a_lot_can_be_created_and_read_back(
@@ -558,3 +559,90 @@ def test_an_item_cannot_be_added_and_removed_in_one_request(
     )
     assert response.status_code == 422, response.text
     assert str(joiner.id) in response.json()["detail"]
+
+
+def test_a_lot_has_its_own_price_text_year_and_photographs(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    db: Session,
+    lot_of_three: SalesLot,
+) -> None:
+    """Chosen from a piece's photographs and one added, in the order sent."""
+    first = lot_of_three.members[0].item
+    piece = image_store.ingest(db, make_jpeg(color=(1, 1, 200)), "piece.jpg")
+    added = image_store.ingest(db, make_jpeg(color=(1, 200, 1)), "added.jpg")
+    db.add(ItemImage(inventory_item_id=first.id, image_id=piece.id, is_primary=True))
+    db.commit()
+    url = f"/api/sales-lots/{lot_of_three.id}"
+
+    saved = client.patch(
+        url,
+        headers=admin_headers,
+        json={
+            "version": lot_of_three.version,
+            "sales_description": "<p>Fine <b>coins</b><script>x()</script></p>",
+            "asking_price": "750.00",
+            "year_made": 1921,
+            "image_ids": [added.id, piece.id],
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert "script" not in body["sales_description"]
+    assert "coins" in body["sales_description"]
+    assert (body["asking_price"], body["year_made"]) == ("750.00", 1921)
+    assert [photo["image_id"] for photo in body["photos"]] == [added.id, piece.id]
+    offered = {
+        row["inventory_item_id"]: [photo["image_id"] for photo in row["photos"]]
+        for row in body["members"]
+    }
+    assert offered[first.id] == [piece.id]
+
+    # One added to a lot is not a photograph waiting to be filed, and neither
+    # can be deleted from under the lot.
+    loose = client.get(
+        "/api/images", headers=admin_headers, params={"unattached": True}
+    ).json()
+    assert added.id not in [row["image_id"] for row in loose]
+    refused = client.delete(f"/api/images/{added.id}", headers=admin_headers)
+    assert refused.status_code == 409
+
+    # A piece takes its photographs along; what was not sent stays.
+    after = client.patch(
+        url,
+        headers=admin_headers,
+        json={"version": body["version"], "remove_item_ids": [first.id]},
+    ).json()
+    assert [photo["image_id"] for photo in after["photos"]] == [added.id]
+    assert after["asking_price"] == "750.00"
+
+    cleared = client.patch(
+        url,
+        headers=admin_headers,
+        json={"version": after["version"], "asking_price": None, "image_ids": []},
+    ).json()
+    assert (cleared["asking_price"], cleared["year_made"]) == (None, 1921)
+    assert cleared["photos"] == []
+
+
+def test_an_unknown_photograph_changes_nothing(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    db: Session,
+    lot_of_three: SalesLot,
+) -> None:
+    """The id is named, and the rest of the save is not kept."""
+    db.commit()
+    refused = client.patch(
+        f"/api/sales-lots/{lot_of_three.id}",
+        headers=admin_headers,
+        json={
+            "version": lot_of_three.version,
+            "title": "Renamed",
+            "image_ids": [999999],
+        },
+    )
+    assert refused.status_code == 422
+    assert "999999" in refused.json()["detail"]
+    db.expire_all()
+    assert lot_of_three.title == "Three Morgan Dollars"

@@ -1189,7 +1189,8 @@ export const FIELD_HELP = {
     title: 'Description',
     text:
       "The wording that goes with the title. The store shows it on a lot's " +
-      "page; a single item's page shows the item's Sales description instead, " +
+      "page above the lot's Sales description, set on the Lots page; a single " +
+      "item's page shows the item's Sales description instead, " +
       'set in the item editor. It may be left empty. Like the title, a ' +
       'change is not sent to a marketplace the listing is already on.',
   },
@@ -1323,6 +1324,14 @@ export const FIELD_HELP = {
       'marketplace lists, then save the choices. An item whose Type has no ' +
       'category is not sent.',
   },
+  marketplace_lot_category: {
+    title: 'Sales lots',
+    text:
+      'The category a sales lot is filed under. A lot whose pieces are all in ' +
+      'one group with a finer category of its own is filed there instead -- ' +
+      'coins and notes only when they share a grade too. Left blank, a lot of ' +
+      'one Type uses that Type, and a mixed lot is not sent.',
+  },
   marketplace_finer_category: {
     title: 'Finer categories',
     text:
@@ -1393,6 +1402,37 @@ export const FIELD_HELP = {
     text:
       'The wording for the lot as a whole -- what it holds, why it goes ' +
       'together. Its offer starts from it, and it may be left empty.',
+  },
+  lot_price: {
+    title: 'Price',
+    text:
+      'What you mean to ask for the whole lot, as an amount like 189.00. Its ' +
+      'offer starts from it, and it may be left empty. Under it is what the ' +
+      'pieces cost together, which is not changed here.',
+  },
+  lot_year: {
+    title: 'Year made',
+    text:
+      'The year the pieces were made, for a marketplace that asks, as Etsy ' +
+      "does. Blank uses the newest of the pieces' own years, when every piece " +
+      'has one.',
+  },
+  lot_sales_description: {
+    title: 'Sales description',
+    text:
+      "Formatted text for buyers: the store's page of the lot shows it, eBay " +
+      'gets it formatted without its links, and Etsy gets it as plain text. ' +
+      'Use the buttons for bold, italic, lists, a heading and links, or HTML ' +
+      'view to write the markup itself. On saving, anything the store does ' +
+      'not show -- pictures, colors, fonts, scripts -- is removed.',
+  },
+  lot_photos: {
+    title: 'Photographs of the lot',
+    text:
+      'What buyers see, in this order, the main one first. Tick any of the ' +
+      "pieces' own photographs, and add others for the lot alone. A " +
+      'marketplace is sent the first ten. A piece taken out of the lot takes ' +
+      'its photographs along.',
   },
   // -- the Auctions page ------------------------------------------------------
   auction_platform: {

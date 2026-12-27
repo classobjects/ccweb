@@ -77,8 +77,8 @@ function CopyUrl() {
  * One catalog entry: a coin, or a LOT of coins sold as one thing.
  *
  * A lot carries none of the fields above -- no code, no kind, no grade, no
- * year -- because no single value of any of them describes a group, and no
- * photograph of its own. Its `members` say what it is and which coins, and
+ * year -- because no single value of any of them describes a group. Its
+ * photographs are those chosen for it, or else one of its coins'. Its `members` say what it is and which coins, and
  * they keep saying it after the lot has sold, which is the case this page has
  * to get right for an administrator: the detail endpoint serves an ended
  * listing in full to one, and answers anyone else with a 410 whose message
@@ -101,7 +101,7 @@ export default function CoinDetail() {
   const shown = (key) =>
     key === 'item_kind' ? kindLabel(coin[key]) : String(coin[key])
 
-  // A lot has no picture of its own; one of its coins does. `coverImage`
+  // A lot with no picture of its own shows one of its coins'. `coverImage`
   // decides which and says so in the alt text.
   const cover = coverImage(coin)
 
@@ -140,6 +140,18 @@ export default function CoinDetail() {
           </SoldFrame>
         )
       )}
+      {/* A lot's other photographs; the first is the picture above. */}
+      {(coin.lot_photo_urls ?? []).length > 1 && (
+        <ul className="lot-photos">
+          {coin.lot_photo_urls.slice(1).map((url, index) => (
+            <li key={url}>
+              <a href={url}>
+                <img src={url} alt={`${coin.title}, photograph ${index + 2}`} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
       <SalePrice coin={coin} large />
       {withdrawn ? (
         <p className="muted">No longer for sale.</p>
@@ -152,12 +164,12 @@ export default function CoinDetail() {
       {isLot(coin) && <p className="muted">{summarize(coin)}</p>}
 
       {/* The wording, unless it is the heading again: a lot's, or a listing's
-          own description of an item. Then an item's sales description, which
-          a lot has none of. */}
+          own description of an item. Then the item's or lot's sales
+          description. */}
       {coin.description && coin.description.trim() !== coin.title.trim() && (
         <p>{coin.description}</p>
       )}
-      {!isLot(coin) && <SalesText html={coin.sales_description} />}
+      <SalesText html={coin.sales_description} />
 
       <table className="specs">
         <tbody>

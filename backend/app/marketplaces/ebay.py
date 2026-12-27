@@ -193,6 +193,14 @@ def _as_html(text: str) -> str:
     return html.escape(text, quote=False).replace("\n", "<br>")
 
 
+def _without_links(markup: str) -> str:
+    """Cleaned HTML with its links' text kept and the links themselves dropped.
+
+    eBay refuses a description that links away from eBay.
+    """
+    return re.sub(r"</?a\b[^>]*>", "", markup)
+
+
 class EbayClient(ApiClient):
     """Calls eBay's REST APIs for one connected seller."""
 
@@ -438,7 +446,8 @@ class EbayClient(ApiClient):
             "categoryId": category,
             # The item is described by its owner, not by eBay's catalog.
             "includeCatalogProductDetails": False,
-            "listingDescription": _as_html(description),
+            "listingDescription": _without_links(payload.description_html)
+            or _as_html(description),
             "listingDuration": "GTC",
             "listingPolicies": {
                 "fulfillmentPolicyId": choices["fulfillment_policy_id"],
