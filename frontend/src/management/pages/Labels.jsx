@@ -486,7 +486,7 @@ export default function Labels() {
           </p>
           <p className="muted">
             If the outlines come out small -- the top row low and the bottom row high --
-            measure the printed grid and enter what the printer printed, measured ÷
+            measure the printed grid and enter what the printer printed, measured /
             intended × 100. The SL564 grid is 8.000 in across and 10.625 in from the top
             of the first row to the bottom of the last. Every label and test page is
             then laid out that much larger. One for the installation: every computer

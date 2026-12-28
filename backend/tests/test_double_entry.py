@@ -100,7 +100,7 @@ def test_the_warning_is_for_the_console_only(client: TestClient, db: Session) ->
 def test_the_report_lists_each_suspected_item(db: Session) -> None:
     order = build_purchase_order(db, vendor_name="ebay.com", order_number="20-1-2")
     pair = [_tube(db, order), _tube(db, order)]
-    counted = build_bare_item(db, rating="5x Copper Rounds")
+    counted = build_bare_item(db, rating="UNC", source_title="5x Copper Rounds")
     build_bare_item(db)
     result = DQ_POSSIBLE_ERRORS.run(db, DqPossibleErrorsParams())
     assert [row["item"] for row in result.rows] == [
@@ -108,7 +108,7 @@ def test_the_report_lists_each_suspected_item(db: Session) -> None:
         counted.item_code,
     ]
     assert result.rows[0]["order_number"] == "20-1-2"
-    assert result.rows[2]["text"] == "5x Copper Rounds"
+    assert result.rows[2]["text"] == "UNC / 5x Copper Rounds"
     assert result.drills is not None
     assert result.drills[2] == f"/inventory/coins?item_code={counted.item_code}"
 

@@ -1389,11 +1389,11 @@ part they can print, even at 100% with scaling off, so every page comes out
 a few percent small about its middle: the top row lands low and the bottom
 row high, by the same amount. This is common on inkjets; most laser printers
 print true to size, and one that prints large is corrected the same way,
-above 100. The figure is what the printer printed, measured ÷ intended ×
+above 100. The figure is what the printer printed, measured / intended ×
 100:
 
 - Down: the SL564 grid's top of row 1 to bottom of row 17 is 10.625".
-  Measured 10.375" gives 10.375 ÷ 10.625 × 100 = 97.6.
+  Measured 10.375" gives 10.375 / 10.625 × 100 = 97.6.
 - Across: the left of column 1 to the right of column 6 is 8.000".
 
 Labels and test pages are then laid out that much larger, about the middle

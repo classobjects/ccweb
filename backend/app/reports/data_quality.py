@@ -734,7 +734,12 @@ def _dq_possible_errors(db: Session, _params: DqPossibleErrorsParams) -> ReportR
                 {
                     "item": row["item_code"],
                     "problem": problem,
-                    "text": row["rating"] or row["source_title"],
+                    # Both: the count may be in either.
+                    "text": " / ".join(
+                        dict.fromkeys(
+                            filter(None, (row["rating"], row["source_title"]))
+                        )
+                    ),
                     "order_number": row["order_number"] or "",
                     "pieces": row["piece_count"],
                     "total_cost": row["total_cost"],
