@@ -238,6 +238,28 @@ fieldset.label-correction {
   --label-min-size: 5pt;
 }
 
+/* A tube's or roll's label, on SL564: the design as large as its words
+   allow, on as many lines as fit 28pt, over one 7pt line of number and
+   contents (8pt), inside the 36.4pt the safe border leaves. */
+.label-design {
+  flex-shrink: 0;
+  max-height: 28pt;
+  overflow: hidden;
+  font-size: 12pt;
+  font-weight: 700;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  --label-min-size: 5pt;
+}
+.label-sheet-SL564 .label-line.label-contents {
+  font-size: 7pt;
+  font-weight: 400;
+  white-space: pre;
+}
+.label-contents strong {
+  font-weight: 700;
+}
+
 /* The test page: every cell's outline, to hold against a sheet. */
 .label-cell {
   border: 0.5pt solid #000;

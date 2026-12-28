@@ -195,7 +195,7 @@ def label_run(
     lines = labels_of(db, items)
     by_sheet: dict[str, list[InventoryItem]] = {}
     for item in items:
-        by_sheet.setdefault(sheet_for(item.item_kind.code), []).append(item)
+        by_sheet.setdefault(sheet_for(item), []).append(item)
     return LabelRunsOut(
         runs=[
             LabelRunOut(sheet=code, labels=_labels(by_sheet[code], lines))
@@ -332,7 +332,7 @@ def list_waiting(db: DbSession, _admin: AdminUser) -> list[LabelWaitingRunOut]:
     runs: dict[tuple[datetime, str], list[InventoryItem]] = {}
     for item in items:
         assert item.label_waiting_at is not None
-        key = (item.label_waiting_at, sheet_for(item.item_kind.code))
+        key = (item.label_waiting_at, sheet_for(item))
         runs.setdefault(key, []).append(item)
     sheet_order = list(SHEETS)
     return [

@@ -392,8 +392,10 @@ left can still be split into pieces.
 #### Labels
 
 Prints holder labels on sheets of labels from sheetlabels.com: SL597 for
-coins, SL564 for notes and sets. A run can start at any cell, so a sheet partly
-used can be finished. Which items take a label, and the rules behind the
+coins, SL564 for notes, sets, tubes and rolls. A run can start at any cell, so a
+sheet partly used can be finished. A tube's label leads with its design --
+the item's **Variety**, else its series -- as large as it fits, so put the words
+that tell it apart first: "F-15 Eagle Air Force". Which items take a label, and the rules behind the
 page, are in [system-administration.md](system-administration.md#holder-labels).
 
 **What to print** is one of three sources:
@@ -435,11 +437,11 @@ edges.
 - **Print a test page**, beside a run, prints that run's layout with every
   cell's outline. It asks nothing afterwards.
 - **Test pages**, below the runs, prints an outlined sheet of either product
-  -- **Test page: Coin, SL597** or **Test page: Note and set, SL564** -- with
+  -- **Test page: Coin, SL597** or **Test page: Note, set and tube, SL564** -- with
   nothing chosen to print. Each cell holds a sample label numbered from
   900001 (no real item has such a number), showing how large the text
   prints, with a color bar taking each metal and cost color in turn.
-- **Color swatches: Coin, SL597** (or Note and set, SL564) prints each bar
+- **Color swatches: Coin, SL597** (or Note, set and tube, SL564) prints each bar
   color on an outlined label of its own, named: the metal colors, then the
   cost brackets. Print it on the label stock before relying on the colors,
   and check each can be told from the next. The bar is the item's metal

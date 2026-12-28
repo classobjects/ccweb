@@ -2,7 +2,7 @@
 // Open Source licensed under Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // SPDX-License-Identifier: Apache-2.0
 import LabelBar from './LabelBar'
-import { keyedLines, splitBar } from './layout'
+import { keyedLines, splitBar, splitDesign } from './layout'
 
 /** A color as the swatch's tooltip names it. */
 const colorName = (color) => color ?? 'blank'
@@ -14,6 +14,8 @@ const colorName = (color) => color ?? 'blank'
  */
 export default function LabelLines({ lines }) {
   const { text, bar } = splitBar(lines)
+  const { design, rest } = splitDesign(text)
+  const shown = design === null ? text : [design, ...rest]
   return (
     <div className="label-lines">
       {bar && (
@@ -24,7 +26,7 @@ export default function LabelLines({ lines }) {
         />
       )}
       <div className="label-lines-text">
-        {keyedLines(text).map(({ line, key }) => (
+        {keyedLines(shown).map(({ line, key }) => (
           <div key={key} className="cell-scroll">
             {line}
           </div>

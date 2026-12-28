@@ -17,6 +17,9 @@ prints no text for it; being a line, it is in the text a label's tracking
 stores and compares, so a changed color marks the label stale like any
 changed word.
 
+A tube's or roll's label opens with a `design:` line, what is inside it,
+which the page prints largest and without the prefix.
+
 `labels_of` is `label_lines` for many items at once: what notes carry --
 attributes, errors, Friedberg numbers -- is read in one statement for all
 of them, so a run over the whole collection is a handful of statements, not
@@ -55,6 +58,7 @@ from .offer_titles import _coin_date, _years, name_of
 
 __all__ = [
     "BAR_PREFIX",
+    "DESIGN_PREFIX",
     "SHEETS",
     "SHEET_FOR_KIND",
     "SheetLayout",
@@ -118,7 +122,7 @@ SHEETS: dict[str, SheetLayout] = {
     ),
     "SL564": SheetLayout(
         "SL564",
-        "Note and set",
+        "Note, set and tube",
         6,
         17,
         _d("1.333"),
@@ -134,15 +138,33 @@ SHEETS: dict[str, SheetLayout] = {
 #: The sheet a note or set prints on; every other kind takes the coin sheet.
 SHEET_FOR_KIND: dict[str, str] = {"coin": "SL597", "currency": "SL564", "set": "SL564"}
 
+#: The storage forms whose label goes on a tube, not a holder: a wide label
+#: saying what is inside (`_tube_lines`).
+_TUBE_FORMS = frozenset({"tube", "roll"})
 
-def sheet_for(kind_code: str) -> str:
-    """The sheet a label for an item of this kind prints on.
 
-    A kind not named in `SHEET_FOR_KIND` -- a token, medal, bullion piece or
-    unknown -- prints on the coin sheet with a coin's lines, as the Coins
-    screen holds it beside the coins.
+def _is_tube(item: InventoryItem) -> bool:
+    """Whether the item is a tube or roll of pieces, labeled as one.
+
+    A note or a set keeps its own lines however it is packed.
     """
-    return SHEET_FOR_KIND.get(kind_code, SHEET_FOR_KIND["coin"])
+    return (
+        item.item_kind.code not in {"currency", _SET}
+        and item.storage_form.code in _TUBE_FORMS
+    )
+
+
+def sheet_for(item: InventoryItem) -> str:
+    """The sheet this item's label prints on.
+
+    A tube or roll takes the wide label. A kind not named in
+    `SHEET_FOR_KIND` -- a token, medal, bullion piece or unknown -- prints
+    on the coin sheet with a coin's lines, as the Coins screen holds it
+    beside the coins.
+    """
+    if _is_tube(item):
+        return "SL564"
+    return SHEET_FOR_KIND.get(item.item_kind.code, SHEET_FOR_KIND["coin"])
 
 
 #: The parts of a note's first line are joined with `_PART_GAP`; the lists
@@ -226,6 +248,8 @@ def label_text(lines: list[str]) -> str:
 _LABEL_LOADS = (
     selectinload(InventoryItem.item_kind),
     selectinload(InventoryItem.metal),
+    selectinload(InventoryItem.bullion_form),
+    selectinload(InventoryItem.storage_form),
     selectinload(InventoryItem.set_form),
     selectinload(InventoryItem.denomination),
     selectinload(InventoryItem.country),
@@ -329,6 +353,8 @@ def _lines(db: Session, item: InventoryItem, facts: _Facts) -> list[str]:
         lines = _note_lines(db, item, facts)
     elif kind == _SET:
         lines = _set_lines(db, item)
+    elif _is_tube(item):
+        lines = _tube_lines(db, item)
     else:
         lines = _coin_lines(db, item)
     return [line for line in lines if line] + [_bar_of(item, facts)]
@@ -350,6 +376,46 @@ def bar_line(metal_color: str, cost_color: str, metal_pattern: str = "") -> str:
     if metal_color and metal_pattern:
         metal = f"{metal}/{metal_pattern}"
     return f"{BAR_PREFIX}{metal} {cost_color or _NO_COLOR}"
+
+
+#: What starts the line a tube's label prints largest: what is inside it.
+DESIGN_PREFIX = "design: "
+
+
+def _tube_design(db: Session, item: InventoryItem) -> str | None:
+    """What is in the tube: a round's design alone, else the item's name.
+
+    Bullion is told apart by its design -- the variety, else the series --
+    and the label's last line says the metal, so "Copper Round" is printed
+    only where nothing else names the pieces. Coins read as they are named
+    everywhere: ``1957-D Lincoln Cent``.
+    """
+    if item.item_kind.code == "bullion":
+        if item.coin_detail is not None and item.coin_detail.variety:
+            return item.coin_detail.variety
+        if item.series_id is not None:
+            series = db.get(Series, item.series_id)
+            if series is not None:
+                return series.label
+    return name_of(db, item, dated=True)
+
+
+def _tube_lines(db: Session, item: InventoryItem) -> list[str]:
+    """The design, then ``005441  20 x 1 oz Copper``: number and contents.
+
+    The weight is one piece's, for bullion that records it.
+    """
+    design = _tube_design(db, item)
+    contents = str(item.piece_count)
+    if item.item_kind.code == "bullion" and item.gross_weight_ozt:
+        weight = f"{item.gross_weight_ozt:.2f}".rstrip("0").rstrip(".")
+        contents += f" x {weight} oz"
+    if item.metal is not None:
+        contents += f" {item.metal.label_name.strip() or item.metal.label}"
+    return [
+        f"{DESIGN_PREFIX}{design}" if design else "",
+        f"{printed_number(item.item_code)}{_PART_GAP}{contents}",
+    ]
 
 
 def cost_per_piece(item: InventoryItem) -> Decimal | None:

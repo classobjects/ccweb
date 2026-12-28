@@ -138,7 +138,12 @@ def _coin_title(db: Session, item: InventoryItem) -> tuple[list[str], bool]:
         and detail.variety
         and not (name is not None and _plain(detail.variety) in _plain(name))
     ):
-        parts.append(detail.variety)
+        # A round's or bar's variety is its design, which is what it is known
+        # by: "F-15 Eagle Air Force Copper Round". A coin's follows its name.
+        if name is not None and _is_shape(item):
+            parts.insert(-1, detail.variety)
+        else:
+            parts.append(detail.variety)
         named = True
     return parts, named
 
@@ -204,19 +209,24 @@ def _with_face_amount(series: str, face: str) -> str:
 _SHAPES = frozenset({"Round", "Bar"})
 
 
+def _is_shape(item: InventoryItem) -> bool:
+    """Whether the item is a round or bar: a shape, not a product."""
+    form = item.bullion_form
+    return form is not None and form.label.split()[-1] in _SHAPES
+
+
 def _with_bullion_form(item: InventoryItem, name: str | None) -> str | None:
     """The name with the item's bullion form where it says what the piece is."""
     form = item.bullion_form
     if form is None:
         return name
     label = form.label
-    shape = label.split()[-1] in _SHAPES
     # The plain "Round" says nothing of the metal its piece is struck in.
     if label in _SHAPES and item.metal is not None:
         label = f"{item.metal.label} {label}"
     if name is None:
         return label
-    if shape and _plain(label) not in _plain(name):
+    if _is_shape(item) and _plain(label) not in _plain(name):
         return f"{name} {label}"
     return name
 

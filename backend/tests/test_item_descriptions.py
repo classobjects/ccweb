@@ -730,6 +730,28 @@ def test_a_coins_variety_follows_its_name(db: Session) -> None:
     assert "Morgan Dollar O/S" in composed_title(db, item)
 
 
+def test_a_rounds_design_comes_before_its_name(db: Session) -> None:
+    """A round is known by its design, so its variety leads."""
+    item = build_item(
+        db,
+        kind="bullion",
+        year_start=None,
+        grading_service_id=None,
+        grade_id=None,
+        bullion_form_id=code_id(db, BullionForm, "copper_round"),
+        metal_id=code_id(db, Metal, "copper"),
+    )
+    db.add(CoinDetail(inventory_item_id=item.id, variety="F-15 Eagle Air Force"))
+    db.flush()
+    db.refresh(item)
+    form = _label(db, BullionForm, "copper_round")
+    assert suggested_description(db, item).startswith(f"F-15 Eagle Air Force {form}.")
+    assert composed_title(db, item).startswith(f"F-15 Eagle Air Force {form}")
+    item.year_start = 2026
+    db.flush()
+    assert composed_title(db, item).startswith(f"2026 F-15 Eagle Air Force {form}")
+
+
 def test_a_variety_the_name_already_says_is_not_said_twice(db: Session) -> None:
     """A variety entered as the series' own words adds nothing after it.
 

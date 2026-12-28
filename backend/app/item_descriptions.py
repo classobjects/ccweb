@@ -25,7 +25,9 @@ A coin of another country names it after the year -- "1882 Spain Peseta" --
 and where no series or face value is recorded, the year and country are
 what it is: "MS62 1913 Denmark. Gold, 0.1296 ozt fine." -- at home the
 year alone, since a description never loses the year. Bullion is named by
-its form: "Copper Round. Copper, 0.999 ozt fine. Tube of 20."
+its form: "Copper Round. Copper, 0.999 ozt fine. Tube of 20.", with the
+design -- the variety -- of a round or bar first: "F-15 Eagle Air Force Copper
+Round."
 
 A graded piece names its grading service right after the grade, and its
 certificate number in a sentence of its own before the packaging, the way

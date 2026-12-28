@@ -163,4 +163,46 @@ describe('LabelSheets', () => {
     )
     expect(container.querySelector('.label-line').style.fontSize).toBe('')
   })
+
+  const tube = {
+    item_id: 1,
+    item_code: 'CC-005441',
+    lines: ['design: F-15 Eagle Air Force', '005441  20 x 1 oz Copper'],
+  }
+
+  it("prints a tube's design over its number and contents", () => {
+    const { container } = render(
+      <LabelSheets sheet={SL564} labels={[tube]} start={1} />,
+    )
+    const design = container.querySelector('.label-design')
+    expect(design.textContent).toBe('F-15 Eagle Air Force')
+    const contents = container.querySelector('.label-line')
+    expect(contents.textContent).toBe('005441  20 x 1 oz Copper')
+    expect(contents.querySelector('strong').textContent).toBe('005441')
+  })
+
+  it('sets a design too tall for its box smaller until it fits', () => {
+    withStylesheet()
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100)
+    // Fits once it is at 9pt.
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(
+      function () {
+        return Number.parseFloat(this.style.fontSize || '12') > 9 ? 120 : 100
+      },
+    )
+    const { container } = render(
+      <LabelSheets sheet={SL564} labels={[tube]} start={1} />,
+    )
+    expect(container.querySelector('.label-design').style.fontSize).toBe('9pt')
+  })
+
+  it('stops a design at its minimum size', () => {
+    withStylesheet()
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100)
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900)
+    const { container } = render(
+      <LabelSheets sheet={SL564} labels={[tube]} start={1} />,
+    )
+    expect(container.querySelector('.label-design').style.fontSize).toBe('5pt')
+  })
 })

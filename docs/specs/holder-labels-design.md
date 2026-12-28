@@ -294,7 +294,7 @@ https://www.sheetlabels.com/labels/SL564):
 | Top / bottom margin | 0.3345" | 0.188" |
 | Left / right margin | 0.333" | 0.25" |
 | Gap across / down | 0.176" / 0.1556" | 0 / 0 |
-| Used for | coins | notes and sets |
+| Used for | coins | notes, sets, tubes and rolls |
 
 The published figures do not sum to the sheet exactly. SL597's rows come to
 11.003" down; SL564's columns come to 8.498" across (and its rows to
@@ -366,6 +366,25 @@ San Francisco · 9 pieces
 - The year and what the set is (`name_of`, else the set form's label).
 - The mint, where the record holds one.
 - The piece count.
+
+**Tube or roll** (SL564): any item but a note or set whose storage form is
+Tube or Roll.
+
+```
+F-15 Eagle Air Force
+005441  20 x 1 oz Copper
+```
+
+- **The design**, bold and as large as it fits: 12pt, wrapped, and set
+  smaller half a point at a time (to 5pt) until it fits the 28pt above the
+  last line. For bullion it is the variety, else the series, else the form
+  ("Copper Round"); for coins, what the item is (`name_of`): "1957-D Lincoln
+  Cent". The words that tell a tube apart go first in Variety.
+- **The number, bold, and the contents**, 7pt: the pieces, one piece's weight
+  for bullion that records it, and the metal's label name. A roll of coins
+  reads `005902  50 Copper`.
+- In the label's text the design is a line `design: ...`; the page prints it
+  without the prefix.
 
 **Fitting.**
 
@@ -483,7 +502,7 @@ takes four steps:
    - *Needs a new label*: labelable items whose label no longer matches
      (below).
 
-   The label type is Coin (SL597) or Note and set (SL564). A batch holding
+   The label type is Coin (SL597) or Note, set and tube (SL564). A batch holding
    both kinds prints as two runs. Items print in item-number order.
 2. **Start at cell**: the sheet drawn to scale, every cell clickable, and the
    cells this run fills shaded. A line says where the run ends, including
@@ -504,8 +523,9 @@ do bullion, medals, tokens, items of unknown kind, rolls and tubes, and items
 not yet received. An item sold or otherwise gone is never offered a label and
 never counted as needing one.
 
-Notes print on SL564 with the note lines, sets on SL564 with the set lines,
-and every other kind on SL597 with the coin lines (`sheet_for`).
+Notes print on SL564 with the note lines, sets with the set lines, and tubes
+and rolls with the tube lines; everything else prints on SL597 with the coin
+lines (`sheet_for`).
 
 **The print batch** is a short list of items the owner builds up for the next
 small run. It is kept in the database until it prints, so it survives closing
@@ -553,7 +573,8 @@ Each run has one, carrying its labels; the page's *Test pages* section
 prints an outlined sheet of either product with nothing chosen to print,
 every cell holding a made-up label in that sheet's real layout
 (`labels/sampleLabels.js`): a coin's number, year and mint, metal; a note's
-number with Fr and Coolness, what it is, attributes, an error. The samples
+number with Fr and Coolness, what it is, attributes, an error; every third
+on SL564 a tube's. The samples
 are numbered from 900001, far above any item, so a test page shows the
 text's size and gives a label to scan without naming a real item. Neither
 asks anything afterwards.

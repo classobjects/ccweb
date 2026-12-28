@@ -10,6 +10,7 @@ from decimal import Decimal
 import pytest
 from app.labels import (
     BAR_PREFIX,
+    DESIGN_PREFIX,
     SHEET_FOR_KIND,
     SHEETS,
     bar_line,
@@ -21,8 +22,10 @@ from app.labels import (
     printed_coolness,
     printed_number,
     refresh_stale,
+    sheet_for,
 )
 from app.models import (
+    BullionForm,
     CoinDetail,
     CurrencyDetail,
     Denomination,
@@ -37,6 +40,7 @@ from app.models import (
     Metal,
     Mint,
     NoteType,
+    Series,
     SetForm,
     StorageForm,
     utcnow,
@@ -290,6 +294,77 @@ def test_a_set_with_nothing_to_name_it_drops_the_line(
 ) -> None:
     item = make_item(kind="set", year_start=None, piece_count=2)
     assert _printed(db, item) == [printed_number(item.item_code), "2 pieces"]
+
+
+def _tube(db: Session, make_item: ItemFactory, **kw: object) -> InventoryItem:
+    fields: dict[str, object] = {
+        "kind": "bullion",
+        "year_start": None,
+        "piece_count": 20,
+        "metal_id": code_id(db, Metal, "copper"),
+        "bullion_form_id": code_id(db, BullionForm, "copper_round"),
+        "storage_form_id": code_id(db, StorageForm, "tube"),
+        "gross_weight_ozt": Decimal(1),
+    }
+    item = make_item(**{**fields, **kw})
+    db.refresh(item)
+    return item
+
+
+def test_a_tube_leads_with_its_design(db: Session, make_item: ItemFactory) -> None:
+    item = _tube(db, make_item)
+    last = f"{printed_number(item.item_code)}  20 x 1 oz Copper"
+    # Nothing names the design: the form is what is inside.
+    assert _printed(db, item) == [f"{DESIGN_PREFIX}Copper Round", last]
+    series = db.scalars(select(Series).order_by(Series.id)).first()
+    assert series is not None
+    item.series_id = series.id
+    db.flush()
+    assert _printed(db, item) == [f"{DESIGN_PREFIX}{series.label}", last]
+    db.add(CoinDetail(inventory_item_id=item.id, variety="F-15 Eagle Air Force"))
+    db.flush()
+    db.refresh(item)
+    assert _printed(db, item) == [f"{DESIGN_PREFIX}F-15 Eagle Air Force", last]
+    assert sheet_for(item) == "SL564"
+
+
+def test_a_roll_of_coins_names_the_coin(db: Session, make_item: ItemFactory) -> None:
+    roll = _tube(
+        db,
+        make_item,
+        kind="coin",
+        year_start=1957,
+        piece_count=50,
+        bullion_form_id=None,
+        gross_weight_ozt=None,
+        storage_form_id=code_id(db, StorageForm, "roll"),
+    )
+    assert _printed(db, roll) == [
+        f"{DESIGN_PREFIX}1957",
+        f"{printed_number(roll.item_code)}  50 Copper",
+    ]
+
+
+def test_a_tubes_weight_prints_short(db: Session, make_item: ItemFactory) -> None:
+    half = _tube(db, make_item, gross_weight_ozt=Decimal("0.5"))
+    assert _printed(db, half)[-1].endswith("  20 x 0.5 oz Copper")
+    ten = _tube(db, make_item, gross_weight_ozt=Decimal(10))
+    assert _printed(db, ten)[-1].endswith("  20 x 10 oz Copper")
+    unweighed = _tube(db, make_item, gross_weight_ozt=None)
+    assert _printed(db, unweighed)[-1].endswith("  20 Copper")
+
+
+def test_only_tubes_and_rolls_of_pieces_take_the_wide_label(
+    db: Session, make_item: ItemFactory
+) -> None:
+    single = _tube(
+        db, make_item, storage_form_id=code_id(db, StorageForm, "single"), piece_count=1
+    )
+    assert sheet_for(single) == "SL597"
+    assert not _printed(db, single)[0].startswith(DESIGN_PREFIX)
+    # A set in a tube is still labeled as the set it is.
+    boxed = _set(db, make_item, storage_form_id=code_id(db, StorageForm, "tube"))
+    assert _printed(db, boxed)[0] == printed_number(boxed.item_code)
 
 
 def _make(db: Session, make_item: ItemFactory, **kw: object) -> InventoryItem:

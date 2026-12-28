@@ -397,10 +397,11 @@ export default function Labels() {
     <HelpScope>
       <h1>Labels</h1>
       <p className="muted">
-        Holder labels on sheets from sheetlabels.com: SL597 for coins, SL564 for notes
-        and sets. Choose what to print, click the cell of the first unused label on your
-        sheet, then Print. In the print dialog print at 100% -- &quot;Actual size&quot;,
-        not &quot;Fit to page&quot; -- with headers and footers turned off.
+        Holder labels on sheets from sheetlabels.com: SL597 for coins, SL564 for notes,
+        sets, tubes and rolls. Choose what to print, click the cell of the first unused
+        label on your sheet, then Print. In the print dialog print at 100% --
+        &quot;Actual size&quot;, not &quot;Fit to page&quot; -- with headers and footers
+        turned off.
       </p>
       {sheets.error && <p className="error">{sheets.error}</p>}
       {said && <output className="notice status-line">{said}</output>}

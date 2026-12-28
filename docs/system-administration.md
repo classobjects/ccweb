@@ -1351,8 +1351,8 @@ in [ui-guide.md](ui-guide.md#labels). The design is in
 **labelable** -- graded pieces in their holders, bullion, rolls and items not
 yet received included: the label finds the item's record and prints no
 grade. Only an item sold or otherwise gone, deleted or split is never
-offered one. Notes and sets print on SL564; every other kind prints on SL597
-with a coin's lines.
+offered one. Notes, sets, tubes and rolls print on SL564; everything else
+prints on SL597 with a coin's lines.
 
 **The sheets.** Two products from sheetlabels.com, both US Letter, in the
 inkjet material ("Spectacle White Matte Inkjet"):

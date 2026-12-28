@@ -22,7 +22,7 @@ export const SL597 = {
 
 export const SL564 = {
   code: 'SL564',
-  name: 'Note and set',
+  name: 'Note, set and tube',
   columns: 6,
   rows: 17,
   width: '1.333',

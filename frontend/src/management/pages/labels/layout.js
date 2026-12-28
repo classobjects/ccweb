@@ -173,6 +173,22 @@ export function splitBar(lines) {
   return { text: lines.slice(0, -1), bar }
 }
 
+/** What starts the line a tube's label prints largest (`app.labels`). */
+export const DESIGN_PREFIX = 'design: '
+
+/**
+ * A label's text lines, bar line already taken off, split into the design a
+ * tube's label opens with and the lines under it. `design` is null for every
+ * other label.
+ */
+export function splitDesign(text) {
+  const [first, ...rest] = text
+  if (typeof first !== 'string' || !first.startsWith(DESIGN_PREFIX)) {
+    return { design: null, rest: text }
+  }
+  return { design: first.slice(DESIGN_PREFIX.length), rest }
+}
+
 /** The patterns a metal's block may carry besides solid. */
 const PATTERNS = new Set(['striped'])
 

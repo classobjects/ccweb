@@ -12,6 +12,7 @@ import {
   placeLabels,
   sheetLayout,
   splitBar,
+  splitDesign,
 } from './layout'
 import LabelBar from './LabelBar'
 
@@ -52,6 +53,51 @@ function fitLines(container) {
 }
 
 /**
+ * Set every design too long for its box smaller, half a point at a time,
+ * down to the minimum its style allows. A design wraps, so the size that
+ * fits cannot be worked out from one measurement as a line's can. All the
+ * designs step together, so a run is laid out once a step, not once a label.
+ */
+function fitDesigns(container) {
+  let boxes = [...container.querySelectorAll('.label-design')].map((box) => {
+    const style = getComputedStyle(box)
+    return {
+      box,
+      size: points(style.fontSize),
+      minimum: points(style.getPropertyValue('--label-min-size').trim()),
+    }
+  })
+  while (boxes.length > 0) {
+    boxes = boxes
+      .filter(
+        ({ box, size, minimum }) =>
+          size > minimum &&
+          (box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth),
+      )
+      .map((entry) => ({ ...entry, size: Math.max(entry.minimum, entry.size - 0.5) }))
+    for (const { box, size } of boxes) box.style.fontSize = `${size}pt`
+  }
+}
+
+/** A tube's label: its design, then its number, bold, and what it holds. */
+function TubeText({ design, rest }) {
+  return (
+    <>
+      <div className="label-design">{design}</div>
+      {keyedLines(rest).map(({ line, key }) => {
+        const [number, ...said] = line.split('  ')
+        return (
+          <div key={key} className="label-line label-contents">
+            <strong>{number}</strong>
+            {said.length > 0 && `  ${said.join('  ')}`}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+/**
  * A run's labels laid out for printing: one `.label-page` per sheet, US
  * Letter, each label placed in inches where its cell is on the product.
  *
@@ -60,6 +106,8 @@ function fitLines(container) {
  * line too long is set smaller (`fitLines`), then cut with an ellipsis.
  * A label's closing `bar:` line is drawn as the color bar at its left edge
  * (`LabelBar`), not printed as text; the text moves right to clear it.
+ * A tube's label opens with its design, set large and wrapped
+ * (`fitDesigns`), over its number and contents.
  * `outline` draws every cell's border on every page, for the test page
  * printed on plain paper and held against a sheet; with no labels it is
  * one blank page of outlines. `correction` is how large the printer prints
@@ -90,7 +138,10 @@ export default function LabelSheets({
     pages[place.sheet].placed.push({ ...place, label: labels[i] }),
   )
 
-  useLayoutEffect(() => fitLines(container.current))
+  useLayoutEffect(() => {
+    fitLines(container.current)
+    fitDesigns(container.current)
+  })
 
   const pageClass = [
     'label-page',
@@ -121,6 +172,7 @@ export default function LabelSheets({
             ))}
           {page.placed.map(({ cell, label }) => {
             const { text, bar } = splitBar(label.lines)
+            const { design, rest } = splitDesign(text)
             return (
               <div
                 key={label.item_id}
@@ -128,11 +180,15 @@ export default function LabelSheets({
                 style={placed(cell)}
               >
                 {bar && <LabelBar bar={bar} />}
-                {keyedLines(text).map(({ line, key }) => (
-                  <div key={key} className="label-line">
-                    {line}
-                  </div>
-                ))}
+                {design === null ? (
+                  keyedLines(text).map(({ line, key }) => (
+                    <div key={key} className="label-line">
+                      {line}
+                    </div>
+                  ))
+                ) : (
+                  <TubeText design={design} rest={rest} />
+                )}
               </div>
             )
           })}

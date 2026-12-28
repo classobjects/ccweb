@@ -12,7 +12,7 @@
  * vocabularies (`barPalette`), so a test page shows the bars as real labels
  * print them. `swatchLabels` is the swatch page: one label per color, named.
  */
-import { barLine } from './layout'
+import { DESIGN_PREFIX, barLine } from './layout'
 
 /** The number the first cell's sample carries. */
 export const FIRST_SAMPLE_NUMBER = 900001
@@ -26,6 +26,22 @@ const SAMPLE_LINES = {
     'Star · Radar · Fancy Serial',
     'Insufficient Inking',
   ],
+}
+
+/** What a tube's sample prints; every third sample on SL564 is one. */
+const TUBE_SAMPLES = [
+  'F-15 Eagle Air Force',
+  '250th Anniversary Walking Liberty',
+  'Morgan',
+]
+
+/** The lines of sample `i`, numbered `number`, on the sheet `code`. */
+function linesOf(code, number, i) {
+  if (code === 'SL564' && i % 3 === 2) {
+    const design = TUBE_SAMPLES[Math.floor(i / 3) % TUBE_SAMPLES.length]
+    return [`${DESIGN_PREFIX}${design}`, `${number}  20 x 1 oz Copper`]
+  }
+  return (SAMPLE_LINES[code] ?? ((n) => [n]))(number)
 }
 
 /** A color the bar can draw: `#` and six hexadecimal digits. */
@@ -89,13 +105,13 @@ function sampleBar(i, palette) {
  * prints: an id of its own and the label's lines, the bar line last.
  */
 export function sampleLabels(sheet, palette) {
-  const lines = SAMPLE_LINES[sheet.code] ?? ((number) => [number])
   return Array.from({ length: sheet.cells }, (_, i) => {
     const number = String(FIRST_SAMPLE_NUMBER + i)
     const bar = sampleBar(i, palette)
+    const lines = linesOf(sheet.code, number, i)
     return {
       item_id: `sample-${number}`,
-      lines: bar ? [...lines(number), bar] : lines(number),
+      lines: bar ? [...lines, bar] : lines,
     }
   })
 }

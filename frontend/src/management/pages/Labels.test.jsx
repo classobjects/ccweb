@@ -114,7 +114,7 @@ describe('Labels', () => {
       within(run('Coin labels, SL597')).getByText(/2 labels from cell 1/),
     ).toBeInTheDocument()
     expect(
-      within(run('Note and set labels, SL564')).getByText(/1 label at cell 1/),
+      within(run('Note, set and tube labels, SL564')).getByText(/1 label at cell 1/),
     ).toBeInTheDocument()
   })
 
@@ -244,7 +244,9 @@ describe('Labels', () => {
     const user = open({ run: { runs: [], skipped: [] }, batch: [] })
     const tests = await screen.findByRole('region', { name: 'Test pages' })
     await user.click(
-      within(tests).getByRole('button', { name: 'Test page: Note and set, SL564' }),
+      within(tests).getByRole('button', {
+        name: 'Test page: Note, set and tube, SL564',
+      }),
     )
     expect(printSpy).toHaveBeenCalledTimes(1)
     const pages = document.querySelectorAll('.label-print .label-page')
@@ -283,7 +285,9 @@ describe('Labels', () => {
     await user.clear(down)
     await user.type(down, '97.5')
     await user.click(
-      within(tests).getByRole('button', { name: 'Test page: Note and set, SL564' }),
+      within(tests).getByRole('button', {
+        name: 'Test page: Note, set and tube, SL564',
+      }),
     )
     const first = document.querySelector('.label-print .label-cell')
     expect(Number.parseFloat(first.style.left)).toBeCloseTo(4.25 - 4 / 0.97, 4)
@@ -307,7 +311,9 @@ describe('Labels', () => {
     const across = await within(tests).findByRole('spinbutton', { name: /across/ })
     expect(across).toHaveValue(97.5)
     await user.click(
-      within(tests).getByRole('button', { name: 'Test page: Note and set, SL564' }),
+      within(tests).getByRole('button', {
+        name: 'Test page: Note, set and tube, SL564',
+      }),
     )
     const first = document.querySelector('.label-print .label-cell')
     expect(Number.parseFloat(first.style.top)).toBeCloseTo(5.5 - 5.312 / 0.975, 4)
