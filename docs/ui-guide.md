@@ -395,7 +395,10 @@ Prints holder labels on sheets of labels from sheetlabels.com: SL597 for
 coins, SL564 for notes, sets, tubes and rolls. A run can start at any cell, so a
 sheet partly used can be finished. A tube's label leads with its design --
 the item's **Variety**, else its series -- as large as it fits, so put the words
-that tell it apart first: "F-15 Eagle Air Force". Which items take a label, and the rules behind the
+that tell it apart first: "F-15 Eagle Air Force". A tube of rounds or bars with
+neither leaves that space blank, so you can write the design on the printed
+label; entering it in Variety later lists the item under **Needs a new label**.
+Which items take a label, and the rules behind the
 page, are in [system-administration.md](system-administration.md#holder-labels).
 
 **What to print** is one of three sources:

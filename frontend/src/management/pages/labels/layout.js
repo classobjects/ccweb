@@ -179,7 +179,7 @@ export const DESIGN_PREFIX = 'design: '
 /**
  * A label's text lines, bar line already taken off, split into the design a
  * tube's label opens with and the lines under it. `design` is null for every
- * other label.
+ * other label, and empty for a tube whose design is not recorded.
  */
 export function splitDesign(text) {
   const [first, ...rest] = text

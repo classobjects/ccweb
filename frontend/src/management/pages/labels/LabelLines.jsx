@@ -7,6 +7,9 @@ import { keyedLines, splitBar, splitDesign } from './layout'
 /** A color as the swatch's tooltip names it. */
 const colorName = (color) => color ?? 'blank'
 
+/** What a list shows for a tube's label whose design area prints blank. */
+const NO_DESIGN = '(no design: blank to write in)'
+
 /**
  * A label's lines as a list on the screen shows them -- the print batch, To
  * apply: its color bar as a small swatch beside the lines, the bar line
@@ -15,7 +18,7 @@ const colorName = (color) => color ?? 'blank'
 export default function LabelLines({ lines }) {
   const { text, bar } = splitBar(lines)
   const { design, rest } = splitDesign(text)
-  const shown = design === null ? text : [design, ...rest]
+  const shown = design === null ? text : [design || NO_DESIGN, ...rest]
   return (
     <div className="label-lines">
       {bar && (

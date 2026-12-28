@@ -377,9 +377,13 @@ F-15 Eagle Air Force
 
 - **The design**, bold and as large as it fits: 12pt, wrapped, and set
   smaller half a point at a time (to 5pt) until it fits the 28pt above the
-  last line. For bullion it is the variety, else the series, else the form
-  ("Copper Round"); for coins, what the item is (`name_of`): "1957-D Lincoln
-  Cent". The words that tell a tube apart go first in Variety.
+  last line. For bullion it is the variety, else the series; for coins, what
+  the item is (`name_of`): "1957-D Lincoln Cent". The words that tell a tube
+  apart go first in Variety.
+- **No design recorded:** bullion with neither, whose name says only its form
+  ("Copper Round"), prints nothing there. The 28pt stay blank above the last
+  line, about 1.1in by 0.4in, to write the design in by hand. Entering the
+  design later marks the label as needing a new one.
 - **The number, bold, and the contents**, 7pt: the pieces, one piece's weight
   for bullion that records it, and the metal's label name. A roll of coins
   reads `005902  50 Copper`.

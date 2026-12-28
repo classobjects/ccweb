@@ -181,6 +181,16 @@ describe('LabelSheets', () => {
     expect(contents.querySelector('strong').textContent).toBe('005441')
   })
 
+  it('leaves the space blank to write in when no design is recorded', () => {
+    const lines = ['design: ', '006030  20 x 1 oz Copper']
+    const { container } = render(
+      <LabelSheets sheet={SL564} labels={[{ ...tube, lines }]} start={1} />,
+    )
+    expect(container.querySelector('.label-design')).toBeNull()
+    expect(container.querySelector('.label-write-in').textContent).toBe('')
+    expect(container.querySelector('.label').textContent).toBe(lines[1])
+  })
+
   it('sets a design too tall for its box smaller until it fits', () => {
     withStylesheet()
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100)

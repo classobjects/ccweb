@@ -79,11 +79,18 @@ function fitDesigns(container) {
   }
 }
 
-/** A tube's label: its design, then its number, bold, and what it holds. */
+/**
+ * A tube's label: its design, then its number, bold, and what it holds.
+ * With no design recorded the space stays, empty, to write it in by hand.
+ */
 function TubeText({ design, rest }) {
   return (
     <>
-      <div className="label-design">{design}</div>
+      {design ? (
+        <div className="label-design">{design}</div>
+      ) : (
+        <div className="label-write-in" />
+      )}
       {keyedLines(rest).map(({ line, key }) => {
         const [number, ...said] = line.split('  ')
         return (

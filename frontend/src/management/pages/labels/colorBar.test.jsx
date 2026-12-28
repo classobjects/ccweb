@@ -97,6 +97,12 @@ describe('the bar on a printed label', () => {
     expect(cost).toHaveClass('filled')
   })
 
+  it('says in a list that a tube label has a blank design area', () => {
+    render(<LabelLines lines={['design: ', '006030  20 x 1 oz Copper']} />)
+    expect(screen.getByText('(no design: blank to write in)')).toBeTruthy()
+    expect(screen.getByText(/20 x 1 oz Copper/)).toBeTruthy()
+  })
+
   it('shows a waiting label its bar as a swatch beside its lines', () => {
     render(<LabelLines lines={['004521', 'Silver', barLine(SILVER, null)]} />)
     expect(

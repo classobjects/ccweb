@@ -314,8 +314,8 @@ def _tube(db: Session, make_item: ItemFactory, **kw: object) -> InventoryItem:
 def test_a_tube_leads_with_its_design(db: Session, make_item: ItemFactory) -> None:
     item = _tube(db, make_item)
     last = f"{printed_number(item.item_code)}  20 x 1 oz Copper"
-    # Nothing names the design: the form is what is inside.
-    assert _printed(db, item) == [f"{DESIGN_PREFIX}Copper Round", last]
+    # Nothing names the design: its line is empty, a space to write it in.
+    assert _printed(db, item) == [DESIGN_PREFIX, last]
     series = db.scalars(select(Series).order_by(Series.id)).first()
     assert series is not None
     item.series_id = series.id
@@ -326,6 +326,13 @@ def test_a_tube_leads_with_its_design(db: Session, make_item: ItemFactory) -> No
     db.refresh(item)
     assert _printed(db, item) == [f"{DESIGN_PREFIX}F-15 Eagle Air Force", last]
     assert sheet_for(item) == "SL564"
+
+
+def test_a_tube_named_by_more_than_its_form_says_so(
+    db: Session, make_item: ItemFactory
+) -> None:
+    dated = _tube(db, make_item, year_start=2021)
+    assert _printed(db, dated)[0] == f"{DESIGN_PREFIX}2021 Copper Round"
 
 
 def test_a_roll_of_coins_names_the_coin(db: Session, make_item: ItemFactory) -> None:

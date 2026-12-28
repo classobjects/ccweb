@@ -18,7 +18,8 @@ stores and compares, so a changed color marks the label stale like any
 changed word.
 
 A tube's or roll's label opens with a `design:` line, what is inside it,
-which the page prints largest and without the prefix.
+which the page prints largest and without the prefix. Bullion that records
+no design has nothing after the prefix: the page leaves the space to write in.
 
 `labels_of` is `label_lines` for many items at once: what notes carry --
 attributes, errors, Friedberg numbers -- is read in one statement for all
@@ -385,9 +386,10 @@ DESIGN_PREFIX = "design: "
 def _tube_design(db: Session, item: InventoryItem) -> str | None:
     """What is in the tube: a round's design alone, else the item's name.
 
-    Bullion is told apart by its design -- the variety, else the series --
-    and the label's last line says the metal, so "Copper Round" is printed
-    only where nothing else names the pieces. Coins read as they are named
+    Bullion is told apart by its design -- the variety, else the series.
+    With neither, a name that says only the form ("Copper Round") tells
+    nothing apart, so the design is empty: the label keeps its space blank,
+    for writing the design in by hand. Coins read as they are named
     everywhere: ``1957-D Lincoln Cent``.
     """
     if item.item_kind.code == "bullion":
@@ -397,7 +399,11 @@ def _tube_design(db: Session, item: InventoryItem) -> str | None:
             series = db.get(Series, item.series_id)
             if series is not None:
                 return series.label
-    return name_of(db, item, dated=True)
+    name = name_of(db, item, dated=True)
+    if item.item_kind.code == "bullion":
+        form = item.bullion_form
+        return "" if name is None or (form and name == form.label) else name
+    return name
 
 
 def _tube_lines(db: Session, item: InventoryItem) -> list[str]:
@@ -413,7 +419,7 @@ def _tube_lines(db: Session, item: InventoryItem) -> list[str]:
     if item.metal is not None:
         contents += f" {item.metal.label_name.strip() or item.metal.label}"
     return [
-        f"{DESIGN_PREFIX}{design}" if design else "",
+        f"{DESIGN_PREFIX}{design}" if design is not None else "",
         f"{printed_number(item.item_code)}{_PART_GAP}{contents}",
     ]
 

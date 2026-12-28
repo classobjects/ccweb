@@ -251,6 +251,11 @@ fieldset.label-correction {
   text-wrap: balance;
   --label-min-size: 5pt;
 }
+/* No design recorded: its whole space, blank, to write the design in. */
+.label-write-in {
+  flex-shrink: 0;
+  height: 28pt;
+}
 .label-sheet-SL564 .label-line.label-contents {
   font-size: 7pt;
   font-weight: 400;
