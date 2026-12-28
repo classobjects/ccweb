@@ -177,6 +177,8 @@ def test_orders_that_do_not_add_up_to_ebays_total_are_listed(
         (_history(header=("OrderNumber",)), "no column OrderDate"),
         (_history(("1-1", "soon", "1", "s", "n", "1", "US $1.00")), "row 2"),
     ],
+    # Named: a workbook holds its own time, so its bytes differ in every worker.
+    ids=["not a workbook", "no such column", "no date"],
 )
 def test_a_file_that_is_no_purchase_history_is_refused(
     client: TestClient, admin_headers: dict[str, str], raw: bytes, said: str
