@@ -212,6 +212,17 @@ are not part of a serial.
     - no items at all. A purchase whose only items are deleted or split
       reads as "no items"; it is not dropped from the report.
   - Drill: `/receiving?order=<id>`.
+- **`dq_possible_errors` -- Possible errors.**
+  - Rows: one per item the `repeated_lot` or `count_in_text` check finds
+    (`app.issues`), a purchase's items together: item, problem, its rating or
+    title, order number, pieces and total cost.
+  - Drill: the item, opened in its editor over the report.
+  - Under it, *Order totals against eBay* takes eBay purchase-history
+    workbooks (`POST /api/reports/ebay-totals`, `reports/ebay_totals.py`) and
+    lists the orders whose live items' total cost is more than $1.00 off
+    eBay's, largest difference first, each linked to its purchase. The
+    totals are in no table, so it is not a registered report; the files are
+    read and not kept.
 - **`dq_locations` -- Where items are.**
   - Rows: live items by storage location, one row per location as the
     console's own location picker lists them, plus a "None recorded" row.

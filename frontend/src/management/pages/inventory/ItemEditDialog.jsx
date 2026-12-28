@@ -11,7 +11,8 @@ import ItemEditForm from './ItemEditForm'
  * `ModalDialog`, whose docstring records why any of this is modal. This is
  * the pairing of that shell with the item form, kept as its own component so
  * the results table names what it opens rather than assembling it inline.
- * The callbacks are the form's own (`onDeleted` among them).
+ * The callbacks are the form's own (`onDeleted` among them), and so is
+ * `entering`: the item was only just made and is not yet an entry.
  */
 export default function ItemEditDialog({
   itemId,
@@ -19,6 +20,7 @@ export default function ItemEditDialog({
   onChanged,
   onDeleted,
   onClose,
+  entering = false,
 }) {
   return (
     <ModalDialog label="Edit item" onClose={onClose}>
@@ -28,6 +30,7 @@ export default function ItemEditDialog({
         onDeleted={onDeleted}
         onChanged={onChanged}
         onClose={onClose}
+        entering={entering}
       />
     </ModalDialog>
   )

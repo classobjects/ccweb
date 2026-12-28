@@ -54,6 +54,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import IO
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import Cell
@@ -72,10 +73,12 @@ __all__ = [
     "Line",
     "Plan",
     "apply",
+    "ebay_vendor_ids",
     "is_ebay",
     "item_id_of",
     "plan",
     "read_history",
+    "read_history_file",
     "vendor_key",
 ]
 
@@ -105,6 +108,9 @@ class Line:
     seller: str
     name: str
     price: Decimal | None
+    #: What eBay charged for the whole order, in US dollars; None when the
+    #: file does not say, or says it in another currency.
+    order_total: Decimal | None = None
 
 
 def item_id_of(url: str | None) -> str | None:
@@ -128,7 +134,7 @@ def is_ebay(vendor: Vendor) -> bool:
     return key == "ebay" or _EBAY_HOST.search(key) is not None
 
 
-def _ebay_vendor_ids(db: Session) -> list[int]:
+def ebay_vendor_ids(db: Session) -> list[int]:
     """The ids of the vendors that are eBay."""
     return [vendor.id for vendor in db.scalars(select(Vendor)) if is_ebay(vendor)]
 
@@ -139,6 +145,16 @@ def _price(value: object) -> Decimal | None:
         return Decimal(str(value).replace(",", "")) if value not in (None, "") else None
     except InvalidOperation:
         return None
+
+
+#: An order's total as eBay writes it in dollars: `US $1,142.50`.
+_US_TOTAL = re.compile(r"^US \$([\d,]+\.\d\d)$")
+
+
+def _us_total(value: object) -> Decimal | None:
+    """An order total in US dollars; None for any other currency or none."""
+    match = _US_TOTAL.match(str(value or "").strip())
+    return Decimal(match.group(1).replace(",", "")) if match else None
 
 
 def _order_date(value: object, where: str) -> date:
@@ -169,34 +185,42 @@ def _item_id(value: object) -> str:
 
 def read_history(paths: Iterable[Path]) -> list[Line]:
     """Every line of the purchase-history workbooks, first sheet of each."""
+    return [line for path in paths for line in read_history_file(path, path.name)]
+
+
+def read_history_file(source: Path | IO[bytes], name: str) -> list[Line]:
+    """The lines of one purchase-history workbook, named `name` in a refusal."""
     lines: list[Line] = []
-    for path in paths:
-        book = load_workbook(path, read_only=True, data_only=True)
-        try:
-            rows = book.worksheets[0].iter_rows(values_only=True)
-            header = [str(h) if h is not None else "" for h in next(rows, ())]
-            missing = [c for c in _COLUMNS if c not in header]
-            if missing:
-                raise ValueError(f"{path.name}: no column {', '.join(missing)}")
-            at = {name: header.index(name) for name in _COLUMNS}
-            # The header is the sheet's row 1, so the first line is row 2.
-            for number, values in enumerate(rows, start=2):
-                if not values or not values[at["OrderNumber"]]:
-                    continue
-                lines.append(
-                    Line(
-                        order_number=str(values[at["OrderNumber"]]).strip(),
-                        ordered_on=_order_date(
-                            values[at["OrderDate"]], f"{path.name}: row {number}"
-                        ),
-                        item_id=_item_id(values[at["ItemID"]]),
-                        seller=str(values[at["Seller"]] or ""),
-                        name=str(values[at["ItemName"]] or ""),
-                        price=_price(values[at["ItemPrice"]]),
-                    )
+    book = load_workbook(source, read_only=True, data_only=True)
+    try:
+        rows = book.worksheets[0].iter_rows(values_only=True)
+        header = [str(h) if h is not None else "" for h in next(rows, ())]
+        missing = [c for c in _COLUMNS if c not in header]
+        if missing:
+            raise ValueError(f"{name}: no column {', '.join(missing)}")
+        at = {column: header.index(column) for column in _COLUMNS}
+        total_at = header.index("OrderTotal") if "OrderTotal" in header else None
+        # The header is the sheet's row 1, so the first line is row 2.
+        for number, values in enumerate(rows, start=2):
+            if not values or not values[at["OrderNumber"]]:
+                continue
+            lines.append(
+                Line(
+                    order_number=str(values[at["OrderNumber"]]).strip(),
+                    ordered_on=_order_date(
+                        values[at["OrderDate"]], f"{name}: row {number}"
+                    ),
+                    item_id=_item_id(values[at["ItemID"]]),
+                    seller=str(values[at["Seller"]] or ""),
+                    name=str(values[at["ItemName"]] or ""),
+                    price=_price(values[at["ItemPrice"]]),
+                    order_total=(
+                        _us_total(values[total_at]) if total_at is not None else None
+                    ),
                 )
-        finally:
-            book.close()
+            )
+    finally:
+        book.close()
     return lines
 
 
@@ -234,7 +258,7 @@ def plan(db: Session, lines: Sequence[Line]) -> Plan:
     for line in lines:
         out.order_dates.setdefault(line.order_number, line.ordered_on)
 
-    vendor_ids = _ebay_vendor_ids(db)
+    vendor_ids = ebay_vendor_ids(db)
     if not vendor_ids:
         return out
     purchases = db.scalars(
@@ -617,7 +641,7 @@ def _run(db: Session, args: argparse.Namespace, lines: Sequence[Line]) -> int:
     """
     # Said, not left to read as a report of nothing to do: with no eBay
     # vendor every count below would be zero.
-    if not _ebay_vendor_ids(db):
+    if not ebay_vendor_ids(db):
         print(
             "refused: no eBay vendor is recorded (one named ebay, or whose "
             "host or name is an eBay host such as ebay.com)",

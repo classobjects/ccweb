@@ -53,6 +53,17 @@ _J_CUR_DETAIL = "LEFT JOIN currency_detail cud ON cud.inventory_item_id = i.id"
 _LIVE_OTHER = "oi.deleted_at IS NULL AND oi.split_at IS NULL"
 
 
+#: Another live item bought on the same purchase from the same listing.
+_SAME_LISTING = (
+    "SELECT 1 FROM inventory_item oi WHERE oi.id <> i.id "
+    f"AND {_LIVE_OTHER} AND oi.parent_item_id IS NULL "
+    "AND oi.purchase_order_id = i.purchase_order_id "
+    "AND oi.sellers_item_id = i.sellers_item_id"
+)
+#: A count of two or more said the way sellers say it: "20x 1oz", "(9) x 1".
+_COUNT_SAID = r"(^|[ (])([2-9]|[1-9][0-9]{1,2})[)]? ?x([^a-z0-9]|$)"
+
+
 SHARED_ISSUES: dict[str, Issue] = {
     # A piece marked as having no date at all is not missing one.
     "no_year": Issue(
@@ -85,6 +96,24 @@ SHARED_ISSUES: dict[str, Issue] = {
         # different coins -- so the remedy is to decompose the lot, not to
         # fill in the field.
         description="Known to vary: the row stands for several different items",
+    ),
+    "repeated_lot": Issue(
+        # Tubes, rolls and lots only. Single pieces of one listing are usually
+        # just that, a lot entered piece by piece, and there are thousands.
+        "i.piece_count > 1 AND i.parent_item_id IS NULL "
+        "AND coalesce(i.sellers_item_id, '') <> '' "
+        f"AND EXISTS ({_SAME_LISTING} AND oi.piece_count > 1)",
+        description="A tube, roll or lot with another from the same listing on "
+        "the same purchase: several were bought, or one was entered twice",
+    ),
+    "count_in_text": Issue(
+        # Not where the listing's other pieces are entered beside it: the
+        # text then counts them all, and each is rightly one.
+        "i.piece_count = 1 AND i.parent_item_id IS NULL "
+        f"AND (i.rating ~* '{_COUNT_SAID}' OR i.source_title ~* '{_COUNT_SAID}') "
+        f"AND NOT EXISTS ({_SAME_LISTING})",
+        description="Recorded as one piece, but its rating or title says several "
+        "(20x, 5x)",
     ),
 }
 

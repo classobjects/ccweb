@@ -144,6 +144,19 @@ export const api = {
     return send('/api/ngc-certs/preview', { method: 'POST', body: form })
   },
   applyNgcCerts: (body) => send('/api/ngc-certs/apply', { method: 'POST', body }),
+  // The items already recorded from a listing, for one being entered from it.
+  getSameListing: (id, sellersItemId) =>
+    send(
+      withQuery(`/api/inventory/${id}/same-listing`, {
+        sellers_item_id: sellersItemId,
+      }),
+    ),
+  // eBay purchase-history workbooks against the orders here; nothing is kept.
+  compareEbayTotals: (files) => {
+    const form = new FormData()
+    for (const file of files) form.append('files', file)
+    return send('/api/reports/ebay-totals', { method: 'POST', body: form })
+  },
   // The star note of a note's serial number already in the collection, or a
   // star note's plain twin. `serial` is the one typed, saved or not.
   getSerialPairs: (id, serial) =>

@@ -46,6 +46,7 @@ import MovePurchaseDialog from './MovePurchaseDialog'
 import HelpScope from '../../HelpScope'
 import HistoryPanel from './HistoryPanel'
 import NoteFields from './NoteFields'
+import SameListing from './SameListing'
 import SerialPair from './SerialPair'
 import OffersPanel from './OffersPanel'
 import PhotosPanel from './PhotosPanel'
@@ -476,6 +477,7 @@ export default function ItemEditForm({
   onChanged,
   onDeleted,
   onClose,
+  entering = false,
 }) {
   const [item, setItem] = useState(null)
   const [draft, setDraft] = useState({})
@@ -1739,6 +1741,14 @@ export default function ItemEditForm({
           <span />
           <span />
         </label>
+        {/* Asked only of an item being entered: for one long recorded, the
+            others of its listing are no news. */}
+        {entering && (
+          <SameListing
+            itemId={itemId}
+            listing={value('sellers_item_id') || listingIdFrom(value('listing_url'))}
+          />
+        )}
         {MONEY_FIELDS.map(([label, key, letter]) => (
           <label key={key} className="field" data-help={key}>
             <AccessLabel text={label} accessKey={letter} />

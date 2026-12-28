@@ -112,7 +112,7 @@ export default function ReportView({ report, result, sent, onOpenItem }) {
  * `onOpenItem` instead of being followed; a percentage links to the same page narrowed to the
  * items missing that column's field.
  */
-function ReportTable({ result, onOpenItem }) {
+export function ReportTable({ result, onOpenItem }) {
   const [sort, setSort] = useState({ key: null, descending: false })
   const { columns } = result
   const linkKey = result.link_column ?? columns[0]?.key

@@ -171,7 +171,9 @@ export default function AddItem({
   // The item "Add another like it" starts from.
   const like = kept.find((item) => item.id === likeId) ?? kept.at(-1) ?? null
 
-  async function create(fields) {
+  // `another` is the press of "Add another like it", which already says the
+  // listing had more than one: the editor is not told to ask.
+  async function create(fields, another = false) {
     setBusy(true)
     try {
       const created = await api.createInventoryItem({
@@ -187,7 +189,7 @@ export default function AddItem({
       setError('')
       setTitle('')
       written.current = false
-      setEntering(created)
+      setEntering({ ...created, another })
       onChanged?.()
     } catch (err) {
       // Kept in place: a refusal must not throw away what was typed.
@@ -236,7 +238,7 @@ export default function AddItem({
     try {
       // Read again: the editor may have changed what the next piece shares.
       const saved = await api.getInventoryItem(like.id)
-      await create({ ...sharedWith(saved), ...taxOf(saved) })
+      await create({ ...sharedWith(saved), ...taxOf(saved) }, true)
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -344,6 +346,7 @@ export default function AddItem({
         <ItemEditDialog
           key={entering.id}
           itemId={entering.id}
+          entering={!entering.another}
           onSaved={saved}
           onDeleted={deleted}
           onChanged={() => {

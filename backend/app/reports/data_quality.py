@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Data quality: what is missing or wrong in the record.
 
-Nine reports. `dq_issues` counts every named check from `app.issues` across
+Ten reports. `dq_issues` counts every named check from `app.issues` across
 both inventory views, reusing `inventory_search.count_issues` so a row's
 count can never disagree with its own drill-down's search. `dq_completeness`
 reports, per item kind, the percent of live items with each of ten fields
@@ -21,6 +21,7 @@ series' years, with the same predicate as `issue=year_outside_series`.
 `dq_series_review` lists the items `app.series_classify` leaves for a
 person, by running that pass's own decision. `dq_lists` lists every
 value of every selection list, with how many live items record it.
+`dq_possible_errors` lists the items that look entered twice or miscounted.
 """
 
 from __future__ import annotations
@@ -58,7 +59,7 @@ from ..inventory_search import (
     count_issues,
     view_path,
 )
-from ..issues import COIN_ISSUES
+from ..issues import COIN_ISSUES, SHARED_ISSUES
 from ..item_history import location_label
 from ..models import (
     CurrencyDetail,
@@ -102,6 +103,7 @@ __all__ = [
     "DQ_LISTS",
     "DQ_LOCATIONS",
     "DQ_PHOTOS",
+    "DQ_POSSIBLE_ERRORS",
     "DQ_PURCHASES",
     "DQ_SERIES_REVIEW",
     "DQ_SERIES_YEARS",
@@ -682,6 +684,91 @@ DQ_PURCHASES = register(
         "items at all.",
         params=DqPurchasesParams,
         run=_dq_purchases,
+    )
+)
+
+
+# ---------------------------------------------------------------------------
+# dq_possible_errors
+# ---------------------------------------------------------------------------
+
+#: The checks this report lists the items of, and how each row says it.
+_POSSIBLE_ERRORS: dict[str, str] = {
+    "repeated_lot": "Same listing on this order more than once",
+    "count_in_text": "One piece, but the text says several",
+}
+
+
+class DqPossibleErrorsParams(BaseModel):
+    """No parameters: every live item, every time."""
+
+
+def _dq_possible_errors(db: Session, _params: DqPossibleErrorsParams) -> ReportResult:
+    """One row per item a check suspects, items of one purchase together.
+
+    The checks are `app.issues`' own SQL, so this list and the inventory's
+    `?issue=` search hold the same items. Each row's drill names its own item
+    (`item_code=<code>`), which the Reports page opens in the editor.
+    """
+    rows: list[dict[str, object]] = []
+    drills: list[str | None] = []
+    for check, problem in _POSSIBLE_ERRORS.items():
+        stmt = (
+            select(
+                _I.c.item_code,
+                _I.c.rating,
+                _I.c.source_title,
+                _I.c.piece_count,
+                _I.c.total_cost,
+                _K.c.code.label("kind_code"),
+                PurchaseOrder.order_number,
+            )
+            .select_from(_I)
+            .join(_K, _K.c.id == _I.c.item_kind_id)
+            .outerjoin(PurchaseOrder, PurchaseOrder.id == _I.c.purchase_order_id)
+            .where(_LIVE, text(f"({SHARED_ISSUES[check].sql})"))
+            .order_by(_I.c.purchase_order_id, _I.c.sellers_item_id, _I.c.item_code)
+        )
+        for row in db.execute(stmt).mappings().all():
+            rows.append(
+                {
+                    "item": row["item_code"],
+                    "problem": problem,
+                    "text": row["rating"] or row["source_title"],
+                    "order_number": row["order_number"] or "",
+                    "pieces": row["piece_count"],
+                    "total_cost": row["total_cost"],
+                }
+            )
+            query = urlencode({"item_code": row["item_code"]})
+            drills.append(f"{view_path(row['kind_code'])}?{query}")
+    return ReportResult(
+        columns=[
+            Column("item", "Item", "text"),
+            Column("problem", "Problem", "text"),
+            Column("text", "What its text says", "text"),
+            Column("order_number", "Order number", "text"),
+            Column("pieces", "Pieces", "count"),
+            Column("total_cost", "Total cost", "money"),
+        ],
+        rows=rows,
+        drills=drills,
+        notes=[
+            "These are questions, not errors: several tubes of one listing are "
+            "often several tubes. Only the pieces in hand settle it.",
+        ],
+    )
+
+
+DQ_POSSIBLE_ERRORS = register(
+    Report(
+        id="dq_possible_errors",
+        group=_GROUP,
+        title="Possible errors",
+        purpose="Tubes, rolls and lots that may have been entered twice, and "
+        "items recorded as one piece whose text says several.",
+        params=DqPossibleErrorsParams,
+        run=_dq_possible_errors,
     )
 )
 

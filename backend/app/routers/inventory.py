@@ -130,6 +130,7 @@ from ..mule_rules import mule_verdict
 from ..ngc_cert import as_ngc_prints
 from ..pmg_cert import as_pmg_prints
 from ..references import code_of, code_to_id, require_code
+from ..same_listing import same_listing
 from ..schemas import (
     RECEIVE_OUTCOMES,
     BulkEditRequest,
@@ -157,6 +158,8 @@ from ..schemas import (
     LabelBatchAddedOut,
     ReceiveRequest,
     SaleUseOut,
+    SameListingItemOut,
+    SameListingOut,
     SerialPairOut,
     SerialZipOut,
     SplitPieceIn,
@@ -4231,6 +4234,35 @@ def get_item_errors(item_id: int, db: DbSession, _admin: AdminUser) -> ItemError
     """Every mint or printing error recorded against this item."""
     item = _get_item(db, item_id)
     return ItemErrorsOut(inventory_item_id=item.id, errors=_item_errors(db, item.id))
+
+
+@router.get("/{item_id}/same-listing")
+def get_same_listing(
+    item_id: int,
+    db: DbSession,
+    _admin: AdminUser,
+    sellers_item_id: Annotated[
+        str, Query(max_length=64, description="The listing's id, as typed so far")
+    ],
+) -> SameListingOut:
+    """The other items recorded from this listing, for the entry form to name.
+
+    So one purchase entered twice is noticed while it is being entered
+    (`app.same_listing`).
+    """
+    item = _get_item(db, item_id)
+    total, others = same_listing(db, item, sellers_item_id)
+    return SameListingOut(
+        total=total,
+        items=[
+            SameListingItemOut(
+                item_code=other.item_code,
+                piece_count=other.piece_count,
+                same_purchase=other.purchase_order_id == item.purchase_order_id,
+            )
+            for other in others
+        ],
+    )
 
 
 @router.get("/{item_id}/serial-pairs")

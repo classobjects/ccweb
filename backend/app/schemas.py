@@ -2568,6 +2568,22 @@ class ItemErrorsOut(BaseModel):
     errors: list[ItemErrorOut]
 
 
+class SameListingItemOut(BaseModel):
+    """An item already recorded from the listing one is being entered from."""
+
+    item_code: str
+    piece_count: int
+    #: Whether it is on the same purchase as the item being entered.
+    same_purchase: bool
+
+
+class SameListingOut(BaseModel):
+    """How many items a listing already has recorded, and the first few."""
+
+    total: int
+    items: list[SameListingItemOut]
+
+
 class SerialPairOut(BaseModel):
     """A note whose serial pairs with another's: one a star note, one not."""
 

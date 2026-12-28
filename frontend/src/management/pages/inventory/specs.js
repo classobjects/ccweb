@@ -226,6 +226,8 @@ export const COIN_VIEW = {
     'zero_cost',
     'kind_unknown',
     'repeated_identity',
+    'repeated_lot',
+    'count_in_text',
   ],
 }
 
@@ -355,6 +357,8 @@ export const CURRENCY_VIEW = {
     'mixed_marker',
     'zero_cost',
     'repeated_identity',
+    'repeated_lot',
+    'count_in_text',
     'star_mismatch',
     'malformed_serial',
     'near_duplicate_serial',

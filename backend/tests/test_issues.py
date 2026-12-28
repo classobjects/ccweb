@@ -409,3 +409,58 @@ def test_every_issue_a_view_offers_can_actually_fire(db: Session) -> None:
                     f"{'=' if view_is_eq else '<>'} {view_kind!r}: no row in "
                     "this view can ever satisfy this check"
                 )
+
+
+def _found(client: TestClient, headers: dict[str, str], issue: str) -> list[int]:
+    """The ids an `issue=` search of the coin view finds, sorted."""
+    rows = search(client, headers, f"issue={issue}")["rows"]
+    return sorted(row["id"] for row in rows)
+
+
+def test_a_tube_entered_twice_from_one_listing_is_flagged(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """Both of a pair, but not single pieces, another listing or its own pieces."""
+    order = build_purchase_order(db, vendor_name="Tubes")
+    other = build_purchase_order(db, vendor_name="Others")
+
+    def tube(listing: str | None, **kw: object) -> InventoryItem:
+        fields = {"purchase_order_id": order.id, "piece_count": 20, **kw}
+        return build_bare_item(db, sellers_item_id=listing, **fields)
+
+    pair = [tube("111"), tube("111")]
+    tube("222")
+    tube("222", piece_count=1)
+    tube("111", purchase_order_id=other.id)
+    tube(None)
+    tube(None)
+    tube("333")
+    tube("333", deleted_at=_GONE)
+    lot = tube("444")
+    tube("444", parent_item_id=lot.id)
+    assert _found(client, admin_headers, "repeated_lot") == sorted(i.id for i in pair)
+
+
+def test_a_count_in_the_text_of_one_piece_is_flagged(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """Not where the count is recorded, or where the others are entered beside it."""
+    order = build_purchase_order(db, vendor_name="Counts")
+    flagged = [
+        build_bare_item(db, rating=said)
+        for said in ("20x 1oz Copper Round", "(9) x 1 ounce", "UNC 5X rounds")
+    ]
+    flagged.append(build_bare_item(db, source_title="Lot of 8x Mercury Dimes"))
+    build_bare_item(db, rating="20x 1oz Copper Round", piece_count=20)
+    build_bare_item(db, rating="1x 1oz Copper Round")
+    build_bare_item(db, rating="MS64 1964-D 10xyz")
+    for _ in range(2):
+        build_bare_item(
+            db,
+            source_title="LOT of 2x PR69 quarters",
+            purchase_order_id=order.id,
+            sellers_item_id="555",
+        )
+    assert _found(client, admin_headers, "count_in_text") == sorted(
+        i.id for i in flagged
+    )

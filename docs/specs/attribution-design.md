@@ -156,6 +156,8 @@ ones for that view.
 | `no_denomination` | both | a coin or banknote with no denomination |
 | `zero_cost` | both | cost missing or zero |
 | `mixed_marker` | both | `mixed` in the rating or description |
+| `repeated_lot` | both | a tube, roll or lot with another from the same listing on the same purchase |
+| `count_in_text` | both | one piece, but the rating or title says several ("20x 1oz"), and nothing else of its listing is on the purchase |
 | `kind_unknown` | coin | its kind is not recorded (`unknown`) |
 | `no_weight_bullion` | coin | bullion with no fine weight |
 | `year_outside_series` | coin | dated outside its design series' years |

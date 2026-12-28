@@ -1315,6 +1315,14 @@ Some of the reports worth knowing first:
 
 ![The Open issues report, last rows](images/ui-guide/report_dq_issues_2.png)
 
+**Possible errors** lists tubes, rolls and lots that may have been entered
+twice, and items recorded as one piece whose text says several. They are
+questions, not errors: check the pieces in hand, then delete the extra item or
+correct the count. Under it, **Order totals against eBay** takes the purchase
+history files the eBay Purchase History Downloader extension saves, and lists
+every order whose items cost more or less here than eBay charged. The files are
+not kept.
+
 **Not yet arrived** lists purchases still waiting, oldest first, and marks the
 overdue ones.
 

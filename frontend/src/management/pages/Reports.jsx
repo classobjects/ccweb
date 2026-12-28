@@ -9,6 +9,7 @@ import HelpScope from '../HelpScope'
 import { useRequest } from '../../shared/useRequest'
 import ItemEditDialog from './inventory/ItemEditDialog'
 import { useLinkedItem } from './inventory/useLinkedItem'
+import EbayTotals from './reports/EbayTotals'
 import ReportForm from './reports/ReportForm'
 import ReportView from './reports/ReportView'
 import { refusalText } from './reports/values'
@@ -18,7 +19,8 @@ import { refusalText } from './reports/values'
  * (`docs/specs/reporting-design.md`, *Console: the Reports page*).
  *
  * The catalog comes from the API, grouped as it lists it; nothing here knows
- * one report from another. Choosing one shows its purpose and its parameters
+ * one report from another, but that *Possible errors* also compares order totals
+ * with eBay's own (`EbayTotals`). Choosing one shows its purpose and its parameters
  * -- a form built from the catalog's description of them -- and runs it.
  *
  * **The address is the source of truth.** `?report=pr_outstanding&
@@ -115,6 +117,7 @@ export default function Reports() {
                     onOpenItem={setOpening}
                   />
                 )}
+                {report.id === 'dq_possible_errors' && <EbayTotals />}
                 {opened.problem && <p className="error">{opened.problem}</p>}
               </>
             )}

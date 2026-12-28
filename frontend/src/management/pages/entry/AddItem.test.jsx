@@ -16,9 +16,10 @@ vi.mock('../../api', () => ({
 // The editor is tested on its own; here it stands in for the dialog this
 // opens, and offers the four things an editor can tell its opener.
 vi.mock('../inventory/ItemEditDialog', () => ({
-  default: ({ itemId, onSaved, onChanged, onDeleted, onClose }) => (
+  default: ({ itemId, entering, onSaved, onChanged, onDeleted, onClose }) => (
     <div role="dialog" aria-label="Edit item">
       editing item {itemId}
+      {entering && ', new from its listing'}
       <button onClick={onSaved}>stub save</button>
       <button onClick={onChanged}>stub partial save</button>
       <button onClick={onDeleted}>stub delete</button>
@@ -94,7 +95,7 @@ describe('AddItem', () => {
     await addNote(user, '  $20 Bill  ')
 
     expect(await screen.findByRole('dialog', { name: 'Edit item' })).toHaveTextContent(
-      'editing item 30',
+      'editing item 30, new from its listing',
     )
     expect(api.createInventoryItem).toHaveBeenCalledWith({
       purchase_order_id: 22,

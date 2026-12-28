@@ -483,8 +483,13 @@ def test_the_collection_the_workbooks_are_exported_over_gives_most_reports_rows(
         if not res.json()["rows"]:
             empty.add(report_id)
     # Nothing in that collection is dated outside its series, left for a
-    # person to classify, or filled by a rule.
-    assert empty <= {"dq_series_years", "dq_series_review", "dq_derived"}
+    # person to classify, filled by a rule, or entered twice.
+    assert empty <= {
+        "dq_series_years",
+        "dq_series_review",
+        "dq_derived",
+        "dq_possible_errors",
+    }
 
 
 def test_a_date_range_reports_bounds_are_date_cells_and_an_absent_one_is_any(

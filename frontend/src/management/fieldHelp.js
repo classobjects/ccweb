@@ -471,7 +471,8 @@ export const FIELD_HELP = {
       "The seller's own number for the listing this was bought from -- eBay's " +
       'item number. Every piece split from one listing keeps it, so a lot stays ' +
       "traceable. Where it is an eBay item number, the editor's heading shows it " +
-      'as a link that opens the listing on eBay in a new tab.',
+      'as a link that opens the listing on eBay in a new tab. While an item is ' +
+      'being entered, the editor says so if the listing already has items recorded.',
   },
   item_purchase: {
     title: 'Purchase',
@@ -2101,6 +2102,15 @@ export const FIELD_HELP = {
     text:
       'Runs the report with these settings and puts them in the address. The ' +
       'answer is from the database as it is now.',
+  },
+  ebay_totals: {
+    title: 'Order totals against eBay',
+    text:
+      'Choose the purchase history files the eBay Purchase History Downloader ' +
+      'extension saves (.xlsx, one per year) and press Compare: every order whose ' +
+      'items cost more or less here than eBay charged is listed, largest difference ' +
+      'first. An item entered twice, left out or mispriced shows up. Nothing is ' +
+      'changed, and the files are not kept.',
   },
   report_export: {
     title: 'Export workbook',
