@@ -534,6 +534,38 @@ def test_enable_requires_all_choices(
     assert connection.settings["categories"] == {"coin": 3}
 
 
+def test_an_order_check_does_not_make_the_page_stale(
+    client: TestClient,
+    db: Session,
+    admin_headers: dict[str, str],
+    venue: SalesVenue,
+    fake: FakeEtsy,
+) -> None:
+    """The server's own writes leave the page's version alone; a choice moves it."""
+    connection_id = _create(client, admin_headers, venue)
+    path = f"/api/marketplaces/{connection_id}"
+    loaded = _version(client, admin_headers, connection_id)
+    connection = db.get_one(MarketplaceConnection, connection_id)
+    row_version = connection.version
+    connection.last_checked_at = datetime.now(UTC)
+    connection.access_token_enc = "renewed"
+    db.commit()
+    assert connection.version > row_version
+
+    def save(category: int) -> Response:
+        return client.patch(
+            path,
+            json={"settings": {"categories": {"coin": category}}, "version": loaded},
+            headers=admin_headers,
+        )
+
+    saved = save(3)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["version"] != loaded
+    # Another window still holding the first version is refused.
+    assert save(4).status_code == 409
+
+
 def test_settings_refuse_unknown_choices(
     client: TestClient,
     db: Session,

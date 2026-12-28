@@ -42,6 +42,7 @@ from app.models import (
 )
 from app.references import require_code
 from app.routers import marketplaces as marketplaces_router
+from app.routers.marketplaces import choices_version
 from app.sales_venues import store_venue_id
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
@@ -314,7 +315,7 @@ def test_turning_on_needs_ebays_choices(
 
     refused = client.patch(
         path,
-        json={"is_enabled": True, "version": connection.version},
+        json={"is_enabled": True, "version": choices_version(connection)},
         headers=admin_headers,
     )
     assert refused.status_code == 409
@@ -324,7 +325,10 @@ def test_turning_on_needs_ebays_choices(
 
     malformed = client.patch(
         path,
-        json={"settings": {"postal_code": "6001"}, "version": connection.version},
+        json={
+            "settings": {"postal_code": "6001"},
+            "version": choices_version(connection),
+        },
         headers=admin_headers,
     )
     assert malformed.status_code == 422
@@ -335,7 +339,7 @@ def test_turning_on_needs_ebays_choices(
         json={
             "is_enabled": True,
             "settings": choices,
-            "version": connection.version,
+            "version": choices_version(connection),
         },
         headers=admin_headers,
     )
@@ -723,7 +727,7 @@ def test_a_mixed_lot_uses_the_sales_lot_category(
     """The category chosen for sales lots, and nothing said of a shared grade."""
     lot.members[0].item.grade_id = None
     connection = _connection(db, connected)
-    version = connection.version
+    version = choices_version(connection)
     saved = client.patch(
         f"/api/marketplaces/{connection.id}",
         json={"version": version, "settings": {"categories": {"sales_lot": 777}}},

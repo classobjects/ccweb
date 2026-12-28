@@ -4841,6 +4841,7 @@ class MarketplaceOut(BaseModel):
     settings: MarketplaceSettings
     #: Orders that need a look and are not dismissed, oldest first.
     attention: list[MarketplaceOrderOut]
+    #: Moves only when Enabled or a choice does, not with an order check.
     version: int
 
 

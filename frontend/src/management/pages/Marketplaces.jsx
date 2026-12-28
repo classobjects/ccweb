@@ -271,28 +271,45 @@ function Connection({ connection, onSaved, onReload }) {
   const asNumber = (value) =>
     value === '' || value === undefined ? null : Number(value)
 
+  // Whether what would be sent is what the connection already holds; a
+  // category sent as null is one it does not have.
+  const unchanged = ({ categories, ...rest }) => {
+    const stored = connection.settings
+    return (
+      Object.entries(rest).every(([key, value]) => value === (stored[key] ?? null)) &&
+      Object.entries(categories).every(
+        ([key, value]) => value === (stored.categories?.[key] ?? null),
+      )
+    )
+  }
+
   // Each choice as a number, or null to clear it; a category per Type.
-  const saveChoices = () =>
-    act(
+  const saveChoices = () => {
+    const settings = {
+      ...Object.fromEntries(
+        Object.entries(form).map(([key, value]) => [key, asNumber(value)]),
+      ),
+      ...(provider.postalCode ? { postal_code: postalCode.trim() || null } : {}),
+      // Every Type, every group shown, and a null for each group taken off.
+      categories: Object.fromEntries(
+        [
+          ...new Set([
+            ...kinds.map((kind) => kind.code),
+            ...Object.keys(connection.settings.categories ?? {}),
+            ...Object.keys(chosenCategories),
+          ]),
+        ].map((key) => [key, asNumber(chosenCategories[key])]),
+      ),
+    }
+    if (unchanged(settings)) {
+      setSaid(['save', 'notice', 'Nothing has changed; no save needed'])
+      return undefined
+    }
+    return act(
       'save',
       () =>
         api.updateMarketplace(connection.id, {
-          settings: {
-            ...Object.fromEntries(
-              Object.entries(form).map(([key, value]) => [key, asNumber(value)]),
-            ),
-            ...(provider.postalCode ? { postal_code: postalCode.trim() || null } : {}),
-            // Every Type, every group shown, and a null for each group taken off.
-            categories: Object.fromEntries(
-              [
-                ...new Set([
-                  ...kinds.map((kind) => kind.code),
-                  ...Object.keys(connection.settings.categories ?? {}),
-                  ...Object.keys(chosenCategories),
-                ]),
-              ].map((key) => [key, asNumber(chosenCategories[key])]),
-            ),
-          },
+          settings,
           version: connection.version,
         }),
       (saved) => {
@@ -301,6 +318,7 @@ function Connection({ connection, onSaved, onReload }) {
       },
       'save',
     )
+  }
 
   // The marketplace's categories matching the words typed in a Type's box, asked for
   // once the typing pauses.

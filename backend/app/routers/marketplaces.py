@@ -29,6 +29,7 @@ line or `last_error`.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 import time
@@ -94,6 +95,7 @@ from ._tx import commit, commit_unique
 
 __all__ = [
     "MarketClients",
+    "choices_version",
     "market_clients",
     "market_transport",
     "orders_router",
@@ -106,8 +108,8 @@ orders_router = APIRouter(prefix="/marketplace-orders", tags=["selling"])
 _log = logging.getLogger(__name__)
 
 _STALE = (
-    "This marketplace connection was changed by someone else. "
-    "Reload and reapply your changes."
+    "This marketplace connection was changed after this page was loaded, "
+    "perhaps in another window. Reload and reapply your changes."
 )
 #: The shop choices a listing needs (`MarketplaceConnection.settings`).
 #: The categories are a map by item kind and handled apart.
@@ -147,6 +149,19 @@ def _found(db: Session, connection_id: int) -> MarketplaceConnection:
         db.get(MarketplaceConnection, connection_id),
         "No such marketplace connection",
     )
+
+
+def choices_version(connection: MarketplaceConnection) -> int:
+    """What the page holds as the version: a digest of what it can change.
+
+    The row's own version also moves with every order check and token
+    renewal, which would refuse a save nobody else had touched. 48 bits,
+    so JavaScript holds it exactly.
+    """
+    owned = json.dumps(
+        [connection.is_enabled, connection.settings or {}], sort_keys=True
+    )
+    return int.from_bytes(hashlib.sha256(owned.encode()).digest()[:6])
 
 
 def _hand_listings(db: Session, venue_id: int) -> int:
@@ -288,7 +303,7 @@ def _out(db: Session, connection: MarketplaceConnection) -> MarketplaceOut:
         last_error=connection.last_error,
         settings=_settings_out(connection.settings or {}),
         attention=[_order_out(order) for order in attention],
-        version=connection.version,
+        version=choices_version(connection),
     )
 
 
@@ -729,10 +744,19 @@ def update_marketplace(
     (`MarketplaceStillForSaleOut`), since the order check stops and
     their sales would go unseen.
     """
-    connection = _found(db, connection_id)
+    # Locked, so an order check's own write waits instead of refusing this one.
+    connection = found_or_404(
+        db.get(
+            MarketplaceConnection,
+            connection_id,
+            with_for_update=True,
+            populate_existing=True,
+        ),
+        "No such marketplace connection",
+    )
     data: dict[str, Any] = payload.model_dump(exclude_unset=True)
     data.pop("confirm_active", None)
-    refuse_stale_version(data.pop("version", None), connection.version, _STALE)
+    refuse_stale_version(data.pop("version", None), choices_version(connection), _STALE)
     refuse_null_required(data, ("is_enabled", "settings"))
 
     chosen = dict(connection.settings or {})

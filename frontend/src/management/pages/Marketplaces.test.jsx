@@ -432,10 +432,24 @@ describe('Marketplaces', () => {
     renderPage()
     const etsy = await section()
     const save = await within(etsy).findByRole('button', { name: 'Save choices' })
+    await user.selectOptions(within(etsy).getByLabelText('Shipping profile'), '')
     await user.click(save)
     expect(save.parentElement).toContainElement(
       await screen.findByText('Changed by someone else'),
     )
+  })
+
+  it('says nothing has changed instead of saving the same choices', async () => {
+    const user = userEvent.setup()
+    api.listMarketplaces.mockResolvedValue([SIGNED_IN])
+    renderPage()
+    const etsy = await section()
+    const save = await within(etsy).findByRole('button', { name: 'Save choices' })
+    await user.click(save)
+    expect(save.parentElement).toContainElement(
+      await screen.findByText('Nothing has changed; no save needed'),
+    )
+    expect(api.updateMarketplace).not.toHaveBeenCalled()
   })
 
   it('turns a connection on and off with its version', async () => {

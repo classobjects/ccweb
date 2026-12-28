@@ -51,6 +51,7 @@ from app.models import (
 from app.order_writes import Line, change_status, place_order
 from app.references import require_code
 from app.routers import marketplaces as marketplaces_router
+from app.routers.marketplaces import choices_version
 from app.sales_venues import store_venue_id
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
@@ -705,7 +706,7 @@ def test_turning_off_with_listings_for_sale_needs_confirming(
 ) -> None:
     """I3: Off is refused while listings are for sale there, unless confirmed."""
     path = f"/api/marketplaces/{rig.connection_id}"
-    version = _connection(rig.db, rig.connection_id).version
+    version = choices_version(_connection(rig.db, rig.connection_id))
 
     refused = client.patch(
         path, json={"is_enabled": False, "version": version}, headers=admin_headers
@@ -742,7 +743,7 @@ def test_turning_off_with_nothing_for_sale_needs_no_confirming(
 
     response = client.patch(
         f"/api/marketplaces/{connection.id}",
-        json={"is_enabled": False, "version": connection.version},
+        json={"is_enabled": False, "version": choices_version(connection)},
         headers=admin_headers,
     )
 
