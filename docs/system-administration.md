@@ -1479,6 +1479,9 @@ holding one item (`docs/specs/entry-panels-design.md`). The screen, and
   sales tax, and their `total_cost`: the same figure Order lookup shows as
   the purchase's Cost. (`GET /api/purchase-orders/{id}` returns each line's
   four amounts.)
+- **Change all items...** sets the status, the sales tax, or both, on every
+  item of the purchase in one all-or-nothing request; each item keeps the
+  change in its History.
 - **Receive all N still ordered** receives the lines still `ordered` in
   place, with the same dialog and all-or-nothing request as Receiving's
   (*Receiving*), then reads the purchase again.

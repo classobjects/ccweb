@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from decimal import Decimal
 
 import pytest
 from app import default_kind_check
@@ -88,6 +89,7 @@ def test_a_purchase_names_the_kind_its_new_item_starts_as(
     res = client.get(f"/api/purchase-orders/{order.id}", headers=admin_headers)
     assert res.status_code == 200, res.text
     assert res.json()["default_item_kind"] == "currency"
+    assert Decimal(res.json()["default_tax_rate"]) == settings.sales_tax_rate
 
 
 def test_the_console_is_told_the_kind_its_front_page_opens_on(

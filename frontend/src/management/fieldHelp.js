@@ -505,6 +505,27 @@ export const FIELD_HELP = {
       'and a split lot moves whole: the lot and every piece. The move is kept in the ' +
       "item's History.",
   },
+  change_all_items: {
+    title: 'Change all items',
+    text:
+      'Sets the status, the sales tax, or both, of every item on this purchase at ' +
+      'once: an order returned whole, or one the seller charged no tax on. Each ' +
+      "item's change is kept in its History.",
+  },
+  change_all_status: {
+    title: 'Status',
+    text:
+      'The status every item on this purchase is given: Returned for an order sent ' +
+      'back whole. An item for sale that is returned, canceled or missing is taken ' +
+      'off sale, after you agree.',
+  },
+  change_all_tax: {
+    title: 'Sales tax',
+    text:
+      'How every item on this purchase was taxed. "No sales tax charged" removes the ' +
+      'tax from each item; "Sales tax charged" works it out again at the rate given, ' +
+      'a decimal such as 0.0635 for 6.35%.',
+  },
   clone_purchase: {
     title: 'Clone this purchase',
     text:

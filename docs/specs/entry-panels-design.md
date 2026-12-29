@@ -256,6 +256,12 @@ Once a purchase is chosen:
 - **Receive all N still ordered**, when two or more lines are still
   `ordered`. It opens Receiving's dialog in place, and the purchase is read
   again when it closes.
+- **Change all items...**, under the total (`ChangeAllItems.jsx`): the status,
+  the sales tax, or both, set on every item the purchase lists, through
+  `POST /api/inventory/bulk`, so all of them change or none does. The dialog
+  says what the items hold now. Items for sale are refused until a box is
+  ticked, as in the bulk bar. A tax set here also sets the purchase-wide tax
+  values, so an item added next is taxed alike.
 - the New item row;
 - a **Receive these** link to `/management/receiving?order=<id>`;
 - **Start another purchase**;

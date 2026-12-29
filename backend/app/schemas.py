@@ -3905,6 +3905,9 @@ class PurchaseOrderDetailOut(BaseModel):
     #: The `item_kind` code a new item on this purchase starts as, before
     #: one is picked (`DEFAULT_ITEM_KIND`).
     default_item_kind: str
+    #: The configured sales tax rate (`SALES_TAX_RATE`): where "Change all
+    #: items" starts when tax was charged.
+    default_tax_rate: Decimal
     lines: list[PurchaseOrderLineOut]
 
 

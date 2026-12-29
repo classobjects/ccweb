@@ -12,6 +12,8 @@ import ItemEditDialog from './inventory/ItemEditDialog'
 import ModalDialog from '../ModalDialog'
 import ReceiptPanel from './receiving/ReceiptPanel'
 import PurchaseItems from './PurchaseItems'
+import ChangeAllItems from './ChangeAllItems'
+import { isValidRate } from './tax-rate'
 import HelpScope from '../HelpScope'
 import { purchaseNumber } from '../purchase-number'
 import { matchesFilter, sortPurchases } from '../purchase-list'
@@ -32,15 +34,6 @@ import PurchaseHeading from '../PurchaseHeading'
  * a wizard: pick or create the purchase, then the item form beneath it stays
  * open for as many items as the purchase actually had.
  */
-
-//: 0..1 with up to 4 decimal places, the leading digit optional -- the server
-//: (a Pydantic `Decimal`) accepts ".0635" exactly as it accepts "0.0635".
-const RATE = /^(1(\.0{1,4})?|0?\.\d{1,4}|0)$/
-
-/** Whether `text` is a tax rate the schema accepts: 0..1, up to 4 places. */
-function isValidRate(text) {
-  return RATE.test(text.trim())
-}
 
 /**
  * The tax boxes' values for a purchase whose lines were all taxed alike, or
@@ -535,6 +528,23 @@ export default function NewPurchase() {
     reloadPurchase()
   }
 
+  // Change all items: which purchase it is open for, and which one it last
+  // changed, so neither the dialog nor its report shows on another.
+  const [changingAll, setChangingAll] = useState(null)
+  const [changedAll, setChangedAll] = useState(null)
+
+  // Items added after a tax set on them all are taxed the same way.
+  function closeChangeAll(changes) {
+    setChangingAll(null)
+    if (changes.tax_rate !== undefined) {
+      const none = Number(changes.tax_rate) === 0
+      setNoTax(none)
+      setRateText(none ? '' : changes.tax_rate)
+    }
+    setChangedAll(purchase.id)
+    reloadPurchase()
+  }
+
   // Guarded by the same token a pick takes: a reload landing after "Start
   // another purchase", another pick, or a later reload must not put an old
   // answer back on screen.
@@ -705,6 +715,21 @@ export default function NewPurchase() {
               <>
                 <PurchaseItems purchase={purchase} onOpen={openItem} />
                 <PurchaseTotal lines={purchase.lines} />
+                <p>
+                  <button
+                    type="button"
+                    data-help="change_all_items"
+                    onClick={() => {
+                      setChangedAll(null)
+                      setChangingAll(purchase.id)
+                    }}
+                  >
+                    Change all items...
+                  </button>{' '}
+                  {changedAll === purchase.id && (
+                    <output className="status-line">All items changed.</output>
+                  )}
+                </p>
               </>
             )}
 
@@ -724,6 +749,14 @@ export default function NewPurchase() {
                   Receive all {stillOrdered.length} still ordered
                 </button>
               </p>
+            )}
+
+            {changingAll === purchase.id && (
+              <ChangeAllItems
+                purchase={purchase}
+                onChanged={closeChangeAll}
+                onClose={() => setChangingAll(null)}
+              />
             )}
 
             {openAll && (

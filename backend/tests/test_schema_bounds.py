@@ -319,6 +319,7 @@ _PURCHASE = {
     "vendor": "A vendor",
     "ordered_on": None,
     "default_item_kind": "coin",
+    "default_tax_rate": "0.0635",
     "lines": [],
 }
 

@@ -11,6 +11,7 @@ without writing history, which is why these are the only writers.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 from app.lifecycle_writes import record_initial_status, set_location, set_status
 from app.models import (
@@ -192,6 +193,39 @@ def test_bulk_editing_the_status_through_the_api_records_it_per_item(
         assert rows[-1].from_status_id == ordered
         assert rows[-1].to_status_id == _status_id(db, "received")
         assert rows[-1].changed_by_id is not None
+
+
+def test_a_bulk_edit_sets_the_status_and_the_tax_together(
+    client: TestClient, admin_headers: dict[str, str], db: Session
+) -> None:
+    """The Purchases page's "Change all items": one request sets both.
+
+    An item already holding the status sent is no obstacle: orders are often
+    part changed by hand first.
+    """
+    items = [
+        build_bare_item(db, status_id=_status_id(db, code))
+        for code in ("received", "returned")
+    ]
+    for item in items:
+        item.item_cost = Decimal("10.00")
+        item.tax_rate = Decimal("0.0635")
+    db.commit()
+
+    res = client.post(
+        "/api/inventory/bulk",
+        json={
+            "ids": [i.id for i in items],
+            "changes": {"status": "returned", "tax_rate": "0"},
+        },
+        headers=admin_headers,
+    )
+    assert res.status_code == 200, res.text
+    db.expire_all()
+    for item in items:
+        assert item.status_id == _status_id(db, "returned")
+        assert item.sales_tax == 0
+        assert item.total_cost == Decimal("10.00")
 
 
 def test_a_deleted_item_cannot_be_received(

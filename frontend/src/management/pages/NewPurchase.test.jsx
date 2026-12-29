@@ -17,6 +17,7 @@ vi.mock('../api', () => ({
     createPurchaseOrder: vi.fn(),
     updatePurchaseOrder: vi.fn(),
     clonePurchaseOrder: vi.fn(),
+    bulkEditInventory: vi.fn(),
     createInventoryItem: vi.fn(),
     getInventoryItem: vi.fn(),
     deleteInventoryItem: vi.fn(),
@@ -2050,5 +2051,39 @@ describe('NewPurchase: Receive all', () => {
     renderWithProviders(<NewPurchase />, { route: '/?order=22' })
     expect(await screen.findByText('CC-000501')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Receive all/ })).toBeNull()
+  })
+})
+
+describe('NewPurchase: Change all items', () => {
+  it('sets every item, reads the purchase again and taxes the next item alike', async () => {
+    const user = userEvent.setup()
+    const line = {
+      item_code: 'CC-000501',
+      source_title: 'Line',
+      item_kind: 'coin',
+      item_cost: '10.00',
+      status: 'received',
+      tax_rate: '0.0635',
+    }
+    api.getPurchaseOrder.mockResolvedValue({
+      ...FRESH_PURCHASE,
+      lines: [
+        { ...line, id: 501 },
+        { ...line, id: 502, item_code: 'CC-000502' },
+      ],
+    })
+    api.bulkEditInventory.mockResolvedValue({ updated: 2 })
+    renderWithProviders(<NewPurchase />, { route: '/?order=22' })
+
+    await user.click(await screen.findByRole('button', { name: 'Change all items...' }))
+    const dialog = screen.getByRole('dialog')
+    await user.selectOptions(within(dialog).getByLabelText('Sales tax'), 'none')
+    await user.click(within(dialog).getByRole('button', { name: 'Change all 2' }))
+
+    expect(await screen.findByText('All items changed.')).toBeInTheDocument()
+    expect(api.bulkEditInventory).toHaveBeenCalledWith([501, 502], { tax_rate: '0' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.getPurchaseOrder).toHaveBeenCalledTimes(2)
+    expect(screen.getByLabelText('No sales tax charged')).toBeChecked()
   })
 })

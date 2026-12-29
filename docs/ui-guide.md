@@ -758,6 +758,11 @@ heading is clicked to sort by it, and an item's code opens it in the editor.
 Under the items is their total: item cost, shipping, tax and what was paid in
 all. What was paid in all is the figure Order lookup shows as its Cost.
 
+To change every item at once, press **Change all items...** under the total.
+Choose the new status (Returned, for an order sent back whole), the sales tax
+(No sales tax charged, or charged at a rate), or both. Items already changed by
+hand are no trouble: each ends with what was chosen.
+
 To add an item, use **New item**. A kind and a title make the item and open it
 in the editor. **Add another like**, shown whenever the purchase has an item,
 starts the next one from what items on the same order usually share. **Clone
@@ -796,6 +801,7 @@ The fields of a purchase and of its New item form:
 | **No sales tax charged** | a purchase open | As under *The item editor*. |
 | **Tax on shipping** | a purchase open | Whether the tax was charged on shipping as well as on the price. States differ; "As configured" uses the default setting. |
 | **Total** | a purchase open | What the purchase's items cost, their shipping and sales tax, and what was paid in all: the same figure Order lookup shows as its Cost. A deleted item is not counted. |
+| **Change all items** | a purchase open with items | Sets the status, the sales tax, or both, of every item on this purchase at once: an order returned whole, or one the seller charged no tax on. Each item's change is kept in its History. |
 | **Clone this purchase** | a purchase open | A repeat order from the same seller: type its order number, then Clone this purchase. The purchase and every item on it are copied, dated today, each item with a new code, Ordered, and the same tax. Serial numbers, grading certificates, the listing's web address and the seller's item id are left blank, and descriptions are written again. |
 | **New item: Kind** | a purchase open | As under *Search and filters (Coins and Currency)*. |
 | **New item: Storage form** | a purchase open | As under *The item editor*. |

@@ -376,6 +376,7 @@ def get_purchase_order(
         notes=order.notes,
         lot_page=listing_links.lot_page(db, order),
         default_item_kind=settings.default_item_kind,
+        default_tax_rate=settings.sales_tax_rate,
         lines=[
             PurchaseOrderLineOut(
                 id=item.id,
