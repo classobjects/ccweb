@@ -27,7 +27,8 @@ import { useMounted } from '../../useMounted'
  *
  * Every piece keeps the lot's seller's title, purchase, listing and
  * classifiers; the lot itself is kept, marked split, so the receipt's item
- * code still leads somewhere. A split cannot be undone here.
+ * code still leads somewhere. It can be undone until a piece is offered
+ * (`UndoSplitDialog`).
  *
  * A piece may be given its own design series -- each quarter of a set of
  * five designs is its own -- and the series' name is then added to the end
@@ -251,8 +252,9 @@ export default function SplitDialog({ item, onSplit, onClose }) {
           a search or able to be offered for sale.
         </p>
         <p>
-          <strong>Split only if {item.item_code} will not be sold whole.</strong> This
-          cannot be undone.
+          <strong>Split only if {item.item_code} will not be sold whole.</strong> You
+          can undo it only until a piece is offered for sale, and undoing deletes the
+          pieces.
         </p>
         {error && <p className="error">{error}</p>}
         <ForSaleNotice

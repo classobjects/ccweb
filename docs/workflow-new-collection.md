@@ -126,8 +126,8 @@ when they differ (a mint set's cent and half dollar). Every piece keeps the
 lot's seller's title, purchase, listing link and seller's item id.
 
 **When to use it.** Only once the lot will not be sold whole. A split
-retires the lot, which can then no longer be offered, and nothing in the
-console undoes it. A set that may still sell as a set stays one item, its
+retires the lot, which can then no longer be offered. **Undo split...** brings
+it back, but only until one of its pieces is offered. A set that may still sell as a set stays one item, its
 coins counted in **Pieces**.
 
 **When it can be used.** It splits the saved record, so unsaved edits must

@@ -168,9 +168,20 @@ from ..schemas import (
     SuggestedDescriptionOut,
     TakeOutOut,
     TakeOutRequest,
+    UndoSplitOut,
+    UndoSplitPieceOut,
+    UndoSplitRequest,
 )
 from ..serial_pairs import serial_pairs
-from ..splitting import SplitError, SplitPiece, split_item, take_out
+from ..splitting import (
+    SplitError,
+    SplitPiece,
+    UndoPiece,
+    split_item,
+    take_out,
+    undo_pieces,
+    undo_split,
+)
 from ..years import YEAR_FIELDS, backwards, refuse_backwards, resolve_years
 from ._resolve import (
     found_or_404,
@@ -1455,11 +1466,13 @@ def item_detail(
     being read.
     """
     parent_code: str | None = None
+    parent_split = False
     claims: dict[str, object] = {}
     if item.parent_item_id is not None:
         parent = db.get(InventoryItem, item.parent_item_id)
         if parent is not None:
             parent_code = parent.item_code
+            parent_split = parent.split_at is not None
         if parent is not None and editing:
             claims = _lot_claims(db, parent)
 
@@ -1517,6 +1530,7 @@ def item_detail(
         grade_display=grades.display_item(item),
         default_tax_rate=settings.sales_tax_rate,
         parent_item_code=parent_code,
+        parent_split=parent_split,
         piece_codes=list(
             db.scalars(
                 select(InventoryItem.item_code)
@@ -4085,6 +4099,64 @@ def split(
         total_cost_difference=allocated_total - parent.total_cost,
         pieces=[InventoryItemOut.model_validate(c) for c in children],
     )
+
+
+def _undo_split_out(lot: InventoryItem, pieces: list[UndoPiece]) -> UndoSplitOut:
+    """The lot and the pieces its split made, as the console shows them."""
+    return UndoSplitOut(
+        item_code=lot.item_code,
+        total_cost=lot.total_cost,
+        pieces=[
+            UndoSplitPieceOut(
+                item_code=piece.item.item_code,
+                description=piece.item.description or piece.item.source_title,
+                changed=piece.changed,
+                photographs=piece.photographs,
+            )
+            for piece in pieces
+        ],
+    )
+
+
+@router.get(
+    "/{item_id}/undo-split",
+    responses={409: {"description": "The split cannot be undone; says why."}},
+)
+def preview_undo_split(item_id: int, db: DbSession, _admin: AdminUser) -> UndoSplitOut:
+    """What undoing this lot's split would delete. Writes nothing."""
+    lot = _get_item(db, item_id)
+    try:
+        return _undo_split_out(lot, undo_pieces(db, lot))
+    except SplitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+
+
+@router.post(
+    "/{item_id}/undo-split",
+    responses={409: {"description": "The split cannot be undone; says why."}},
+)
+def undo_split_of(
+    item_id: int, payload: UndoSplitRequest, db: DbSession, admin: AdminUser
+) -> UndoSplitOut:
+    """Make a split lot one item again, deleting its pieces.
+
+    Refused when a piece was ever offered, is no longer in the collection,
+    is in a sales lot or was detached, and, without `discard_changes`, when
+    anything was entered on a piece since (`splitting.undo_split`).
+    """
+    lot = _get_item(db, item_id)
+    with committing(db, _STALE_ITEMS):
+        try:
+            pieces = undo_split(
+                db, lot, discard_changes=payload.discard_changes, user_id=admin.id
+            )
+        except SplitError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+            ) from exc
+    return _undo_split_out(lot, pieces)
 
 
 @router.post("/{item_id}/take-out")

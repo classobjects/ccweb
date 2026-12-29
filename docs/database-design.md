@@ -207,7 +207,7 @@ gets `split_at`. The parent is kept, because it holds the purchase order,
 the original cost and the code a receipt refers to. But anything that
 counts inventory or money must exclude rows with `split_at` set, or the
 collection appears to cost twice what it did. Every view and every facet
-index does.
+index does. Undoing a split clears `split_at` and soft deletes the pieces.
 
 **Soft delete is not a disposition.** Disposition records what happened to
 an object. "Created by mistake" did not happen to one. `deleted_at IS NULL`

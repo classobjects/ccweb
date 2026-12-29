@@ -1323,6 +1323,35 @@ class TakeOutOut(BaseModel):
     piece: InventoryItemOut
 
 
+class UndoSplitPieceOut(BaseModel):
+    """A piece that undoing a split deletes, and what goes with it."""
+
+    item_code: str
+    description: str
+    #: Fields changed on it since the split, as the item's History names them.
+    changed: list[str]
+    photographs: int
+
+
+class UndoSplitOut(BaseModel):
+    """What undoing a lot's split does, or has done."""
+
+    item_code: str
+    #: What the lot carries as one item again.
+    total_cost: Decimal
+    pieces: list[UndoSplitPieceOut]
+
+
+class UndoSplitRequest(BaseModel):
+    """Undo a split."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Set to say the caller has seen what was entered on the pieces since
+    #: the split and gives it up. Without it such a split is not undone.
+    discard_changes: bool = False
+
+
 class InventoryItemOut(BaseModel):
     """An inventory item as staff see it: cost basis included."""
 
@@ -1521,6 +1550,9 @@ class ItemDetailOut(InventoryItemOut):
     #: The lot this piece came out of, if any. Only a split lot's pieces
     #: have one: no parent is the normal state, not an orphan.
     parent_item_code: str | None = None
+    #: Whether that lot is split now. A roll that pieces are taken out of is
+    #: their lot and is not split: there is nothing to undo.
+    parent_split: bool = False
     #: The pieces a split lot became, oldest first; empty for anything else.
     piece_codes: list[str] = Field(default_factory=list)
     #: What the lot said, for the fields a piece inherits. The form shows

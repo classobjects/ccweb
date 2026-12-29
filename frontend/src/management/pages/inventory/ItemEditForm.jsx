@@ -54,6 +54,7 @@ import SaleHistory from './SaleHistory'
 import SalesDescriptionEditor from './SalesDescriptionEditor'
 import SplitDialog from './SplitDialog'
 import TakeOutDialog from './TakeOutDialog'
+import UndoSplitDialog from './UndoSplitDialog'
 import { SaveButton } from '../../SaveButton'
 import WeightFields from '../../WeightFields'
 import { isWebAddress } from '../../web-address'
@@ -542,6 +543,7 @@ export default function ItemEditForm({
   // The Split dialog, while open; and what the last split made, to say so.
   const [splitting, setSplitting] = useState(false)
   const [takingOut, setTakingOut] = useState(false)
+  const [undoingSplit, setUndoingSplit] = useState(false)
   const [splitNote, setSplitNote] = useState('')
   const [deleting, setDeleting] = useState(false)
   // The Move dialog, while open; and where the last move put the item.
@@ -1670,7 +1672,8 @@ export default function ItemEditForm({
         {item.split_at && (
           <p className="muted">
             This lot has been split into its pieces. It is kept for its purchase and
-            item code, but is no longer counted: edit the pieces instead.
+            item code, but is no longer counted: edit the pieces instead, or undo the
+            split below.
           </p>
         )}
 
@@ -2159,6 +2162,19 @@ export default function ItemEditForm({
               )}
             </>
           )}
+          {/* From the lot or any piece of it: a search finds the pieces,
+              not the lot. A piece taken out of a roll has a lot that is not
+              split, and nothing to undo. */}
+          {(item.split_at || item.parent_split) && (
+            <button
+              type="button"
+              data-help="undo_split"
+              disabled={Object.keys(draft).length > 0}
+              onClick={() => setUndoingSplit(true)}
+            >
+              Undo split...
+            </button>
+          )}
           {/* A roll used a round at a time: the rounds taken out become an
               item, the roll stays one. A piece of a lot may be a roll too.
               Taken from the item as saved, as a split is. */}
@@ -2196,6 +2212,25 @@ export default function ItemEditForm({
           </button>
         </div>
         {deleteError && <p className="error">{deleteError}</p>}
+        {undoingSplit && (
+          <UndoSplitDialog
+            lotId={item.split_at ? item.id : item.parent_item_id}
+            lotCode={item.split_at ? item.item_code : item.parent_item_code}
+            onClose={() => setUndoingSplit(false)}
+            onUndone={() => {
+              setUndoingSplit(false)
+              if (item.split_at) {
+                setSplitNote('')
+                reloadItem()
+                onChanged?.()
+              } else {
+                // A piece: deleted with the split, so the editor is done.
+                const gone = onDeleted ?? onSaved
+                gone?.()
+              }
+            }}
+          />
+        )}
         {takingOut && (
           <TakeOutDialog
             item={item}

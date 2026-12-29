@@ -341,7 +341,8 @@ both.
 piece. Each piece gets its share of the cost.
 
 **Split only when the lot will not be sold whole.** ccweb counts either the
-lot or its pieces, never both, and a split cannot be undone here. While a set
+lot or its pieces, never both, and a split can be undone only until a piece is
+offered (**Undo split...**, below). While a set
 might still sell as a set, leave it one item: record how many coins it holds
 in **Pieces**, and offer the set itself. Split it once you have decided to
 sell or grade its coins one by one.
@@ -373,6 +374,22 @@ The split dialog's fields:
 | **Series (each row)** |  | This piece's design series -- each quarter of a set of designs is its own. Its name is added to the end of the piece's description, so pieces that would read alike can be told apart; another pick replaces it. Blank leaves the piece with no series. |
 | **Items (each row)** |  | How many items this row holds, usually 1. A row of 3 takes three shares of the cost and stays one item of 3 pieces. |
 | **Value of one (each row)** | dividing by value | What one item of this row is worth, on whatever basis you choose -- the same basis for every row. Only the proportions matter: it divides the lot's cost and is kept on the piece. |
+
+**Undo split...** makes the lot one item again. It is on the lot's page and on
+the page of every piece split from it, since a search finds only the pieces.
+
+- The lot returns with its code, purchase and cost, and is counted, found and
+  offered again. An offer the split ended stays ended.
+- The pieces are deleted. The dialog lists them first, with whatever was
+  entered on each since the split: fields, moves, photographs. That goes with
+  them, so enter it on the lot, or move the photographs there, before you undo.
+- A piece taken out of the lot *before* it was split is left alone.
+- It is refused once a piece has been offered for sale, is in a sales lot, is
+  no longer in the collection or was detached from the lot. The dialog says which.
+
+| Field | Shown | What it is |
+|---|---|---|
+| **Discard what was entered on the pieces** | something was entered on a piece | Tick it to give up what the list names. The split is not undone until you do. |
 
 **Take out...** is for a roll or tube used a piece at a time -- copper
 rounds spent one by one. It asks how many to take out and makes them one

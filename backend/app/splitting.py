@@ -30,6 +30,10 @@ actually paid and the item code a receipt refers to. It is marked `split_at`
 and must then be excluded from anything that counts inventory or money --
 otherwise the lot and its pieces are both counted, and the collection appears
 to have cost twice what it did.
+
+**A split can be undone** (`undo_split`) while its pieces are still only
+pieces: the lot becomes an item again and the pieces are deleted. Once one
+of them has been offered, or has left the collection, it cannot.
 """
 
 from __future__ import annotations
@@ -39,7 +43,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import field_changes, item_kinds, lot_writes, offering_writes, sale_state
@@ -50,14 +54,28 @@ from .models import (
     CurrencyDetail,
     Disposition,
     InventoryItem,
+    ItemFieldChange,
+    ItemImage,
+    ItemStatusHistory,
     Listing,
     ListingStatus,
+    LocationHistory,
     ProvenanceSource,
     SalesLotStatus,
     SalesOrderItem,
 )
 
-__all__ = ["EQUAL", "RELATIVE", "SplitError", "SplitPiece", "split_item", "take_out"]
+__all__ = [
+    "EQUAL",
+    "RELATIVE",
+    "SplitError",
+    "SplitPiece",
+    "UndoPiece",
+    "split_item",
+    "take_out",
+    "undo_pieces",
+    "undo_split",
+]
 
 EQUAL = "equal"
 RELATIVE = "relative"
@@ -117,6 +135,17 @@ class SplitPiece:
     relative_value: Decimal | None = None
     #: Resolved column values overriding what the piece would inherit.
     overrides: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class UndoPiece:
+    """One piece an undone split would delete, and what would go with it."""
+
+    item: InventoryItem
+    #: The fields changed on it since the split, by their names in the
+    #: change log; `status` and `storage_location_id` for its moves.
+    changed: list[str]
+    photographs: int
 
 
 def _weights(pieces: list[SplitPiece], mode: str) -> list[Decimal]:
@@ -544,3 +573,196 @@ def take_out(
     )
     db.flush()
     return child
+
+
+#: How the opening rows of a piece's location history are noted
+#: (`_make_piece`); any other row is a move somebody made.
+_OPENING_NOTES = ("split from ", "taken out of ")
+
+#: Logged on a piece without being an edit of it: a lot moves to another
+#: purchase whole, its pieces with it.
+_NOT_ENTERED = frozenset({"deleted_at", "parent_item_id", "purchase_order_id"})
+
+
+def _split_children(db: Session, lot: InventoryItem) -> list[InventoryItem]:
+    """The undeleted items `lot`'s split made, oldest first.
+
+    A piece taken out of the lot *before* it was split has the lot as its
+    parent too, but its share of the cost left the lot then: it is an item
+    of its own and stays one. A piece taken out of one of the split's pieces
+    carries part of that piece's cost, so it goes with them.
+    """
+    children = db.scalars(
+        select(InventoryItem)
+        .where(
+            InventoryItem.parent_item_id == lot.id,
+            InventoryItem.deleted_at.is_(None),
+        )
+        .order_by(InventoryItem.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    return [
+        child
+        for child in children
+        if not (
+            (child.attributes or {}).get("split_mode") == TAKEN_OUT
+            and (child.attributes or {}).get("split_from") == lot.item_code
+        )
+    ]
+
+
+def _refuse_undo(db: Session, lot: InventoryItem, pieces: list[InventoryItem]) -> None:
+    """Raise `SplitError` when the lot's pieces can no longer become the lot."""
+    detached = db.scalars(
+        select(InventoryItem.item_code)
+        .where(
+            InventoryItem.attributes["split_from"].astext == lot.item_code,
+            InventoryItem.attributes["split_mode"].astext.in_(MODES),
+            InventoryItem.parent_item_id.is_(None),
+            InventoryItem.deleted_at.is_(None),
+        )
+        .order_by(InventoryItem.id)
+    ).all()
+    if detached:
+        # It would stay an item and the lot would carry its cost as well.
+        raise SplitError(
+            f"{', '.join(detached)} was detached from {lot.item_code}, so the "
+            "split cannot be undone"
+        )
+    ever = sale_state.ever_offered(db, [piece.id for piece in pieces])
+    offered = [piece.item_code for piece in pieces if piece.id in ever]
+    if offered:
+        # The same rule as a delete: an offer is sales history, and the item
+        # it names has to stay.
+        raise SplitError(
+            f"{', '.join(offered)} has been offered for sale, so the split "
+            "cannot be undone"
+        )
+    held = db.scalars(select(Disposition.id).where(Disposition.code == "held")).one()
+    gone = [piece.item_code for piece in pieces if piece.disposition_id != held]
+    if gone:
+        raise SplitError(
+            f"{', '.join(gone)} is no longer in the collection, so the split "
+            "cannot be undone"
+        )
+    for piece in pieces:
+        holding = lot_writes.lot_holding(db, piece.id)
+        if holding is not None:
+            raise SplitError(
+                f"{piece.item_code} is in sales lot #{holding.id} "
+                f"({holding.title}): take it out of the lot first"
+            )
+
+
+def undo_pieces(db: Session, lot: InventoryItem) -> list[UndoPiece]:
+    """What undoing `lot`'s split would delete, with what was entered since.
+
+    Locks the lot and its pieces, so what it reports holds until the caller
+    commits. Raises `SplitError` for a lot deleted or not split, or when a
+    piece was detached, was ever offered, has left the collection or is in a
+    sales lot.
+    """
+    db.refresh(lot, with_for_update=True)
+    if lot.deleted_at is not None:
+        raise SplitError(f"{lot.item_code} has been deleted")
+    if lot.split_at is None:
+        raise SplitError(f"{lot.item_code} is not split")
+    pieces = _split_children(db, lot)
+    _refuse_undo(db, lot, pieces)
+    ids = [piece.id for piece in pieces]
+
+    changed: dict[int, set[str]] = {item_id: set() for item_id in ids}
+    for item_id, name in db.execute(
+        select(ItemFieldChange.inventory_item_id, ItemFieldChange.field_name)
+        .where(
+            ItemFieldChange.inventory_item_id.in_(ids),
+            ItemFieldChange.field_name.not_in(_NOT_ENTERED),
+        )
+        .distinct()
+    ).tuples():
+        changed[item_id].add(name)
+    for item_id in db.scalars(
+        select(ItemStatusHistory.inventory_item_id).where(
+            ItemStatusHistory.inventory_item_id.in_(ids),
+            ItemStatusHistory.from_status_id.is_not(None),
+        )
+    ):
+        changed[item_id].add("status")
+    for item_id, note in db.execute(
+        select(LocationHistory.inventory_item_id, LocationHistory.note).where(
+            LocationHistory.inventory_item_id.in_(ids)
+        )
+    ).tuples():
+        if not (note or "").startswith(_OPENING_NOTES):
+            changed[item_id].add("storage_location_id")
+    photographs = dict(
+        db.execute(
+            select(ItemImage.inventory_item_id, func.count())
+            .where(ItemImage.inventory_item_id.in_(ids))
+            .group_by(ItemImage.inventory_item_id)
+        )
+        .tuples()
+        .all()
+    )
+    return [
+        UndoPiece(
+            item=piece,
+            changed=sorted(changed[piece.id]),
+            photographs=photographs.get(piece.id, 0),
+        )
+        for piece in pieces
+    ]
+
+
+def undo_split(
+    db: Session,
+    lot: InventoryItem,
+    *,
+    discard_changes: bool = False,
+    user_id: int | None = None,
+) -> list[UndoPiece]:
+    """Make a split lot one item again and delete its pieces; returns them.
+
+    The lot comes back as it was when it was split: its cost was never
+    divided on its own record, only copied out in shares, so nothing is
+    added back up. An offer the split ended stays ended. The pieces are
+    detached and soft deleted, each with its History, so the lot can be
+    split again and can itself be deleted.
+
+    Raises `SplitError` for whatever `undo_pieces` refuses, and, unless
+    `discard_changes`, when anything was entered on a piece since the split:
+    deleting the piece takes it out of sight.
+    """
+    pieces = undo_pieces(db, lot)
+    entered = [p.item.item_code for p in pieces if p.changed or p.photographs]
+    if entered and not discard_changes:
+        raise SplitError(
+            f"{', '.join(entered)} has been changed or photographed since the "
+            "split, and undoing it would discard that"
+        )
+    now = datetime.now(UTC)
+    field_changes.record(
+        db,
+        lot.id,
+        {"split_at": lot.split_at.isoformat() if lot.split_at else None},
+        {"split_at": None},
+        ["split_at"],
+        user_id=user_id,
+        at=now,
+    )
+    lot.split_at = None
+    for piece in pieces:
+        field_changes.record(
+            db,
+            piece.item.id,
+            {"parent_item_id": lot.item_code, "deleted_at": None},
+            {"parent_item_id": None, "deleted_at": now.isoformat()},
+            ["parent_item_id", "deleted_at"],
+            user_id=user_id,
+            at=now,
+        )
+        piece.item.parent_item_id = None
+        piece.item.deleted_at = now
+    db.flush()
+    return pieces

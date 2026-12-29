@@ -152,6 +152,21 @@ export const FIELD_HELP = {
       'its code, label and place and holds the rest. Split into pieces makes ' +
       'every piece an item at once instead. Save or undo any change first.',
   },
+  undo_split: {
+    title: 'Undo split',
+    text:
+      'Makes the lot one item again, with its code, purchase and cost as they ' +
+      'were, and deletes the pieces it was split into. It shows what would go ' +
+      'first. It is refused once a piece has been offered for sale, is in a ' +
+      'sales lot or is no longer in the collection. Save or undo any change first.',
+  },
+  undo_split_discard: {
+    title: 'Discard what was entered on the pieces',
+    text:
+      'Something was entered on a piece, or photographed, since the split. It goes ' +
+      'with the piece. To keep it, cancel, and first enter it on the lot or move ' +
+      'the photographs there.',
+  },
   take_out_count: {
     title: 'How many',
     text:

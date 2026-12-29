@@ -47,6 +47,8 @@ vi.mock('../../api', () => ({
     searchInventory: vi.fn(),
     splitItem: vi.fn(),
     takeOut: vi.fn(),
+    previewUndoSplit: vi.fn(),
+    undoSplit: vi.fn(),
     addToLabelBatch: vi.fn(),
     // The storage location picker's list.
     listStorageLocations: vi.fn(),
@@ -275,6 +277,51 @@ describe('ItemEditForm', () => {
     render(<ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />)
     await screen.findByDisplayValue('Mercury Dime')
     expect(screen.queryByRole('button', { name: 'Take out...' })).toBeNull()
+  })
+
+  it.each([
+    ['the split lot', { split_at: '2026-09-25T10:00:00Z' }, 12],
+    [
+      'a piece of it',
+      { parent_item_id: 11, parent_item_code: 'C-011', parent_split: true },
+      11,
+    ],
+  ])('undoes a split from %s', async (_what, state, lotId) => {
+    const user = userEvent.setup()
+    const onChanged = vi.fn()
+    const onDeleted = vi.fn()
+    api.getInventoryItem.mockResolvedValue({ ...item, ...state })
+    const plan = { item_code: 'C-011', total_cost: '14.12', pieces: [] }
+    api.previewUndoSplit.mockResolvedValue(plan)
+    api.undoSplit.mockResolvedValue(plan)
+    render(
+      <ItemEditForm
+        itemId={12}
+        onSaved={vi.fn()}
+        onChanged={onChanged}
+        onDeleted={onDeleted}
+        onClose={vi.fn()}
+      />,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Undo split...' }))
+    await user.click(await screen.findByRole('button', { name: 'Undo the split' }))
+    expect(api.undoSplit).toHaveBeenCalledWith(lotId, { discard_changes: false })
+    await user.click(await screen.findByRole('button', { name: 'Done' }))
+    // The lot is an item again and stays open; a piece is gone.
+    expect(onChanged).toHaveBeenCalledTimes(lotId === 12 ? 1 : 0)
+    expect(onDeleted).toHaveBeenCalledTimes(lotId === 12 ? 0 : 1)
+  })
+
+  it('offers no undo for a piece taken out of a roll', async () => {
+    api.getInventoryItem.mockResolvedValue({
+      ...item,
+      parent_item_id: 11,
+      parent_item_code: 'C-011',
+      parent_split: false,
+    })
+    render(<ItemEditForm itemId={12} onSaved={vi.fn()} onClose={vi.fn()} />)
+    await screen.findByDisplayValue('Mercury Dime')
+    expect(screen.queryByRole('button', { name: 'Undo split...' })).toBeNull()
   })
 
   it('offers take-out for a roll that is itself a piece of a lot', async () => {

@@ -79,6 +79,10 @@ export const api = {
     }),
   splitItem: (itemId, payload) =>
     send(`/api/inventory/${itemId}/split`, { method: 'POST', body: payload }),
+  // A split lot made one item again; the first says what that deletes.
+  previewUndoSplit: (itemId) => send(`/api/inventory/${itemId}/undo-split`),
+  undoSplit: (itemId, payload) =>
+    send(`/api/inventory/${itemId}/undo-split`, { method: 'POST', body: payload }),
   // Pieces out of a roll as they are used; the roll stays an item.
   takeOut: (itemId, payload) =>
     send(`/api/inventory/${itemId}/take-out`, { method: 'POST', body: payload }),

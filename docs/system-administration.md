@@ -910,8 +910,14 @@ basis true while that happens.
 **Splitting a lot.** The children inherit the parent's claims and a share of
 its cost. The share is either `equal`, or `relative` to a value per piece.
 The parent gets `split_at` and drops out of every count and every search,
-and can no longer be offered. There is no operation that undoes a split, so
-split a set only when it will not be sold whole.
+and can no longer be offered, so split a set only when it will not be sold
+whole.
+
+**Undoing a split** (`app.splitting.undo_split`,
+`POST /api/inventory/{id}/undo-split`; `GET` says what it would delete) clears
+the lot's `split_at`, and detaches and soft deletes its pieces. It is refused
+once a piece was ever offered, is in a sales lot, is no longer held or was
+detached, and asks before discarding what was entered on a piece since.
 
 In the console, use **Split into pieces...** in the item editor
 ([ui-guide.md](ui-guide.md#the-item-editor)).
