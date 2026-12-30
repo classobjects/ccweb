@@ -13,7 +13,7 @@ orders and listings, and for auctions the `AuctionListOut` object.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import Query, Response
 from sqlalchemy import Select, func, select
@@ -32,7 +32,7 @@ Limit = Annotated[
 Offset = Annotated[int, Query(ge=0, description="Rows to skip")]
 
 
-def page[T: tuple[Any, ...]](
+def page[T](
     db: Session, stmt: Select[T], response: Response, *, limit: int, offset: int
 ) -> Select[T]:
     """Count what `stmt` matches into the total header, and return one page of it.

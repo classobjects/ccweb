@@ -28,7 +28,7 @@ API and where to find everything else. Licensed under the
 
 | Layer    | Choice                                                      |
 | -------- | ----------------------------------------------------------- |
-| Backend  | FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, Pillow        |
+| Backend  | FastAPI, SQLAlchemy 2.1, Alembic, Pydantic v2, Pillow        |
 | Database | PostgreSQL 17 or later (18 in the conda environment; no Docker) |
 | Auth     | JWT access + refresh tokens, argon2 password hashing         |
 | Frontend | React 19 + React Router 7, Vite 8, Vitest, plain JavaScript  |

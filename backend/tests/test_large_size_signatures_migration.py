@@ -69,10 +69,10 @@ def test_small_size_pairs_keep_their_secretary_and_a_register_can_be_added(
 ) -> None:
     engine = create_engine(before_url)
     with engine.connect() as conn:
-        before = dict(
-            conn.execute(text("select code, secretary from signature_combination"))
-            .tuples()
-            .all()
+        before: dict[str, str | None] = dict(
+            conn.execute(
+                text("select code, secretary from signature_combination")
+            ).all()
         )
     upgrade(_config(before_url), AFTER)
 

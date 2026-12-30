@@ -286,7 +286,7 @@ def _refuse_shade_mismatch_on_holders(
             CurrencyDetail.seal_color_id.is_not(None),
         )
         .order_by(InventoryItem.item_code)
-    ).tuples()
+    )
     for item_code, seal_color_id in holders:
         _refuse_shade_mismatch(db, fr_number, seal_color_id, f"{item_code}'s")
 

@@ -70,7 +70,7 @@ _ALL = "all"
 _ZERO = Decimal("0.00")
 
 
-def _eager(stmt: Select[tuple[SalesLot]]) -> Select[tuple[SalesLot]]:
+def _eager(stmt: Select[SalesLot]) -> Select[SalesLot]:
     """Load what `_out` reads, so a list of lots is not two queries per row."""
     return stmt.options(
         selectinload(SalesLot.members)
@@ -116,7 +116,9 @@ def _on_sale(db: Session, lots: Sequence[SalesLot]) -> _OnSale:
         .order_by(Listing.id)
     ).all()
     for lot_id, name, price in rows:
-        found.setdefault(lot_id, ([], price))[0].append(name)
+        # Never null here: the query names the lots it wants.
+        if lot_id is not None:
+            found.setdefault(lot_id, ([], price))[0].append(name)
     return found
 
 

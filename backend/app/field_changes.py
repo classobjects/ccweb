@@ -26,6 +26,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from .models import ErrorType, ItemError, ItemFieldChange, User, utcnow
@@ -124,7 +125,7 @@ def error_set(db: Session, item_id: int) -> list[dict[str, Any]]:
         select(ErrorType.code, ItemError.details)
         .join(ErrorType, ErrorType.id == ItemError.error_type_id)
         .where(ItemError.inventory_item_id == item_id)
-    ).tuples()
+    )
     return sorted_errors({"error_type": code, "details": d} for code, d in rows)
 
 
@@ -185,7 +186,7 @@ def latest(db: Session, item_id: int) -> dict[str, LatestChange]:
         )
         .outerjoin(User, User.id == ItemFieldChange.changed_by_id)
         .where(ItemFieldChange.inventory_item_id == item_id)
-        .distinct(ItemFieldChange.field_name)
+        .ext(distinct_on(ItemFieldChange.field_name))
         .order_by(
             ItemFieldChange.field_name,
             ItemFieldChange.changed_at.desc(),

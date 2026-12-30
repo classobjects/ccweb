@@ -97,16 +97,12 @@ def test_each_seller_link_becomes_a_seller(before_url: str) -> None:
             ("example_seller", "https://www.ebay.com/usr/example_seller"),
             ("examplecoins", "https://www.ebay.com/str/examplecoins"),
         ]
-        rows = (
-            conn.execute(
-                text(
-                    "select po.order_number, s.name from purchase_order po "
-                    "left join seller s on s.id = po.seller_id"
-                )
+        rows = conn.execute(
+            text(
+                "select po.order_number, s.name from purchase_order po "
+                "left join seller s on s.id = po.seller_id"
             )
-            .tuples()
-            .all()
-        )
+        ).all()
         named: dict[str, str | None] = dict(rows)
         assert named == {
             "P-1": "example_seller",

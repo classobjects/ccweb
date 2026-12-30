@@ -33,9 +33,9 @@ const VERSION = JSON.parse(
 export const OCR_BASE = `/assets/ocr-${VERSION}`
 
 /**
- * Each served file and the file it is. Tesseract picks the SIMD engine
- * where the browser has SIMD, the plain one otherwise; both are LSTM-only,
- * the recognizer the reader asks for.
+ * Each served file and the file it is. Tesseract picks the relaxed-SIMD
+ * engine where the browser has it, else the SIMD one, else the plain one;
+ * all are LSTM-only, the recognizer the reader asks for.
  */
 function ocrFiles() {
   const lib = join(packageDir('tesseract.js'), 'dist')
@@ -44,6 +44,10 @@ function ocrFiles() {
   return {
     'tesseract.min.js': join(lib, 'tesseract.min.js'),
     'worker.min.js': join(lib, 'worker.min.js'),
+    'core/tesseract-core-relaxedsimd-lstm.wasm.js': join(
+      core,
+      'tesseract-core-relaxedsimd-lstm.wasm.js',
+    ),
     'core/tesseract-core-simd-lstm.wasm.js': join(
       core,
       'tesseract-core-simd-lstm.wasm.js',

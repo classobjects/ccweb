@@ -133,9 +133,7 @@ def offers_out(
                 SalesOrderStatus.id == SalesOrder.sales_order_status_id,
             )
             .where(SalesOrder.id.in_(order_ids))
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     pay_by = buyer_offers.pay_by_order(db, order_ids)
     charge_pending = buyer_offers.charge_pending_orders(db, order_ids)

@@ -100,7 +100,7 @@ def test_the_lot_is_one_item_again_and_its_pieces_are_gone(
             select(ItemFieldChange.inventory_item_id, ItemFieldChange.field_name).where(
                 ItemFieldChange.changed_by_id.is_not(None)
             )
-        ).tuples()
+        )
     )
     assert (lot.id, "split_at") in logged
     assert (pieces[0].id, "deleted_at") in logged

@@ -73,7 +73,7 @@ def serial_pairs(db: Session, serial: str | None, item_id: int) -> list[SerialPa
             ~starred if "*" in (serial or "") else starred,
         )
         .order_by(InventoryItem.item_code)
-    ).tuples()
+    )
     # A row matched on its digits has a serial; `or ""` is for the type alone.
     return [
         SerialPair(ident, code, found or "", denomination, series)

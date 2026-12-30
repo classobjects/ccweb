@@ -32,7 +32,7 @@ def held(db: Session, item_id: int) -> list[CatalogNumber]:
         .join(Catalog, Catalog.id == ItemCatalogNumber.catalog_id)
         .where(ItemCatalogNumber.inventory_item_id == item_id)
         .order_by(ItemCatalogNumber.id)
-    ).tuples()
+    )
     return [CatalogNumber(catalog=code, number=number) for code, number in rows]
 
 

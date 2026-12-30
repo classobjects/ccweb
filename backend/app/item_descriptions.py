@@ -213,7 +213,7 @@ def _catalog_numbers(db: Session, item: InventoryItem) -> str | None:
         .join(Catalog, Catalog.id == ItemCatalogNumber.catalog_id)
         .where(ItemCatalogNumber.inventory_item_id == item.id)
         .order_by(ItemCatalogNumber.id)
-    ).tuples()
+    )
     said = ", ".join(f"{label} {number}" for label, number in numbers)
     return said or None
 
@@ -240,7 +240,7 @@ def saved_errors_of(
         .join(ErrorType, ErrorType.id == ItemError.error_type_id)
         .where(ItemError.inventory_item_id.in_(item_ids))
         .order_by(ErrorType.sort_order, ErrorType.label)
-    ).tuples()
+    )
     errors: dict[int, list[tuple[str, str | None]]] = {}
     for item_id, label, details in rows:
         errors.setdefault(item_id, []).append((label, details))

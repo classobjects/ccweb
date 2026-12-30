@@ -26,7 +26,7 @@ NOTE_NUMBERS = {1, 2, 3, 4, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 53, 55
 NOTE_NUMBERS |= set(range(60, 71))
 
 
-def note_scale(db: Session) -> list[Row[Any]]:
+def note_scale(db: Session) -> list[Row[*tuple[Any, ...]]]:
     """Every grade on the paper-money scale: code, label, number."""
     return list(
         db.execute(
@@ -99,9 +99,7 @@ def test_the_demo_catalog_grades_its_banknotes_on_the_note_scale(db: Session) ->
                 "SELECT g.code, s.code FROM grade g "
                 "LEFT JOIN grade_scale s ON s.id = g.grade_scale_id"
             )
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     notes = [entry for entry in SAMPLE_CATALOG if entry.get("item_kind") == "currency"]
 

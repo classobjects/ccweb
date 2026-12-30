@@ -11,17 +11,24 @@
  * every page keeps the stricter policy.
  */
 
+import { relaxedSimd } from 'wasm-feature-detect'
 import { cameraOffered } from './cameraFrame'
 
 const BASE = __OCR_BASE__
 
-//: The files a first scan needs, fetched ahead by `prefetchLabelReader`.
-const FILES = [
-  'tesseract.min.js',
-  'worker.min.js',
-  'core/tesseract-core-simd-lstm.wasm.js',
-  'lang/eng.traineddata.gz',
-]
+//: The files a first scan needs besides its engine, fetched ahead by
+//: `prefetchLabelReader`.
+const FILES = ['tesseract.min.js', 'worker.min.js', 'lang/eng.traineddata.gz']
+
+/**
+ * The engine Tesseract's worker will ask for in this browser, by the test
+ * the worker itself makes. One without any SIMD is not told apart: its
+ * first scan fetches the plain engine itself.
+ */
+async function engineFile() {
+  const build = (await relaxedSimd()) ? 'relaxedsimd' : 'simd'
+  return `core/tesseract-core-${build}-lstm.wasm.js`
+}
 
 //: Only what a label number is written with: digits, and the split piece's
 //: underscore. A 0 is then never read as an O; the words on a label come
@@ -83,8 +90,8 @@ export async function startLabelReader() {
 export function prefetchLabelReader() {
   if (!cameraOffered()) return
   const idle = window.requestIdleCallback ?? ((run) => window.setTimeout(run, 2000))
-  idle(() => {
-    for (const file of FILES) {
+  idle(async () => {
+    for (const file of [...FILES, await engineFile()]) {
       fetch(`${BASE}/${file}`, { priority: 'low' }).catch(() => {})
     }
   })

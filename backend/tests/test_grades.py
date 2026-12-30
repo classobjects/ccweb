@@ -181,7 +181,7 @@ def test_every_seeded_strike_type_shows_as_the_app_shows_it(db: Session) -> None
 
 
 def test_a_plus_ranks_between_its_number_and_the_next(db: Session) -> None:
-    rank = dict(db.execute(select(Grade.code, Grade.grade_rank)).tuples().all())
+    rank = dict(db.execute(select(Grade.code, Grade.grade_rank)).all())
     plain, plus, next_up = rank["64"], rank["64+"], rank["65"]
     # grade_rank is computed from numeric_value, which a Sheldon number has.
     assert plain is not None

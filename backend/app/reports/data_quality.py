@@ -1027,7 +1027,7 @@ def _dq_series_review(db: Session, params: DqSeriesReviewParams) -> ReportResult
         for found_case in classify(db).review
         if params.show in ("all", found_case.reason)
     ]
-    labels = dict(db.execute(select(Series.code, Series.label)).tuples().all())
+    labels = dict(db.execute(select(Series.code, Series.label)).all())
     stmt = (
         select(
             _I.c.item_code,
@@ -1188,7 +1188,7 @@ def _items_holding(db: Session, model: type[ReferenceMixin]) -> dict[int, set[in
         )
         if "removed_at" in owner.c:
             stmt = stmt.where(owner.c.removed_at.is_(None))
-        for value_id, item_id in db.execute(stmt).tuples():
+        for value_id, item_id in db.execute(stmt):
             held[value_id].add(item_id)
     return held
 
@@ -1205,7 +1205,7 @@ def _other_uses(db: Session, model: type[ReferenceMixin]) -> dict[int, str]:
         if owner.name in RECORD_TABLES or owner.name.endswith("_alias"):
             continue
         stmt = select(column, func.count()).where(column.is_not(None)).group_by(column)
-        for value_id, count in db.execute(stmt).tuples():
+        for value_id, count in db.execute(stmt):
             uses[value_id].append(f"{owner.name}.{column.name} ({count})")
     return {value_id: ", ".join(names) for value_id, names in uses.items()}
 

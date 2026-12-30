@@ -68,7 +68,7 @@ def _certificates(
         .outerjoin(GradingService, GradingService.id == _CERT.c.grading_service_id)
         .where(among(_CERT.c.inventory_item_id, item_ids))
         .order_by(_CERT.c.inventory_item_id, _CERT.c.id)
-    ).tuples()
+    )
     for item_id, service, number in found:
         held[item_id].append((service, number))
     return held

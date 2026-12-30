@@ -261,7 +261,7 @@ def shop_visible_filters() -> list[ColumnElement[bool]]:
 # --------------------------------------------------------------------------
 
 
-def _holding_claims() -> Select[tuple[OfferClaim]]:
+def _holding_claims() -> Select[OfferClaim]:
     """The one definition of a claim that actually holds its item.
 
     Two conditions, and both are needed. The claim is `active` or `paused`,

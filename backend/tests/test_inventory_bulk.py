@@ -334,7 +334,7 @@ def _moves(
         .where(LocationHistory.inventory_item_id == item_id)
         .order_by(LocationHistory.id)
     ).all()
-    return [tuple(row) for row in rows]
+    return [(place, mover, note) for place, mover, note in rows]
 
 
 def test_a_location_is_set_across_every_selected_item_and_each_move_recorded(

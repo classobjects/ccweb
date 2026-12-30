@@ -83,8 +83,8 @@ def _metals(url: str) -> dict[str, str]:
                 " where s.code in ('sacagawea_dollar', 'presidential_dollar',"
                 " 'american_innovation_dollar', 'anthony_dollar')"
             )
-        ).tuples()
-        metals = dict(rows.all())
+        )
+        metals: dict[str, str] = dict(rows.all())
     engine.dispose()
     return metals
 

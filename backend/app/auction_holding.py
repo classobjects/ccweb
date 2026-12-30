@@ -45,7 +45,5 @@ def auction_ids_by_listing(db: Session, listings: Iterable[Listing]) -> dict[int
             select(AuctionLot.listing_id, AuctionLot.auction_id).where(
                 AuctionLot.listing_id.in_(ids)
             )
-        )
-        .tuples()
-        .all()
+        ).all()
     )

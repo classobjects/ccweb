@@ -717,10 +717,12 @@ def check_auction_invariant(db: Session) -> None:
         .join(Auction, Auction.id == AuctionLot.auction_id)
         .join(Listing, Listing.id == AuctionLot.listing_id)
     ).all()
-    for lot_id, *fields in lot_rows:
+    for lot_id, status, result, hammer, buyer, listed, form in lot_rows:
         wrong.extend(
             f"auction_lot {lot_id} {problem}"
-            for problem in _auction_lot_problems(*fields)
+            for problem in _auction_lot_problems(
+                status, result, hammer, buyer, listed, form
+            )
         )
     custody_rows = db.execute(
         select(Auction.id, Auction.status, Auction.consigned_on)

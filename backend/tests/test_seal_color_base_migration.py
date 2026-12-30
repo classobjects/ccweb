@@ -83,15 +83,13 @@ def test_light_green_is_read_as_green_and_no_other_color_changes(
 
     engine = create_engine(before_url)
     with engine.connect() as conn:
-        bases = dict(
+        bases: dict[str, str] = dict(
             conn.execute(
                 text(
                     "select s.code, b.code from seal_color s"
                     " left join seal_color b on b.id = s.base_seal_color_id"
                 )
-            )
-            .tuples()
-            .all()
+            ).all()
         )
     engine.dispose()
     assert bases.pop("light_green") == "green"

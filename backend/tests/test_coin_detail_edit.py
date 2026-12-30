@@ -75,7 +75,7 @@ def test_a_mint_change_is_logged_and_shown_by_label(
     history = client.get(
         f"/api/inventory/{coin.id}/history", headers=admin_headers
     ).json()
-    labels = dict(db.execute(select(Mint.code, Mint.label)).tuples().all())
+    labels = dict(db.execute(select(Mint.code, Mint.label)).all())
     mint_events = [e for e in history if e["field"] == "mint"]
     assert mint_events[0]["new_value"] == labels["D"]
 

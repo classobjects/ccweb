@@ -17,7 +17,6 @@ transition's calendar day through `receipt_day`, so none can drift from what
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
 
 from sqlalchemy import Select, select
 
@@ -27,7 +26,7 @@ from .base import local_date
 __all__ = ["receipt_day", "received_transitions"]
 
 
-def received_transitions() -> Select[Any]:
+def received_transitions() -> Select[int, date | None, datetime]:
     """Every genuine arrival: `inventory_item_id`, `arrived_on`, `changed_at`.
 
     A base statement a caller may still `.join()`, `.add_columns()` and

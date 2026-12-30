@@ -290,7 +290,9 @@ def decide(
     return None, "boundary", tuple(sorted(d.code for d in eligible))
 
 
-def _with_facts(*columns: ColumnElement[Any] | QueryableAttribute[Any]) -> Select[Any]:
+def _with_facts(
+    *columns: ColumnElement[Any] | QueryableAttribute[Any],
+) -> Select[*tuple[Any, ...]]:
     """`columns` of every unsplit item, joined to its kind and currency detail.
 
     The shape `_items`, `disagreements` and `_stale` read; each adds its own
@@ -386,7 +388,7 @@ def _items(
     )
     if item_ids is not None:
         query = query.where(InventoryItem.id.in_(item_ids))
-    return db.execute(query).tuples().all()
+    return db.execute(query).all()
 
 
 def disagreements(db: Session, designs: list[Design]) -> list[Case]:
@@ -410,7 +412,7 @@ def disagreements(db: Session, designs: list[Design]) -> list[Case]:
             CurrencyDetail.series_letter,
             CurrencyDetail.note_type_id,
         ).where(InventoryItem.series_id.is_not(None))
-    ).tuples()
+    )
 
     cases = []
     for (
@@ -531,7 +533,7 @@ def _stale(db: Session, designs: list[Design], item_ids: Collection[int]) -> lis
             InventoryItem.series_id.is_not(None),
             ItemFieldSource.derived_by.in_(RETRACTABLE),
         )
-    ).tuples()
+    )
     stale = []
     for (
         item_id,

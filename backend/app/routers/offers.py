@@ -128,7 +128,7 @@ def listing_loads() -> tuple[_AbstractLoad, ...]:
     )
 
 
-def _eager(stmt: Select[tuple[Listing]]) -> Select[tuple[Listing]]:
+def _eager(stmt: Select[Listing]) -> Select[Listing]:
     """Load what `listing_out` reads, so a list of offers is not a query per row."""
     return stmt.options(*listing_loads())
 

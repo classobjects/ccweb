@@ -153,7 +153,7 @@ def test_a_mail_address_typed_alone_is_stored_as_mailto(
 
 def test_a_listing_address_is_never_a_mailto() -> None:
     """Only a seller's store may be a mail address; a listing is a page."""
-    adapter: TypeAdapter[str] = TypeAdapter(ListingUrl)
+    adapter: TypeAdapter[str | None] = TypeAdapter(ListingUrl)
     with pytest.raises(ValidationError):
         adapter.validate_python("mailto:coins@example.com")
 

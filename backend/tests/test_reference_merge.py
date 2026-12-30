@@ -578,9 +578,7 @@ def test_a_dropped_errors_details_are_added_only_when_they_say_something_new(
             select(ItemError.inventory_item_id, ItemError.details).where(
                 ItemError.inventory_item_id.in_([same.id, blank.id, unnoted.id])
             )
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     assert rows == {same.id: "10%", blank.id: "kept", unnoted.id: "x"}
 

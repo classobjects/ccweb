@@ -191,7 +191,7 @@ def _held(
         )
         .order_by(InventoryItem.item_code, ItemCertification.id)
     )
-    return [(cert, item) for cert, item in rows.tuples()]
+    return [(cert, item) for cert, item in rows]
 
 
 def _with_serial(db: Session, serial: str) -> list[InventoryItem]:

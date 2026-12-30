@@ -174,7 +174,7 @@ def _held(
             func.replace(ItemCertification.cert_number, "-", ""), " ", ""
         )
         query = query.where(stored_key.in_(wanted))
-    return [(cert, item) for cert, item in db.execute(query).tuples()]
+    return [(cert, item) for cert, item in db.execute(query)]
 
 
 def _grade_agrees(item: InventoryItem, page: NgcPage) -> bool | None:

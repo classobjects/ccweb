@@ -119,7 +119,7 @@ def _location_by_id(db: Session, location_id: int) -> StorageLocation:
 # --------------------------------------------------------------------------
 
 
-def _eager(stmt: Select[tuple[Auction]]) -> Select[tuple[Auction]]:
+def _eager(stmt: Select[Auction]) -> Select[Auction]:
     """Load what `_out` reads, so a list of auctions is not a query per row."""
     return stmt.options(
         selectinload(Auction.sales_venue).selectinload(SalesVenue.kind),

@@ -149,7 +149,7 @@ def list_vendors(db: DbSession, _admin: AdminUser) -> list[VendorOut]:
         select(Vendor, VendorKind.code)
         .outerjoin(VendorKind, VendorKind.id == Vendor.vendor_kind_id)
         .order_by(Vendor.name)
-    ).tuples()
+    )
     return [
         VendorOut(
             id=vendor.id,

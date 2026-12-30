@@ -300,9 +300,7 @@ def _facts(db: Session, items: Sequence[InventoryItem]) -> _Facts:
                 select(FriedbergNumber.id, FriedbergNumber.fr_number).where(
                     FriedbergNumber.id.in_(fr_ids)
                 )
-            )
-            .tuples()
-            .all()
+            ).all()
         )
         if fr_ids
         else {}
@@ -445,7 +443,7 @@ def _bands(db: Session) -> list[tuple[Decimal, str]]:
         .where(LabelCostBand.is_active.is_(True))
         .order_by(LabelCostBand.lower_bound.desc())
     )
-    return [(bound, color) for bound, color in rows.tuples().all()]
+    return [(bound, color) for bound, color in rows.all()]
 
 
 def _bar_of(item: InventoryItem, facts: _Facts) -> str:

@@ -64,9 +64,10 @@ and the page fills in `{item_code}` and `{view}` from what Finding read. The
 default works because the inventory screens already open
 `?item_code=` as one item.
 
-**The reader's files.** Tesseract.js 5.1.1, its worker, the LSTM engine
-compiled to WebAssembly (SIMD and plain) and the English model,
-about 7 MB, are served by the site itself under `/assets/ocr-5.1.1/`
+**The reader's files.** Tesseract.js 7.0.0, its worker, the LSTM engine
+compiled to WebAssembly (relaxed SIMD, SIMD and plain; a browser fetches
+the one it can run) and the English model, about 7 MB a browser, are
+served by the site itself under `/assets/ocr-7.0.0/`
 (`frontend/ocr-assets.js` copies them into the build from `node_modules`).
 Under `/assets/` the server lets a browser keep them a year; the version in
 the folder name makes an upgrade a new address. Once a signed-in console

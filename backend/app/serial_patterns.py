@@ -512,7 +512,7 @@ def _links_in_force_from_this_rule(
     if item_ids is not None:
         query = query.where(ItemAttributeLink.inventory_item_id.in_(item_ids))
     mine: dict[int, set[int]] = {}
-    for item_id, derived_id in db.execute(query).tuples():
+    for item_id, derived_id in db.execute(query):
         mine.setdefault(item_id, set()).add(derived_id)
     return mine
 
@@ -529,7 +529,7 @@ def _every_link(db: Session, item_ids: Collection[int] | None) -> set[tuple[int,
     )
     if item_ids is not None:
         query = query.where(ItemAttributeLink.inventory_item_id.in_(item_ids))
-    return set(db.execute(query).tuples().all())
+    return set(db.execute(query).all())
 
 
 def _notes(
@@ -561,7 +561,7 @@ def _notes(
     )
     if item_ids is not None:
         query = query.where(InventoryItem.id.in_(item_ids))
-    return list(db.execute(query).tuples())
+    return list(db.execute(query))
 
 
 @dataclass

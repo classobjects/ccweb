@@ -106,7 +106,7 @@ def _offering(db: Session, item_ids: Collection[int]) -> dict[int, set[int]]:
             Listing.inventory_item_id.in_(list(item_ids)),
             Listing.status.in_(offering_writes.ON_OFFER),
         )
-    ).tuples()
+    )
     # `inventory_item_id` is nullable -- a lot listing leaves it null -- so
     # the null is skipped rather than annotated away, the same way
     # `ever_offered` below does it. The `in_` already excludes the null rows
@@ -149,7 +149,7 @@ def _described_listings(db: Session, listing_ids: Collection[int]) -> dict[int, 
             Listing.status.in_(offering_writes.ON_OFFER),
             Listing.quantity_available > 0,
         )
-    ).tuples()
+    )
     for listing_id, price, listing_status, venue_name, own_store in rows:
         text = f"listing #{listing_id} at {price}"
         if not own_store:
@@ -219,7 +219,7 @@ def orders_holding(db: Session, item_ids: Collection[int]) -> dict[int, list[Sal
             SalesOrderStatus.code.in_(OPEN_ORDER_STATUSES),
         )
         .distinct()
-    ).tuples()
+    )
     for item_id, order_id, order_status in orders:
         found.setdefault(item_id, []).append(
             SaleUse("order", order_id, f"order #{order_id} ({order_status})")

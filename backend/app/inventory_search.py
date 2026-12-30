@@ -1376,7 +1376,7 @@ def matching_ids(
 
 
 def _facet_values(
-    db: Session, facet: Facet, counts: Sequence[Row[Any]]
+    db: Session, facet: Facet, counts: Sequence[Row[*tuple[Any, ...]]]
 ) -> list[dict[str, Any]]:
     """A facet's counted ids as the values a picker offers, with their counts."""
     if facet.table is None:

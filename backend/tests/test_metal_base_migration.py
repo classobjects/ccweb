@@ -74,15 +74,13 @@ def test_each_plated_metal_takes_its_base_and_no_other_changes(
 
     engine = create_engine(before_url)
     with engine.connect() as conn:
-        bases = dict(
+        bases: dict[str, str] = dict(
             conn.execute(
                 text(
                     "select m.code, b.code from metal m"
                     " left join metal b on b.id = m.base_metal_id"
                 )
-            )
-            .tuples()
-            .all()
+            ).all()
         )
     engine.dispose()
     assert bases["gold_plated_silver"] == "silver"

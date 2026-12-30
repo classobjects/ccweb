@@ -80,9 +80,7 @@ def _held(db: Session) -> dict[int, Decimal]:
         )
         .group_by(Metal.id)
     )
-    return {
-        metal_id: ounces for metal_id, ounces in rows.tuples() if ounces is not None
-    }
+    return {metal_id: ounces for metal_id, ounces in rows if ounces is not None}
 
 
 def _rows(db: Session) -> list[MetalPriceOut]:

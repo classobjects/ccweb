@@ -386,7 +386,7 @@ def _items(
     )
     if item_ids is not None:
         query = query.where(InventoryItem.id.in_(list(item_ids)))
-    return db.execute(query).tuples().all()
+    return db.execute(query).all()
 
 
 @dataclass
@@ -474,9 +474,7 @@ def load_facts(db: Session, *, notes: bool = True, coins: bool = True) -> Facts:
         ).scalar_one_or_none()
         facts.base_metals = {
             metal_id: base_id
-            for metal_id, base_id in db.execute(
-                select(Metal.id, Metal.base_metal_id)
-            ).tuples()
+            for metal_id, base_id in db.execute(select(Metal.id, Metal.base_metal_id))
             if base_id is not None
         }
     if not notes:
@@ -486,13 +484,13 @@ def load_facts(db: Session, *, notes: bool = True, coins: bool = True) -> Facts:
         seal_id: base_id
         for seal_id, base_id in db.execute(
             select(SealColor.id, SealColor.base_seal_color_id)
-        ).tuples()
+        )
         if base_id is not None
     }
     facts.first_issue_year = min((key[1] for key in facts.issues), default=9999)
     for type_id, code, label in db.execute(
         select(NoteType.id, NoteType.code, NoteType.label)
-    ).tuples():
+    ):
         facts.note_type_codes[type_id] = code
         facts.note_type_labels[type_id] = label
         if code == "frn":
@@ -517,11 +515,9 @@ def load_facts(db: Session, *, notes: bool = True, coins: bool = True) -> Facts:
                     [*(r.attribute for r in attribute_rules.RULES), MULE]
                 )
             )
-        ).tuples()
+        )
     }
-    facts.districts = dict(
-        db.execute(select(FedDistrict.letter, FedDistrict.id)).tuples().all()
-    )
+    facts.districts = dict(db.execute(select(FedDistrict.letter, FedDistrict.id)).all())
     facts.mule_numbers = frozenset(
         db.scalars(select(FriedbergNumber.id).where(FriedbergNumber.is_mule))
     )
@@ -1015,7 +1011,7 @@ def _links(
         query = query.where(ItemAttributeLink.inventory_item_id.in_(list(item_ids)))
     return {
         (item_id, attribute_id): Link(removed_at is None, derived_by)
-        for item_id, attribute_id, removed_at, derived_by in db.execute(query).tuples()
+        for item_id, attribute_id, removed_at, derived_by in db.execute(query)
     }
 
 

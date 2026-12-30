@@ -1946,7 +1946,7 @@ def get_item_sales(item_id: int, db: DbSession, _admin: AdminUser) -> list[ItemS
         .join(Customer, Customer.id == SalesOrder.customer_id)
         .where(sale_state.sold_this_item(item.id))
         .order_by(SalesOrder.placed_at.desc(), SalesOrderItem.id.desc())
-    ).tuples()
+    )
     return [
         ItemSaleOut(
             order_id=order.id,
@@ -2885,7 +2885,7 @@ def _refuse_mismatched_designation(
     # takes it for a mapping and indexes it by column name.
     rows = db.execute(
         select(GradeDesignation.id, GradeDesignation.code, GradeDesignation.applies_to)
-    ).tuples()
+    )
     sides: dict[str, AppliesTo] = {}
     codes: dict[int, str] = {}
     for designation_id, designation_code, applies_to in rows:
@@ -2943,7 +2943,7 @@ def _refuse_mismatched_series(
     if "item_kind" not in data and "series" not in data:
         return
     currency_id = item_kinds.currency_kind_id(db)
-    rows = db.execute(select(Series.id, Series.code, Series.applies_to)).tuples()
+    rows = db.execute(select(Series.id, Series.code, Series.applies_to))
     sides: dict[str, str] = {}
     codes: dict[int, str] = {}
     for series_id, series_code, applies_to in rows:
@@ -4376,7 +4376,7 @@ def _refuse_errors_of_the_other_kind(
     is_currency = item.item_kind_id == item_kinds.currency_kind_id(db)
     sides = db.execute(
         select(ErrorType.code, ErrorType.applies_to).where(ErrorType.code.in_(codes))
-    ).tuples()
+    )
     wrong = sorted(
         f"{code} belongs to {'banknotes' if side == AppliesTo.currency else 'coins'}"
         for code, side in sides
@@ -4421,9 +4421,7 @@ def set_item_errors(
             select(ErrorType.code, ErrorType.id)
             .join(ItemError, ItemError.error_type_id == ErrorType.id)
             .where(ItemError.inventory_item_id == item.id)
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     after = [
         {"error_type": entry.error_type, "details": entry.details}

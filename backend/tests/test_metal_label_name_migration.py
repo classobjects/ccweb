@@ -81,8 +81,8 @@ def test_each_long_named_metal_takes_its_label_name_and_no_other(
 
     engine = create_engine(before_url)
     with engine.connect() as conn:
-        names = dict(
-            conn.execute(text("select code, label_name from metal")).tuples().all()
+        names: dict[str, str | None] = dict(
+            conn.execute(text("select code, label_name from metal")).all()
         )
     engine.dispose()
     assert names["clad"] == "Clad"

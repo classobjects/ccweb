@@ -230,9 +230,7 @@ def test_the_catalog_migration_seeds_the_catalogs_the_json_does(
     try:
         with engine.connect() as connection:
             migrated = set(
-                connection.execute(
-                    text("SELECT code, label, sort_order FROM catalog")
-                ).tuples()
+                connection.execute(text("SELECT code, label, sort_order FROM catalog"))
             )
     finally:
         engine.dispose()

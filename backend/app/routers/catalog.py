@@ -111,7 +111,7 @@ def _item_loads() -> tuple[Any, ...]:
     )
 
 
-def _eager(stmt: Select[Any]) -> Select[Any]:
+def _eager[*Ts](stmt: Select[*Ts]) -> Select[*Ts]:
     """Load the classifier rows the response needs in one round trip.
 
     Without this, rendering a page of 24 results costs a query per classifier

@@ -90,7 +90,7 @@ def plan(db: Session, urls: Sequence[str], folder: Path) -> Plan:
         sha: (image_id, source_url)
         for image_id, sha, source_url in db.execute(
             select(Image.id, Image.sha256, Image.source_url)
-        ).tuples()
+        )
     }
     for url in urls:
         path = _file_for(folder, url)

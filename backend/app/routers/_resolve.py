@@ -118,9 +118,7 @@ def counts_by(db: Session, column: InstrumentedAttribute[Any]) -> dict[int, int]
     return dict(
         db.execute(
             select(column, func.count()).where(column.is_not(None)).group_by(column)
-        )
-        .tuples()
-        .all()
+        ).all()
     )
 
 

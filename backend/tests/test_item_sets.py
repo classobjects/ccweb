@@ -263,7 +263,7 @@ def test_sharing_by_hand_must_add_up_and_stay_on_one_purchase(
 
 
 def test_set_forms_say_which_kind_they_describe(db: Session) -> None:
-    kinds = dict(db.execute(select(SetForm.code, SetForm.for_kind)).tuples().all())
+    kinds = dict(db.execute(select(SetForm.code, SetForm.for_kind)).all())
     assert kinds["mint_set"] == "coin"
     assert kinds["matched_serial_set"] == "currency"
     assert kinds["consecutive_run"] == "currency"

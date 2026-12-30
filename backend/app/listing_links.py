@@ -247,7 +247,7 @@ def _plan_order_url(
 
 
 def _carried_listings(
-    todo: Plan, rows: Sequence[Row[tuple[InventoryItem, PurchaseOrder, Vendor]]]
+    todo: Plan, rows: Sequence[Row[InventoryItem, PurchaseOrder, Vendor]]
 ) -> dict[int, set[str]]:
     """The listing ids each purchase's items hold, recorded or planned, by purchase."""
     carried: dict[int, set[str]] = {}

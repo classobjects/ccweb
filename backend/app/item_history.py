@@ -109,7 +109,7 @@ def _labels(
         model = classifiers[field]
         for code, label in db.execute(
             select(model.code, model.label).where(model.code.in_(codes))
-        ).tuples():
+        ):
             labels[(field, code)] = label
     return labels
 
@@ -137,9 +137,9 @@ def _catalog_labels(db: Session, changes: list[ItemFieldChange]) -> dict[str, st
     if not codes:
         return {}
     return dict(
-        db.execute(select(Catalog.code, Catalog.label).where(Catalog.code.in_(codes)))
-        .tuples()
-        .all()
+        db.execute(
+            select(Catalog.code, Catalog.label).where(Catalog.code.in_(codes))
+        ).all()
     )
 
 
@@ -173,9 +173,7 @@ def _error_labels(db: Session, changes: list[ItemFieldChange]) -> dict[str, str]
     return dict(
         db.execute(
             select(ErrorType.code, ErrorType.label).where(ErrorType.code.in_(codes))
-        )
-        .tuples()
-        .all()
+        ).all()
     )
 
 
@@ -212,7 +210,7 @@ def _field_events(
                 ItemFieldChange.inventory_item_id == item_id,
                 ItemFieldChange.field_name != "status",
             )
-        ).tuples()
+        )
     )
     labels = _labels(db, [change for change, _, _ in rows], classifiers)
     errors = _error_labels(db, [change for change, _, _ in rows])
@@ -250,7 +248,7 @@ def _status_events(db: Session, item_id: int) -> list[HistoryEvent]:
         .outerjoin(User, User.id == ItemStatusHistory.changed_by_id)
         .where(ItemStatusHistory.inventory_item_id == item_id)
         .order_by(ItemStatusHistory.changed_at.desc(), ItemStatusHistory.id.desc())
-    ).tuples()
+    )
     return [
         HistoryEvent(
             kind="status",
@@ -280,7 +278,7 @@ def _location_events(db: Session, item_id: int) -> list[HistoryEvent]:
         .outerjoin(User, User.id == LocationHistory.moved_by_id)
         .where(LocationHistory.inventory_item_id == item_id)
         .order_by(LocationHistory.moved_at, LocationHistory.id)
-    ).tuples()
+    )
     events: list[HistoryEvent] = []
     previous: str | None = None
     for row, location, full_name, email in rows:

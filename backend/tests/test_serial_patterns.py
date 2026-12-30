@@ -471,7 +471,7 @@ def _links(db: Session, item: InventoryItem) -> list[tuple[str, str | None]]:
                 ItemAttributeLink.inventory_item_id == item.id,
                 ItemAttributeLink.removed_at.is_(None),
             )
-        ).tuples()
+        )
     )
 
 

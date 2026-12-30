@@ -680,7 +680,7 @@ def undo_pieces(db: Session, lot: InventoryItem) -> list[UndoPiece]:
             ItemFieldChange.field_name.not_in(_NOT_ENTERED),
         )
         .distinct()
-    ).tuples():
+    ):
         changed[item_id].add(name)
     for item_id in db.scalars(
         select(ItemStatusHistory.inventory_item_id).where(
@@ -693,7 +693,7 @@ def undo_pieces(db: Session, lot: InventoryItem) -> list[UndoPiece]:
         select(LocationHistory.inventory_item_id, LocationHistory.note).where(
             LocationHistory.inventory_item_id.in_(ids)
         )
-    ).tuples():
+    ):
         if not (note or "").startswith(_OPENING_NOTES):
             changed[item_id].add("storage_location_id")
     photographs = dict(
@@ -701,9 +701,7 @@ def undo_pieces(db: Session, lot: InventoryItem) -> list[UndoPiece]:
             select(ItemImage.inventory_item_id, func.count())
             .where(ItemImage.inventory_item_id.in_(ids))
             .group_by(ItemImage.inventory_item_id)
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     return [
         UndoPiece(

@@ -151,9 +151,7 @@ def derived_fields(db: Session, item_id: int) -> dict[str, str]:
                 ItemFieldSource.inventory_item_id == item_id,
                 ItemFieldSource.derived_by != HELD,
             )
-        )
-        .tuples()
-        .all()
+        ).all()
     )
 
 
@@ -178,6 +176,6 @@ def sources_by_item(
     if item_ids is not None:
         query = query.where(ItemFieldSource.inventory_item_id.in_(list(item_ids)))
     found: dict[int, dict[str, str]] = {}
-    for item_id, field, rule in db.execute(query).tuples():
+    for item_id, field, rule in db.execute(query):
         found.setdefault(item_id, {})[field] = rule
     return found

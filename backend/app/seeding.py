@@ -190,7 +190,7 @@ def _merged(session: Session) -> dict[str, dict[str, str]]:
         select(
             ReferenceMerge.table_name, ReferenceMerge.code, ReferenceMerge.merged_into
         )
-    ).tuples()
+    )
     for table, code, into in rows:
         merged.setdefault(table, {})[code] = into
     return merged
@@ -222,7 +222,7 @@ def _table_codes(
     columns = model.__table__.columns
     if "code" not in columns:
         return None
-    rows = session.execute(select(columns["code"], columns["id"])).tuples().all()
+    rows = session.execute(select(columns["code"], columns["id"])).all()
     return _with_merged(dict(rows), merged.get(model.__tablename__, {}))
 
 
@@ -477,7 +477,7 @@ def _seed_series_year_ranges(
     if not rows:
         return counter
 
-    sources = dict(session.execute(select(Series.id, Series.source)).tuples().all())
+    sources = dict(session.execute(select(Series.id, Series.source)).all())
     wanted = _wanted_year_ranges(
         rows,
         _codes(session, Series, code_index),
@@ -602,14 +602,12 @@ def _seed_reference_aliases(
 
     models = _model_by_table()
     codes: dict[str, dict[str, int]] = {}
-    existing = set(
+    existing: set[tuple[str, int, str]] = set(
         session.execute(
             select(
                 ReferenceAlias.table_name, ReferenceAlias.row_id, ReferenceAlias.alias
             )
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     for position, row in enumerate(rows, start=1):
         where = f"reference_alias[{position}]"

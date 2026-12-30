@@ -804,7 +804,7 @@ _LINE_CHANGES = frozenset(
 SHIPPED_STATUSES = frozenset({"packed", "shipped", "delivered"})
 
 
-def _shipped_history(order_id: int | InstrumentedAttribute[int]) -> Select[tuple[int]]:
+def _shipped_history(order_id: int | InstrumentedAttribute[int]) -> Select[int]:
     """The history rows recording that an order reached a `SHIPPED_STATUSES` status.
 
     `order_id` is one order's id, or `SalesOrder.id` to correlate the rows
@@ -839,7 +839,7 @@ STOCK_KEPT_ATTENTION = "Refunded on PayPal: decide about the stock"
 
 def _kept_stock_history(
     order_id: int | InstrumentedAttribute[int],
-) -> Select[tuple[int]]:
+) -> Select[int]:
     """The history rows recording that an order's newest refund kept its stock.
 
     `change_status` writes the `STOCK_KEPT_ATTENTION` row right after the

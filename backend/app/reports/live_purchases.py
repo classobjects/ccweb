@@ -56,7 +56,7 @@ LIVE_ITEM_PURCHASE_NOTE = (
 )
 
 
-def join_live_purchase_items(stmt: Select[Any]) -> Select[Any]:
+def join_live_purchase_items[*Ts](stmt: Select[*Ts]) -> Select[*Ts]:
     """`stmt`, inner-joined to the live items of the purchases it selects over.
 
     An inner join: a purchase with no live item of its own contributes

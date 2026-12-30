@@ -355,11 +355,11 @@ def design_years(db: Session) -> Years:
     )
     for code, start, end in ranged:
         years[code].append((start, end))
-    for code, start, end in db.execute(
+    for code, first, last in db.execute(
         select(Series.code, Series.year_start, Series.year_end)
     ):
-        if code not in years and start is not None:
-            years[code].append((start, end))
+        if code not in years and first is not None:
+            years[code].append((first, last))
     return dict(years)
 
 

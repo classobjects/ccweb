@@ -53,7 +53,7 @@ def _held(db: Session, item_id: int) -> list[tuple[str, str]]:
             .join(Catalog, Catalog.id == ItemCatalogNumber.catalog_id)
             .where(ItemCatalogNumber.inventory_item_id == item_id)
             .order_by(ItemCatalogNumber.id)
-        ).tuples()
+        )
     )
 
 
