@@ -65,6 +65,13 @@ dev = [
     "types-openpyxl>=3.1.5.20261230",
 ]
 
+# Copy packages in, never hard-link them from uv's cache. A hard link keeps
+# the cache's permissions, which a server's API account has no part in; a
+# copy takes the environment folder's, which docs/deployment-windows.md
+# grants it.
+[tool.uv]
+link-mode = "copy"
+
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
 pythonpath = ["backend"]
