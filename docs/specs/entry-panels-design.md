@@ -270,6 +270,18 @@ Once a purchase is chosen:
   spaces; Enter in the box clones. The new purchase then opens in place, and
   a refusal is shown under the row with the number kept.
 
+**Deleting a purchase** (`DELETE /api/purchase-orders/{id}?items=N`,
+`DeletePurchase.jsx`) is for one that should not be on record: a canceled
+order, or one with nothing left on it. **Delete purchase...** lists the items
+that go with it and asks first.
+
+- `items` is how many the dialog listed. Another number there now is a 409,
+  so an item entered since is never deleted unseen.
+- Each item is soft deleted by the item's own rules (`_item_delete.py`). One
+  that must stay (offered, split, in a sales lot) refuses the whole request.
+- The purchase's row is removed. Its items, those deleted earlier included,
+  no longer point at it; each keeps the purchase's name in its History.
+
 **Cloning a purchase** (`POST /api/purchase-orders/{id}/clone`,
 `app/purchase_clone.py`) enters a repeat order from the same seller. It
 copies everything except serials and certificates, in one transaction:

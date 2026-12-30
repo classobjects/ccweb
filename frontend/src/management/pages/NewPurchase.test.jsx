@@ -18,6 +18,7 @@ vi.mock('../api', () => ({
     updatePurchaseOrder: vi.fn(),
     clonePurchaseOrder: vi.fn(),
     bulkEditInventory: vi.fn(),
+    deletePurchaseOrder: vi.fn(),
     createInventoryItem: vi.fn(),
     getInventoryItem: vi.fn(),
     deleteInventoryItem: vi.fn(),
@@ -2085,5 +2086,30 @@ describe('NewPurchase: Change all items', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(api.getPurchaseOrder).toHaveBeenCalledTimes(2)
     expect(screen.getByLabelText('No sales tax charged')).toBeChecked()
+  })
+})
+
+describe('NewPurchase: Delete purchase', () => {
+  it('deletes it, says so, and is ready for another', async () => {
+    const user = userEvent.setup()
+    api.getPurchaseOrder.mockResolvedValue({
+      ...FRESH_PURCHASE,
+      order_number: '25-1',
+      lines: [],
+    })
+    api.deletePurchaseOrder.mockResolvedValue(null)
+    renderWithProviders(<NewPurchase />, { route: '/?order=22' })
+
+    await user.click(await screen.findByRole('button', { name: 'Delete purchase...' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Delete purchase',
+      }),
+    )
+
+    expect(await screen.findByText('Purchase 25-1 deleted.')).toBeInTheDocument()
+    expect(api.deletePurchaseOrder).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Start a new purchase')).toBeChecked()
   })
 })

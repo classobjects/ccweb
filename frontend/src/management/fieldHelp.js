@@ -528,6 +528,15 @@ export const FIELD_HELP = {
       'tax from each item; "Sales tax charged" works it out again at the rate given, ' +
       'a decimal such as 0.0635 for 6.35%.',
   },
+  delete_purchase: {
+    title: 'Delete purchase',
+    text:
+      'Removes a purchase that should not be on record, such as a canceled order, ' +
+      'and every item on it. It lists the items and asks first. If any item has ' +
+      'been offered, split or put in a sales lot, nothing is deleted and the ' +
+      'reason is shown. To keep a record of the order instead, set its status with ' +
+      'Change all items.',
+  },
   clone_purchase: {
     title: 'Clone this purchase',
     text:

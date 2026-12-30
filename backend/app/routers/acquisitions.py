@@ -14,13 +14,15 @@ item sits in, are neither a customer's business.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import and_, case, delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import listing_links
+from .. import field_changes, listing_links
 from ..config import settings
 from ..deps import AdminUser, DbSession
 from ..item_history import location_label
@@ -57,6 +59,7 @@ from ..schemas import (
     VendorOut,
     VendorUpdate,
 )
+from ._item_delete import mark_deleted, purchase_label, refuse_delete
 from ._resolve import (
     counts_by,
     found_or_404,
@@ -65,7 +68,7 @@ from ._resolve import (
     refuse_future,
     unprocessable,
 )
-from ._tx import commit_unique, delete_unused
+from ._tx import commit_unique, committing, delete_unused
 
 vendors_router = APIRouter(prefix="/vendors", tags=["acquisitions"])
 sellers_router = APIRouter(prefix="/sellers", tags=["acquisitions"])
@@ -603,6 +606,78 @@ def clone_purchase_order(
     )
     _commit_order(db, order.vendor, payload.order_number)
     return get_purchase_order(clone.id, db, admin)
+
+
+#: A purchase whose items changed between the page's read and its delete.
+_PURCHASE_CHANGED = (
+    "The items on this purchase have changed. Reload it, check what is on it "
+    "now, and delete it again."
+)
+
+
+@purchase_orders_router.delete(
+    "/{order_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        409: {"description": "An item on it must be kept, or its items changed."}
+    },
+)
+def delete_purchase_order(
+    order_id: int,
+    db: DbSession,
+    admin: AdminUser,
+    items: Annotated[int, Query(ge=0)] = 0,
+) -> Response:
+    """Delete a purchase that should not be on record, and the items on it.
+
+    A canceled order, or one left with nothing on it. `items` is how many
+    items the caller was shown: a purchase that holds another number now is
+    refused, so an item entered since is never deleted unseen.
+
+    Each item is deleted as the item's own delete does it, by the same rules
+    (`refuse_delete`); one that must stay keeps the whole purchase. The row
+    itself goes, so a deleted item no longer points at it: which purchase it
+    was on is in its History, as a move's is.
+    """
+    order = get_or_404(db, PurchaseOrder, order_id, _ORDER_NOT_FOUND)
+    label = purchase_label(db, order)
+    with committing(db, _PURCHASE_CHANGED, gone_detail=_PURCHASE_CHANGED):
+        rows = db.scalars(
+            select(InventoryItem)
+            .where(InventoryItem.purchase_order_id == order.id)
+            .order_by(InventoryItem.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).all()
+        kept = [row for row in rows if row.deleted_at is None]
+        # Before the count: a split lot's parent is not on the page's list,
+        # and "it has pieces" says more than "the items have changed".
+        for item in kept:
+            refuse_delete(db, item)
+        if len(kept) != items:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=_PURCHASE_CHANGED
+            )
+        now = datetime.now(UTC)
+        for item in kept:
+            mark_deleted(db, item, user_id=admin.id, at=now)
+        for row in rows:
+            field_changes.record(
+                db,
+                row.id,
+                {"purchase": label},
+                {"purchase": None},
+                ["purchase"],
+                user_id=admin.id,
+                at=now,
+                text_fields=("purchase",),
+            )
+            row.purchase_order_id = None
+        db.flush()
+        # A statement, as `delete_unused` explains: an item added meanwhile
+        # is refused by its foreign key rather than cut loose.
+        db.execute(delete(PurchaseOrder).where(PurchaseOrder.id == order.id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _refuse_duplicate(

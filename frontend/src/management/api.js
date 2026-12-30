@@ -416,6 +416,10 @@ export const api = {
   // generated one (Order-0001, ...).
   updatePurchaseOrder: (id, changes) =>
     send(`/api/purchase-orders/${id}`, { method: 'PATCH', body: changes }),
+  // The purchase and the items on it; `shown` is how many the page listed, and
+  // another number there now is refused. See app/routers/acquisitions.py.
+  deletePurchaseOrder: (id, shown) =>
+    send(`/api/purchase-orders/${id}?items=${shown}`, { method: 'DELETE' }),
   // A repeat order: the purchase and its items copied under a new number,
   // all but serials and certificates. See app/purchase_clone.py.
   clonePurchaseOrder: (id, payload) =>

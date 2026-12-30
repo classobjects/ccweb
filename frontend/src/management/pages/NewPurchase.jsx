@@ -13,6 +13,7 @@ import ModalDialog from '../ModalDialog'
 import ReceiptPanel from './receiving/ReceiptPanel'
 import PurchaseItems from './PurchaseItems'
 import ChangeAllItems from './ChangeAllItems'
+import DeletePurchase from './DeletePurchase'
 import { isValidRate } from './tax-rate'
 import HelpScope from '../HelpScope'
 import { purchaseNumber } from '../purchase-number'
@@ -553,6 +554,17 @@ export default function NewPurchase() {
     fetchPurchase(purchase.id, setReloadError)
   }
 
+  // Delete purchase: which one it is open for, and the last one deleted, said
+  // on the page it leaves for.
+  const [deletingFor, setDeletingFor] = useState(null)
+  const [deleted, setDeleted] = useState('')
+
+  function closeDeleted() {
+    setDeletingFor(null)
+    startAnother()
+    setDeleted(purchase.order_number ?? purchaseNumber(purchase.id))
+  }
+
   // Clone this purchase: a repeat order under the number typed beside it.
   const [cloneNumber, setCloneNumber] = useState('')
   const [cloning, setCloning] = useState(false)
@@ -598,6 +610,7 @@ export default function NewPurchase() {
     pickToken.current += 1
     setCloneNumber('')
     setCloneError('')
+    setDeleted('')
     setPurchase(null)
     setReceivingAll(null)
     setPurchaseError('')
@@ -759,6 +772,14 @@ export default function NewPurchase() {
               />
             )}
 
+            {deletingFor === purchase.id && (
+              <DeletePurchase
+                purchase={purchase}
+                onDeleted={closeDeleted}
+                onClose={() => setDeletingFor(null)}
+              />
+            )}
+
             {openAll && (
               <ModalDialog
                 label={`Receive ${openAll.length} items on ${purchaseNumber(purchase.id)}`}
@@ -818,6 +839,14 @@ export default function NewPurchase() {
               <button type="button" className="link" onClick={startAnother}>
                 Start another purchase
               </button>
+              <button
+                type="button"
+                className="link"
+                data-help="delete_purchase"
+                onClick={() => setDeletingFor(purchase.id)}
+              >
+                Delete purchase...
+              </button>
               <form className="row" onSubmit={clonePurchase} data-help="clone_purchase">
                 <label>
                   New order number{' '}
@@ -845,6 +874,7 @@ export default function NewPurchase() {
       <HelpScope>
         {/* Above the choice, not under one side of it: a linked purchase is
             asked for whichever side is showing. */}
+        {deleted && <p role="status">Purchase {deleted} deleted.</p>}
         {pickError && <p className="error">{pickError}</p>}
         {linkLoading && (
           <p className="muted">Loading purchase {purchaseNumber(linkedOrder)}...</p>
