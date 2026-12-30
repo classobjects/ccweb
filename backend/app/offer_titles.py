@@ -166,16 +166,34 @@ def _coin_date(db: Session, item: InventoryItem) -> str | None:
     return years
 
 
+#: The set form of coins the owner grouped, not a mint's packaged set.
+_COIN_SET = "coin_set"
+
+
 def _coin_name(db: Session, item: InventoryItem) -> str | None:
     """What says which coin it is: its set form, else series, else face value.
+
+    A mint's own set is a product, known by its form alone: ``Proof Set``. A
+    Coin Set is the owner's grouping, so it says which coin it holds where a
+    series or face value is recorded: ``Kennedy Half Dollar Coin Set``.
+    """
+    form = item.set_form
+    if form is not None and form.code != _COIN_SET:
+        return form.label
+    name = _piece_name(db, item)
+    if form is None:
+        return name
+    return form.label if name is None else f"{name} {form.label}"
+
+
+def _piece_name(db: Session, item: InventoryItem) -> str | None:
+    """The name of the piece itself: its series, else its face value.
 
     Bullion is named by its form where nothing else names it -- ``Copper
     Round``, ``Silver Eagle``. A round or bar carrying a coin's design as its
     series is still a round or bar, so that form follows the series:
     ``Walking Liberty Half Dollar Copper Round``.
     """
-    if item.set_form is not None:
-        return item.set_form.label
     name = _series_label(db, item)
     if name is None and item.denomination is not None:
         name = item.denomination.label

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
 from app.models import (
     CoinDetail,
     Country,
@@ -156,6 +157,41 @@ def test_a_set_is_named_by_its_form(db: Session) -> None:
     )
 
     assert composed_title(db, item) == "1988 Mint Set"
+
+
+@pytest.mark.parametrize(
+    ("form", "series", "face", "title"),
+    [
+        (
+            "coin_set",
+            "kennedy_half",
+            None,
+            "1971 Kennedy Half Dollar Coin Set P, D & S",
+        ),
+        ("coin_set", None, "usd_coin_0_50", "1971 Half Dollar Coin Set P, D & S"),
+        ("coin_set", None, None, "1971 Coin Set P, D & S"),
+        # A mint's own set is known by its form, whatever else is recorded.
+        ("proof_set", "kennedy_half", None, "1971 Proof Set P, D & S"),
+    ],
+)
+def test_a_coin_set_says_which_coin_it_holds(
+    db: Session, form: str, series: str | None, face: str | None, title: str
+) -> None:
+    item = build_item(
+        db,
+        kind="set",
+        year_start=1971,
+        set_form_id=code_id(db, SetForm, form),
+        series_id=code_id(db, Series, series) if series else None,
+        denomination_id=code_id(db, Denomination, face) if face else None,
+        grade_id=None,
+        strike_type_id=None,
+    )
+    db.add(CoinDetail(inventory_item_id=item.id, variety="P, D & S"))
+    db.flush()
+    db.refresh(item)
+
+    assert composed_title(db, item) == title
 
 
 def test_a_note_is_titled_by_series_face_value_and_type(db: Session) -> None:

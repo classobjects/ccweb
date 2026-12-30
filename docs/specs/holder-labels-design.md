@@ -363,7 +363,8 @@ Cut error · Ink smear
 San Francisco · 9 pieces
 ```
 
-- The year and what the set is (`name_of`, else the set form's label).
+- The year and what the set is (`name_of`, else the set form's label). A Coin
+  Set says which coin it holds: `1971 Kennedy Half Dollar Coin Set`.
 - The mint, where the record holds one.
 - The piece count.
 

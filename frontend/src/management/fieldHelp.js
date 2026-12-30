@@ -415,9 +415,11 @@ export const FIELD_HELP = {
     text:
       'What kind of set this is: proof set, mint set, mixed sets and so on. Leave ' +
       'Denomination blank for a set of several face values -- a denomination is one ' +
-      'face value. A value that is missing can be added here by its name. A set of ' +
-      'notes is not entered here: enter each note as Currency and group them in its ' +
-      'Set panel.',
+      'face value. A Coin Set is named with the coin it holds: Kennedy Half Dollar ' +
+      'Coin Set. A roll or tube of one coin is not a set: choose Kind Coin and ' +
+      'Storage form Roll or Tube. A value that is missing can be added here by its ' +
+      'name. A set of notes is not entered here: enter each note as Currency and ' +
+      'group them in its Set panel.',
   },
   item_set: {
     title: 'Set',
